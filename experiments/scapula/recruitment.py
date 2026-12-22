@@ -9,7 +9,7 @@ from scipy import sparse
 from run import add_load, unit
 
 
-def conic(frame, *, cone=True, assisted=False, demand=False):
+def conic(frame, *, cone=True, assisted=False, demand=False, moment_target=None):
     # [0:33] muscle activations, [33:41] thorax, elbow, forearm controls.
     # The nine shoulder reserves can enter only the diagnostic solve.
     n = 50 if assisted else 41
@@ -18,6 +18,10 @@ def conic(frame, *, cone=True, assisted=False, demand=False):
         effect, target, list(range(len(target))), prune=True
     )
     A = A[:, :n]
+    if moment_target is not None:
+        coeff, target_value = moment_target
+        A = np.vstack([A, coeff[:n]])
+        b = np.r_[b, target_value]
     # Orthonormalize equilibrium rows before solving. Every original equation
     # is checked again by replaying the result in OpenSim.
     u, s, vt = np.linalg.svd(A, full_matrices=False)

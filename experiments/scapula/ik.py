@@ -42,6 +42,7 @@ def fit(model, frames):
     shift[2] = 0  # retain true palm-to-palm width about torso midline
     for fr in frames:
         target = fr["retract"]
+        defaults[9] = coords[9].getDefaultValue() + np.deg2rad(fr.get("elevation_shift", 0))
         offset(brentq(offset, -25, 30))
         S, E, W, G = np.asarray(fr["points"])
         _, _, _, bar = neutral[fr["phase"]] + shift

@@ -1,0 +1,72 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MotionLab · 卧推中的胸小肌代偿</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4ee;color:#163332;font:15px/1.55 system-ui,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}main{max-width:1024px;margin:auto;padding:30px 18px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #bbc8bf;padding-bottom:13px}header b{font-size:20px;letter-spacing:-.7px}header b i{color:#da5429}small,p,label{color:#516761}small{font-size:13px}h1{font-size:clamp(24px,4.2vw,36px);letter-spacing:-1px;line-height:1.2;margin:28px 0 10px}p{margin:8px 0 14px}h2{font-size:18px;margin:0}section,details{padding:20px;background:#fff;border:1px solid #dce3db;border-radius:15px;margin:14px 0}label{display:grid;gap:4px;flex:1;font-size:13px}
+select,button{background:white;border:1px solid #ccd7ce;font:inherit;color:#183635;border-radius:8px;cursor:pointer;padding:8px}select{font-size:15px;width:100%}button:hover{background:#ebf3ec}button:focus-visible,select:focus-visible{outline:2px solid #e18659}
+#controls{display:grid;grid-template-columns:1fr 2fr 1fr;gap:10px}select:disabled{opacity:.65;background:#f4f7f3;cursor:default}
+#plot{display:grid;grid-template-columns:repeat(8,1fr);margin:14px 0 8px;gap:4px}.bar{padding:8px 0 4px;border-color:transparent;background:linear-gradient(#ecf1ed 1px,transparent 1px) 0 8px/100% 36px;font-size:13px}.bar[aria-pressed=true]{background:#fcf1e4;border-color:#f2b791}.sticks{display:flex;height:112px;align-items:flex-end;justify-content:center;gap:3px;border-bottom:1px solid #c9d4cc;margin-bottom:5px}.sticks i{display:block;width:25%;max-width:18px;border-radius:3px 3px 0 0}i.a{background:#197b73}i.b{background:#e56133}.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 5px 0 12px}.legend i:first-child{margin-left:0}
+#reading{padding:10px 14px;border-radius:9px;background:#edf4ef;margin-top:12px;font-size:14px}#cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}#cards section{margin:0}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:9px 0;text-align:right;border-bottom:1px solid #edf1ee}td:first-child,th:first-child{text-align:left}th{font-size:13px}th:nth-child(2){color:#197b73}th:last-child{color:#b84720}summary{cursor:pointer;font-weight:bold}.value{font-size:clamp(20px,3vw,29px);margin:4px 0;font-weight:650;letter-spacing:-.7px}.value b{color:#be471e}.note{font-size:13px}.controls{margin-top:18px}.tip{color:#72542b;background:#fff0d6;padding:4px 8px;border-radius:6px}.diag{margin:14px 0 2px;border-top:1px solid #dce3db;padding-top:12px}.num{color:#197b73;margin-right:8px;font:600 14px monospace}footer{padding:0 4px 16px}
+@media(max-width:690px){main{padding:16px 10px}section,details{padding:14px}#cards{grid-template-columns:1fr}#controls{grid-template-columns:1fr 1fr}#controls label:nth-child(2){grid-row:2;grid-column:span 2}.bar{font-size:11px}#plot{gap:0}h2{font-size:16px}table{font-size:13px}header{gap:4px}small{font-size:12px}}
+</style><main>
+<header><b>Motion<i>Lab</i></b><small>卧推实验 04　 /　右肩准静态模拟</small></header>
+<h1>后缩受限，胸小肌会多出力吗？</h1>
+<p>点击柱形对比推起的不同瞬间。先看 82%，再看相邻的 78%，胸小肌的变化会反过来。</p>
+<div id="controls">
+<label>杠铃总重<select id="mass"><option>16 kg</option><option>32 kg</option><option selected>40 kg</option></select></label>
+<label>对照方式<select id="mode"><option value="0">自动选轨迹 · 后缩上限 0°</option><option value="5">自动选轨迹 · 后缩上限 5°</option><option value="fixed">固定姿态 · 手动选择</option></select></label>
+<label>肩胛升降输入偏移<select id="elev"><option value="-5">−5°</option><option value="0">0°</option><option value="5">+5°</option></select></label>
+</div>
+<div id="manual" hidden><label>对照组后缩角度，负值为前伸<select id="angle"></select></label></div>
+<section><div class="row"><h2>胸小肌主动张力 · N</h2><small class="legend" id="legend"></small></div>
+<div id="plot"></div><small>横轴为完整动作周期的采样时点，按次序等距显示。柱高范围为 0 至 90 N。</small>
+<div id="reading" aria-live="polite"></div></section>
+<div id="cards"><section><h2><span class="num">01</span><span id="stage"></span> · 同一杠铃位置</h2><table id="measures"></table><p class="note">主动力矩 = 各束主动张力 × 对应水平内收力臂，再求和。容量按三束满激活计算，不保证同时满足关节平衡。</p></section>
+<section><h2><span class="num">02</span>固定对照姿态，重新分配出力</h2><p id="task"></p><small>胸小肌主动张力 · N</small><div id="answer" class="value"></div><small id="effort"></small><div id="assist" class="diag"></div></section></div>
+<section><h2><span class="num">03</span>这个结果有多稳定？</h2><p id="sense"></p><small>去掉盂肱反力方向限制只用于检查模型敏感性。胸小肌在该模型中不跨盂肱关节，不能直接提供胸大肌的水平内收力矩。</small></section>
+<details><summary>查看力臂、肌力容量与数值误差</summary><table id="arms"></table><p class="note">有效力臂由 OpenSim 肌肉路径计算，并用肌腱肌肉单元的长度差分复核。每束容量用相应姿态下的单位激活主动张力乘以有效力臂。</p></details>
+<details><summary>实验边界与数据导出</summary><p>648 组数据来自 3 档杠铃重量、8 个推起时点、9 档后缩和 3 档升降输入。握距 76 cm，双手均分竖直负荷。未模拟惯性、凳面与肩胛接触、疲劳或疼痛。所有数值均为通用右肩模型估计。</p><p>自动模式最小化 8 帧各 33 束肌肉的激活平方和，相邻帧后缩变化最多 2.5°，升降输入变化最多 5°。全部选中轨迹都在升降输入下界，切换固定姿态可以检查结果对这项假设的敏感性。升降输入在模型装配前施加，与最终坐标有差异。</p><p>两种干预都以同一升降输入、同帧后缩 10° 为参照。自动轨迹有时选到 7.5°，届时目标会与蓝绿色柱对应的姿态不同。40 组强制匹配无可行解，保留空值。数据只用于机制探索。</p><button id="csv">导出 648 组 CSV</button></details>
+<footer><small>MotionLab　 /　OpenSim · TSM_Ajay2019 · RMR　 /　离线实验数据</small></footer></main>
+<script>
+const [grid,chosen,arms]=/*DATA*/;
+const $=id=>document.getElementById(id), f=(n,d=2)=>n==null?'—':n.toFixed(d), pct=t=>Math.round(100*t)+'%';
+let index=5;
+$('angle').innerHTML=[-10,-7.5,-5,-2.5,0,2.5,5,7.5].map(n=>'<option value="'+n+'" '+(n===0?'selected':'')+'>'+n+'°</option>').join('');
+function render(){
+ const kg=parseInt($('mass').value),fixed=$('mode').value==='fixed',cap=+$('mode').value,shift=+$('elev').value;
+ $('manual').hidden=!fixed;$('elev').disabled=!fixed;
+ if(!fixed)$('elev').value='-5';
+ const series=(a)=> (fixed?grid:chosen).filter(r=>r.kg===kg&&(fixed?r.shift===shift&&r.retract===a:r.cap===a)).sort((a,b)=>a.t-b.t);
+ const A=series(10),B=series(fixed?+$('angle').value:cap),a=A[index],b=B[index];
+ const peak=x=>Math.max(...x.map(r=>r.base_pm_N));
+ $('legend').innerHTML='<i class="a"></i>参考 '+(fixed?'10°':'上限 10°')+'<i class="b"></i>对照 '+(fixed?b.retract+'°':'上限 '+cap+'°');
+ $('plot').innerHTML=A.map((v,i)=>'<button class="bar" aria-pressed="'+(i===index)+'" title="'+f(v.base_pm_N)+' → '+f(B[i].base_pm_N)+' N"><span class="sticks"><i class="a" style="height:'+100*v.base_pm_N/90+'%"></i><i class="b" style="height:'+100*B[i].base_pm_N/90+'%"></i></span>'+pct(v.t)+'</button>').join('');
+ [...$('plot').children].forEach((el,i)=>el.onclick=()=>{index=i;render();$('plot').children[i].focus({preventScroll:true})});
+ const change=(key,unit)=>{let d=b[key]-a[key];return Math.abs(d)<.005?'基本不变':(d>0?'增加 ':'减少 ')+f(Math.abs(d))+' '+unit};
+ $('reading').textContent=pct(b.t)+' 时，胸大肌主动水平内收力矩'+change('base_pec_Nm','N·m')+'，胸小肌主动张力'+change('base_pm_N','N')+'。八帧胸小肌峰值为 '+f(peak(A))+' → '+f(peak(B))+' N。';
+ $('stage').textContent=pct(b.t);
+ const table=(rows)=>'<tr><th>指标</th><th>参考</th><th>对照</th></tr>'+rows.map(([name,x,y])=>'<tr><td>'+name+'</td><td>'+f(x)+'</td><td>'+f(y)+'</td></tr>').join('');
+ $('measures').innerHTML=table([['肩胛后缩 °','retract'],['装配后升降 °','elevation'],['胸大肌力矩容量 N·m','capacity'],['胸大肌主动力矩 N·m','base_pec_Nm'],['胸小肌主动张力 N','base_pm_N']].map(([n,k])=>[n,a[k],b[k]]));
+ $('task').textContent='让胸大肌自己达到同帧后缩 10° 的力矩目标 '+f(b.target_Nm)+' N·m。只约束胸大肌，不指定胸小肌张力。';
+ $('answer').innerHTML=f(b.base_pm_N)+' → <b>'+(b.matched_pm_N==null?'无可行解':f(b.matched_pm_N))+'</b>';
+ $('effort').textContent=b.matched_cost==null?'当前姿态和肌力约束无法同时满足目标。':'33 束肌肉的激活平方和从 '+f(b.base_cost,3)+' 变为 '+f(b.matched_cost,3)+'。';
+ $('assist').textContent='换一种干预，只用虚拟力矩弥补各束单位激活的力矩劣势。本帧辅助 '+f(b.base_restored_assist_Nm)+' N·m，胸小肌为 '+f(b.base_restored_pm_N)+' N。';
+ $('sense').textContent='保留相同的两个姿态，去掉盂肱关节稳定约束，胸小肌张力为 '+f(a.no_cone_pm_N)+' → '+f(b.no_cone_pm_N)+' N。原约束下为 '+f(a.base_pm_N)+' → '+f(b.base_pm_N)+' N。';
+ const geom=r=>arms.find(u=>r.t===u.t&&u.retract===r.retract&&u.shift===r.shift);
+ const armRows=[];
+ for(let [n,k] of [['锁骨束','Clavicle_S'],['胸肋中束','Thorax_M'],['胸肋下束','Thorax_I']]){
+  for(let [suffix,title] of [['_mm','力臂 mm'],['_active_limit_N','单位激活张力 N']]){
+   const key='PectoralisMajor'+k+suffix;
+   armRows.push([n+title,geom(a)[key],geom(b)[key]]);
+  }
+ }
+ $('arms').innerHTML=table([...armRows,['最大差分误差 mm',geom(a).max_difference_mm,geom(b).max_difference_mm]]);
+}
+document.querySelectorAll('select').forEach(el=>el.onchange=render);
+$('csv').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([[Object.keys(grid[0]).join(','),...grid.map(r=>Object.values(r).join(','))].join('\n')],{type:'text/csv'}));
+ const link=document.createElement('a');link.href=url;link.download='choice_grid.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+render();
+</script></html>
