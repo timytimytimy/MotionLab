@@ -2,14 +2,17 @@ import { barSize } from './dimensions.js'
 import { categories, studies } from './muscles.js'
 import { makeAnalysis } from './analysis.js'
 import { makeView } from './scene.js'
-import { sides } from './solver.js'
+import { distance } from '../../core/frame.js'
+const sides=['l','r']
 
-export function mount({ $, all, active, base, motion, draw, jump, edit }) {
+export function mount({ $, all, active, base, motion, draw, jump, edit, createView=makeView, avatarFactory, body }) {
   const vis={alignment:true,bench:true,bar:true,path:false,elbow:false}
   const groups=new Set([0,1,2])
   let mode='muscles', cam='iso', study='retraction', previous=null
-  const scene=makeView($('canvas'),()=>active('[data-cam]',()=>false),motion.createModel)
-  const analysis=makeAnalysis(scene,vis,base,draw,jump)
+  const model=motion.createModel(body)
+  const scene=createView($('canvas'),()=>active('[data-cam]',()=>false),avatarFactory)
+  let pathKey,elbows
+  const analysis=makeAnalysis(model,vis,base,draw,jump)
   const names = categories.map((c) => c.title),
     colors = categories.map((c) => c.color)
   const dot = (i) => `<i style="--dot:${colors[i]}"></i>`
@@ -42,7 +45,7 @@ export function mount({ $, all, active, base, motion, draw, jump, edit }) {
   function sync(p,side) {
     active('[data-follow]',b=>(b.dataset.follow==='yes')===p.follow)
     const editSides=side==='both'?sides:[side]
-    const off=editSides.some(s=>!scene?.gripAligned(p[s].palm))
+    const off=editSides.some(s=>!model.gripAligned(p[s].palm))
     $('#wristNote').textContent=off?'当前角度超出自动搜索的握杠对齐范围，仅作演示。':'侧面看，0° 为手背与前臂对齐。'
     $('#wristNote').classList.toggle('off',off)
   }
@@ -81,11 +84,16 @@ export function mount({ $, all, active, base, motion, draw, jump, edit }) {
       mark.classList.toggle('selected', side === s)
     }
     analysis.prepare(p)
-    const pose = scene.update(p, t, vis)
+    if (vis.elbow && pathKey!==JSON.stringify(p)) {
+      pathKey=JSON.stringify(p)
+      elbows=model.elbowPath(p)
+    }
+    const pose = model.solve(p,t,{massKg:analysis.kg})
+    scene.update(pose,vis,elbows)
     analysis.render(pose, t)
     const indexDistance=cm(pose.indexSpan)
-    $('#shoulderSpan').textContent=cm(pose.l.S.distanceTo(pose.r.S))
-    $('#handSpans').textContent=cm(pose.l.G.distanceTo(pose.r.G))+' / '+indexDistance
+    $('#shoulderSpan').textContent=cm(distance(pose.l.S,pose.r.S))
+    $('#handSpans').textContent=cm(distance(pose.l.G,pose.r.G))+' / '+indexDistance
     $('#indexReadout').textContent='食指间距约 '+indexDistance+' cm · 力环间距 81 cm'
     for (const [key] of rows)
       for (const s of sides)
@@ -160,7 +168,7 @@ export function mount({ $, all, active, base, motion, draw, jump, edit }) {
     scene.setView(cam)
     active('[data-cam]', (b) => b.dataset.cam === cam)
   }
-  dimensions(scene.dimensions)
+  dimensions(model.dimensions)
   paint()
   return {
     sync,render,resize:scene.resize,

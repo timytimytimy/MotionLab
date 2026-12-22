@@ -58,3 +58,9 @@ export function highlight(name, arm, depth, t) {
       (t > 0.56 ? Math.sin(((t - 0.56) * Math.PI) / 0.44) ** 2 : depth * 0.4)
   )
 }
+
+// All other selected muscles use the same phase-dependent emphasis.
+const special = [...new Set(Object.values(studies).flatMap(s=>s.muscles))]
+export function muscleHighlights(arm,k,t){
+  return Object.fromEntries(['default',...special].map(name=>[name,highlight(name,arm,k,t)]))
+}

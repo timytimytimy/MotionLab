@@ -25,7 +25,7 @@ function applyFibers(geo, material, cells) {
   material.roughness=.5
 }
 export function anatomy(scene, asset, rig, {
-  groupFor=()=>-1, categories=[], studyColor=()=>null, highlight=()=>0,
+  groupFor=()=>-1, categories=[], studyColor=()=>null,
   boneTint=()=>null
 }={}) {
   const { gltf, buffer, offset } = asset
@@ -154,11 +154,12 @@ export function anatomy(scene, asset, rig, {
       c.needsUpdate = true
     }
   }
-  layers.animate = (pose, t) => {
+  layers.animate = (frame) => {
     if (!meshes.muscles.visible) return
     const c = meshes.muscles.geometry.attributes.color
     for (const b of batches) {
-      const strength = highlight(b.base, pose[b.side], pose.k, t)
+      const values = frame.highlights[b.side]
+      const strength = values?.[b.base] ?? values?.default ?? 0
       const { r, g, b: blue } = b.tint
       const red = r * (.92 + .34 * strength),
         green = g*1.14 + 0.105 * (1 - strength),

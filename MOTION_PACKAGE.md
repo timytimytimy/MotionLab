@@ -2,7 +2,7 @@
 
 ## 先运行，再扩展
 
-双击 `dist/index.html` 即可离线体验。开发包另外附带屈肘示例，可从顶部菜单切换。各动作页面包含自己需要的模型与脚本，切换时整页载入。公开版默认仅含杠铃卧推。
+双击 `dist/index.html` 即可离线体验。开发包另外附带屈肘示例，可从顶部菜单切换。各动作页面包含自己需要的模型与脚本，切换时整页载入。
 
 开发使用 Node.js 24 和 npm。在项目根目录运行以下命令。第一次安装依赖需要联网。
 
@@ -40,7 +40,7 @@ npm test
 | initial、menu、presets | 默认预设 ID、分组列表和按 ID 索引的名称与提示。菜单组含 ids 和可选 label。保留 custom 用于最近一次编辑 |
 | makePreset(key, custom) | 每次返回独立的新参数对象，不能修改预设或传入的 custom |
 | validate(data) | 校验完整存档，返回新的参数对象。缺项、单位、范围和旧字段迁移由包负责，失败抛出 Error |
-| createModel(asset) | 返回包含 solve(parameters, t) 的模型。t 取 0 到 1。每帧可直接定位，返回值由包定义。模型和渲染器可独立测试 |
+| createModel(body?) | 默认从独立人体配置创建模型。solve(parameters, t) 返回标准姿态帧和动作专有字段 |
 | legacy、notice、readExtra | 可选。声明接受的历史版本及存储键、迁移提示和额外数据校验。卧推通过 readExtra 校验 massKg |
 | analysis、search | 可选的包专属分析工具和离线结果。卧推的重力力矩模型不能直接当作其他动作的算法 |
 
@@ -60,7 +60,7 @@ npm test
 | index.js、editor.js | 参数结构、入口和动作视图 |
 | solver.js、wrist.js | 肩胛、肩、肘、腕运动学，双手共杠与落点约束 |
 | dimensions.js、scene.js、muscles.js | 尺寸、器械、机位、肌群示意 |
-| presets.js、optimize.mjs、optimum.json | 预设、离线搜索、结果。运行 npm run optimize 后重新构建 |
+| presets.js、optimize.mjs、optimum.json | 预设、离线搜索入口与发布结果 |
 | moments.js、analysis.js | 单侧外力矩、全程采样、曲线与底部对照 |
 
 ### 不打开网页，直接算卧推的一帧
@@ -68,19 +68,74 @@ npm test
 在项目根目录以 Node.js ES 模块运行。
 
 ```js
-import { readFileSync } from 'node:fs'
 import bench from './src/motions/bench/index.js'
-import { parseGLB } from './src/shared/skeleton.js'
-
-const bytes = readFileSync('assets/human-muscle-rig.glb')
-const asset = parseGLB(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length))
-const model = bench.createModel(asset)
+const model = bench.createModel()
 const params = bench.makePreset(bench.initial)
 const pose = model.solve(params, 0.51)
-console.log(pose.l.inner, bench.analysis.moments(pose.l, 100))
+console.log(pose.l.inner, pose.moments.l)
 ```
 
 默认左肘内角约 63.3°。力矩按肩、肘、腕输出，单位 N·m。数值只描述杠铃重力外力矩，无法用于判断关节内部压力。
+
+## 如何更换人体模型或渲染器
+
+v1.0 复用 human-muscle-rig 的骨架定义。求解器内部仍用 Three.js 的数学类型和骨骼树，外部调用只需要处理普通数据。模型与场景各自拥有一份骨架。修改显示骨架、机位和材质不会改写求解结果。
+
+### 人体参数与坐标
+
+- `assets/body.json` 保存默认人体的局部偏移、关节轴、握点、手指参考姿态与网格测量值。它来自现有开源模型，保留来源与署名。`npm run body:extract` 会重新提取并覆盖此文件，通常无须执行。
+- `src/shared/body.js` 从局部偏移推导上臂、前臂、大腿和小腿长度。卧推和屈肘共享 `createModel().dimensions`。肩外宽来自三角肌网格，两肩关节中心距则从当前帧读取。
+- `createModel(body)` 可注入兼容的校准数据。这里只支持现有动作所需的骨名、轴和层级。修改显示尺寸不会改变骨长。任意体型编辑、网格变形和不同静止姿态的自动重定向尚未实现。
+- 坐标为右手系，长度单位米。+X 指人体左侧，+Y 向上，卧推时 +Z 朝脚。进度 `t` 归一化到 0–1。向其他引擎传输时，由接收端统一转换坐标轴、手性、长度和旋转。
+
+### 姿态帧 motionlab.frame/1
+
+`model.solve(p,t,{massKg:100})` 输出独立快照，可用 JSON 往返。这个接口与保存用户方案的 `motionlab.bench/2` 分开版本管理。旧版调用 `createModel(parseGLB(...))` 仍接受原始模型。若旧脚本依赖 `model.bones`、`model.arms` 或向量的 `.clone()`，需改用下表中的数值字段，或在内部测试中直接使用 `createRig`。
+
+| 字段 | 约定 |
+|---|---|
+| schema、motionId、bodyId、t | 帧协议、动作、人体配置和当前进度 |
+| joints[name] | parent 是父骨名。position 是相对父骨的位置，rotation 是相对父骨的四元数 [x,y,z,w]。两者都是完整局部变换，根骨在世界空间。world 是关节世界坐标 [x,y,z] |
+| equipment.bar | 卧推杠铃世界位置、旋转、尺寸、目标底部高度与总质量 |
+| l、r | 卧推肩 S、肘 E、腕 W、握点 G、中指掌指关节 M 是世界坐标对象 {x,y,z}。角度单位为度 |
+| moments.l、moments.r | 卧推左右侧肩肘腕的重力外力矩，单位 N·m |
+| highlights.l、highlights.r | 肌群教学强调系数，按名称查找，未命中用 default。颜色由显示端选择，不代表肌肉受力 |
+| angle | 屈肘示例的旋转角，单位为度 |
+
+仅采样关节轨迹时用 `model.geometry(p,t)`。它跳过完整关节帧和着色信息，不可传给渲染器。
+
+### 三种接入方式
+
+1. **只换外观**。给 `start(motion,mount,{avatarFactory})` 传入工厂。工厂接收 Three.js 场景和可选着色规则，返回 `{layers(mode,groups,study),update(frame)}`。参考 `src/shared/avatar.js`。同层级、同局部坐标和同绑定姿态的骨架可用 `bindPose(target,{目标骨名:源骨名})`，未列出的骨骼同名匹配。适配其他拓扑、绑定姿态、蒙皮权重和肌肉分区时需要专用映射。新模型的肌腱细节需由模型或材质提供。
+2. **换整个网页视图**。给 `start(motion,mount,{createView})` 注入 `createView(canvas,onCamera,avatarFactory)`。卧推视图实现 `update(frame,vis,elbows)`、`layers(mode,groups,study)`、`resize()`、`setView(id)`、`zoom(factor)`。elbows 是可选的 101 个左右肘坐标对。默认编辑器已处理采样和缓存。屈肘示例只需要 update、layers、resize。
+3. **独立应用**。只导入动作包，在 JS 端求解，传输姿态帧给接收端。原生引擎需要数据通道或离线帧文件及接收适配器。当前没有内置 Unity 或 UE5 插件。
+
+下面的例子在项目根目录运行，使用同一帧绘制 SVG 火柴人。SVG 模块不导入 Three.js，不需要浏览器或人体网格。
+
+```sh
+node --input-type=module <<'JS'
+import { writeFileSync } from 'node:fs'
+import bench from './src/motions/bench/index.js'
+import { stickFigure } from './examples/stick-figure.js'
+const frame = bench.createModel().solve(bench.makePreset('optimal'), 0.51)
+const wire = JSON.stringify(frame)
+writeFileSync('bench-frame.json', wire)
+writeFileSync('bench-frame.svg', stickFigure(JSON.parse(wire)))
+JS
+```
+
+## 复用搜索器
+
+`src/core/search.js` 接受整数网格 axes、候选计算 evaluate、目标集 objectives、每个目标的候选中心数 seeds 和细搜轮数 rounds。每个轴提供 min、max、粗步长 step 和细步长 fine（默认 1）。小数先换成整数刻度。evaluate 收到循环复用的参数对象，必须返回独立结果或 null。每个目标返回按字典序最小化的数字数组或 null。没有可行解的目标返回 null。粗筛阶段完全遗漏的区域可能不会进入精搜。
+
+卧推只在 `src/motions/bench/search.js` 定义动作特有的约束、峰值评分和完整骨架复核。新动作可以复用 `search(config,{mode:'fast'})` 与 `search(config,{mode:'full'})`，无需沿用上肢的几何与受力假设。
+
+| 命令 | 用途 | 更新默认值 |
+|---|---|---|
+| `npm run optimize` | 粗搜和两轮局部精搜，打印候选及结果 | 否 |
+| `npm run optimize:full` | 穷举当前整数网格，复核三组方案 | 否 |
+| `npm run optimize:publish` | 全量复核后写入本地 optimum.json。随后运行测试和构建，命令本身不部署 | 是 |
+
 
 ## 存档与测试
 

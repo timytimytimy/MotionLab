@@ -28,7 +28,7 @@ function icon(key) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" width="${solid ? 19 : 17}" height="${solid ? 19 : 17}" fill="${solid ? 'currentColor' : 'none'}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8"><path d="${paths[key]}"/></svg>`
 }
 
-export function start(motion,mount) {
+export function start(motion,mount,{body,createView,avatarFactory}={}) {
   all('[data-i]').forEach((el) =>
     el.insertAdjacentHTML('afterbegin', icon(el.dataset.i)),
   )
@@ -294,7 +294,7 @@ export function start(motion,mount) {
 
   try{
     markPreset(initial)
-    view=mount({$,all,active,motion,base,draw,jump,edit,toast})
+    view=mount({body,createView,avatarFactory,$,all,active,motion,base,draw,jump,edit,toast})
     controls()
     play(false)
     draw()

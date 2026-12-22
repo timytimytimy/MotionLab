@@ -1,14 +1,23 @@
-import bytes from '../../../assets/human-muscle-rig.glb'
-import {parseGLB} from '../../shared/skeleton.js'
-import {createStage,anatomy} from '../../shared/anatomy.js'
+import {createAvatar} from '../../shared/avatar.js'
+import {createStage} from '../../shared/anatomy.js'
 
-export function mount({$,motion}){
-  const canvas=$('canvas')
-  const asset=parseGLB(bytes.buffer)
-  const model=motion.createModel(asset)
+export function mount({$,motion,body,avatarFactory,createView=makeView}){
+  const model=motion.createModel(body)
+  const view=createView($('canvas'),()=>{},avatarFactory)
+  view.layers('bones',[])
+  return {
+    resize:view.resize,
+    render(p,t){
+      const pose=model.solve(p,t)
+      $('#angleNow').textContent=pose.angle.toFixed(1)+'°'
+      view.update(pose)
+    }
+  }
+}
+
+function makeView(canvas,onCamera,avatarFactory=createAvatar){
   const {scene,cam,renderer}=createStage(canvas)
-  const layers=anatomy(scene,asset,model)
-  layers('bones',[])
+  const avatar=avatarFactory(scene)
   cam.position.set(2.8,1.1,1.65)
   cam.lookAt(0,.90,.12)
   function resize(){
@@ -21,10 +30,9 @@ export function mount({$,motion}){
   }
   new ResizeObserver(resize).observe(canvas)
   return {
-    resize,
-    render(p,t){
-      const pose=model.solve(p,t)
-      $('#angleNow').textContent=pose.angle.toFixed(1)+'°'
+    layers:avatar.layers,resize,
+    update(frame){
+      avatar.update(frame)
       renderer.render(scene,cam)
     }
   }

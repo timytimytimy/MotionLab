@@ -1,5 +1,6 @@
 import { defineMotion } from '../../core/motion.js'
-import { createRig, ranges, version, legacyVersion, validate } from './solver.js'
+import { createModel } from './model.js'
+import { ranges, version, legacyVersion, validate } from './solver.js'
 import { presets, makePreset } from './presets.js'
 import { readMass, moments, sampleCycle } from './moments.js'
 import optimum from './optimum.json' with { type:'json' }
@@ -45,7 +46,7 @@ export default defineMotion({
     {label:'动作示例',ids:['narrow','wide','wrist','open','tucked','shrug']},
     {label:'肩胛对照',ids:['still','diff']}
   ],
-  validate,createModel:createRig,
+  validate,createModel,
   legacy:{versions:[version,legacyVersion],storage:['motionlab.last-custom.2','motionlab.last-custom.1']},
   notice:data=>data.version===legacyVersion?'旧版手掌倾角已改用腕背伸 15°':null,
   readExtra:data=>({massKg:readMass(data.massKg)}),

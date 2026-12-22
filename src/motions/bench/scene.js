@@ -1,12 +1,11 @@
-import { barSize,bodyDimensions } from './dimensions.js'
-import { anatomy, createStage } from '../../shared/anatomy.js'
+import { barSize } from './dimensions.js'
+import { createStage } from '../../shared/anatomy.js'
 import { colors } from './moments.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { V, parseGLB, rad } from './solver.js'
-import meta from '../../../assets/human-muscle-rig.json' with { type: 'json' }
-import bytes from '../../../assets/human-muscle-rig.glb'
-import { categories, groupFor, studyColor, highlight } from './muscles.js'
+import {createAvatar} from '../../shared/avatar.js'
+import { categories, groupFor, studyColor } from './muscles.js'
+const V=(...xyz)=>new T.Vector3(...xyz),rad=Math.PI/180
 function add(group, geo, mat, x, y, z) {
   const mesh = new T.Mesh(geo, mat)
   mesh.position.set(x, y, z)
@@ -159,11 +158,9 @@ export const cameras = {
   above: [-90, 90, 3.65, 0.125, 0.32],
   back: [180, -90, 0.88, 0.1, 0.035],
 }
-export function makeView(canvas, onCamera, createModel) {
+export function makeView(canvas, onCamera, avatarFactory=createAvatar) {
   const {scene,cam,renderer}=createStage(canvas)
-  const asset = parseGLB(bytes.buffer),
-    rig = createModel(asset),
-    layers = anatomy(scene, asset, rig, {categories,groupFor,studyColor,highlight,
+  const avatar = avatarFactory(scene, {categories,groupFor,studyColor,
       boneTint:(base,mode)=>base==='scapula'&&mode==='bones'?'#ff762d':null}),
     gear = equipment(scene)
   // Draw the moment arm from the selected joint to the vertical load line.
@@ -215,7 +212,7 @@ export function makeView(canvas, onCamera, createModel) {
     ink.color.set(colors[vis.joint])
     anchor.position.copy(A)
     rod.position.lerpVectors(A, B, 0.5)
-    rod.scale.y = A.distanceTo(B)
+    rod.scale.y = B.distanceTo(A)
     rod.visible = rod.scale.y > 1e-6
     if (rod.visible)
       rod.quaternion.setFromUnitVectors(
@@ -228,7 +225,7 @@ export function makeView(canvas, onCamera, createModel) {
     plumb.computeLineDistances()
   }
   const elbowPath = new T.Group()
-  let traceKey = ''
+  let lastPath
   for (let i = 0; i < 2; i++) {
     const path = new T.Line(
       new T.BufferGeometry().setFromPoints(
@@ -276,7 +273,7 @@ export function makeView(canvas, onCamera, createModel) {
     const v=P=>height*(.5-(P.y-camera[3]-offsetY)/h)
     const xy=P=>u(P)+' '+v(P)
     const line=(id,P,Q)=>document.getElementById(id).setAttribute('d','M'+xy(P)+' L'+xy(Q))
-    line('continuation',W,W.clone().addScaledVector(W.clone().sub(E),.54))
+    line('continuation',W,V().copy(W).addScaledVector(V().copy(W).sub(E),.54))
     line('forearm',E,W)
     line('handAxis',W,M)
     const joint=document.getElementById('wristMark')
@@ -337,11 +334,12 @@ export function makeView(canvas, onCamera, createModel) {
     wristOverlay(w,h)
     renderer.render(scene, cam)
     showAlignment(w,h)
-    for (const a of rig.arms) {
-      const el = document.getElementById('mark-' + a.side)
-      if (el.hidden || !a.S) continue
-      const anchor = a.S.clone()
-        .add(V(a.s * 0.036, 0, -0.068))
+    if (!latest) return
+    for (const side of ['l','r']) {
+      const el = document.getElementById('mark-' + side)
+      if (el.hidden) continue
+      const anchor = V().copy(latest[side].S)
+        .add(V((side==='l'?1:-1) * 0.036, 0, -0.068))
         .project(cam)
       el.style.transform =
         'translate(-50%,-50%) translate(' +
@@ -408,51 +406,34 @@ export function makeView(canvas, onCamera, createModel) {
     canvas.onpointerup =
     canvas.onpointercancel =
       (e) => points.delete(e.pointerId)
-  function update(p, t, vis) {
+  function update(pose,vis,elbows) {
     elbowPath.visible = vis.elbow
-    if (vis.elbow && traceKey !== JSON.stringify(p)) {
-      traceKey = JSON.stringify(p)
-      const points = Array.from({ length: 101 }, (_, i) =>
-        rig.solve(p, i / 100, true),
-      )
-      elbowPath.children.forEach((line, i) =>
-        line.geometry.setFromPoints(points.map((q) => q[i ? 'r' : 'l'].E)),
-      )
+    if (vis.elbow && lastPath !== elbows) {
+      lastPath = elbows
+      elbowPath.children.forEach((line,i) =>
+        line.geometry.setFromPoints(elbows.map(pair=>pair[i])))
     }
-    const pose = rig.solve(p, t)
     latest=pose
     showSide=vis.arm
     guideOn=vis.alignment
-    layers.animate(pose, t)
-    pose.indexSpan=Math.abs(rig.bones.index_02_l.matrixWorld.elements[12]-rig.bones.index_02_r.matrixWorld.elements[12])
+    avatar.update(pose)
+    const bar=pose.equipment.bar
     updateLever(pose, vis)
     gear.bench.visible = vis.bench
     gear.bar.visible = vis.bar
     trace.visible = vis.path
-    gear.bar.position.set(0, pose.y, pose.z)
+    gear.bar.position.fromArray(bar.position)
+    gear.bar.quaternion.fromArray(bar.rotation)
     if (trace.visible)
       trace.children.forEach((line, i) => {
         const x = (i ? 1 : -1) * 0.456
         line.geometry.setFromPoints([
           V(x, pose.top, 0),
-          V(x, 0.259 + p.stop * 0.01, pose.contact),
+          V(x, bar.bottomY, pose.contact),
         ])
         line.computeLineDistances()
       })
     render()
-    return pose
   }
-  return {
-    dimensions:bodyDimensions(asset,rig,meta),
-    gripAligned:angle=>{
-      const {phase,h}=rig.arms[0].calibration
-      return Math.abs(h*Math.sin(phase-angle*rad))<=barSize.shaft/2
-    },
-    setView,
-    zoom,
-    update,
-    layers,
-    resize,
-    geometry: (p, t) => rig.solve(p, t, true),
-  }
+  return {setView,zoom,update,layers:avatar.layers,resize}
 }

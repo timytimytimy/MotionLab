@@ -3,7 +3,7 @@ export { parseGLB }
 import { calibrate, wristConfig, maxHeight, linkage } from './wrist.js'
 // SI units, +X anatomical left, +Y up, +Z feet. Joint axes live in the rig bind frame.
 import { Vector3, Quaternion, Matrix4 } from 'three'
-import meta from '../../../assets/human-muscle-rig.json' with { type: 'json' }
+import {bodyProfile} from '../../shared/body.js'
 export const V = (...p) => new Vector3(...p),
   Q = () => new Quaternion(),
   rad = Math.PI / 180
@@ -11,7 +11,6 @@ const rot = (axis, deg) => Q().setFromAxisAngle(axis, deg * rad),
   world = (b) => b.getWorldPosition(V())
 const delta = (a, b) => b.clone().sub(a),
   orientation = (b) => b.getWorldQuaternion(Q())
-const joint = Object.fromEntries(meta.joints.map((o) => [o.name, o]))
 export const sides = ['l', 'r'],
   defaults = () => ({
     follow: false,
@@ -87,7 +86,7 @@ function align(a, b, u, v) {
 function setWorld(b, q) {
   b.quaternion.copy(orientation(b.parent).invert().multiply(q))
 }
-function ease(bones, base, side) {
+function ease(joint, bones, base, side) {
   for (let i = 1; i <= 2; i++) {
     const b = bones[base + '_ease' + i + '_' + side]
     if (b)
@@ -96,15 +95,17 @@ function ease(bones, base, side) {
         .slerp(bones[base + '_' + side].quaternion, joint[b.name].ease.share)
   }
 }
-export function createRig(asset) {
-  const {bones,root,skeleton}=createSkeleton(asset)
+export function createRig(source) {
+  const body = bodyProfile(source)
+  const joint = body.axes
+  const {bones,root,skeleton}=createSkeleton(body)
   root.quaternion.setFromAxisAngle(V(1, 0, 0), -Math.PI / 2)
   root.position.set(0, 0.025, 1.315096)
   const arms = []
   for (const side of sides) {
     const s = side === 'l' ? 1 : -1,
       get = (id) => bones[id + '_' + side]
-    for (const [name, q] of Object.entries(meta.poses.ring_hang.rotations))
+    for (const [name, q] of Object.entries(body.fingers))
       if (/^(index|middle|ring|little|thumb)_/.test(name))
         bones[name].quaternion.fromArray(q).normalize()
     const thigh = get('thigh'),
@@ -121,7 +122,7 @@ export function createRig(asset) {
       align(foot.position, V(0, 0, 1), ankleDir, V(s * 0.25, 0, 1)),
     )
     setWorld(foot, rot(V(0, 1, 0), s * 16))
-    for (const n of ['thigh', 'shin']) ease(bones, n, side)
+    for (const n of ['thigh', 'shin']) ease(joint, bones, n, side)
     const scap = get('scapula'),
       upper = get('upper_arm'),
       fore = get('forearm'),
@@ -131,7 +132,7 @@ export function createRig(asset) {
     const lower = radius.position.clone().add(hand.position)
     const handQ = rot(V(0, 0, 1), 180 - s * 12)
     const gripOffset = V(
-      ...meta.anchors['palm_' + side].offset,
+      ...body.palms[side],
     ).applyQuaternion(handQ)
     const restTip = V(s * 0.14349, 1.345919, 0.066715)
     const scapTip = restTip.clone().sub(V(...joint[scap.name].position)),
@@ -257,10 +258,10 @@ export function createRig(asset) {
         a.radius.quaternion.fromArray(
           a.radius.quaternion.toArray().map((v) => -v),
         )
-      ease(bones, 'radius', side)
+      ease(joint, bones, 'radius', side)
       setWorld(hand, handQ)
-      ease(bones, 'upper_arm', side)
-      ease(bones, 'forearm', side)
+      ease(joint, bones, 'upper_arm', side)
+      ease(joint, bones, 'forearm', side)
       result[side] = {
         S,
         E,
@@ -288,5 +289,5 @@ export function createRig(asset) {
     }
     return result
   }
-  return { root, skeleton, bones, solve, arms }
+  return { root, skeleton, bones, solve, arms, body }
 }

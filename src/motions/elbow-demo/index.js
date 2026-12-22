@@ -1,6 +1,7 @@
 import {defineMotion} from '../../core/motion.js'
 import {createSkeleton} from '../../shared/skeleton.js'
-import meta from '../../../assets/human-muscle-rig.json' with {type:'json'}
+import {bodyProfile} from '../../shared/body.js'
+import {captureFrame} from '../../core/frame.js'
 import {Vector3} from 'three'
 
 const id="elbow-demo"
@@ -15,17 +16,18 @@ function validate({parameters}){
   if(!Number.isInteger(a)||a<0||a>120)throw Error('屈肘旋转角无效')
   return {angle:a}
 }
-function createModel(asset){
-  const rig=createSkeleton(asset)
-  const hinge=meta.joints.find(j=>j.name==='forearm_l').dof.flexion
+function createModel(source){
+  const body=bodyProfile(source)
+  const rig={...createSkeleton(body),body}
+  const hinge=body.axes.forearm_l.dof.flexion
   const axis=new Vector3(...hinge).normalize()
   function solve(p,t){
     const angle=p.angle*(1-Math.cos(2*Math.PI*t))/2
     rig.bones.forearm_l.quaternion.setFromAxisAngle(axis,angle*Math.PI/180)
     rig.root.updateMatrixWorld(true)
-    return {angle}
+    return {...captureFrame(rig,id,t),angle}
   }
-  return {...rig,solve}
+  return {dimensions:{...body.dimensions},solve}
 }
 export default defineMotion({
   apiVersion:1,id,name:"屈肘示例",version,duration:3,start:.25,

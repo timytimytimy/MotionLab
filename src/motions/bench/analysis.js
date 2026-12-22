@@ -10,9 +10,9 @@ import {
 } from './moments.js'
 const $ = (s) => document.querySelector(s)
 const fmt = (n) => n.toFixed(1)
-export function makeAnalysis(scene, vis, base, draw, jump) {
+export function makeAnalysis(model, vis, base, draw, jump) {
   let kg = 100,
-    initial = sampleCycle(scene.geometry, base),
+    initial = sampleCycle(model.geometry, base),
     cycle,
     key = '',
     bottom, reference, settings,
@@ -104,10 +104,10 @@ export function makeAnalysis(scene, vis, base, draw, jump) {
     const now = JSON.stringify(p)
     if (key !== now) {
       cycle =
-        now === JSON.stringify(base) ? initial : sampleCycle(scene.geometry, p)
+        now === JSON.stringify(base) ? initial : sampleCycle(model.geometry, p)
       settings={anchor:p.anchor,follow:p.follow,touch:p.touch}
-      bottom=scene.geometry(p,.5)
-      reference=scene.geometry({...p,follow:false,
+      bottom=model.solve(p,.5)
+      reference=model.geometry({...p,follow:false,
         l:{...p.l,palm:p.anchor},r:{...p.r,palm:p.anchor}},.5)
       key = now
     }
@@ -117,7 +117,7 @@ export function makeAnalysis(scene, vis, base, draw, jump) {
     const s = vis.arm,
       rows = cycle[s],
       arm = pose[s],
-      current = moments(arm, kg)
+      current = pose.moments[s]
     const next = key + s + kg
     if (next !== graphKey) {
       graphKey = next
@@ -125,9 +125,7 @@ export function makeAnalysis(scene, vis, base, draw, jump) {
         el.classList.toggle('active', s === el.dataset.arm)
         el.setAttribute('aria-pressed', String(s === el.dataset.arm))
       }
-      const arm0=bottom[s],u=arm0.E.clone().sub(arm0.S),v=arm0.W.clone().sub(arm0.E)
-      const abd=Math.atan2(Math.abs(u.x),u.z)*180/Math.PI
-      const inner=180-u.angleTo(v)*180/Math.PI
+      const arm0=bottom[s],{abduction:abd,inner}=arm0
       const actual=moments(arm0,kg),control=moments(reference[s],kg)
       $('#actualTouch').textContent='落点 '+settings.touch+' → '+fmt(bottom.contact*100)+' cm'
       $('#pathNote').textContent=settings.follow?'尽量保持双腕中点在头脚方向的位置。':'锁定落点，允许腕心前后移动。'
