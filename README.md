@@ -10,6 +10,8 @@ v1.0.0 · 2026-12-22 · Web 站点
 - 显示端独立绑定骨架。通过 [渲染接口](MOTION_PACKAGE.md#三种接入方式) 接入不同的外观或视图。附带一个 [SVG 火柴人示例](examples/stick-figure.js)。
 - `npm run optimize` 只计算快速搜索结果。`npm run optimize:full` 校验全量网格。仅 `npm run optimize:publish` 写入本地发布预设。当前默认人体下，快速搜索访问 45,859 组参数，三个目标与下文全量基准一致。新人体和新约束需要重新复核。
 
+[查看后续计划](docs/ROADMAP.md)
+
 ## 扩展动作
 
 先看 [动作包构建与调优流程](MotionLab-Build-and-Tuning.md)，再按 [动作包开发指南](MOTION_PACKAGE.md) 接入编辑器。卧推在 `src/motions/bench/`，公共骨架与渲染在 `src/shared/`。
