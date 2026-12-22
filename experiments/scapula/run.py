@@ -80,7 +80,7 @@ def add_load(model, body, points, force):
     model.addForce(load)
 
 
-def solve_case(case, poses, model, rmr, objectives):
+def solve_case(case, poses, model, rmr, objectives, *, capacity=None):
     constrained = not case.endswith("_no_cone")
     kg, lateral, support = CASES[case]
     vertical = kg * 9.81 / 2
@@ -98,8 +98,18 @@ def solve_case(case, poses, model, rmr, objectives):
         pruneRedundantRows=True,
         actuatorDelta=[1e-7],
     )
+    # RMR's original active-force fraction x = capacity * relative effort.
+    # Scale both bounds and effort cost, leaving passive tissue forces alone.
+    capacity = capacity or {}
+    if not capacity.keys() <= set(solver.muscleNames):
+        raise ValueError("Unknown muscle")
+    scale = np.array([capacity.get(n, 1.0) for n in solver.muscleNames])
+    if not ((0 < scale) & (scale <= 1)).all():
+        raise ValueError("Invalid strength fraction")
+    for i in solver.actuatorMuscleIndex:
+        solver.xBounds[i] = (0.0, scale[i])
     solver.setObjective(
-        objectives.ActSquared(np.r_[np.ones(33), np.zeros(8), 10 * np.ones(9)])
+        objectives.ActSquared(np.r_[scale**-2, np.zeros(8), 10 * np.ones(9)])
     )
     solver.solverSettings.update(ftol=1e-8, maxiter=500)
     masks = {
@@ -129,7 +139,7 @@ def solve_case(case, poses, model, rmr, objectives):
         total = np.array([m.getActuation(s) for m in solver.muscles])
         passive = np.asarray(passive)
         active = total - passive
-        act = x[:33]
+        act = x[:33] / scale
         row = {
             "case": case,
             "retract": p.retract,

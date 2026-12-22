@@ -15,10 +15,14 @@ def read(path, keys):
     data = {}
     with path.open(newline="") as file:
         for line in csv.DictReader(file):
-            row = {k: (v if k == "case" else float(v)) for k, v in line.items()}
+            row = {
+                k: (v if k in ("case", "group") else float(v)) for k, v in line.items()
+            }
             key = tuple(row[k] for k in keys)
             assert key not in data, (path, key)
-            assert all(math.isfinite(v) for k, v in row.items() if k != "case"), key
+            assert all(
+                math.isfinite(v) for k, v in row.items() if k not in ("case", "group")
+            ), key
             data[key] = row
     return data
 
