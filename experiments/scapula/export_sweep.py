@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from check_sweep import TIMES, WEIGHTS, audit
+from check_sweep import TIMES, WEIGHTS, audit, audit_arms
 
 ROOT = Path(__file__).resolve().parent
 LABELS = [
@@ -48,6 +48,7 @@ def export(folder, dest):
     rows, bundles = audit(folder)
     names = [k[:-2] for k in next(iter(bundles.values())) if k.endswith("_a")]
     assert len(names) == len(LABELS) == 33 and names[23] == "PectoralisMinor"
+    arms, torques = audit_arms(folder, bundles)
     data = {}
     for kg in WEIGHTS:
         paths = []
@@ -56,6 +57,8 @@ def export(folder, dest):
             for t in TIMES:
                 r = rows[kg, cap, t, "vertical"]
                 muscles = bundles.get((kg, cap, t))
+                geom = arms[cap, t]
+                tq = torques.get((kg, cap, t))
                 values = None
                 if muscles:
                     values = [
@@ -63,11 +66,19 @@ def export(folder, dest):
                             round(muscles[n + "_active_N"], 3),
                             round(muscles[n + "_passive_N"], 3),
                             round(100 * muscles[n + "_a"], 3),
+                            round(geom[n + "_mm"], 3),
+                            round(geom[n + "_mm"] * muscles[n + "_active_N"] / 1000, 4),
                         ]
                         for n in names
                     ]
                 track.append(
-                    {"v": values, "a": round(r["retract"], 2), "gh": r["gh_N"]}
+                    {
+                        "v": values,
+                        "capacity": geom["pec_capacity_Nm"],
+                        "tq": tq,
+                        "a": round(r["retract"], 2),
+                        "gh": r["gh_N"],
+                    }
                 )
             paths.append(track)
         data[kg] = paths

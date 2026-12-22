@@ -112,6 +112,40 @@ def summarize(rows):
             print(c, kg, *report, sep="  ")
 
 
+def audit_arms(folder, bundles):
+    with (folder / "moment_arms.csv").open() as handle:
+        arms = {
+            (int(r["cap"]), float(r["phase"])): {k: float(v) for k, v in r.items()}
+            for r in csv.DictReader(handle)
+        }
+    torques = read_csv(folder / "torque_balance.csv")
+    assert set(arms) == {(cap, t) for cap in (10, 0) for t in TIMES}
+    assert set(torques) == set(bundles)
+    for key, row in torques.items():
+        geom = arms[key[1:]]
+        b = bundles[key]
+        names = [k[:-2] for k in b if k.endswith("_a")]
+        assert abs(geom["PectoralisMinor_mm"]) < 1e-6
+        assert (
+            abs(geom["pec_capacity_Nm"] - geom["pec_fd_Nm"])
+            < 0.02 * geom["pec_capacity_Nm"]
+        )
+        active = sum(
+            geom[n + "_mm"] * b[n + "_active_N"] / 1000
+            for n in names
+            if n.startswith("PectoralisMajor")
+        )
+        torque = sum(
+            geom[n + "_mm"] * (b[n + "_active_N"] + b[n + "_passive_N"]) / 1000
+            for n in names
+        )
+        assert abs(active - row["pec_active_Nm"]) < 1e-4
+        assert abs(torque + row["bar_Nm"] + row["limb_Nm"]) < 1e-4
+        assert abs(row["bar_arm_mm"] * key[0] * 9.81 / 2000 + row["bar_Nm"]) < 1e-4
+        assert math.hypot(*(row["error_" + axis] for axis in "xyz")) < 1e-4
+    return arms, torques
+
+
 if __name__ == "__main__":
     root = (
         Path(sys.argv[1])
@@ -121,3 +155,4 @@ if __name__ == "__main__":
     result, detail = audit(root)
     print(f"{len(result)} frames, {len(detail)} unassisted vertical muscle records")
     summarize(result)
+    audit_arms(root, detail)

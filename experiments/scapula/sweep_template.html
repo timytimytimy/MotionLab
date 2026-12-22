@@ -40,6 +40,12 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin-top:12px}th,td{p
 <div class="cards" id="values" aria-live="polite"></div>
 </section>
 <section>
+<h2>胸大肌与肩关节力矩 · <span id="selected"></span></h2>
+<p class="muted">绕右肩中心、平行于躯干长轴。正值为水平内收，负值为相反方向。下表汇总胸大肌三束，不随上方肌束选择而改变。</p>
+<table><thead><tr><th>当前帧</th><th class="a">随动作后缩</th><th class="b">全程 0°</th></tr></thead><tbody id="balance"></tbody></table>
+<details><summary>肌肉力臂如何影响推力？</summary><p>主动力矩 = 各束主动张力 × 各自的带符号力臂，再相加。力臂缩短时，张力增加也可能产生更小的力矩。理论上限假设胸大肌三束同时完全激活，不等于可举重量。其余肌群包含主动和被动分量。总需求包括杠铃和上肢自重。</p><p>胸小肌止于肩胛骨，绕盂肱关节的直接力臂为零。它可以参与肩胛控制。图中力臂与力矩的柱高取绝对值，卡片和表格保留方向。</p></details>
+</section>
+<section>
 <div class="row"><h2 id="phase"></h2><span class="muted" id="unit"></span></div>
 <p class="muted">点击肌束名，在上方查看各帧变化。差值为全程 0° 减去随动作后缩。</p>
 <table><thead><tr><th>肌束</th><th class="a">随动作后缩</th><th class="b">全程 0°</th><th>差值</th></tr></thead><tbody id="list"></tbody></table>
@@ -53,17 +59,17 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin-top:12px}th,td{p
 <script>
 const [data,labels,names,times]=/*DATA*/null;
 const $=id=>document.getElementById(id), el=(tag,str)=>{const x=document.createElement(tag);x.textContent=str;return x};
-const metrics=['主动张力','被动张力','激活水平'];
-let frame=4,muscle=23,mode=0;
+const metrics=['主动张力','被动张力','激活水平','有效力臂','主动力矩'];
+let frame=0,muscle=19,mode=3;
 Object.keys(data).forEach(w=>$('kg').add(new Option(w+' kg',w)));
 $('kg').value=40;
 labels.forEach((l,i)=>$('muscle').add(new Option(l,i)));
 metrics.forEach((m,i)=>{const b=el('button',m);b.onclick=()=>{mode=i;draw()};$('metric').append(b)});
 $('kg').onchange=draw;
 $('muscle').onchange=e=>{muscle=+e.target.value;draw()};
-const fmt=v=>v==null?'—':v.toFixed(1);
+const fmt=v=>v==null?'—':(Math.abs(v)<.005?0:v).toFixed(mode===4?2:1);
 function draw(){
-const paths=data[$('kg').value], unit=mode===2?'%':' N',t=Math.round(times[frame]*100);
+const paths=data[$('kg').value], unit=[' N',' N','%',' mm',' N·m'][mode],t=Math.round(times[frame]*100);
 const get=(a,f,i=muscle)=>paths[a][f].v?.[i][mode]??null;
 $('muscle').value=muscle;
 [...$('metric').children].forEach((b,i)=>b.setAttribute('aria-pressed',mode===i));
@@ -72,20 +78,26 @@ const ok=count.every(n=>n===8);
 $('status').className=ok?'':'warn';
 $('status').textContent=ok?'两种轨迹均通过 8 帧肩部力矩平衡检查。':'随动作后缩可解 '+count[0]+'/8 帧，全程 0° 可解 '+count[1]+'/8 帧。× 为无解，不能比较整段峰值。';
 $('title').textContent=metrics[mode]+' · '+t+'% 帧';
-const max=mode===2?100:Math.max(1,Math.ceil(Math.max(...paths.flat().map(x=>x.v?.[muscle][mode]||0))));
-$('top').textContent='纵轴 0 – '+max+unit;
+const max=mode===2?100:Math.max(1,Math.ceil(Math.max(...paths.flat().map(x=>Math.abs(x.v?.[muscle][mode]||0)))));
+$('top').textContent='纵轴 0 – '+max+unit+(mode>2?'（柱高为绝对值）':'');
 $('chart').replaceChildren();
 times.forEach((v,i)=>{
 const b=el('button',''), bars=el('div','');bars.className='bars';
-paths.forEach((_,a)=>{const val=get(a,i);const s=el(val==null?'em':'i',val==null?'×':'');s.className=a?'b':'a';s.style.setProperty('--h',100*val/max+'%');bars.append(s)});
+paths.forEach((_,a)=>{const val=get(a,i);const s=el(val==null?'em':'i',val==null?'×':'');s.className=a?'b':'a';s.style.setProperty('--h',100*Math.abs(val)/max+'%');bars.append(s)});
 b.setAttribute('aria-pressed',i===frame);b.title='后缩 '+fmt(get(0,i))+' / 0° '+fmt(get(1,i))+unit;b.append(bars,Math.round(v*100)+'%');b.onclick=()=>{frame=i;draw();$('chart').children[i].focus({preventScroll:true})};$('chart').append(b)});
 $('values').innerHTML=paths.map((path,i)=>{let f=path[frame],v=get(i,frame);return '<div class="'+(i?'b':'a')+'">'+(i?'全程 0°':'后缩 '+f.a+'°')+'<b>'+(v==null?'无解':fmt(v)+unit)+'</b><small>'+(f.v?'盂肱反力 '+Math.round(f.gh)+' N':'此帧无有效估计')+'</small></div>'}).join('');
+$('selected').textContent=t+'% 帧';
+$('balance').replaceChildren();
+for(const [label,key] of [['杠铃力臂 mm','bar_arm_mm'],['胸大肌主动张力和 N','pec_active_N'],['胸大肌主动力矩 N·m','pec_active_Nm'],['胸大肌主动上限 N·m','capacity'],['胸大肌被动力矩 N·m','pec_passive_Nm'],['其余肌群力矩 N·m','other_Nm'],['全部肌肉力矩 N·m','all_muscles_Nm'],['平衡外力所需 N·m','required_Nm']]){
+const tr=el('tr','');tr.append(el('td',label));
+for(const side of paths){const f=side[frame];tr.append(el('td',f.tq?(key==='capacity'?f.capacity:f.tq[key]).toFixed(2):'—'))}
+$('balance').append(tr)}
 $('phase').textContent=t+'% 帧 · 33 条肌束';$('unit').textContent=metrics[mode]+' ('+unit.trim()+')';
 $('list').replaceChildren();
 [23,17,18,19,11,4,5,6,...labels.map((_,i)=>i).filter(i=>![23,17,18,19,11,4,5,6].includes(i))].forEach(i=>{
 const tr=el('tr',''),td=el('td',''),b=el('button',labels[i]);b.title=names[i];b.onclick=()=>{muscle=i;draw();$('panel').scrollIntoView()};td.append(b);tr.append(td);if(i===muscle)tr.className='selected';
 const x=get(0,frame,i),y=get(1,frame,i),delta=x==null||y==null?null:y-x;
-tr.append(el('td',fmt(x)),el('td',fmt(y)),el('td',delta==null?'—':(delta>=.05?'+':'')+fmt(Math.abs(delta)<.05?0:delta)));$('list').append(tr)});
+tr.append(el('td',fmt(x)),el('td',fmt(y)),el('td',delta==null?'—':(delta>=(mode===4?.005:.05)?'+':'')+fmt(Math.abs(delta)<(mode===4?.005:.05)?0:delta)));$('list').append(tr)});
 }
 draw();
 </script></html>
