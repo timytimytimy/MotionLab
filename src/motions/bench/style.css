@@ -1,0 +1,330 @@
+.forces {
+  padding: 10px 24px 8px;
+  border-top: 1px solid #33363a;
+  background: #191c21;
+}
+.forceTitle {
+  gap: 12px;
+}
+#fold {
+  color: #eee;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 0;
+  height: 28px;
+}
+#fold:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid #a4a6b1;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  margin: -4px 4px 0 2px;
+}
+#fold[aria-expanded='false']:before {
+  transform: rotate(-45deg);
+  margin-top: 0;
+}
+#fold small {
+  font: 12px Arial;
+}
+#armChoice {
+  height: 27px;
+  background: #101216;
+  padding: 2px;
+  border-radius: 7px;
+  box-shadow: none;
+}
+#armChoice button {
+  font-size: 12px;
+  padding: 0 10px;
+  border-radius: 5px;
+}
+.loadHint,
+.kg span {
+  font-size: 12px;
+  color: #b8bec8;
+}
+.kg {
+  background: #101217;
+  border: 1px solid #393c43;
+  border-radius: 7px;
+  gap: 2px;
+}
+.kg button {
+  color: #ddd;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  font-size: 17px;
+}
+.kg span {
+  padding-right: 4px;
+}
+#kg {
+  width: 48px;
+  font-size: 14px;
+  color: #fff;
+  background: transparent;
+  border: 0;
+  text-align: right;
+  appearance: textfield;
+  font-weight: 550;
+}
+#kg::-webkit-inner-spin-button,
+#kg::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+}
+#info {
+  width: 22px;
+  height: 25px;
+  padding: 0;
+}
+#forceBody:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 37%, 370px);
+  column-gap: 24px;
+  row-gap: 4px;
+  align-items: center;
+  margin-top: 5px;
+}
+#chart {
+  position: relative;
+  cursor: crosshair;
+  touch-action: none;
+  height: 75px;
+}
+#chart svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  display: block;
+}
+#chart i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid #191c21;
+}
+.chartLabels,
+#chart span {
+  font-size: 11px;
+  color: #949ba7;
+}
+#chart span {
+  position: absolute;
+  right: calc(100% + 9px);
+}
+#ceiling {
+  top: -7px;
+}
+.floor {
+  bottom: -7px;
+}
+.chartLabels {
+  margin-top: 3px;
+  justify-content: space-between;
+}
+.loads {
+  margin: 0;
+  table-layout: fixed;
+}
+.loads td,
+.loads th {
+  padding: 0;
+  width: auto;
+  font-size: 13px;
+}
+.loads th {
+  font-size: 12px;
+  height: 20px;
+  color: #adb2bc;
+}
+.loads th:first-child,
+.loads td:first-child {
+  width: 22%;
+}
+.loads button {
+  height: 26px;
+  color: #e7eaf1;
+  font-size: 13px;
+  padding: 0;
+  gap: 6px;
+}
+.loads td:first-child button {
+  padding: 0 7px 0 4px;
+}
+.loads td:first-child button[aria-pressed='true'] {
+  background: #3a404b;
+  color: var(--ink);
+}
+.loads i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.loads td:nth-child(2) {
+  font-weight: 600;
+  color: var(--ink);
+  font-size: 15px;
+}
+.loads td:nth-child(3) button {
+  border-bottom: 1px dotted #767c85;
+  border-radius: 0;
+  height: 20px;
+}
+.loads td:last-child {
+  color: #b6bbc6;
+}
+#forceNote {
+  grid-column: 1/-1;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #9da3af;
+}
+#formula b {
+  color: var(--accent);
+}
+@media (max-width: 1080px) {
+  .forces {
+    padding-inline: 15px;
+  }
+  #forceBody:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr) min(48%, 285px);
+    column-gap: 15px;
+  }
+  .forceTitle {
+    gap: 7px;
+  }
+}
+@media (max-height: 795px) and (min-width: 781px) {
+  #chart {
+    height: 61px;
+  }
+  .loads button {
+    height: 23px;
+  }
+  .forces {
+    padding-block: 6px;
+  }
+}
+@media (max-width: 780px) {
+  .forces {
+    padding: 6px 10px;
+  }
+  #forceBody:not([hidden]) {
+    column-gap: 12px;
+    grid-template-columns: minmax(0, 1fr) min(56%, 270px);
+    margin-top: 3px;
+  }
+  #forceNote,
+  .chartLabels,
+  #chart span {
+    font-size: 10px;
+  }
+  .loads td,
+  .loads th,
+  .loads button {
+    font-size: 11px;
+    height: 20px;
+  }
+  .loads td:first-child button {
+    padding: 0;
+    gap: 3px;
+  }
+  .loads td:nth-child(2) {
+    font-size: 12px;
+  }
+  .loads th:first-child,
+  .loads td:first-child {
+    width: 19%;
+  }
+  .loads td:nth-child(3) button {
+    height: 17px;
+  }
+  .loads i {
+    width: 6px;
+    height: 6px;
+  }
+  #chart {
+    height: 53px;
+  }
+  #chart span {
+    right: calc(100% + 4px);
+  }
+  #fold {
+    font-size: 12px;
+    gap: 3px;
+  }
+  #armChoice button {
+    padding: 0 5px;
+    font-size: 11px;
+  }
+  .kg button {
+    width: 21px;
+  }
+  #kg {
+    width: 40px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 390px) {
+  .forceTitle {
+    gap: 3px;
+  }
+  #fold small {
+    font-size: 10px;
+  }
+  .loads td,
+  .loads th {
+    font-size: 10px;
+  }
+}
+@media (max-width: 354px) {
+  #fold:before,
+  .kg button {
+    display: none;
+  }
+}
+#sumDelta {
+  color: var(--muted);
+}
+#sumDelta.lower {
+  color: #76d7c3;
+}
+#sumDelta.higher {
+  color: #ff9966;
+}
+#alignment {position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#alignment svg {display:block;fill:none;filter:drop-shadow(0 1px 2px #070b12)}
+#ringScale {position:absolute;border:1px solid #ffb15b;border-top:none;height:10px;text-align:center;white-space:nowrap;line-height:19px}
+#ringScale span {color:#ffbf7a;font-size:12px;font-weight:600;background:#15191eea;border-radius:4px;padding:2px 7px}
+#sizes {margin-top:12px;font-size:13px}
+#sizes summary {font-size:14px}
+#sizes small {color:var(--muted);font-size:12px;margin-left:5px}
+#anthropometry {display:grid;grid-template-columns:auto 1fr;gap:8px;font-size:13px;font-variant-numeric:tabular-nums}
+#anthropometry dt {color:#c3c8d2}
+#anthropometry dd {margin:0;text-align:right;white-space:nowrap}
+#wristGuide {position:absolute;inset:0;pointer-events:none}
+#wristGuide svg {display:block;fill:none;stroke-linecap:round;filter:drop-shadow(0 1px 2px #060809)}
+#wristLabel {position:absolute;white-space:nowrap;font-size:13px;font-weight:600;padding:4px 8px;background:#101216e6;color:#ffa55e;border-radius:6px}
+#wristNote.off {color:#ffb583}
+#wristNote {margin-top:3px}
+
+#strategy{margin:10px 0 7px;height:33px;background:#101318;box-shadow:none}
+#strategy button{flex:1;font-size:12px;padding:0 4px}
+#strategy .active{background:#473028;color:#ff9c69}
+#coupling{border-radius:8px;background:#21252c;padding:8px 10px;color:#bfc8d5;line-height:1.7;font-size:12px;font-variant-numeric:tabular-nums}
+#actualTouch{font-size:13px;color:#f4f6f9}
+#inspectBottom{margin-left:auto;color:#ff9966;font-size:12px;padding:3px 0 3px 4px}
+#wristBase{margin-top:5px;border-top:1px solid #363b46;padding-top:5px}
+#impact{display:flex;justify-content:space-between;font-size:14px;font-weight:600}
+#ds,#limitMsg{color:#ff935f}
+#de{color:#57d4c5}
+#dw{color:#acb8ff}
+#method a{color:#8edccc;text-underline-offset:3px}

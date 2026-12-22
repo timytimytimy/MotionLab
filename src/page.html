@@ -1,0 +1,147 @@
+<!doctype html>
+<!-- motionlab-generated -->
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>MotionLab · {{name}}</title>
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="logo">
+        <svg viewBox="0 0 45 28" width="39" fill="currentColor">
+          <path
+            d="M0 26 13 2h7l2 13L31 2h8l5 24h-8L33 12 23 26h-6l-2-13-7 13Z"
+          /></svg
+        >MotionLab
+      </div>
+      <span class="slash">/</span>{{menu}}<span class="version">v0.9</span>
+      <div class="grow"></div>
+      <button
+        id="about"
+        class="icon"
+        title="操作说明与许可"
+        data-i="help"
+      ></button>
+      <button id="load" data-i="upload" title="导入 JSON">
+        <span>导入</span>
+      </button>
+      <input id="file" type="file" accept=".json,application/json" hidden />
+      <button class="solid" id="save" data-i="download" title="导出当前参数">
+        <span>导出方案</span>
+      </button>
+    </header>
+    <main>
+      <section class="left">
+        <div class="stage">
+          <canvas aria-label="{{name}}三维视图"></canvas>
+          {{stage}}
+          <button
+            class="float"
+            id="compare"
+            data-i="compare"
+            title="切换默认动作与当前方案 (B)"
+          >
+            对比默认
+          </button>
+          <div id="busy">载入人体模型…</div>
+        </div>
+        {{analysis}}
+        <section class="timeline">
+          <div class="row">
+            <button
+              id="prev"
+              class="icon"
+              data-i="prev"
+              title="上一个关键位置"
+            ></button>
+            <button class="solid" id="play" title="播放或暂停 (空格)"></button>
+            <button
+              id="next"
+              class="icon"
+              data-i="next"
+              title="下一个关键位置"
+            ></button>
+            <div id="clock"><b id="time"></b> / {{duration}} s</div>
+            <div class="grow"></div>
+            <button
+              id="repeat"
+              class="icon active"
+              data-i="repeat"
+              title="循环播放"
+            ></button>
+            <select id="speed" aria-label="播放速度">
+              <option value=".25">0.25×</option>
+              <option value=".5">0.5×</option>
+              <option value="1" selected>1.0×</option>
+              <option value="1.5">1.5×</option>
+            </select>
+          </div>
+          <div class="track">
+            <input
+              type="range"
+              min="0"
+              max="1000"
+              step="1"
+              id="seek"
+              aria-label="动作进度"
+            />
+            <div class="marks"></div>
+          </div>
+          <div class="phases"></div>
+        </section>
+      </section>
+      <aside>
+        <div class="title">
+          <h2 data-i="sliders">动作参数</h2>
+          <div class="grow"></div>
+          <button id="reset" data-i="reset">重置</button>
+        </div>
+        <div class="scroll">
+          <label class="pick" for="preset">动作预设</label>
+          <select
+            id="preset"
+            aria-label="动作预设"
+            aria-describedby="presetHint"
+          ></select>
+          <div id="presetHint" aria-live="polite"></div>
+          {{sidebar}}
+        </div>
+      </aside>
+    </main>
+    {{dialogs}}
+    <dialog id="guide">
+      <button id="close" class="icon" data-i="close" title="关闭"></button>
+      {{guide}}
+      <details>
+        <summary>模型及开源许可</summary>
+        <p>
+          human-muscle-rig © 2026 Robin Neubauer, licensed under CC BY 4.0
+          (https://creativecommons.org/licenses/by/4.0/). Adapted from
+          BodyParts3D, © The Database Center for Life Science licensed under CC
+          Attribution 4.0 International
+          (https://dbarchive.biosciencedbc.jp/en/bodyparts3d/).
+        </p>
+        <p>
+          使用 human-muscle-rig v1.0.0，调整配色、姿态与动作。<a
+            href="https://github.com/robin38n/human-muscle-rig"
+            target="_blank"
+            rel="noopener"
+            >模型来源</a
+          >
+        </p>
+        <pre>THREE_LICENSE</pre>
+      </details>
+    </dialog>
+    <div id="toast" hidden role="status"></div>
+    <script>
+      /*SCRIPT*/
+    </script>
+  </body>
+</html>

@@ -1,0 +1,70 @@
+          <div class="peakTotal">
+            <div>
+              <span id="sumSide">左侧</span>峰值之和
+              <strong id="peakSum"></strong> N·m
+            </div>
+            <span id="sumDelta"></span>
+          </div>
+          <details id="method">
+            <summary>角度参考与搜索依据</summary>
+            <p>底部指杠铃最低点。肩外展取俯视上臂和躯干长轴的夹角，肘内角取肩、肘、腕连线的夹角，伸直为 180°。开肘滑杆是求解偏好，实际角度由骨架计算。</p>
+            <p><b>动作参考</b> · <a href="https://www.researchgate.net/publication/43051467_The_sticking_period_in_a_maximum_bench_press" target="_blank" rel="noopener noreferrer">van den Tillaar 与 Ettema，表 II</a> 的受训男性在 1RM 底部平均肩外展 60.8°、肘角 77.5°。《Starting Strength》第三版图 5-14 示范约 75° 肩外展。<a href="https://pubmed.ncbi.nlm.nih.gov/26055260/" target="_blank" rel="noopener noreferrer">力量举运动员研究</a>显示，不同握距的粘滞区关节角会变。以上数值来自不同条件，只用作参考。</p>
+            <p><b>模型设置</b> · 固定肩胛参数，左右对称、底部不抬高。预先遍历 2,448,810 组整数参数，底部肩外展取 60–75°，侧面前臂延长线须经过杠杆截面。最多检查 401 帧，比较推起前 80% 的前臂三维偏角。</p>
+            <p>偏角 ≤7° 时有 349 组。默认取三个关节峰值外力矩之和最低的一组。肩优先在同一批中依次比较肩、肘、腕。若同时要求底部肘内角 70–90°，则无解。</p>
+            <p>「肘角参考」保留肘内角条件，允许偏角 ≤12°，从 653 组中选峰值和最低的一组。这些范围是本模型的试验条件，不能据此推断个人最佳角度或安全范围。手动调节后不再自动寻优。</p>
+          </details>
+          <details id="sizes">
+            <summary>人体与杠铃尺寸 <small>cm</small></summary>
+            <dl id="anthropometry"></dl>
+            <p>身高和肩外宽按静止模型外缘测量，肩外宽取两侧三角肌最外点。臂长按关节中心计算，不含手。握距取掌心锚点，食指间距以两侧食指近端指间关节中心估算。</p>
+            <p>头侧视图中，虚线是过腕的垂线，青线连接腕和肘。橙色标尺指示两条力环的位置。可在「图层」关闭。</p>
+          </details>
+          <section class="group">
+            <div class="row">
+              <h3>腕与肩胛控制</h3>
+              <div class="grow"></div>
+              <div class="segmented" id="sides">
+                <button data-side="l">左</button
+                ><button class="active" data-side="both">双侧</button
+                ><button data-side="r">右</button>
+              </div>
+            </div>
+            <div id="wristFields"></div>
+            <div id="wristNote" class="barNote"></div>
+            <div class="segmented" id="strategy" role="group" aria-label="腕角变化时的杠路">
+              <button data-follow="yes">落点随腕调整</button>
+              <button data-follow="no">固定落点</button>
+            </div>
+            <div id="coupling">
+              <div class="row"><b id="actualTouch"></b><button id="inspectBottom">看底部 ↗</button></div>
+              <div id="pathNote"></div>
+              <div id="bottomAngles"></div>
+              <div id="wristBase"></div>
+              <div id="impact"><span id="ds"></span><span id="de"></span><span id="dw"></span></div>
+              <div id="limitMsg" hidden>已达 ±4 cm 调整上限，腕心位置有偏差。</div>
+            </div>
+            <div id="armFields"></div>
+          </section>
+          <section class="group">
+            <h3>杠铃设置</h3>
+            <div id="barFields"></div>
+            <div class="barNote" id="indexReadout"></div>
+          </section>
+          <details class="group">
+            <summary>手臂姿态与底部高度</summary>
+            <div id="moreFields"></div>
+          </details>
+          <section class="group readouts">
+            <h3><i></i>实时关节数据</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>当前帧</th>
+                  <th>左侧</th>
+                  <th>右侧</th>
+                </tr>
+              </thead>
+              <tbody id="metrics"></tbody>
+            </table>
+            <p>肌群着色为示意，不表示实际发力大小。</p>
+          </section>

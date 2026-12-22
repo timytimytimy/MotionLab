@@ -1,0 +1,85 @@
+        <section class="forces" aria-label="杠铃外力矩分析">
+          <div class="row forceTitle">
+            <button id="fold" aria-expanded="true" title="展开或收起力矩面板">
+              杠铃外力矩 <small>N·m</small>
+            </button>
+            <div
+              class="segmented"
+              id="armChoice"
+              aria-label="显示哪一侧的外力矩"
+            >
+              <button data-arm="l">左侧</button
+              ><button data-arm="r">右侧</button>
+            </div>
+            <span class="grow"></span>
+            <span class="loadHint">杠铃总重</span>
+            <div class="row kg">
+              <button id="lighter" aria-label="减轻 2.5 千克">−</button>
+              <input
+                type="number"
+                id="kg"
+                value="100"
+                step="0.1"
+                min="0"
+                max="500"
+                inputmode="decimal"
+                aria-label="杠铃总重，千克"
+              />
+              <span>kg</span>
+              <button id="heavier" aria-label="增加 2.5 千克">+</button>
+            </div>
+            <button id="info" title="查看计算方法" data-i="help"></button>
+          </div>
+          <div id="forceBody">
+            <div class="plot">
+              <div
+                id="chart"
+                title="点击或拖动曲线定位到对应帧"
+                aria-label="三关节外力矩随时间变化"
+              >
+                <svg viewBox="0 0 600 100" preserveAspectRatio="none">
+                  <rect
+                    x="276"
+                    y="0"
+                    width="60"
+                    height="100"
+                    fill="#ffffff09"
+                  />
+                  <path
+                    d="M0 1H600 M0 50H600 M0 99H600"
+                    stroke="#373b42"
+                    stroke-width="1"
+                  />
+                  <g id="curves"></g>
+                  <line
+                    id="cursor"
+                    y1="0"
+                    y2="100"
+                    stroke="#d3d6db"
+                    stroke-width="1.2"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </svg>
+                <span id="ceiling"></span><span class="floor">0</span>
+              </div>
+              <div class="row chartLabels">
+                <span>0 s</span><span>底部</span><span>4 s</span>
+              </div>
+            </div>
+            <table class="loads">
+              <thead>
+                <tr>
+                  <th>力臂</th>
+                  <th>当前</th>
+                  <th>峰值</th>
+                  <th title="相同重量下的峰值差，当前减默认">较默认</th>
+                </tr>
+              </thead>
+              <tbody id="moments"></tbody>
+            </table>
+            <div id="forceNote">
+              <span id="assumption"></span
+              ><span>仅计杠铃重力，不表示关节压力</span>
+            </div>
+          </div>
+        </section>

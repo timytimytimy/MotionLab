@@ -1,0 +1,64 @@
+          <div id="wristGuide" hidden>
+            <svg width="100%" height="100%" aria-hidden="true">
+              <path id="continuation" stroke="#fafafa" stroke-width="1.5" stroke-dasharray="4 4"/>
+              <path id="forearm" stroke="#58e7da" stroke-width="2.5"/>
+              <path id="handAxis" stroke="#ff974f" stroke-width="3"/>
+              <circle id="wristMark" r="3.5" fill="#fff"/>
+            </svg>
+            <span id="wristLabel"></span>
+          </div>
+          <div id="alignment" hidden>
+            <svg width="100%" height="100%" aria-hidden="true">
+              <g stroke="#fbfaf8" stroke-width="1.5" stroke-dasharray="4 4"><path id="plumb-l"/><path id="plumb-r"/></g>
+              <g stroke="#58e7da" stroke-width="2.5" stroke-linecap="round"><path id="actual-l"/><path id="actual-r"/></g>
+            </svg>
+            <div id="ringScale"><span>力环 81 cm</span></div>
+          </div>
+          <span class="mark" id="mark-l" hidden>左</span
+          ><span class="mark" id="mark-r" hidden>右</span>
+          <div class="views segmented" id="cameras">
+            <button data-cam="iso" class="active" data-i="box">立体</button
+            ><button data-cam="side" title="观察腕背伸角，暂时隐藏挡住手腕的杠铃片">侧面</button
+            ><button data-cam="head" title="正对杠铃，观察腕肘对齐和力环间距">头侧</button
+            ><button data-cam="above">俯视</button
+            ><button data-cam="back" title="从下方查看中斜方肌和菱形肌">
+              凳下
+            </button>
+          </div>
+          <div class="tools segmented">
+            <button class="icon" id="plus" title="放大" data-i="plus"></button>
+            <button
+              class="icon"
+              id="minus"
+              title="缩小"
+              data-i="minus"
+            ></button>
+            <button
+              class="icon"
+              id="fit"
+              title="恢复当前机位"
+              data-i="fit"
+            ></button>
+          </div>
+          <div class="stagefoot">
+            <div class="segmented" id="modes">
+              <button data-mode="muscles" class="active">肌肉</button
+              ><button data-mode="bones">骨骼</button
+              ><button data-mode="focus" title="只显示所选肌群和骨骼">
+                局部肌群
+              </button>
+            </div>
+            <button id="layers" class="float" data-i="layers">图层</button>
+            <div class="grow"></div>
+            <div id="hint">
+              <i data-i="drag"></i>拖动旋转<span></span>滚轮缩放
+            </div>
+            <div class="popup" id="layerPanel" hidden>
+              <h4>肌群示意 <small>可多选</small></h4>
+              <div id="groups"></div>
+              <h4>场景</h4>
+              <div id="objects"></div>
+            </div>
+          </div>
+          <div id="legend"></div>
+          <div id="studyTabs" hidden></div>

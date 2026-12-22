@@ -1,0 +1,23 @@
+{
+  "version": "motionlab.bench/1",
+  "parameters": {
+    "grip": 66,
+    "touch": 14,
+    "stop": 0,
+    "l": {
+      "retract": -8,
+      "lift": 0,
+      "up": 4,
+      "flare": 55,
+      "travel": 6
+    },
+    "r": {
+      "retract": 10,
+      "lift": 0,
+      "up": 4,
+      "flare": 55,
+      "travel": 6
+    }
+  },
+  "time": 0.51
+}
