@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MotionLab · 卧推负荷对照</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f5f6;color:#172935;font:15px/1.55 system-ui,sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1090px;margin:auto;padding:24px}header,.row,.legend,.controls,.tabs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.row,.controls{justify-content:space-between}
+header{border-bottom:1px solid #d3dde1;padding-bottom:15px}header strong{font-size:19px;letter-spacing:2px}header small{background:#fbead8;color:#904211;border-radius:6px;padding:4px 10px}
+h1{font-size:clamp(24px,3vw,34px);letter-spacing:-.6px;margin:24px 0 0}h2{font-size:19px;margin:0}p{color:#516275;margin:5px 0 16px}section{background:white;border:1px solid #d9e1e5;border-radius:16px;padding:22px;margin:16px 0}
+button,select{color:inherit;font:inherit;padding:7px 12px;background:white;border:1px solid #cdd9de;border-radius:7px;cursor:pointer}
+button:hover,select:hover{border-color:#47879a}button[aria-pressed=true]{background:#172935;color:white;border-color:#172935}
+.tabs{gap:5px}select{font-weight:600}label{font-weight:600}small,.muted{font-size:13px;color:#5b6e81}
+.legend{gap:18px;margin:16px 0 8px;font-size:14px}
+.a{--c:#087b7b}.b{--c:#c25925}.a,.b{color:var(--c)}.legend span:before{content:'';display:inline-block;width:10px;height:10px;background:var(--c);border-radius:2px;margin-right:6px}
+#chart{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:10px 0}
+#chart button{color:#536779;padding:0;border:1px solid transparent;background:transparent;min-width:0;border-radius:6px;font-size:13px}
+#chart button:hover,#chart button[aria-pressed=true]{background:#eff5f7;border-color:#99b4be;color:#152c3a}
+.bars{display:flex;align-items:end;justify-content:center;gap:5%;height:152px;background:repeating-linear-gradient(#e1e8ec 0 1px,transparent 1px 25%);border-bottom:1px solid #bbcdd3;margin:3px 0 5px}
+.bars i{width:29%;max-width:30px;height:var(--h);background:var(--c);border-radius:3px 3px 0 0}
+.bars em{width:29%;font-style:normal;font-size:18px;color:#9a3412}
+#status{background:#eaf5f2;color:#185e54;padding:10px 14px;border-radius:7px;margin-bottom:17px}
+#status.warn{color:#8e410b;background:#fff0d9}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:17px}
+.cards div{padding:12px 15px;border-left:4px solid var(--c);background:#f5f8fa;border-radius:4px}.cards b{display:block;font-size:24px}.cards small{display:block}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:12px}th,td{padding:8px;text-align:right;border-bottom:1px solid #e6ecef}th:first-child,td:first-child{text-align:left}th{background:#f5f8fa;color:#496176;position:sticky;top:0}td button{border:0;background:transparent;padding:2px 0;text-align:left;font:inherit}tr.selected{font-weight:bold;background:#e4f3ef}tbody tr:hover{background:#eff5f7}details{margin:16px 0;color:#516275}summary{cursor:pointer;font-weight:600}footer{font-size:13px;color:#526879;padding-bottom:28px}
+@media(max-width:620px){main{padding:12px}section{padding:13px}.tabs button{padding:7px 9px;font-size:13px}.cards div{padding:8px}.cards b{font-size:20px}.legend{gap:10px;font-size:12px}table{font-size:12px}td,th{padding:7px 3px}#chart{gap:1px}#chart button{font-size:11px}select{max-width:100%}.bars{height:112px}.row{gap:6px}header strong{font-size:16px}}
+</style>
+<main>
+<header><strong>MOTIONLAB <span class="muted"> / 03</span></strong><small>研究预览 · 未经人体校准</small></header>
+<h1>卧推 · 肩胛后缩与肌肉受力</h1>
+<p>双手握距 76 cm · 右肩模型 · 杠铃竖直负重 · 底部至推起后段</p>
+<div class="controls"><label>杠铃总重　<select id="kg"></select></label><div class="tabs" id="metric"></div></div>
+<section id="panel">
+<div id="status" aria-live="polite"></div>
+<div class="row"><select id="muscle" aria-label="肌束"></select><strong id="title"></strong></div>
+<div class="legend"><span class="a">随动作后缩，底部 10°</span><span class="b">全程 0°</span></div>
+<div class="row muted"><span id="top"></span><span>横轴为动作周期，点击切换采样帧</span></div>
+<div id="chart"></div>
+<div class="row muted"><span>触胸底部</span><span>推起后段</span></div>
+<div class="cards" id="values" aria-live="polite"></div>
+</section>
+<section>
+<div class="row"><h2 id="phase"></h2><span class="muted" id="unit"></span></div>
+<p class="muted">点击肌束名，在上方查看各帧变化。差值为全程 0° 减去随动作后缩。</p>
+<table><thead><tr><th>肌束</th><th class="a">随动作后缩</th><th class="b">全程 0°</th><th>差值</th></tr></thead><tbody id="list"></tbody></table>
+</section>
+<details open><summary>怎么看这些数值</summary>
+<p>每条柱表示一个肌束在该姿态的模型估计。主动张力来自肌肉主动收缩，被动张力来自拉伸，激活为求解器估算的相对激活水平。不同肌束方向不同，不能直接把张力相加当作杠铃推力。百分比列的差值用百分点表示。</p>
+<p>每帧独立求解。× 表示无法在肌肉出力上限和关节稳定约束内平衡该姿态。此时不展示预测，也不把缺失值当成零。若任一帧无解，其他帧仅供局部排查。未覆盖完全锁肘。</p>
+<p>假设两手均分重力、无水平力。肩部禁用额外力矩，肘、前臂与躯干仍由模型辅助。手腕固定，未模拟速度、疲劳或凳面压力分布。结果不能判断个人训练重量、疼痛或受伤风险。</p></details>
+<footer>MotionLab / OpenSim 4.6 · RMR · Clarabel　离线实验数据</footer>
+</main>
+<script>
+const [data,labels,names,times]=/*DATA*/null;
+const $=id=>document.getElementById(id), el=(tag,str)=>{const x=document.createElement(tag);x.textContent=str;return x};
+const metrics=['主动张力','被动张力','激活水平'];
+let frame=4,muscle=23,mode=0;
+Object.keys(data).forEach(w=>$('kg').add(new Option(w+' kg',w)));
+$('kg').value=40;
+labels.forEach((l,i)=>$('muscle').add(new Option(l,i)));
+metrics.forEach((m,i)=>{const b=el('button',m);b.onclick=()=>{mode=i;draw()};$('metric').append(b)});
+$('kg').onchange=draw;
+$('muscle').onchange=e=>{muscle=+e.target.value;draw()};
+const fmt=v=>v==null?'—':v.toFixed(1);
+function draw(){
+const paths=data[$('kg').value], unit=mode===2?'%':' N',t=Math.round(times[frame]*100);
+const get=(a,f,i=muscle)=>paths[a][f].v?.[i][mode]??null;
+$('muscle').value=muscle;
+[...$('metric').children].forEach((b,i)=>b.setAttribute('aria-pressed',mode===i));
+const count=paths.map(p=>p.filter(x=>x.v).length);
+const ok=count.every(n=>n===8);
+$('status').className=ok?'':'warn';
+$('status').textContent=ok?'两种轨迹均通过 8 帧肩部力矩平衡检查。':'随动作后缩可解 '+count[0]+'/8 帧，全程 0° 可解 '+count[1]+'/8 帧。× 为无解，不能比较整段峰值。';
+$('title').textContent=metrics[mode]+' · '+t+'% 帧';
+const max=mode===2?100:Math.max(1,Math.ceil(Math.max(...paths.flat().map(x=>x.v?.[muscle][mode]||0))));
+$('top').textContent='纵轴 0 – '+max+unit;
+$('chart').replaceChildren();
+times.forEach((v,i)=>{
+const b=el('button',''), bars=el('div','');bars.className='bars';
+paths.forEach((_,a)=>{const val=get(a,i);const s=el(val==null?'em':'i',val==null?'×':'');s.className=a?'b':'a';s.style.setProperty('--h',100*val/max+'%');bars.append(s)});
+b.setAttribute('aria-pressed',i===frame);b.title='后缩 '+fmt(get(0,i))+' / 0° '+fmt(get(1,i))+unit;b.append(bars,Math.round(v*100)+'%');b.onclick=()=>{frame=i;draw();$('chart').children[i].focus({preventScroll:true})};$('chart').append(b)});
+$('values').innerHTML=paths.map((path,i)=>{let f=path[frame],v=get(i,frame);return '<div class="'+(i?'b':'a')+'">'+(i?'全程 0°':'后缩 '+f.a+'°')+'<b>'+(v==null?'无解':fmt(v)+unit)+'</b><small>'+(f.v?'盂肱反力 '+Math.round(f.gh)+' N':'此帧无有效估计')+'</small></div>'}).join('');
+$('phase').textContent=t+'% 帧 · 33 条肌束';$('unit').textContent=metrics[mode]+' ('+unit.trim()+')';
+$('list').replaceChildren();
+[23,17,18,19,11,4,5,6,...labels.map((_,i)=>i).filter(i=>![23,17,18,19,11,4,5,6].includes(i))].forEach(i=>{
+const tr=el('tr',''),td=el('td',''),b=el('button',labels[i]);b.title=names[i];b.onclick=()=>{muscle=i;draw();$('panel').scrollIntoView()};td.append(b);tr.append(td);if(i===muscle)tr.className='selected';
+const x=get(0,frame,i),y=get(1,frame,i),delta=x==null||y==null?null:y-x;
+tr.append(el('td',fmt(x)),el('td',fmt(y)),el('td',delta==null?'—':(delta>=.05?'+':'')+fmt(Math.abs(delta)<.05?0:delta)));$('list').append(tr)});
+}
+draw();
+</script></html>
