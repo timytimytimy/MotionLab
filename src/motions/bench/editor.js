@@ -1,3 +1,4 @@
+import { directEdit } from './direct.js'
 import { barSize } from './dimensions.js'
 import { categories, studies } from './muscles.js'
 import { makeAnalysis } from './analysis.js'
@@ -5,7 +6,7 @@ import { makeView } from './scene.js'
 import { distance } from '../../core/frame.js'
 const sides=['l','r']
 
-export function mount({ $, all, active, base, motion, draw, jump, edit, createView=makeView, avatarFactory, body }) {
+export function mount({ $, all, active, base, motion, draw, jump, edit, pause, createView=makeView, avatarFactory, body }) {
   const vis={alignment:true,bench:true,bar:true,path:false,elbow:false}
   const groups=new Set([0,1,2])
   let mode='muscles', cam='iso', study='retraction', previous=null
@@ -13,6 +14,7 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, createVi
   const scene=createView($('canvas'),()=>active('[data-cam]',()=>false),avatarFactory)
   let pathKey,elbows
   const analysis=makeAnalysis(model,vis,base,draw,jump)
+  const direct=directEdit({$,motion,model,scene,vis,pause,draw})
   const names = categories.map((c) => c.title),
     colors = categories.map((c) => c.color)
   const dot = (i) => `<i style="--dot:${colors[i]}"></i>`
@@ -43,6 +45,7 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, createVi
     $('#legend').classList.toggle('study', cam === 'back')
   }
   function sync(p,side) {
+    direct.sync(p,side)
     active('[data-follow]',b=>(b.dataset.follow==='yes')===p.follow)
     const editSides=side==='both'?sides:[side]
     const off=editSides.some(s=>!model.gripAligned(p[s].palm))
@@ -89,6 +92,7 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, createVi
       elbows=model.elbowPath(p)
     }
     const pose = model.solve(p,t,{massKg:analysis.kg})
+    direct.frame(pose)
     scene.update(pose,vis,elbows)
     analysis.render(pose, t)
     const indexDistance=cm(pose.indexSpan)
@@ -174,7 +178,7 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, createVi
     sync,render,resize:scene.resize,
     onSide(side){if(side!=='both')vis.arm=side},
     focus(key,t){if(key==='shrug'&&(t<=.56||t>=.98))return .78},
-    reset(){vis.arm='l';vis.joint=null;analysis.kg=100;chooseCamera('iso')},
+    reset(){direct.close();vis.arm='l';vis.joint=null;analysis.kg=100;chooseCamera('iso')},
     extras:()=>({massKg:analysis.kg}),
     restore({massKg}){analysis.kg=massKg;vis.arm='l'},
   }

@@ -192,6 +192,30 @@ export function start(motion,mount,{body,createView,avatarFactory}={}) {
     comparing(!compare)
     draw()
   }
+  // A tap toggles the comparison. A long press previews only while held.
+  const compareBtn=$('#compare')
+  let holdTimer,preview=false,held=false
+  compareBtn.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary)return
+    held=false
+    if(compare)return
+    compareBtn.setPointerCapture(e.pointerId)
+    holdTimer=setTimeout(()=>{
+      play(false)
+      preview=held=true
+      comparing(true)
+      draw()
+    },260)
+  }
+  function endPreview(){
+    clearTimeout(holdTimer)
+    if(preview){preview=false;comparing(false);draw()}
+  }
+  compareBtn.onpointerup=compareBtn.onpointercancel=compareBtn.onlostpointercapture=endPreview
+  window.addEventListener('blur',endPreview)
+  compareBtn.addEventListener('click',e=>{
+    if(held&&e.detail){held=false;e.stopImmediatePropagation()}
+  },true)
   let last, handle
   function play(value) {
     playing = value
@@ -294,7 +318,7 @@ export function start(motion,mount,{body,createView,avatarFactory}={}) {
 
   try{
     markPreset(initial)
-    view=mount({body,createView,avatarFactory,$,all,active,motion,base,draw,jump,edit,toast})
+    view=mount({body,createView,avatarFactory,$,all,active,motion,base,draw,jump,edit,pause:()=>play(false),toast})
     controls()
     play(false)
     draw()

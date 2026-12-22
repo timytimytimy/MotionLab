@@ -1,6 +1,27 @@
+        <section id="direct" aria-label="局部调节">
+          <div id="directTop">
+            <select id="quickPreset" aria-label="快速切换动作预设"></select>
+            <div id="parts" role="group" aria-label="选择部位"></div>
+            <button id="pinSwitch" aria-pressed="true" title="显示或隐藏模型控制点">选点</button>
+            <button id="moreSettings" aria-expanded="false" data-i="sliders">全部参数</button>
+          </div>
+          <div id="directLine">
+            <div id="intro">拖动模型上的圆点粗调，点选部位精调</div>
+            <div id="fine" hidden>
+              <select id="axis" aria-label="精调参数"></select>
+              <select id="editSide" aria-label="作用侧"><option value="both">双侧</option><option value="l">左侧</option><option value="r">右侧</option></select>
+              <button id="stepDown" aria-label="减少一步">−</button>
+              <input id="precision" type="range" aria-label="精调数值">
+              <button id="stepUp" aria-label="增加一步">+</button>
+              <output id="fineValue" for="precision"></output>
+              <button id="doneEdit" aria-label="收起精调" data-i="close"></button>
+            </div>
+            <div id="instant"></div>
+          </div>
+        </section>
         <section class="forces" aria-label="杠铃外力矩分析">
           <div class="row forceTitle">
-            <button id="fold" aria-expanded="true" title="展开或收起力矩面板">
+            <button id="fold" aria-expanded="false" title="展开或收起力矩面板">
               杠铃外力矩 <small>N·m</small>
             </button>
             <div
@@ -30,7 +51,7 @@
             </div>
             <button id="info" title="查看计算方法" data-i="help"></button>
           </div>
-          <div id="forceBody">
+          <div id="forceBody" hidden>
             <div class="plot">
               <div
                 id="chart"

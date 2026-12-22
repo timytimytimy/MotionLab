@@ -307,6 +307,11 @@ export function makeView(canvas, onCamera, avatarFactory=createAvatar) {
     height = 1,
     offsetX = 0,
     offsetY = 0
+  let projectPins
+  function project(point) {
+    const a=V().copy(point).project(cam)
+    return {x:(1+a.x)*width/2, y:canvas.offsetTop+(1-a.y)*height/2}
+  }
   function render() {
     const [yaw, pitch, span, py, pz] = camera
     const aspect = width / height,
@@ -335,6 +340,7 @@ export function makeView(canvas, onCamera, avatarFactory=createAvatar) {
     renderer.render(scene, cam)
     showAlignment(w,h)
     if (!latest) return
+    projectPins?.(latest,project,width,height)
     for (const side of ['l','r']) {
       const el = document.getElementById('mark-' + side)
       if (el.hidden) continue
@@ -435,5 +441,5 @@ export function makeView(canvas, onCamera, avatarFactory=createAvatar) {
       })
     render()
   }
-  return {setView,zoom,update,layers:avatar.layers,resize}
+  return {setView,zoom,update,layers:avatar.layers,resize,project,onProjection(fn){projectPins=fn}}
 }
