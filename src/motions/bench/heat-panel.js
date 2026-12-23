@@ -48,7 +48,7 @@ export function makeHeat({$,draw,pause,paint,analysis,jump}){
     $('#surfaceValue').textContent=value+'%'
     auto.setAttribute('aria-pressed',String(manual===null))
     $('#surfaceNote').textContent=manual!==null?'手动调节，所选肌肉保持清晰':
-      surface.bases.size?'已淡化遮挡所选肌肉的表层':'选择深层肌肉时自动淡化表层'
+      '选择深层肌肉时自动淡化遮挡部位'
   }
   const rows=regions.map(([label,ids],i)=>{
     region.add(new Option(label,String(i)))

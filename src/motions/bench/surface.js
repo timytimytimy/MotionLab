@@ -17,7 +17,8 @@ const covers={
 export function surfaceLayer(targets,manual=null){
   const selected=new Set(targets)
   const near=targets.flatMap(name=>covers[name]??[])
-  const bases=new Set((manual===null?near:all).filter(name=>!selected.has(name)))
-  const opacity=manual===null?(bases.size ? .32 : 1):manual
+  const deep=manual===null && near.length>0
+  const bases=new Set((deep?near:all).filter(name=>!selected.has(name)))
+  const opacity=manual??(deep ? .32 : .5)
   return {bases,selected,opacity}
 }
