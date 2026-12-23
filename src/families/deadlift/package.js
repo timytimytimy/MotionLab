@@ -1,3 +1,4 @@
+import {readExtra} from '../../families/lower-body/recruit.js'
 import {defineMotion} from '../../core/motion.js'
 import {lowerBodyDisplay} from '../lower-body/display.js'
 import {createPullModel} from './model.js'
@@ -29,7 +30,7 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
  const display=lowerBodyDisplay('杠心从 22.5 cm 起拉。仅模拟离地后的静载，未计地面对杠铃片的支撑。')
  display.metrics=[...display.metrics].sort((a,b)=>Number(b.id==='hip')-Number(a.id==='hip'))
  return defineMotion({
-  apiVersion:1,id,name,version:'motionlab.'+id+'/1',duration,start:0,
+  apiVersion:1,readExtra,id,name,version:'motionlab.'+id+'/1',duration,start:0,
   navigation:{icon,order},display,fields,
   phases:[{name:'起拉',end:.22,target:0},{name:'伸髋',end:.46,target:.31},
    {name:'锁定',end:.54,target:.5,keyframe:true},{name:'下放',end:1,target:.77}],

@@ -1,3 +1,4 @@
+import {surfaceLayer} from './surface.js'
 import {headLayer} from './head.js'
 import {fitForearms} from './forearm.js'
 import {createTendonLinks} from './tendon-links.js'
@@ -181,12 +182,12 @@ export function anatomy(scene, asset, rig, {
     const ivory=w*(.72+.28*ao), belly=ao*(1-w)
     c.setXYZ(i,r*belly+1.18*ivory,g*belly+1.10*ivory,b*belly+1.02*ivory)
   }
-  function layers(mode, groups, study, surface, visible=null, {connective=true,tendons=true,bridges=true,head=true}={}) {
+  function layers(mode, groups, study, surface=surfaceLayer(), visible=null, {connective=true,tendons=true,bridges=true,head=true}={}) {
     if(!tendons)edge.array.fill(0)
     else if(study || visible || mode!=='tension')edge.array.set(tendonMask)
     else for(let i=0;i<edge.count;i++)edge.array[i]=Math.max(tendonMask[i],sheath[i])
     edge.needsUpdate=true
-    const fade=mode==='tension' && !study && surface?.opacity<1 && surface.bases.size
+    const fade=(mode==='tension'||mode==='focus') && !study && surface?.opacity<1 && surface.bases.size
     mask.visible=overlay.visible=!!fade && surface.opacity>0
     if(fade)overlay.material.opacity=surface.opacity
     heat=mode==='tension'

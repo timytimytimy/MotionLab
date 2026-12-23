@@ -91,7 +91,18 @@ export async function makeOpenSim(xml,logger=console.warn,wasmBinary){
   if(fitted.error)return fitted
   const {q,bar,lower}=fitted
   const {forceN,scales}=task.query.demand
-  const r=model.solve(q,[{point:bar,forceN}],scales)
+  const loads=[{point:bar,forceN}]
+  let r=model.solve(q,loads,scales)
+  // Never reinterpret an IK failure as weakness. Preserve the relative
+  // muscle restrictions and original objective when lifting capacity bounds.
+  if(task.query.demand.matchLoad){
+   for(const gain of [2,4,8,16]){
+    if(!['infeasible','primal_infeasible'].includes(r.error))break
+    const weights=[...scales.map(()=>gain*gain),...spec.controls.map(()=>0)]
+    r=model.solve(q,loads,scales.map(v=>v*gain),weights)
+    if(!r.error)r.gain=gain
+   }
+  }
   if(r.error)return r
   return {...r,q,lower,gh:r.reactionN,elbow:r.controls.elbow_actuator*20}
  }

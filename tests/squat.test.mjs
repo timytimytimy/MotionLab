@@ -42,7 +42,7 @@ test('C9 • contacts, hand closure, tibia/femur, symmetry and moment balance ac
    }
    near(total,981);near(moment,0)
    if(!p.shift)near(frame.metrics.left,50)
-   assert.equal(frame.simulation.recruitment.status,'unsupported')
+   assert.equal(frame.simulation.recruitment.status,'ok')
   }
  }
 })

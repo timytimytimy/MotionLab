@@ -1,3 +1,4 @@
+import {mountSurface} from './surface.js'
 import {mountSeries} from './series.js'
 import {standardView} from '../render/view.js'
 import {directEdit} from './direct.js'
@@ -10,9 +11,11 @@ export function mountStandard(ctx){
   const muscles=d.muscles??[],objects=d.objects??[]
   const vis=Object.fromEntries(objects.map(x=>[x.id,!!x.visible]))
   const groups=new Set()
+  const surfaceHost=document.createElement('div')
+  const surface=mountSurface(surfaceHost,()=>{paint();draw()})
   let tendons=true
   function paint(){
-    scene.layers(groups.size?'focus':'bones',[...groups],null,null,null,{tendons})
+    scene.layers(groups.size?'focus':'bones',[...groups],null,surface([],groups.size>0),null,{tendons})
   }
   function choice(label,initial,toggle){
     const row=document.createElement('label')
@@ -35,6 +38,7 @@ export function mountStandard(ctx){
     })
     if(muscles.length)block.append(choice("肌腱与腱膜示意",tendons,on=>{tendons=on;paint()}))
     for(const obj of objects)block.append(choice(obj.label,vis[obj.id],on=>{vis[obj.id]=on}))
+    if(muscles.length)block.append(surfaceHost)
     $('aside .scroll').append(block)
   }
   paint()

@@ -1,6 +1,7 @@
 import {standardView} from '../../render/view.js'
 import {makeChart} from '../../presentation/chart.js'
-import {Color,Vector3} from 'three'
+import {musclePanel} from './panel.js'
+import {Vector3} from 'three'
 
 export function mount(ctx){
  const {$,all,motion,body,avatarFactory,equipment,base,active,draw,jump,createView=standardView}=ctx
@@ -9,6 +10,13 @@ export function mount(ctx){
  const view=createView($('canvas'),()=>{cam=null;active('[data-cam]',()=>false)},avatarFactory,{display:d,equipment})
  const vis={line:true,bar:true}
  let mode='muscles',cam='iso',side='l',metric=metrics[0]
+ const panel=musclePanel(ctx,model,select,()=>side,s=>{side=s},()=>mode,m=>{mode=m},paint)
+ metric=panel.metrics[0]
+ function select(m){
+  metric=m
+  if(m.index!==undefined)panel.choose(m.index)
+  chart.expand(true);draw()
+ }
  const switchView=id=>{
   cam=id;view.setView(id);active('[data-cam]',b=>b.dataset.cam===id)
  }
@@ -17,9 +25,8 @@ export function mount(ctx){
  $('#minus').onclick=()=>view.zoom(1/.85)
  $('#fit').onclick=()=>switchView(cam??'iso')
  function paint(){
-  view.layers(mode==='bones'?'bones':'tension',[],null,null,null,{head:true,tendons:true})
+  panel.layers(view,mode)
   active('[data-layer]',b=>b.dataset.layer===mode)
-  $('#sqLegend').hidden=mode!=='focus'
   for(const [id,k] of [['#plumb','line'],['#gear','bar']]){
    const btn=$(id)
    btn.setAttribute('aria-pressed',String(vis[k]))
@@ -27,21 +34,23 @@ export function mount(ctx){
    btn.onclick=()=>{vis[k]=!vis[k];paint();draw()}
   }
  }
- for(const b of all('[data-layer]'))b.onclick=()=>{mode=b.dataset.layer;paint();draw()}
+ for(const b of all('[data-layer]'))b.onclick=()=>{mode=b.dataset.layer;panel.unSolo();paint();draw()}
  paint()
  const chart=makeChart($,jump,{
    unit:()=>metric.unit.trim(),digits:()=>1,seriesTitle:()=> '动作曲线',
-   signatureFor:()=>side,
-   trajectory:p=>Array.from({length:201},(_,i)=>metric.curve(p,i/200,model,side))
+   signatureFor:opts=>[side,opts],
+   trajectory:(p,k,opts)=>metric.index!==undefined?
+    panel.trajectory(p,side,p===opts?.ref?opts.before:opts.now,metric.index):Array.from({length:201},(_,i)=>metric.curve(p,i/200,model,side))
  })
  const picker=document.createElement('select')
  picker.setAttribute('aria-label','曲线指标')
- metrics.forEach(m=>picker.add(new Option(m.label,m.id)))
+ const available=[...panel.metrics,...metrics]
+ available.forEach(m=>picker.add(new Option(m.label,m.id)))
  const choice=document.createElement('select')
  choice.setAttribute('aria-label','曲线侧别')
  choice.add(new Option('左侧','l'));choice.add(new Option('右侧','r'))
  $('#foldGraph').after(picker,choice)
- picker.onchange=()=>{metric=metrics[picker.selectedIndex];draw()}
+ picker.onchange=()=>select(available[picker.selectedIndex])
  choice.onchange=()=>{side=choice.value;draw()}
  $('#foldGraph').onclick=()=>{chart.expand($('#graphBody').hidden);draw()}
  const rows=[]
@@ -73,13 +82,19 @@ export function mount(ctx){
   for(const row of rows)row(frame)
   picker.value=metric.id;choice.value=side
   choice.hidden=['height','pitch','left'].includes(metric.id)
-  chart.update(metric.id,p,base,t,null,metric.read(frame,side),metric.curve(base,t,model,side))
+  const {a,b,baselineData}=panel.update(frame,p,t)
+  const i=metric.index
+  const ref={...baselineData.p}
+  chart.update(metric.id,p,ref,t,{ref,now:panel.options(),before:baselineData.options},
+    i===undefined?metric.read(frame,side):a.sums?.[i]??null,
+    i===undefined?metric.curve(ref,t,model,side):b.sums?.[i]??null)
  }
  const layer=$('#sqAnalysis')
  const labels=['hip','knee','ankle']
  const selectedKey=()=>({kneeAngle:'knee',hipAngle:'hip',shinAngle:'ankle'})[metric.id]??metric.id
  view.onProjection((frame,project,w,h)=>{
    layer.hidden=cam!=='side'||!vis.line
+   panel.projectLabel(view,frame,project,w,h,!layer.hidden||metric.index===undefined)
    if(layer.hidden)return
    const c=frame.support[side],m=frame.metrics[side]
    const at=a=>project(new Vector3(...a))
@@ -108,24 +123,13 @@ export function mount(ctx){
    $('#legLever').setAttribute('d',ix<0?'':path([pts[ix],{x:bar.x,y:pts[ix].y}]))
  })
  for(const id of labels)$('#sq-'+id).onclick=()=>{metric=metrics.find(m=>m.id===id);chart.expand(true);draw()}
- function shade(frame){
-  frame.muscleView=mode==='focus'?'heat':'atlas'
-  if(mode!=='focus')return
-  frame.tensionColorsBySide={}
-  for(const s of ['l','r']){
-   const map=frame.tensionColorsBySide[s]={}
-   for(const [i,key] of ['knee','hip','ankle'].entries()){
-    const color=new Color(0xcbb8ae).lerp(new Color(0xf02029),Math.min(1,frame.metrics[s][key]/[130,145,45][i])).getHex()
-    for(const mesh of d.muscles[i].meshes)map[mesh]=color
-   }
-  }
- }
  return {
   resize:view.resize,dispose:view.dispose,
-  reset(){mode='muscles';vis.bar=vis.line=true;metric=metrics[0];side='l';paint();switchView('iso')},
+  extras:panel.extras,restore:panel.restore,
+  reset(){panel.reset();mode='muscles';vis.bar=vis.line=true;metric=panel.metrics[0];side='l';paint();switchView('iso')},
   render(p,t){
-    const frame=model.solve(p,t)
-    shade(frame);show(frame,p,t);view.update(frame,vis)
+    const frame=model.solve(p,t,panel.options())
+    show(frame,p,t);view.update(frame,vis)
     return frame
   }
  }

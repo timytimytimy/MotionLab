@@ -2,6 +2,8 @@
 
 人体模型 v1.1.0 · 2026-12-24 · Web 站点
 
+[C11 下肢主动张力、表层透明度和验证记录](docs/C11.md)
+
 [传统硬拉](https://motionlab-bench-studio.haoduofan.chatgpt.site/#motion=deadlift) · [相扑硬拉](https://motionlab-bench-studio.haoduofan.chatgpt.site/#motion=sumo-deadlift) · [C10 硬拉动作包与共用下肢模型](docs/C10.md)
 
 [在线杠铃深蹲](https://motionlab-bench-studio.haoduofan.chatgpt.site/#motion=squat) · [C9 深蹲模型、假设与复现](docs/C9.md)
@@ -10,7 +12,7 @@
 
 [通用仿真内核、卧推验证与复现](docs/SIMULATION.md)
 
-从动作包侧边栏切换卧推、杠铃深蹲、传统硬拉、相扑硬拉和屈肘示例。在深蹲和两种硬拉中查看左右脚分担、髋膝踝外力矩和轨迹。切换至卧推后，调整左右肩胛后缩、活动幅度或握距，在同一帧观察肩、肘、腕与杠铃之间的几何关系。编辑器用于制作可复现的动作案例，游戏在后续阶段接入。
+从动作包侧边栏切换卧推、杠铃深蹲、传统硬拉、相扑硬拉和屈肘示例。在深蹲和两种硬拉中查看双侧 19 组肌肉的主动张力、左右脚分担、髋膝踝外力矩和轨迹。切换至卧推后，调整左右肩胛后缩、活动幅度或握距，在同一帧观察肩、肘、腕与杠铃之间的几何关系。编辑器用于制作可复现的动作案例，游戏在后续阶段接入。
 
 ## 参与开发
 

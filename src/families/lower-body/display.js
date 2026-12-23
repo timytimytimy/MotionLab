@@ -1,8 +1,4 @@
-const muscles=[
- {id:'quad',label:'股四头肌',color:'#f1473b',meshes:['rectus_femoris','vastus_lateralis','vastus_intermedius','vastus_medialis']},
- {id:'glute',label:'臀大肌',color:'#f96042',meshes:['gluteus_maximus']},
- {id:'calf',label:'小腿后群',color:'#ff9961',meshes:['soleus','gastrocnemius_medial','gastrocnemius_lateral']}
-]
+import {groups as muscles} from './recruit.js'
 const metrics=[['knee','膝外力矩'],['hip','髋外力矩'],['ankle','踝外力矩'],['kneeAngle','屈膝角','°'],['hipAngle','屈髋角','°'],['shinAngle','小腿前倾','°'],['pitch','躯干前倾','°'],['height','杠心高度',' cm'],['left','左脚分担','%']].map(([id,label,unit=' N·m'])=>{
  const get=(m,s)=>m[id]??m[s][id]
  return {id,label,unit,read:(frame,side='l')=>get(frame.metrics,side),curve:(p,t,model,side='l')=>get(model.measure(p,t),side)}

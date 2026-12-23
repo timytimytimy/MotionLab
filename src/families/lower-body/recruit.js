@@ -1,0 +1,109 @@
+import atlas from './physiology.json' with {type:'json'}
+import {recruitStatic} from '../../simulation/static-recruit.js'
+import {resolveLoads} from '../../simulation/kernel.js'
+import {rad,lateral} from './support.js'
+
+export const bundles=atlas.blocks.flatMap(b=>b.names)
+export const groups=[
+ ['glute','臀大肌','glmax1 glmax2 glmax3','gluteus_maximus'],
+ ['quad','股四头肌','recfem vasint vaslat vasmed','rectus_femoris vastus_intermedius vastus_lateralis vastus_medialis'],
+ ['ham','腘绳肌群','bflh bfsh semimem semiten','biceps_femoris_long biceps_femoris_short semimembranosus semitendinosus'],
+ ['add','大收肌','addmagDist addmagIsch addmagMid addmagProx','adductor_magnus'],
+ ['med','臀中肌','glmed1 glmed2 glmed3','gluteus_medius'],
+ ['calf','腓肠肌','gasmed gaslat','gastrocnemius_medial gastrocnemius_lateral'],
+ ['sole','比目鱼肌','soleus','soleus'],
+ ['adductors','长短收肌','addlong addbrev','adductor_longus adductor_brevis'],
+ ['minimus','臀小肌','glmin1 glmin2 glmin3','gluteus_minimus'],
+ ['flexors','髂腰肌','iliacus psoas','iliacus psoas_major'],
+ ['anterior','胫骨前肌','tibant','tibialis_anterior'],
+ ['grac','股薄肌','grac','gracilis'],
+ ['sart','缝匠肌','sart','sartorius'],
+ ['tfl','阔筋膜张肌','tfl','tensor_fasciae_latae'],
+ ['piri','梨状肌','piri','piriformis'],
+ ['post','胫骨后肌','tibpost','tibialis_posterior'],
+ ['fib','腓骨长短肌','perlong perbrev','fibularis_longus fibularis_brevis'],
+ ['ext','趾伸肌群','edl ehl','extensor_digitorum_longus extensor_hallucis_longus'],
+ ['toeFlex','趾屈肌群','fdl fhl','flexor_digitorum_longus flexor_hallucis_longus']
+].map(([id,label,names,meshes])=>({id,label,indices:names.split(' ').map(k=>bundles.indexOf(k)),meshes:meshes.split(' ')}))
+
+// Interpolate anatomical properties, not tension results. The table stores
+// only the coordinates a path crosses, in itertools.product order.
+export function properties(q){
+ const limited=[]
+ const axes=atlas.grids.map(([lo,hi,step],i)=>{
+  const v=Math.min(hi,Math.max(lo,q[i]))
+  if(Math.abs(q[i]-v)>.001)limited.push(atlas.axes[i])
+  const t=(v-lo)/step,n=(hi-lo)/step+1,a=Math.min(n-2,Math.floor(t))
+  return {a,n,w:t-a}
+ })
+ const arms=[],capacity=[],passive=[]
+ for(const {indices,names,data} of atlas.blocks){
+  const k=indices.length,stride=(k+2)*names.length
+  const values=new Float64Array(stride)
+  for(let mask=0;mask<1<<k;mask++){
+   let start=0,weight=1
+   for(let j=0;j<k;j++){
+    const {a,n,w}=axes[indices[j]],bit=(mask>>j)&1
+    start=start*n+a+bit;weight*=bit?w:1-w
+   }
+   if(weight)for(let i=0;i<stride;i++)values[i]+=weight*data[start*stride+i]
+  }
+  for(let i=0;i<stride;i+=k+2){
+   const lever=[0,0,0,0]
+   for(let j=0;j<k;j++)lever[indices[j]]=values[i+j]*1e-6
+   arms.push(lever);capacity.push(values[i+k]/10);passive.push(values[i+k+1]/10)
+  }
+ }
+ return {arms,capacity,passive,limited}
+}
+export function problem(chain,metrics,toe,side){
+ const {hip:H,knee:K,ankle:A}=chain.points
+ const s=lateral(side),tilt=Math.atan2(K[2]-H[2],H[1]-K[1])
+ const spread=Math.atan2(s*(K[0]-H[0]),Math.hypot(H[1]-K[1],K[2]-H[2]))
+ const ankle=Math.atan2(s*Math.sin(toe)*(K[0]-A[0])+Math.cos(toe)*(K[2]-A[2]),K[1]-A[1])
+ const q=[metrics.pitch+tilt/rad,-spread/rad,metrics[side].kneeAngle,ankle/rad]
+ const {hip,knee,ankle:foot}=chain.momentsNm
+ const hinge=m=>Math.cos(toe)*m[0]-s*Math.sin(toe)*m[2]
+ const demand=[hip[0],s*hip[2]*Math.cos(tilt),-hinge(knee),hinge(foot)]
+ return {...properties(q),q,demand}
+}
+export function solveLeg(input,options={},side='l'){
+ const {arms,capacity,passive,demand,limited}=input
+ const {power=1,region='glute',limit=100,limb='both'}=options
+ const affected=limit<100&&(limb==='both'||limb===side)?groups.find(g=>g.id===region).indices:[]
+ const caps=capacity.map((v,i)=>v*2.5*power*(affected.includes(i)?limit/100:1))
+ // At 1x and above, size the common strength envelope to the load.
+ // Uniform scaling leaves the minimum-norm force distribution unchanged.
+ const result=recruitStatic(arms,caps,passive,demand,power>=1)
+ if(result.error)return {...result,limited}
+ const sums=groups.map(g=>g.indices.reduce((sum,i)=>sum+result.y[i],0))
+ const gain=Math.max(1,...result.x)
+ return {...result,sums,limited,gain,x:result.x.map(v=>v/gain)}
+}
+// A shared normalization for both legs and both poses. This changes only
+// activation fractions; all active forces, relative limitations and moments stay fixed.
+export function matchStrength(...legs){
+ const gain=Math.max(1,...legs.map(r=>r.gain??1))
+ for(const r of legs)if(r.x&&r.gain!==gain){
+  r.x=r.x.map(v=>v*r.gain/gain)
+  r.gain=gain
+ }
+ return gain
+}
+export function recruitLegs(frame,p,options){
+ const results={}
+ for(const s of ['l','r'])results[s]=solveLeg(problem(frame.simulation.chains[s],frame.metrics,frame.toe,s),options,s)
+ matchStrength(results.l,results.r)
+ return {...results,error:results.l.error||results.r.error,method:'opensim-rlu-4d-static'}
+}
+export function atGeometry(g,metrics,side,options){
+ return solveLeg(problem(resolveLoads(g.loads[side]),metrics,g.toe,side),options,side)
+}
+
+export function readExtra({recruitment={}}){
+ const {power=1,region='glute',limit=100,limb='both'}=recruitment
+ if(!Number.isInteger(power*10)||power<.8||power>2||!groups.some(g=>g.id===region)||
+    !Number.isInteger(limit)||limit<40||limit>100||!['both','l','r'].includes(limb))
+   throw Error('下肢力量或发力参数无效')
+ return {power,region,limit,limb}
+}

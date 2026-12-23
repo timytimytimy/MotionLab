@@ -1,6 +1,6 @@
 import {ratios,ratioForStrength,strengthForRatio} from './capacity.js'
 import {comparable,targets as muscleTargets} from './comparison.js'
-import {surfaceLayer} from './surface.js'
+import {mountSurface} from '../../presentation/surface.js'
 import {regions,cellRegion,maxima,maxExtension,sample,bundleNames} from './tension.js'
 
 import {heatTint} from '../../render/palette.js'
@@ -35,22 +35,8 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
   setPower(1)
   let solo=false,latest=null
   const targets=()=>region.value==='group'?triMeshes:muscleTargets(region.value)
-  const alpha=$('#surfaceAlpha'),auto=$('#surfaceAuto')
-  let manual=null, surface=null
-  alpha.oninput=()=>{manual=alpha.valueAsNumber/100;paint();draw()}
-  auto.onclick=()=>{manual=null;paint();draw()}
-  function syncSurface(enabled){
-    surface=enabled&&!solo?surfaceLayer(targets(),manual):null
-    $('#surfaceOptions').hidden=!surface
-    if(!surface)return
-    const value=Math.round(surface.opacity*100)
-    alpha.value=value
-    alpha.style.setProperty('--v',value+'%')
-    $('#surfaceValue').textContent=value+'%'
-    auto.setAttribute('aria-pressed',String(manual===null))
-    $('#surfaceNote').textContent=manual!==null?'手动调节，所选肌肉保持清晰':
-      '选择深层肌肉时自动淡化遮挡部位'
-  }
+  const surfaceUI=mountSurface($('[data-surface]'),()=>{paint();draw()})
+  let surface=null
   const rows=regions.map(([label,ids],i)=>{
     region.add(new Option(label,String(i)))
     const row=document.createElement('div')
@@ -102,7 +88,6 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
     shift.value='-5'
     region.value='0'
     solo=false
-    manual=null
   }
   function demo(key){
     info.close()
@@ -135,7 +120,7 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
       $('#heatPanel').hidden=!enabled
       $('#heatOnly').textContent=solo?'返回':'单看'
       $('#heatOnly').setAttribute('aria-pressed',String(solo))
-      syncSurface(enabled)
+      surface=surfaceUI(targets(),enabled&&!solo)
       $('#triLegend').hidden=solo
       return solo?targets():null
     },

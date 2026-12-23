@@ -1,3 +1,4 @@
+import {readExtra} from '../../families/lower-body/recruit.js'
 import {lowerBodyDisplay} from '../../families/lower-body/display.js'
 import {defineMotion} from '../../core/motion.js'
 import {createModel} from './model.js'
@@ -35,7 +36,7 @@ function validate({parameters:p}){
 }
 export default defineMotion({
   navigation:{icon:'squat',order:2},
- apiVersion:1,id:'squat',name:'杠铃深蹲',version:'motionlab.squat/1',duration,start:.5,
+ apiVersion:1,readExtra,id:'squat',name:'杠铃深蹲',version:'motionlab.squat/1',duration,start:.5,
  phases:[{name:'下蹲',end:.46,target:.24},{name:'底部',end:.54,target:.5,keyframe:true},{name:'起身',end:1,target:.77}],
  display:lowerBodyDisplay('大腿与地面平行时，深度为 90°。'),
  fields,initial:'high',menu:[{ids:Object.keys(presets)}],presets,

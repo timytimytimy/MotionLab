@@ -1092,3 +1092,12 @@ select {
  #motionSwitch{font-size:13px;gap:5px}
 }
 @media(max-width:480px){header .slash{display:none}header #motionSwitch{padding:0}}
+
+#surfaceOptions{padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+#surfaceOptions .row{gap:6px}
+#surfaceOptions label{font-weight:600;color:#eceef1}
+#surfaceValue{color:#ffb88b;font-size:13px}
+#surfaceAuto{margin-left:auto;font-size:12px;padding:0 8px;height:26px;border:1px solid #51555c}
+#surfaceAuto[aria-pressed=true]{background:#482d21;border-color:#935236;color:#ffb887}
+#surfaceOptions small{display:block;margin-top:4px;font-size:12px;color:#bfc4cd}
+#surfaceAlpha{height:26px}

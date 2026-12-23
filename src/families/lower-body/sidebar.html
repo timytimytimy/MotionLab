@@ -1,3 +1,21 @@
+<section id="legForces">
+ <div class="row"><h3>肌肉张力 <small>N</small></h3><span class="grow"></span>
+  <div class="segmented"><button data-limb="l">左侧</button><button data-limb="r">右侧</button></div>
+ </div>
+ <div class="row compareOptions"><select id="legRef" aria-label="张力对比基准"><option value="default">默认动作</option><option value="free">同姿态无限制</option></select><button id="freeze">设为基准</button><button id="differences" aria-pressed="false">差异着色</button></div>
+ <div class="legState" id="legState"></div>
+ <div id="legRows"><div class="legRow"><span>部位</span><span>基准</span><span>当前</span><span>变化</span></div></div>
+ <div class="row legActions"><button id="showAll">全部肌群</button><span class="grow"></span><button id="isolate">单看</button><button id="legDetails">详情</button></div>
+ <div id="legBundles" hidden></div>
+ <details id="legExperiments"><summary>发力实验</summary>
+  <label>模型力量<select id="legStrength"></select></label>
+  <label>限制肌群<select id="legLimitRegion"></select></label>
+  <label>限制侧别<select id="legLimitSide"><option value="both">双侧</option><option value="l">仅左侧</option><option value="r">仅右侧</option></select></label>
+  <label for="legLimit">保留发力能力<output id="ability"></output></label>
+  <input type="range" min="40" max="100" step="1" value="100" id="legLimit">
+  <small>同姿态无限制仅取消局部能力限制。模型力量对两组同时生效。</small>
+ </details>
+</section>
 <section id="balanceBlock">
   <div class="row"><h3>杠铃负荷分配</h3><span class="grow"></span><small>100 kg</small></div>
   <div class="row splitFoot"><span>左脚 <b id="shareL"></b></span><span class="grow"></span><span><b id="shareR"></b> 右脚</span></div>

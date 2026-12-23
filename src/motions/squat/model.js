@@ -1,3 +1,4 @@
+import {recruitLegs,atGeometry} from '../../families/lower-body/recruit.js'
 import {poseLowerBody,poseArm} from '../../families/lower-body/rig.js'
 import {Quaternion} from 'three'
 import {bodyProfile} from '../../human/body.js'
@@ -50,6 +51,10 @@ export function createModel(source){
   frame.toe=g.toe
   return frame
  }
- const simulation=createSimulation({duration,pose,loads:frame=>frame.support})
- return {...simulation,dimensions,measure:(p,t)=>measures(project(p,t)),geometry:project}
+ const simulation=createSimulation({duration,pose,loads:frame=>frame.support,recruit:recruitLegs})
+ function muscleAt(p,t,side,options){
+  const g=project(p,t)
+  return atGeometry(g,measures(g),side,options)
+ }
+ return {...simulation,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
 }
