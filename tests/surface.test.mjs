@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {Scene} from 'three'
+import {Scene,Mesh,Raycaster,Vector3} from 'three'
 import {surfaceLayer} from '../src/motions/bench/surface.js'
 import {anatomy} from '../src/render/anatomy.js'
 import {parseGLB,createSkeleton} from '../src/human/skeleton.js'
@@ -188,4 +188,32 @@ test('头部外观跟随头骨，完整与局部仅替换颅骨及下颌，关�
   layers('tension',[],null,null,local,{head:false})
   assert.equal(head.visible,false)
   assert.equal(g.index,whole)
+})
+
+test('男性头模双眼从正面可见，发型和五官共用一个不透明网格',()=>{
+  const data=readFileSync(new URL('../assets/human-muscle-rig.glb',import.meta.url))
+  const asset=parseGLB(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
+  const scene=new Scene(),rig=createSkeleton(asset)
+  anatomy(scene,asset,rig)
+  const head=scene.getObjectByName('mannequin-head')
+  const g=head.geometry
+  assert.ok(g.index.array.every(i=>i<g.attributes.position.count))
+  assert.equal(g.attributes.color.count,g.attributes.position.count)
+  assert.equal(head.children.length,0)
+  assert.ok(g.index.count/3<60000)
+  // Local coordinates in metres for the v1.1 male rig. Check the nearest
+  // front face so that an eyelid covering the iris also fails this test.
+  const display=new Mesh(g,head.material)
+  function brightness(x){
+    const ray=new Raycaster(new Vector3(x,.056,.3),new Vector3(0,0,-1))
+    const hit=ray.intersectObject(display)[0]
+    assert.ok(hit)
+    const {a,b,c}=hit.face
+    return (g.attributes.color.getY(a)+g.attributes.color.getY(b)+g.attributes.color.getY(c))/3
+  }
+  for(const sign of [-1,1]){
+    assert.ok(brightness(sign*.03)<.04)
+    assert.ok(brightness(sign*.024)>.4)
+    assert.ok(brightness(sign*.038)>.4)
+  }
 })
