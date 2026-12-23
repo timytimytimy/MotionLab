@@ -64,7 +64,15 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     }
     updateDelta()
   }
+  const atlas=$('#atlasColor')
+  atlas.onchange=()=>{
+    diff=false
+    keepHeat=true
+    updateDelta()
+    draw()
+  }
   function updateDelta(){
+    if(diff)atlas.checked=false
     delta.setAttribute('aria-pressed',String(diff))
     $('#deltaKey').hidden=!diff
   }
@@ -139,6 +147,7 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     ref.value=motion.initial
     reference=base
     selected=vis.joint=null
+    atlas.checked=false
     diff=keepHeat=false
     updateDelta()
   }
@@ -166,12 +175,18 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     latest=p
     marks=[]
     notes.hidden=true
+    if(result){
+      pose.muscleView=atlas.checked?'atlas':open&&diff?'difference':result.error?'missing':'heat'
+      if(atlas.checked||open&&diff)$('#heatScale').hidden=true
+      if(atlas.checked)$('#heatSource').textContent='解剖原色 · '+$('#heatSource').textContent
+    }
     if(!open)return
     const {heatLevel:level,heatShift:shift,strength}=heat.settings()
     const opts={kg:analysis.kg,side:vis.arm,level,shift,strength,model,supported:pose.bodyId==='human-muscle-rig@1.0.0'}
     const now={heat:result||{},torque:pose.moments[vis.arm]}
     const baseline=estimate(reference,pose.t,opts)
     const muscles=!!result
+    $('#atlasKey').hidden=!atlas.checked
     $('#muscleCompare').hidden=tools.hidden=!muscles
     if(previous!==region.value){
       selected=vis.joint=null

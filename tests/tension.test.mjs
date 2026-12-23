@@ -18,7 +18,7 @@ test('每条肌束只汇总一次，每个可见区域有双侧网格',()=>{
     for(const side of ['left','right'])assert.ok(meta.structures.some(s=>s.base===name&&s.side===side&&s.layer==='muscles'))
   }
   assert.equal(data.names[23],'PectoralisMinor')
-  assert.equal(heatTint(0),0xf6deba)
+  assert.equal(heatTint(0),0xf8baa3)
   assert.equal(heatTint(1),0x950020)
 })
 

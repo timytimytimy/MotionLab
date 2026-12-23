@@ -45,7 +45,7 @@ export function createTendonLinks(scene,meshes,meta){
         const angle=2*Math.PI*k/N,u=.5+.5*Math.cos(angle)
         uv.push(u*.23,j*.095/steps)
         const tint=(.88+.045*Math.sin(k*7))*(link.taper?Math.min(1,.65+j*.065):1)
-        colors.push(tint*1.11,tint,tint*.82)
+        colors.push(tint*1.09,tint,tint*.94)
         if(!j)continue
         const l=base+k,h=base+(k+1)%N
         indices.push(l-N,h-N,l,l,h-N,h)
@@ -67,8 +67,8 @@ export function createTendonLinks(scene,meshes,meta){
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geometry.setIndex(indices)
   const material=meshes.muscles.material.clone()
-  material.roughness=.46
-  material.bumpScale=.00024
+  material.roughness=.65
+  material.bumpScale=.00013
   material.userData.tendon=true
   const mesh=new T.Mesh(geometry,material)
   mesh.name='tendon-links'

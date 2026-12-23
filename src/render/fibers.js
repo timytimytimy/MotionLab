@@ -10,9 +10,15 @@ export function fiberUV(name,x,y,z,cell) {
     v=Math.hypot(reach,dy)
   } else if (name.startsWith('deltoid')) {
     const reach=y-1.108
-    const dx=(name.endsWith('lateral')?z-.074:x-.212+(z-.08)*.32)
+    const lateral=name.endsWith('lateral')
+    const dx=lateral?z-.074:x-.212+(z-.08)*(name.endsWith('posterior')?-.26:.32)
     u=.184*Math.atan2(dx,reach)
     v=Math.hypot(dx,reach)
+    // Stagger the lines within the middle head while keeping a continuous UV field.
+    if(lateral)u+=.004*Math.sin(158*dx)*Math.sin(36*(y-1.21))
+  } else if (name==='rectus_abdominis'){
+    // Shorter, very fine striations beneath the broad superficial sheath.
+    u=2.6*x+.22*z; v=y*3.1
   } else if (name==='serratus_anterior') {
     v=z+.32*x
     u=y+.58*v-.6*(y-1.18)*v
@@ -28,7 +34,10 @@ export function fiberUV(name,x,y,z,cell) {
   } else if(/spinatus|teres_major|teres_minor|subscapularis|pectoralis_minor/.test(name)){
     u=y-.53*x+.17*z;v=x+.3*y
   } else if(/triceps|biceps_brachii|brachialis|coracobrachialis/.test(name)){
-    u=x+.20*(y-1.05)+(name.startsWith('triceps')?-.58:.38)*z
+    const arm=x+.19*(y-1.05)-.216
+    u=name.startsWith('triceps')
+      ? (arm-.14*(z-.09))*(1+.48*Math.max(0,Math.min(1,(1.21-y)/.21)))
+      : arm+.19*z
   } else if(/carpi|digitorum|brachioradialis|palmaris|pollicis|pronator|supinator/.test(name)) {
     u=x+.21*(y-1)+.47*z
   } else if(name==='external_oblique'||name==='internal_oblique'){
@@ -39,11 +48,11 @@ export function fiberUV(name,x,y,z,cell) {
   } else if(/levator_scapulae|sternocleidomastoid/.test(name)) {
     u=x+.32*(y-1.31)+.17*z
   } else if(/rectus_femoris|vastus|femoris_long|tibialis|semitendinosus/.test(name)) {
-    u=x+.09*y+.52*z
+    u=x+.07*y+.17*z
   }
-  return [(u+.0017*Math.sin(27*v+cell)+.001*Math.sin(51*v+14*u))/.104+cell%7,v/.19]
+  return [(u+.0008*Math.sin(24*v+cell)+.00042*Math.sin(43*v+14*u))/.104+cell%7,v/.19]
 }
-const size=512
+const size=1024
 let cache
 export function fiberSurface(){
   if(cache)return cache
@@ -60,20 +69,25 @@ export function fiberSurface(){
       return (grid[p+a]*(1-f)+grid[p+b]*f)*(1-g)+(grid[q+a]*(1-f)+grid[q+b]*f)*g
     }
   }
-  const bend=noise(8,4),coarse=noise(32,4),fine=noise(128,8),grain=noise(256,32),tone=noise(16,4)
+  // Tileable fields in bind space. Short, bright silk filaments lie over
+  // longer bundles. Colour, relief and roughness have different bandwidths.
+  const drift=noise(8,4),bundle=noise(32,4),thread=noise(128,8)
+  const silk=noise(256,16),pores=noise(512,64),pigment=noise(16,4)
   const data=new Float32Array(size*size),rgba=new Uint8Array(size*size*4)
+  const relief=new Uint8Array(rgba.length)
+  const byte=v=>Math.round(255*Math.max(0,Math.min(1,v)))
   for(let j=0;j<size;j++)for(let i=0;i<size;i++){
-    const v=j/size, u=i/size, x=u+.018*bend(u,v)+.0028*coarse(u,v)
-    const band=coarse(x,v),line=fine(x,v)
-    const phase=2*Math.PI*(15*x+.32*band+.32*tone(x,v))
-    const groove=((1+Math.cos(phase))*.5)**5
-    const glint=((1+Math.cos(phase+.98))*.5)**7
-    const strands=Math.sin(2*Math.PI*(47*x+.52*band+.1*line))
-    const l=.705+.35*band+.37*line+.17*grain(x,v)+.16*tone(x,v)+.094*strands-.245*groove+.135*glint+.04*(rand()-.5)
+    const v=j/size,u=i/size,x=u+.013*drift(u,v)+.002*bundle(u,v)
+    const band=bundle(x,v),line=thread(x,v),fine=silk(x,v),grain=pores(x,v)
+    const gleam=Math.max(0,line+.6*fine+.15*band)**2
+    const l=.726+.17*band+.14*line+.09*fine+.06*grain+.10*pigment(x,v)+.46*gleam
     const k=j*size+i
-    data[k]=Math.min(1,Math.max(.16,l))
-    rgba[4*k]=rgba[4*k+1]=rgba[4*k+2]=Math.round(255*data[k])
+    data[k]=Math.min(1,l)
+    rgba[4*k]=rgba[4*k+1]=rgba[4*k+2]=byte(data[k])
     rgba[4*k+3]=255
+    relief[4*k]=byte(.5+.32*band+.36*line+.14*fine+.05*grain)
+    relief[4*k+1]=byte(.83-.31*gleam-.12*band)
+    relief[4*k+3]=255
   }
   const levels=[data]
   for(let s=size;s>1;s/=2){
@@ -84,5 +98,5 @@ export function fiberSurface(){
     }
     levels.push(next)
   }
-  return cache={size,levels,rgba}
+  return cache={size,levels,rgba,relief}
 }

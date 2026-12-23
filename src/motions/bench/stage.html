@@ -46,6 +46,9 @@
               <i data-i="drag"></i>拖动圆点调姿势<span></span>拖空白旋转
             </div>
             <div class="popup" id="layerPanel" hidden>
+              <div id="atlasOptions">
+                <label title="仅切换肌肉底色，保留负荷计算和读数">解剖原色<input id="atlasColor" type="checkbox"></label>
+              </div>
               <div id="tendonOptions">
                 <label title="浅色示意肌腱和腱膜区域，不代表张力，范围为近似值">肌腱与腱膜示意<input id="tendons" type="checkbox" checked></label>
               </div>
@@ -93,6 +96,7 @@
           </div>
 <div id="deltaTools">
  <button id="deltaToggle" class="float" aria-pressed="false">差异着色</button>
+ <div id="atlasKey" hidden>解剖原色</div>
  <div id="deltaKey" hidden><span>减少</span><span>持平</span><span>增加</span></div>
 </div>
 <div id="annotations" aria-hidden="true"><div><i></i><span></span></div><div><i></i><span></span></div></div>

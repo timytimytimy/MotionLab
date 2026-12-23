@@ -43,6 +43,7 @@ export function canvasRenderer(canvas) {
       inds = skinIndex?.array,
       wt = skinWeight?.array
     const base = obj.material.map?.userData.canvasTint ?? obj.material.color
+    const edge=attr.attachment?.array
     const uv = (bm || obj.material.userData.tendon) && obj.material.bumpMap ? attr.uv.array : null
     const ca = color?.array
     for (let i = 0, k = 0; i < position.count; i++, k += 7) {
@@ -92,8 +93,8 @@ export function canvasRenderer(canvas) {
       const rim=1-Math.min(1,Math.abs((nx*eye.x+ny*eye.y+nz*eye.z)*inv))
       const shine=Math.max(0,(nx*half.x+ny*half.y+nz*half.z)*inv)
       pts[k + 3] = bm ?
-        .30 + .84*Math.max(0,light) + .40*Math.max(0,-ny*inv)+
-        .28*Math.max(0,(nx-nz)*inv)+.35*rim**3+.2*shine**16 :
+        .46 + .70*Math.max(0,light) + .30*Math.max(0,-ny*inv)+
+        .25*Math.max(0,(nx-nz)*inv)+.24*rim**3+.11*shine**9 :
         .49+.72*Math.max(0,light)+.25*Math.max(0,-ny)+.19*Math.max(0,nx-nz)
       pts[k + 4] = ca ? ca[j] : base.r
       pts[k + 5] = ca ? ca[j + 1] : base.g
@@ -136,9 +137,12 @@ export function canvasRenderer(canvas) {
       const dr=pts[b+4]*2048-r,er=pts[c+4]*2048-r,
         dg=pts[b+5]*2048-gc,eg=pts[c+5]*2048-gc,
         db=pts[b+6]*2048-bc,eb=pts[c+6]*2048-bc
-      let U,V,dU,dV,eU,eV,tex,mask,width
+      let U,V,dU,dV,eU,eV,tex,mask,width,A,dA,eA
       if(uv){
         const ia=(a/7)*2,ib=(b/7)*2,ic=(c/7)*2
+        if(edge){
+          A=edge[a/7]/255;dA=edge[b/7]/255-A;eA=edge[c/7]/255-A
+        }
         U=uv[ia];V=uv[ia+1]
         dU=uv[ib]-U; eU=uv[ic]-U;dV=uv[ib+1]-V;eV=uv[ic+1]-V
         const footprint=Math.max(Math.abs(dU*ux+eU*vx),Math.abs(dU*uy+eU*vy),.18*Math.abs(dV*ux+eV*vx),.18*Math.abs(dV*uy+eV*vy))
@@ -153,19 +157,25 @@ export function canvasRenderer(canvas) {
           const z = az + dz * u + ez * vv
           if (z >= depth[q] && obj.renderOrder < 8) continue
           depth[q] = z
-          let f = l + dl * u + el * vv
+          let f = l + dl * u + el * vv, silk=0
           if(uv){
             const X=(U+dU*u+eU*vv)*width-.5,Y=(V+dV*u+eV*vv)*width-.5
             const ix=Math.floor(X),iy=Math.floor(Y),tx=X-ix,ty=Y-iy
             const l0=ix&mask,l1=(ix+1)&mask,row=(iy&mask)*width,row2=((iy+1)&mask)*width
             const tone=(tex[row+l0]*(1-tx)+tex[row+l1]*tx)*(1-ty)+(tex[row2+l0]*(1-tx)+tex[row2+l1]*tx)*ty
-            f*=Math.max(.12,tone*1.45-.29)
+            if(edge && tone>.76){
+              const w=A+u*dA+vv*eA
+              const weight=8.8*w*(1-w)*(tone-.76)
+              silk=2048*f*weight
+              f*=1-weight
+            }
+            f*=tone
           }
           const shaded =
             0xff000000 |
-            (lut[Math.min(4095, ((bc+u*db+vv*eb) * f) | 0)] << 16) |
-            (lut[Math.min(4095, ((gc+u*dg+vv*eg) * f) | 0)] << 8) |
-            lut[Math.min(4095, ((r+u*dr+vv*er) * f) | 0)]
+            (lut[Math.min(4095, ((bc+u*db+vv*eb) * f+silk*.82) | 0)] << 16) |
+            (lut[Math.min(4095, ((gc+u*dg+vv*eg) * f+silk*.89) | 0)] << 8) |
+            lut[Math.min(4095, ((r+u*dr+vv*er) * f+silk*.94) | 0)]
           pixels[q]=surface ? blendSurface(backdrop[q],shaded,alpha) : shaded
         }
       }

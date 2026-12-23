@@ -13,7 +13,13 @@ function applyFibers(geo, material, cells) {
     coords.set(fiberUV(cells[cell],position.getX(i),position.getY(i),position.getZ(i),cell),i*2)
   }
   geo.setAttribute('uv',new T.BufferAttribute(coords,2))
-  const {size,rgba}=fiberSurface()
+  const {size,rgba,relief}=fiberSurface()
+  material.map=tile(rgba,size)
+  material.bumpMap=material.roughnessMap=tile(relief,size)
+  material.bumpScale=.00021
+  material.roughness=.76
+}
+function tile(rgba,size){
   const map=new T.DataTexture(rgba,size,size,T.RGBAFormat)
   map.wrapS=map.wrapT=T.RepeatWrapping
   map.generateMipmaps=true
@@ -21,10 +27,36 @@ function applyFibers(geo, material, cells) {
   map.magFilter=T.LinearFilter
   map.anisotropy=4
   map.needsUpdate=true
-  material.map=map
-  material.bumpMap=map
-  material.bumpScale=.00056
-  material.roughness=.5
+  return map
+}
+
+// Only enrich the transition where the white attachment and muscle meet.
+// Reuse the filtered map sample, so glints disappear smoothly at a distance.
+function silk(shader){
+  shader.vertexShader='attribute float attachment; varying float vAttachment;\n'+
+    shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vAttachment=attachment;`)
+  shader.fragmentShader='varying float vAttachment;\n'+
+    shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      float feather=4.0*vAttachment*(1.0-vAttachment);
+      float shine=max(0.0,sampledDiffuseColor.r-0.76);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.94,0.89,0.82),2.2*shine*feather);`)
+}
+
+// Artistic wash over the anterior abdominal wall, never a new anatomical
+// surface. Confine it to the unfiltered view and keep local dissection clear.
+function sheathMask({position,palette},cells){
+  const mask=new Uint8Array(position.count)
+  const ramp=T.MathUtils.smoothstep
+  for(let i=0;i<mask.length;i++){
+    const base=cells[Math.floor(palette.getX(i)*512)]
+    if(base!=='rectus_abdominis'&&base!=='external_oblique')continue
+    const x=Math.abs(position.getX(i)),y=position.getY(i),z=position.getZ(i)
+    const edge=x+.004*Math.sin(y*152+z*36)+.015*Math.sin((y-1)*10)
+    const front=base==='rectus_abdominis'?1:ramp(z,.105,.16)
+    mask[i]=Math.round(230*front*(1-ramp(edge,.053,.132))*ramp(y,.77,.86)*(1-ramp(y,1.105,1.20)))
+  }
+  return mask
 }
 export function anatomy(scene, asset, rig, {
   groupFor=()=>-1, categories=[], studyColor=()=>null,
@@ -107,6 +139,10 @@ export function anatomy(scene, asset, rig, {
   // back of a muscle never multiply its opacity.
   const body=meshes.muscles
   const whole=body.geometry.index
+  const tendonMask=buildTendonMask(body.geometry,meta)
+  const sheath=sheathMask(body.geometry.attributes,cells)
+  const edge=new T.BufferAttribute(new Uint8Array(tendonMask.length),1,true)
+  body.geometry.setAttribute('attachment',edge)
   const veil=new T.BufferGeometry()
   for(const [key,attr] of Object.entries(body.geometry.attributes))veil.setAttribute(key,attr)
   function pass(material,order){
@@ -131,17 +167,19 @@ export function anatomy(scene, asset, rig, {
   veil.setIndex(surfaceIndex)
   let batches = []
   let heat=false
-  const tendonMask=buildTendonMask(body.geometry,meta)
+  body.material.onBeforeCompile=overlay.material.onBeforeCompile=silk
   const links=createTendonLinks(scene,meshes,meta)
-  let showTendons=true
   // Compose after heat/focus. Only the muscle belly follows the active colour scale.
   function shade(c,i,ao,r,g,b) {
-    const w=showTendons ? tendonMask[i]/255 : 0
+    const w=edge.array[i]/255
     const ivory=w*(.72+.28*ao), belly=ao*(1-w)
-    c.setXYZ(i,r*belly+1.15*ivory,g*belly+1.03*ivory,b*belly+.84*ivory)
+    c.setXYZ(i,r*belly+1.18*ivory,g*belly+1.10*ivory,b*belly+1.02*ivory)
   }
   function layers(mode, groups, study, surface, visible=null, {connective=true,tendons=true,bridges=true}={}) {
-    showTendons=tendons
+    if(!tendons)edge.array.fill(0)
+    else if(study || visible || mode!=='tension')edge.array.set(tendonMask)
+    else for(let i=0;i<edge.count;i++)edge.array[i]=Math.max(tendonMask[i],sheath[i])
+    edge.needsUpdate=true
     const fade=mode==='tension' && !study && surface?.opacity<1 && surface.bases.size
     mask.visible=overlay.visible=!!fade && surface.opacity>0
     if(fade)overlay.material.opacity=surface.opacity
@@ -176,7 +214,7 @@ export function anatomy(scene, asset, rig, {
                 ? '#b8b7b8'
                 : '#e3d8cc'
         // Fixed ivory, independent of active tension and comparison colours.
-        const selected = name === 'connective' && heat ? '#f2e3c6' : muscle && heat
+        const selected = name === 'connective' && heat ? '#f4eee6' : muscle && heat
           ? ((targeted ? study.includes(base) : !visible || visible.has(base)) ? '#a4a7af' : null)
           : muscle && targeted ? studyColor(study, base) : tint
         table[i] = selected ? color(selected) : null
@@ -199,7 +237,7 @@ export function anatomy(scene, asset, rig, {
       for (let i = 0; i < uv.count; i++) {
         const col = table[Math.floor(uv.getX(i) * 512)]
         if (!col) continue
-        const ao = 0.20 + 0.80 * Math.max(0, (uv.getY(i) * 8 - 0.5) / 7) ** 1.27
+        const ao = 0.29 + 0.71 * Math.max(0, (uv.getY(i) * 8 - 0.5) / 7) ** 1.16
         if(muscle)shade(c,i,ao,col.r,col.g,col.b)
         else c.setXYZ(i, col.r * ao, col.g * ao, col.b * ao)
         const batch = muscle && byCell[Math.floor(uv.getX(i) * 512)]
@@ -264,8 +302,12 @@ export function anatomy(scene, asset, rig, {
     for (const b of batches) {
       const values = frame.highlights[b.side]
       const strength = values?.[b.base] ?? values?.default ?? 0
-      if(heat)b.tint.setHex(frame.tensionColors?.[b.base] ?? 0xa4a7af)
-      if(heat&&frame.focusMuscles?.includes(b.base))b.tint.multiplyScalar(1.32)
+      if(heat){
+        const atlas=frame.muscleView==='atlas'
+        const fallback=frame.muscleView==='difference'||frame.muscleView==='missing'?0xa4a7af:0xaf8278
+        b.tint.setHex(atlas?0xd47b65:(frame.tensionColors?.[b.base]??fallback))
+        if(!atlas&&frame.focusMuscles?.includes(b.base))b.tint.multiplyScalar(1.13)
+      }
       const { r, g, b: blue } = b.tint
       const red = heat ? r : r * (.92 + .34 * strength),
         green = heat ? g : g*1.14 + 0.105 * (1 - strength),
@@ -288,11 +330,11 @@ export function createStage(canvas) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   const scene = new T.Scene(),
     cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 20)
-  scene.add(new T.HemisphereLight(0xf9f6f7, 0xadb5c7, 1.08))
+  scene.add(new T.HemisphereLight(0xfffaf7, 0xcfd8e4, 1.46))
   for (const [x, y, z, intensity, tint] of [
-    [-2, 4, 2, 2.38, 0xfff2e7],
-    [2, 2, -3, 2.45, 0xc8dcff],
-    [-1, -3, -1, 1.84, 0xffefe9],
+    [-2, 4, 3, 2.28, 0xfff6ec],
+    [2, 2, -3, 2.10, 0xe0ebff],
+    [-1, -3, -1, 1.62, 0xffefe9],
   ]) {
     const light = new T.DirectionalLight(tint, intensity)
     light.position.set(x, y, z)

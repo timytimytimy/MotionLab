@@ -136,3 +136,37 @@ test('卧推及屈肘切换时两侧轨道跟随原网格，单看连接仍动�
   }
   assert.ok(moved)
 })
+
+test('解剖原色独立于张力和焦点，差异模式保留冷灰和蓝色',()=>{
+  const name='triceps_long'
+  const index=Array.from(cells.values()).find(s=>s.base===name).indices.find(i=>mask[i]===0)
+  layers('tension',[],null,null)
+  function paint(muscleView,tensionColors,focusMuscles=[]){
+    layers.animate({highlights:{},muscleView,tensionColors,focusMuscles})
+    return Array.from(color.array.subarray(3*index,3*index+3))
+  }
+  const natural=paint('atlas',{})
+  assert.ok(natural[0]>natural[1]&&natural[1]>natural[2])
+  assert.deepEqual(paint('atlas',{[name]:0x0000ff},[name]),natural)
+  assert.equal(paint('difference',{[name]:0x0000ff})[0],0)
+  const neutral=paint('difference',{})
+  assert.ok(neutral[0]<neutral[2])
+  assert.deepEqual(paint('missing',{}),neutral)
+  assert.notDeepEqual(paint('heat',{}),neutral)
+  assert.equal(paint('heat',{[name]:0xff0000})[2],0)
+})
+
+test('肌腹色、凹凸与粗糙度贴图分开，腹壁示意随图层切换',()=>{
+  const {map,bumpMap,roughnessMap}=mesh.material
+  assert.notEqual(map,bumpMap)
+  assert.equal(roughnessMap,bumpMap)
+  const edge=mesh.geometry.attributes.attachment.array
+  layers('tension',[],null,null)
+  const rectus=Array.from(cells.values()).find(s=>s.base==='rectus_abdominis')
+  const index=rectus.indices.find(i=>edge[i]>190&&mask[i]===0)
+  assert.ok(index!==undefined)
+  layers('tension',[],null,null,new Set([rectus.base]))
+  assert.equal(edge[index],0)
+  layers('tension',[],null,null,null,{tendons:false})
+  assert.ok(edge.every(v=>v===0))
+})

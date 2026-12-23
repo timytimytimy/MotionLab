@@ -69,6 +69,7 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
     $('#connectiveOptions').hidden=mode!=='muscles'||vis.isolate
     const linkState=scene.layers(muscular?'tension':'bones',[...groups],muscular?only:null,heat.surface(),visible,
       {connective:connective.checked,tendons:tendons.checked,bridges:bridges.value})
+    $('#atlasOptions').hidden=!muscular||!!linkState?.only
     if(linkState){
       $('#linkOptions').hidden=!linkState.available
       if(!linkState.available)bridges.value='on'
