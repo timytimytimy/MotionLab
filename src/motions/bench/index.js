@@ -1,7 +1,7 @@
 import {display} from './display.js'
 import {readStrength,strengthForRatio} from './capacity.js'
 import { defineMotion } from '../../core/motion.js'
-import { createModel } from './model.js'
+import { createModel, duration } from './model.js'
 import { ranges, version, legacyVersion, validate } from './solver.js'
 import { presets, makePreset } from './presets.js'
 import { readMass, moments, sampleCycle } from './moments.js'
@@ -36,7 +36,7 @@ const fields = [
 })
 export default defineMotion({
   apiVersion:1,id:'bench',name:'杠铃卧推',version,
-  duration:4,start:.215,
+  duration,start:.215,
   phases:[
     {name:'下放',end:.46,target:.23},
     {name:'底部',end:.56,target:.51,keyframe:true},

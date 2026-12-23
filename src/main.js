@@ -200,9 +200,10 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   },true)
   let last, handle
   function play(value) {
+    const paused=playing&&!value
     playing = value
     cancelAnimationFrame(handle)
-    if(!playing&&pendingEdit)draw()
+    if(!playing&&(pendingEdit||paused))draw()
     if (playing) {
       if (t >= 1) t = 0
       last = performance.now()
@@ -310,7 +311,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   },{once:true})
   try{
     markPreset(initial)
-    view=mount({signal,equipment,body,createView,avatarFactory,$,all,active,motion,base,draw,jump,edit,pause:()=>play(false),toast})
+    view=mount({signal,playing:()=>playing,equipment,body,createView,avatarFactory,$,all,active,motion,base,draw,jump,edit,pause:()=>play(false),toast})
     controls()
     play(false)
     draw()

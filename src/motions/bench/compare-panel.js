@@ -25,7 +25,7 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
   }
   axis.onchange=()=>{configure();draw()}
   configure()
-  let open=false,diff=false,keepHeat=false,reference=base,latest,selected=null,previous='',snapshot,marks=[]
+  let open=false,diff=false,reference=base,latest,selected=null,previous='',snapshot,marks=[]
   $('main').append(panel)
   const enter=document.createElement('button')
   enter.id='showPanel'
@@ -44,6 +44,7 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
   const restore=[load,arm,quick,$('#heatOnly'),$('#heatDetails')].map(restoreControl)
   function layout(on){
     open=on
+    if(!on)model.source?.stop?.('reference')
     document.body.classList.toggle('inspecting',on)
     enter.hidden=on
     panel.hidden=tools.hidden=graph.hidden=!on
@@ -68,7 +69,6 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
   const atlas=$('#atlasColor')
   atlas.onchange=()=>{
     diff=false
-    keepHeat=true
     updateDelta()
     draw()
   }
@@ -78,14 +78,14 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     $('#deltaKey').hidden=!diff
   }
   toggle.onclick=()=>{layout(false);draw()}
-  delta.onclick=()=>{diff=!diff;keepHeat=!diff;updateDelta();draw()}
+  delta.onclick=()=>{diff=!diff;updateDelta();draw()}
   $('#foldGraph').onclick=()=>{plot.expand($('#graphBody').hidden);draw()}
   for(const id of motion.menu.flatMap(group=>group.ids).filter(id=>id!=='custom')){
     ref.add(new Option(motion.presets[id].name,id))
   }
   ref.onchange=()=>{
     reference=ref.value==='snapshot'?snapshot:motion.makePreset(ref.value)
-    diff=!keepHeat;updateDelta();draw()
+    draw()
   }
   $('#capturePose').onclick=()=>{
     snapshot=structuredClone(latest)
@@ -94,8 +94,7 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     ref.onchange()
   }
   range.oninput=()=>{
-    diff=!keepHeat
-    updateDelta()
+    // Parameter edits preserve the colour mode selected by the user.
     const k=axis.value,v=range.valueAsNumber
     edit(p=>{
       if(k in p)p[k]=v
@@ -148,7 +147,7 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     reference=base
     selected=vis.joint=null
     atlas.checked=false
-    diff=keepHeat=false
+    diff=false
     updateDelta()
   }
   function example(){
@@ -210,8 +209,9 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     const issue=result?.error?'当前 · '+result.error:baseline.heat.error?'基准 · '+baseline.heat.error:''
     const unitNote=$('#tensionUnit')
     const approximate=!issue&&(result?.interpolated||baseline.heat.interpolated)
-    unitNote.textContent=approximate?'N · 插值估算':'N'
-    unitNote.title=approximate?'当前或基准使用邻近姿势插值。不同肌群误差不同，微小差值可能来自插值。':''
+    unitNote.textContent=result?.preparing?'N · 预计算':result?.source==='opensim-wasm'?(result.interpolated?'N · 本机插值':'N · 本机直解'):
+      result?.source==='opensim-clip'?'N · 预计算':approximate?'N · 插值估算':'N'
+    unitNote.title=[result?.source==='opensim-wasm'?'OpenSim WASM · 最近一次求解 '+result.solveMs+' ms · '+result.samples+' 个曲线采样点':'',approximate?'当前或基准使用邻近姿势插值。不同肌群误差不同，微小差值可能来自插值。':''].filter(Boolean).join(' · ')
     const quality=$('#quality')
     $('#heatOnly').disabled=!!selected && $('#heatOnly').getAttribute('aria-pressed')!=='true'
     quality.hidden=!issue

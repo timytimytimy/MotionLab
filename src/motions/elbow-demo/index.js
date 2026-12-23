@@ -4,6 +4,10 @@ import {bodyProfile} from '../../human/body.js'
 import {captureFrame} from '../../core/frame.js'
 import {Vector3} from 'three'
 
+import {createSimulation} from '../../simulation/kernel.js'
+import {verticalForce} from '../../biomechanics/load.js'
+
+const duration=3
 const id='elbow-demo'
 const version='motionlab.'+id+'/1'
 const presets={
@@ -33,10 +37,19 @@ function createModel(source){
     rig.root.updateMatrixWorld(true)
     return {...captureFrame(rig,id,t),angle}
   }
-  return {dimensions:{...body.dimensions},solve}
+  const simulation=createSimulation({
+    duration,pose:solve,
+    loads(frame,p,{massKg=0}) {
+      if(!Number.isFinite(massKg)||massKg<0)throw new RangeError('手部负重无效')
+      return {l:{points:{elbow:frame.joints.forearm_l.world},
+        contacts:[{point:frame.joints.hand_l.world,forceN:[0,-verticalForce(massKg),0],
+          source:'assumed-hand-load',path:['elbow']}]}}
+    }
+  })
+  return {dimensions:{...body.dimensions},...simulation}
 }
 export default defineMotion({
-  apiVersion:1,id,name:'屈肘示例',version,duration:3,start:.25,
+  apiVersion:1,id,name:'屈肘示例',version,duration,start:.25,
   phases:[{name:'屈曲',end:.5,target:.25},{name:'伸展',end:1,target:.75}],
   display:{
     groups:[{id:'arm',label:'左肘',hint:'以模型初始姿态为零位，仅演示单关节运动。'}],

@@ -1,3 +1,4 @@
+import {benchSource} from './clip-source.js'
 import {jointData} from './joint-atlas.js'
 import { makeComparison } from './compare-panel.js'
 import { ratioForStrength } from './capacity.js'
@@ -11,8 +12,9 @@ import { makeView } from './scene.js'
 import { distance } from '../../core/frame.js'
 const sides=['l','r']
 
-export function mount({ equipment, signal, $, all, active, base, motion, draw, jump, edit, pause, createView=makeView, avatarFactory, body }) {
+export function mount({ equipment, signal, playing, $, all, active, base, motion, draw, jump, edit, pause, createView=makeView, avatarFactory, body }) {
   jointData.subscribe(draw,signal)
+  $('#localGuide').hidden=!globalThis.motionLabSolvers?.bench
   const vis=Object.fromEntries(motion.display.objects.map(o=>[o.id,!!o.visible]))
   const groups=new Set([0,1,2])
   const headCover=$('#headCover')
@@ -20,11 +22,12 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
   const tendons=$('#tendons')
   const connective=$('#connective')
   let mode='muscles', cam='iso', study=null, previous=null
-  const model=motion.createModel(body)
+  const source=benchSource({draw,signal,playing})
+  const model=motion.createModel(body,source)
   const scene=createView($('canvas'),()=>active('[data-cam]',()=>false),avatarFactory,{equipment})
   let pathKey,elbows,priorMode,startKey,startPose
   const analysis=makeAnalysis(model,vis,base,draw,jump)
-  const heat=makeHeat({$,draw,pause,paint,analysis,jump})
+  const heat=makeHeat({$,draw,pause,paint,analysis,jump,reader:source.read})
   const direct=directEdit({signal,$,motion,model,scene,vis,pause,draw})
   const comparison=makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,
     choose(key){
@@ -120,15 +123,17 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
     if(showTravel){
       const key=JSON.stringify(p)
       if(startKey!==key){
-        startPose=model.solve(p,0)
+        startPose=model.solve(p,0,{muscles:false})
         startKey=key
       }
     }
-    const pose = model.solve(p,t,{massKg:analysis.kg})
+    const pose = model.solve(p,t,{massKg:analysis.kg,...heat.settings(),muscles:mode!=='bones'})
     if(showTravel){
       const mm=s=> (1000*Math.hypot(...pose[s].girdle.ac.map((v,i)=>v-startPose[s].girdle.ac[i]))).toFixed(1)
       $('#acTravel').textContent='锁骨外端距起点 · 左 '+mm('l')+' / 右 '+mm('r')+' mm'
     }
+    if(mode==='bones')source.stop('current')
+    if(mode==='bones'||$('#heatRegion').value!=='2')source.stop('minor')
     const result=mode==='bones'?null:heat.update(p,pose)
     comparison.update(p,pose,result)
     direct.frame(pose)

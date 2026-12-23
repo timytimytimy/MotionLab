@@ -1,5 +1,7 @@
 # MotionLab 架构与协作指南
 
+[仿真接口与离线肌肉募集求解器](SIMULATION.md)
+
 新动作作者先看 [屈肘示例](../src/motions/elbow-demo/index.js)，负责人体外观的同学先看 [人体渲染入口](../src/render/avatar.js)。两边通过同一份 [姿态帧](../src/core/frame.js) 交接。协作分支使用 Node.js 24，在项目根目录执行以下命令。
 
 ```sh

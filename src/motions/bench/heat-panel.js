@@ -1,7 +1,7 @@
 import {ratios,ratioForStrength,strengthForRatio} from './capacity.js'
 import {targets as muscleTargets} from './comparison.js'
 import {surfaceLayer} from './surface.js'
-import {supportsTension,regions,cellRegion,maxima,maxExtension,sample,bundleNames} from './tension.js'
+import {regions,cellRegion,maxima,maxExtension,sample,bundleNames} from './tension.js'
 
 import {heatTint} from '../../render/palette.js'
 export {heatTint}
@@ -16,14 +16,15 @@ export function colorsFor(result){
   colors.triceps_medial=colors.triceps_lateral=tint
   return colors
 }
-export function minorDifference(p,pose,kg,level,shift,result){
+export function minorDifference(p,pose,kg,level,shift,result,reader=sample){
   if(result.error)return null
-  const ref=sample(p,{...pose,r:{...pose.r,retract:10}},kg,level,shift,result.strength)
+  const fixed={...p,l:{...p.l,retract:10,travel:0},r:{...p.r,retract:10,travel:0}}
+  const ref=reader(fixed,{...pose,r:{...pose.r,retract:10}},kg,level,shift,result.strength,'minor')
   return ref.error?null:result.sums[2]-ref.sums[2]
 }
 const triMeshes=['triceps_long','triceps_medial','triceps_lateral']
 const limits=['关闭','放宽','默认','收紧']
-export function makeHeat({$,draw,pause,paint,analysis,jump}){
+export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
   const region=$('#heatRegion'),levels=$('#stability'),shift=$('#heatShift'),info=$('#heatInfo')
   const power=$('#strength'),extra=$('#detailStrength')
   for(const el of [power,extra]){
@@ -140,9 +141,7 @@ export function makeHeat({$,draw,pause,paint,analysis,jump}){
     },
     update(p,pose){
       const kg=analysis.kg
-      const result=supportsTension(pose.bodyId)
-        ? sample(p,pose,kg,+levels.value,+shift.value,strengthForRatio(+power.value))
-        : {error:'此人体未采样'}
+      const result=pose.simulation.recruitment
       latest={result,kg,t:pose.t}
       const i=+region.value
       const triceps=region.value==='group'
@@ -155,7 +154,7 @@ export function makeHeat({$,draw,pause,paint,analysis,jump}){
           note.textContent='长头 '+fmt(result.sums[6])+' · 内外侧为伸肘辅助示意'
           ratio=result.ratios[6]
         }else{
-          const delta=minorDifference(p,pose,kg,+levels.value,+shift.value,result)
+          const delta=minorDifference(p,pose,kg,+levels.value,+shift.value,result,reader)
           note.textContent=delta==null?'后缩 10° 缺少参考解':
             '较同帧后缩 10°  '+(Math.abs(delta)<.005?'持平':(delta>0?'↑ +':'↓ −')+fmt(Math.abs(delta)))
           ratio=result.ratios[2]
@@ -165,9 +164,14 @@ export function makeHeat({$,draw,pause,paint,analysis,jump}){
       const source=$('#heatSource')
       source.classList.toggle('empty',!!result.error)
       const method=result.mirrored?'同深度估算':result.interpolated?'插值':'采样'
+      const origin=result.source==='opensim-wasm'?(result.interpolated?'本机插值':'本机直解')+
+        (result.refining?' · 补算中':''):result.preparing?'预计算 · 本机加载中':result.source==='opensim-clip'?'预计算曲线':'原采样表 · '+method
+      const adjustment=Math.abs(result.lowerMm)>=.05?
+        ' · 杠高'+(result.lowerMm>0?'降低':'抬高')+Math.abs(result.lowerMm).toFixed(1)+' mm':''
       source.textContent=result.error?(result.pending||result.failed?'':'无张力数据 · ')+result.error:
-        'OpenSim '+method+' · '+limits[+levels.value]+'约束 · '+(+shift.value)+'° 偏移'
-      if(result.lowerMm>0)source.textContent='臂长适配 · 求解杠高降低 '+(result.lowerMm<.05?'不足 0.1':result.lowerMm.toFixed(1))+' mm · '+method
+        'OpenSim · '+origin+adjustment
+      source.title=result.error||[result.source==='opensim-wasm'?'WebAssembly · 最近一次求解 '+result.solveMs+' ms · '+result.samples+' 个曲线采样点':'',limits[+levels.value]+'约束',(+shift.value)+'° 偏移',
+        result.mirrored?'下放按同深度估算':'',adjustment?'适配求解骨架臂长，仅影响张力模型':''].filter(Boolean).join(' · ')
       source.textContent+=' · 力量 '+power.value+'×'
       $('#heatScale').hidden=!!result.error||!detail.hidden
       pose.tensionColors=colorsFor(result)

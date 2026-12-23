@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MotionLab · 卧推仿真验证</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f7;color:#172734;font:15px/1.65 system-ui,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1070px,94%);margin:34px auto}header{font-weight:750;color:#126a61;letter-spacing:1px}h1{font-size:clamp(23px,3vw,34px);line-height:1.35;margin:12px 0}
+p,small{color:#536675}section{border:1px solid #dfe5e7;padding:clamp(12px,2.4vw,27px);border-radius:16px;background:#fff;margin:18px 0}
+select{appearance:none;height:40px;font:15px/32px sans-serif;padding:0 32px 0 10px;cursor:pointer;background:linear-gradient(45deg,transparent 50%,#526777 50%) calc(100% - 15px) center / 5px 5px no-repeat, linear-gradient(135deg,#526777 50%,transparent 50%) calc(100% - 10px) center / 5px 5px no-repeat;color:#193142;border:1px solid #cad6d9;border-radius:7px}
+.row{display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center}b{color:#123d4c}#stats{margin:22px 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+#stats div{padding:10px 12px;border-top:3px solid var(--c);background:#f7f9fa}strong{font-size:25px;display:block;color:var(--c)}
+.scroll{overflow:auto;max-height:430px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}td,th{text-align:right;border-bottom:1px solid #e8edef;padding:9px 10px}th{position:sticky;top:0;background:#eff4f5}td:first-child,th:first-child{text-align:left}
+h2{font-size:18px;margin:0}#note{margin-bottom:0}#bar{display:flex;height:13px;border-radius:3px;overflow:hidden;background:#e6edef;margin-top:8px}#bar div{min-width:0}
+@media(max-width:650px){#stats{grid-template-columns:1fr 1fr}td,th{padding:8px 6px}main{margin:20px auto}}
+</style>
+<main>
+<header>MOTIONLAB　 /　 KERNEL 01</header>
+<h1>卧推后缩变化，网页能否判断对方向？</h1>
+<p>同一人体、100 kg、力量 1×。每组比较同一时相下的动态后缩与固定 0°，以 OpenSim / RMR 的准静态直接解为参照。负数表示动态后缩时张力更低。</p>
+<section><div class="row"><label>肌肉区域　<select id="region"></select></label><label>变化阈值　<select id="band"><option>5</option><option selected>10</option><option>20</option><option>50</option></select> N</label></div>
+<div id="stats"></div><p id="desc"></p><div id="bar"></div><p id="note"></p>
+</section>
+<section>
+<div class="row"><h2>逐帧对照</h2><select aria-label="对照类型" id="filter"><option>方向相反</option><option>漏报</option><option>误报</option><option>方向一致</option><option>全部</option></select><small id="count"></small></div>
+<p>动作参数依次为握距 cm、开肘 °、腕角 °、落点 cm、底部抬高 cm。按两种算法的差距从大到小排列。</p>
+<div class="scroll"><table><thead><tr><th>动作参数</th><th>时相</th><th>动态后缩</th><th>直接解 Δ</th><th>网页 Δ</th><th>判断</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+<p id="source"></p>
+<p>阈值只用于区分小变化。两种估算都基于同一人体模型和对称外力假设，不能由此断定真人某块肌肉过载，也不能推断疼痛原因。</p>
+</main>
+<script>
+const data=/*DATA*/null
+const {report,comparisons}=data
+const el=id=>document.getElementById(id)
+const colors=['#067766','#bf4537','#976114','#5658a7','#657885'],labels=['方向一致','方向相反','漏报','误报','均在阈值内']
+report.regions.forEach((v,i)=>el('region').add(new Option(v.name,i)))
+el('region').value=2
+const fmt=x=>(x>0?'+':'')+x.toFixed(2)+' N'
+function update(){
+ const i=+el('region').value, band=+el('band').value,filter=el('filter').value
+ const sign=v=>Math.abs(v)>band?Math.sign(v):0
+ const counts=[0,0,0,0,0], details=[]
+ for(const [key,t,r,a,b] of comparisons){
+   const u=sign(a[i]),v=sign(b[i]),k=u?(v?(u===v?0:1):2):(v?3:4)
+   counts[k]++
+   if(filter==='全部'||labels[k]===filter)details.push({key,t,r,x:a[i],y:b[i],k})
+ }
+ const [ok,rev,miss,extra,small]=counts,n=ok+rev+miss
+ el('stats').innerHTML=counts.slice(0,4).map((v,k)=>'<div style="--c:'+colors[k]+'">'+labels[k]+'<strong>'+v+'</strong></div>').join('')
+ el('desc').textContent='直接解变化超过 '+band+' N 的 '+n+' 对中，网页有 '+ok+' 对同向且超过阈值，'+rev+' 对反向，'+miss+' 对落在阈值内。'
+ el('bar').innerHTML=counts.slice(0,3).map((v,k)=>'<div style="background:'+colors[k]+';flex:'+v+'"></div>').join('')
+ el('note').textContent='另有 '+(small+extra)+' 对直接解未超过阈值，其中网页误报 '+extra+' 对。该区域逐帧平均绝对误差为 '+report.regions[i].maeN.toFixed(2)+' N。'
+ el('count').textContent=details.length+' 对'
+ el('rows').innerHTML=details.sort((a,b)=>Math.abs(b.x-b.y)-Math.abs(a.x-a.y)).map(d=>'<tr><td>'+d.key.join(' / ')+'</td><td>'+d.t+'%</td><td>'+d.r.toFixed(2)+'°</td><td>'+fmt(d.x)+'</td><td>'+fmt(d.y)+'</td><td style="color:'+colors[d.k]+'">'+labels[d.k]+'</td></tr>').join('')||'<tr><td colspan="6">没有符合条件的样本</td></tr>'
+}
+el('source').textContent='64 组参数 × 8 个时相 × 2 种后缩条件。共 '+report.attempted+' 帧，直接解有效 '+report.solved+' 帧，网页可比 '+report.matched+' 帧。'+report.pairs+' 对直接解中两端均有网页结果的 '+report.available+' 对进入方向统计。'
+document.querySelectorAll('select').forEach(e=>e.onchange=update)
+update()
+</script>
+</html>

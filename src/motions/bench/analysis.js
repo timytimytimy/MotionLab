@@ -84,7 +84,7 @@ export function makeAnalysis(model, vis, base, draw, jump) {
       cycle =
         now === JSON.stringify(base) ? initial : sampleCycle(model.geometry, p)
       settings={anchor:p.anchor,follow:p.follow,touch:p.touch}
-      bottom=model.solve(p,.5)
+      bottom=model.solve(p,.5,{muscles:false})
       reference=model.geometry({...p,follow:false,
         l:{...p.l,palm:p.anchor},r:{...p.r,palm:p.anchor}},.5)
       key = now

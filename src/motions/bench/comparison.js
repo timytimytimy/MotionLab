@@ -1,3 +1,4 @@
+import {change} from '../../simulation/kernel.js'
 import {sample,regions,cellRegion} from './tension.js'
 import {depth} from './solver.js'
 import {moments,jointNames} from './moments.js'
@@ -17,7 +18,7 @@ export function value(state,k){
 // A vanishing denominator has no meaningful percent. Keep the absolute delta.
 export function difference(a,b,k){
   if(!Number.isFinite(a)||!Number.isFinite(b))return {text:'—',ratio:null}
-  const delta=a-b,n=unit(k)==='N'?1:2
+  const {delta}=change(a,b),n=unit(k)==='N'?1:2
   if(Math.abs(delta)<.5*10**(-n))return {text:'持平',ratio:0}
   const absolute=b<(n===1?1:.1)
   const ratio=absolute?Math.sign(delta)*Math.min(1,Math.abs(delta)/(n===1?10:1)):delta/b
@@ -39,9 +40,9 @@ export function differenceColors(current,reference){
   return palette
 }
 // Mirror the rig's actual shoulder trajectory for lookup, including travel at lockout.
-function sampleHeat(p,t,{kg,level,shift,supported,strength}){
+function sampleHeat(p,t,{kg,level,shift,supported,strength,model},role="reference"){
   const k=depth(t)
-  return supported?sample(p,{t,k,r:{retract:p.r.retract-p.r.travel*(1-k)}},kg,level,shift,strength):{error:'此人体未采样'}
+  return supported?(model?.source?.read??sample)(p,{t,k,r:{retract:p.r.retract-p.r.travel*(1-k)}},kg,level,shift,strength,role):{error:'此人体未采样'}
 }
 export function estimate(p,t,options){
   const {model,side,kg}=options
@@ -54,7 +55,7 @@ export function trajectory(p,key,options){
   for(let i=0;i<=200;i++){
     const t=i/200
     const point=torque?moments(options.model.geometry(p,t)[options.side],options.kg)[key]:
-      value({heat:sampleHeat(p,t,options)},key)
+      value({heat:sampleHeat(p,t,options,'chart')},key)
     values.push(Number.isFinite(point)?point:null)
   }
   return values
