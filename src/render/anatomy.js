@@ -1,3 +1,4 @@
+import {headLayer} from './head.js'
 import {fitForearms} from './forearm.js'
 import {createTendonLinks} from './tendon-links.js'
 import { buildTendonMask } from './tendons.js'
@@ -173,13 +174,14 @@ export function anatomy(scene, asset, rig, {
   let heat=false
   body.material.onBeforeCompile=overlay.material.onBeforeCompile=silk
   const links=createTendonLinks(scene,meshes,meta)
+  const showHead=headLayer(meshes,rig,cells)
   // Compose after heat/focus. Only the muscle belly follows the active colour scale.
   function shade(c,i,ao,r,g,b) {
     const w=edge.array[i]/255
     const ivory=w*(.72+.28*ao), belly=ao*(1-w)
     c.setXYZ(i,r*belly+1.18*ivory,g*belly+1.10*ivory,b*belly+1.02*ivory)
   }
-  function layers(mode, groups, study, surface, visible=null, {connective=true,tendons=true,bridges=true}={}) {
+  function layers(mode, groups, study, surface, visible=null, {connective=true,tendons=true,bridges=true,head=true}={}) {
     if(!tendons)edge.array.fill(0)
     else if(study || visible || mode!=='tension')edge.array.set(tendonMask)
     else for(let i=0;i<edge.count;i++)edge.array[i]=Math.max(tendonMask[i],sheath[i])
@@ -194,12 +196,13 @@ export function anatomy(scene, asset, rig, {
     const showConnective = heat && connective && !targeted && !visible
     if (tissue) tissue.setIndex(heat ? connectiveIndex : originalTissue)
 
+    const covered=showHead(head && mode!=='bones')
     for (const [name, m] of Object.entries(meshes)) {
       const muscle = name === 'muscles',
         bone = name === 'bones',
         shell = name === 'shell'
       m.visible =
-        bone || mode === 'muscles' || (name === 'connective' && showConnective) ||
+        bone || (mode === 'muscles' && !(shell && covered)) || (name === 'connective' && showConnective) ||
         ((mode === 'focus' || targeted || heat) && muscle)
       if (!m.visible) continue
       const g = m.geometry,

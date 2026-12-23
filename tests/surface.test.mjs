@@ -156,3 +156,36 @@ test('完整视图仅恢复原模型的七类结缔组织，张力、局部和�
   assert.ok(tissue.visible)
   assert.equal(g.index,filtered)
 })
+
+test('头部外观跟随头骨，完整与局部仅替换颅骨及下颌，关闭或切到骨骼可还原',()=>{
+  const data=readFileSync(new URL('../assets/human-muscle-rig.glb',import.meta.url))
+  const asset=parseGLB(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
+  const scene=new Scene(),rig=createSkeleton(asset)
+  const layers=anatomy(scene,asset,rig)
+  const head=scene.getObjectByName('mannequin-head')
+  assert.equal(head.parent,rig.bones.head)
+  assert.ok(head.geometry.attributes.position.array.every(Number.isFinite))
+  const names=Object.fromEntries(meta.structures.map(s=>[s.cell,s.base]))
+  const boneMesh=scene.children.find(m=>m.geometry?.attributes.palette?.array.some(
+    (v,i)=>i%2===0&&names[Math.floor(v*512)]==='skull'))
+  const g=boneMesh.geometry,whole=g.index
+  const retained=whole.array.filter(i=>{
+    const name=names[Math.floor(g.attributes.palette.getX(i)*512)]
+    return name!=='skull' && name!=='mandible'
+  })
+  assert.ok(retained.length>0 && retained.length<whole.count)
+  layers('tension',[],null,surfaceLayer(['pectoralis_minor']))
+  assert.ok(head.visible && !head.material.transparent)
+  assert.deepEqual(g.index.array,retained)
+  const covered=g.index
+  layers('bones',[])
+  assert.equal(head.visible,false)
+  assert.equal(g.index,whole)
+  const local=new Set(['triceps_long'])
+  layers('tension',[],null,null,local)
+  assert.ok(head.visible)
+  assert.equal(g.index,covered)
+  layers('tension',[],null,null,local,{head:false})
+  assert.equal(head.visible,false)
+  assert.equal(g.index,whole)
+})
