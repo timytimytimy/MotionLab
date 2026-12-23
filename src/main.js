@@ -85,7 +85,9 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     active('[data-side]',b=>b.dataset.side===side)
     view.sync?.(p,side)
   }
+  let pendingEdit=false
   function draw(){
+    pendingEdit=false
     const frame=view.render(compare?base:p,t,side)
     if(frame)updateMetrics(frame)
     slider($('#seek'),Math.round(t*1000))
@@ -146,7 +148,9 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     notice=null
     markPreset('custom')
     controls()
-    draw()
+    // While playing, fold all slider events into the next animation frame.
+    if(playing)pendingEdit=true
+    else draw()
   }
   const syncFields=addFields(fields,edit,()=>side)
   for(const el of all('[data-side]'))el.onclick=()=>{
@@ -198,6 +202,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   function play(value) {
     playing = value
     cancelAnimationFrame(handle)
+    if(!playing&&pendingEdit)draw()
     if (playing) {
       if (t >= 1) t = 0
       last = performance.now()

@@ -49,20 +49,16 @@ export function directEdit({signal,$,motion,model,scene,vis,pause,draw}){
     input.dispatchEvent(new Event('input'))
   }
   function step(sign){
-    pause()
     const {min,max,step}=param()
     apply(Math.max(min,Math.min(max,+fine.value+step*sign)))
   }
   $('#stepDown').onclick=()=>step(-1)
   $('#stepUp').onclick=()=>step(1)
-  fine.oninput=()=>{pause();apply(fine.valueAsNumber)}
+  fine.oninput=()=>apply(fine.valueAsNumber)
   $('#editSide').onchange=e=>$('[data-side="'+e.target.value+'"]').click()
   axis.onchange=()=>{updateFine();draw()}
   function focus(name){
-    if(name){
-      pause()
-      if(comparing())$('#compare').click()
-    }
+    if(name&&comparing())$('#compare').click()
     if(name!==part){
       part=name
       axis.replaceChildren(...(part?parts[part].keys.map(k=>new Option(fields[k].label,k)):[]))
@@ -122,6 +118,8 @@ export function directEdit({signal,$,motion,model,scene,vis,pause,draw}){
     if(!drag||e.pointerId!==drag.id)return
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y
     if(!drag.started&&Math.hypot(dx,dy)<4)return
+    // Only a direct drag on the moving body needs a fixed projection.
+    if(!drag.started)pause()
     drag.started=true
     apply(dragValue(drag.direction,dx,dy,drag.seed,param()))
     const r=$('.stage').getBoundingClientRect()

@@ -222,7 +222,6 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
   return {
     sync,render,resize:scene.resize,dispose:scene.dispose,
     onSide(side){if(side!=='both')vis.arm=side},
-    focus(key,t){if(key==='shrug'&&(t<=.56||t>=.98))return .78},
     ready:comparison.ready,
     reset(){headCover.checked=headCover.defaultChecked;bridges.value="on";tendons.checked=tendons.defaultChecked;connective.checked=connective.defaultChecked;comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;priorMode=null;mode='muscles';chooseCamera('iso')},
     extras(){

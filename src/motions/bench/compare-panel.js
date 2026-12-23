@@ -94,7 +94,6 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     ref.onchange()
   }
   range.oninput=()=>{
-    pause()
     diff=!keepHeat
     updateDelta()
     const k=axis.value,v=range.valueAsNumber

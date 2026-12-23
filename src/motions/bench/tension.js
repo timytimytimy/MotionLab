@@ -83,6 +83,19 @@ function bracket(values,x,keys=values){
   }
   return []
 }
+// Grip and flare share a grid. Each remaining axis has only a separate
+// sweep through the reference pose. Suggest a return path without changing p.
+function missingCombination(p){
+  const arm=[],extra=[]
+  if(p.grip!==76)arm.push('掌心握距')
+  if(p.r.flare!==75)arm.push('开肘偏好')
+  if(p.r.palm!==19)extra.push(['腕背伸','19°'])
+  if(p.touch!==9)extra.push(['基准落点','9 cm'])
+  if(p.stop!==0)extra.push(['底部抬高','0 cm'])
+  const names=arm.concat(extra.map(([label])=>label)).join('、')
+  const restore=extra.slice(arm.length?0:1).map(([label,value])=>label+' '+value)
+  return {combination:true,error:names+'的组合暂无张力数据。可恢复'+restore.join('、')+'。'}
+}
 export function sample(p,pose,kg,level=2,shift=-5,strength=1){
   const a=p.r
   if(!(kg===100?capacities:strengths).includes(strength))return {error:'模型力量档位无效'}
@@ -94,7 +107,7 @@ export function sample(p,pose,kg,level=2,shift=-5,strength=1){
     return {error:'需用联动腕角 0–35°，基准 19°'}
   const other=Number(a.palm!==19)+Number(p.touch!==9)+Number(p.stop!==0)
   const arm=p.grip!==76||a.flare!==75
-  if(other>1||other&&arm)return {error:'该参数组合未采样'}
+  if(other>1||other&&arm)return missingCombination(p)
   if((other||arm)&&shift!==-5)return {error:'扩展动作仅覆盖实验偏移 −5°'}
   const original=strength===1&&kg<=40
   if(!original&&(other||arm)&&level!==2)return {error:'该姿势的力量实验仅支持默认稳定约束'}
