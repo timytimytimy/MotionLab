@@ -31,6 +31,7 @@ npm test
 动作包只向每帧传入 `muscleView`（`atlas`、`heat`、`missing`、`difference`）、`tensionColors` 和可选的 `focusMuscles`。改变外观不应改变姿势、张力求解或镜头。修改着色时同时检查以下几处。
 
 - `src/render/fibers.js` 在绑定姿势中设置纤维方向，生成并缓存 1024² 颜色明暗和凹凸、粗糙度贴图。纤维方向仅供示意。
+- `src/render/forearm.js` 仅在加载显示模型时细分前臂肌肉长边，把屈肘与旋转的蒙皮权重分开过渡。细分后顶点总数超过 65535，重建分层索引时需沿用 32 位类型。换模型需重新校验绑定姿势与辅助骨。
 - `src/render/anatomy.js` 和 `canvas.js` 共用肌腱权重及纤维图案。前者用 WebGL 材质和灯光，后者用软件光照近似，不保证逐像素相同。腹壁浅色为表面腱膜示意，仅在完整且打开肌腱时出现，未添加腹直肌鞘实体。
 - `src/render/palette.js` 和卧推的 `style.css` 控制张力颜色及图例。修改色阶时要保留平方根映射并检查低值、峰值、无解和对比视图。
 

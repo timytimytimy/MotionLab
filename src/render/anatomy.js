@@ -1,3 +1,4 @@
+import {fitForearms} from './forearm.js'
 import {createTendonLinks} from './tendon-links.js'
 import { buildTendonMask } from './tendons.js'
 import {fiberUV, fiberSurface} from './fibers.js'
@@ -97,6 +98,7 @@ export function anatomy(scene, asset, rig, {
     }))
       g.setAttribute(key, read(p.attributes[attr]))
     g.setIndex(read(p.indices))
+    if(name==='muscles')fitForearms(g,meta,rig)
     g.setAttribute(
       'color',
       new T.BufferAttribute(

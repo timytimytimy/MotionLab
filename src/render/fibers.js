@@ -39,7 +39,8 @@ export function fiberUV(name,x,y,z,cell) {
       ? (arm-.14*(z-.09))*(1+.48*Math.max(0,Math.min(1,(1.21-y)/.21)))
       : arm+.19*z
   } else if(/carpi|digitorum|brachioradialis|palmaris|pollicis|pronator|supinator/.test(name)) {
-    u=x+.21*(y-1)+.47*z
+    u=name==='brachioradialis'||name.startsWith('extensor_carpi_radialis')
+      ? z+.20*(y-1)-.19*x : x+.21*(y-1)+.21*z
   } else if(name==='external_oblique'||name==='internal_oblique'){
     u=y+(name==='external_oblique'?-1:1)*(.63*x-.53*z)
     v=.72*y+.6*z
