@@ -21,12 +21,13 @@ export function standardView(canvas,onCamera,avatarFactory=createAvatar,{display
   }
   function render(){
     const a=yaw*Math.PI/180,b=pitch*Math.PI/180
-    const height=span*Math.max(1,.65*h/w),width=height*w/h
+    const height=span*Math.max(1,(display.minWidth?display.minWidth/home[2]:.65)*h/w),width=height*w/h
     Object.assign(cam,{left:dx-width/2,right:dx+width/2,top:dy+height/2,bottom:dy-height/2})
     cam.updateProjectionMatrix()
     cam.position.set(4*Math.sin(a)*Math.cos(b),4*Math.sin(b)+y,4*Math.cos(a)*Math.cos(b)+z)
     cam.up.set(-Math.sin(a)*Math.sin(b),Math.cos(b),-Math.cos(a)*Math.sin(b))
     cam.lookAt(0,y,z)
+    gear?.orient?.(cam,yaw,pitch)
     renderer.render(scene,cam)
     if(latest)projectPins?.(latest,project,w,h)
   }

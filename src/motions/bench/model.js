@@ -8,14 +8,19 @@ import {defaultStrength} from './capacity.js'
 
 import {muscleHighlights} from './muscles.js'
 
+import {asym,changed} from './effort.js'
 export const duration=4
-function recruit(frame,p,{heatLevel=2,heatShift=-5,strength},reader=sample) {
+function recruit(frame,p,{heatLevel=2,heatShift=-5,strength,side='r'},reader=sample) {
   if(!supportsTension(frame.bodyId))return {error:'此人体未采样'}
   const kg=frame.equipment.bar.massKg
-  const result=reader(p,frame,kg,heatLevel,heatShift,strength??(kg===100?defaultStrength:1))
+  if(reader===sample&&changed(p.effort))return {error:'发力实验需要本机求解器'}
+  const read=(role,s)=>reader(p,frame,kg,heatLevel,heatShift,strength??(kg===100?defaultStrength:1),role,s)
+  const primary=read('current',side)
+  const otherHeat=asym(p.effort)?read('opposite',side==='l'?'r':'l'):null
+  const result={...primary,selectedSide:side,otherHeat,scope:otherHeat?'per-side':'symmetric-per-side'}
   if(result.error)return result
   const values=Array.from(result.values)
-  return {...result,values,source:result.source??'opensim-rmr-atlas',scope:'symmetric-per-side',
+  return {...result,values,source:result.source??'opensim-rmr-atlas',
     activeN:Object.fromEntries(bundleNames.map((name,i)=>[name,values[i]]))}
 }
 
@@ -51,7 +56,7 @@ export function createModel(body,source) {
   }
   const engine=createSimulation({
     duration,pose:poseFrame,recruit:(frame,p,opts)=>recruit(frame,p,opts,source?.read),
-    loads:frame=>Object.fromEntries(sides.map(s=>[s,armLoads(frame[s],frame.equipment.bar.massKg)]))
+    loads:(frame,p)=>Object.fromEntries(sides.map(s=>[s,armLoads(frame[s],frame.equipment.bar.massKg,p,s)]))
   })
   return {
     source,

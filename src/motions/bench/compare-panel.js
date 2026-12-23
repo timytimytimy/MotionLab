@@ -1,6 +1,7 @@
+import {effortPanel} from './effort-panel.js'
 import {supportsTension} from './tension.js'
 import {quickFields} from '../../core/descriptors.js'
-import {mainKeys,extraKeys,jointKeys,label,unit,value,difference,differenceColors,estimate,targets} from './comparison.js'
+import {comparable,sourceLabel,mainKeys,extraKeys,jointKeys,label,unit,value,difference,differenceColors,estimate,targets} from './comparison.js'
 import {makeChart} from './compare-chart.js'
 
 export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,choose}){
@@ -10,6 +11,7 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
   const region=$('#heatRegion'),actions=$('#heatActions'),arm=$('#armChoice'),load=$('#fixedLoad')
   const quick=$('#quickPreset'),bar=$('header'),tools=$('#deltaTools')
   const notes=$('#annotations'),axis=$('#quickAxis')
+  const syncEffort=effortPanel($,edit,vis,draw)
   const axes=quickFields(motion)
   for(const field of axes)axis.add(new Option(field.label,field.key))
   const currentAxis=()=>axes[axis.selectedIndex]
@@ -44,7 +46,7 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
   const restore=[load,arm,quick,$('#heatOnly'),$('#heatDetails')].map(restoreControl)
   function layout(on){
     open=on
-    if(!on)model.source?.stop?.('reference')
+    if(!on)for(const role of ['reference','otherReference'])model.source?.stop?.(role)
     document.body.classList.toggle('inspecting',on)
     enter.hidden=on
     panel.hidden=tools.hidden=graph.hidden=!on
@@ -83,7 +85,10 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
   for(const id of motion.menu.flatMap(group=>group.ids).filter(id=>id!=='custom')){
     ref.add(new Option(motion.presets[id].name,id))
   }
+  ref.add(new Option('同姿态 · 无限制','unlimited'))
+  $('#isolateEffort').onclick=()=>{ref.value='unlimited';draw()}
   ref.onchange=()=>{
+    if(ref.value==='unlimited'){draw();return}
     reference=ref.value==='snapshot'?snapshot:motion.makePreset(ref.value)
     draw()
   }
@@ -180,6 +185,8 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
       if(atlas.checked)$('#heatSource').textContent='解剖原色 · '+$('#heatSource').textContent
     }
     if(!open)return
+    syncEffort(p,analysis.kg)
+    if(ref.value==='unlimited')reference=p.effort?{...p,effort:{...p.effort,capacity:100}}:p
     const {heatLevel:level,heatShift:shift,strength}=heat.settings()
     const opts={kg:analysis.kg,side:vis.arm,level,shift,strength,model,supported:supportsTension(pose.bodyId)}
     const now={heat:result||{},torque:pose.moments[vis.arm]}
@@ -206,21 +213,30 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     range.value=Math.round((r+l)/2)
     range.style.setProperty('--v',100*(range.valueAsNumber-range.min)/(range.max-range.min)+'%')
     range.setAttribute('aria-valuetext',$('#scapValue').textContent)
-    const issue=result?.error?'当前 · '+result.error:baseline.heat.error?'基准 · '+baseline.heat.error:''
+    const provisional=result?.unverified||baseline.heat.unverified
+    const suppress=opts.suppress=muscles&&!comparable(result,baseline.heat)
+    const issue=result?.error?'当前 · '+result.error:baseline.heat.error?'基准 · '+baseline.heat.error:provisional?'跨姿态估算仅供参考，暂停肌肉差值和着色':suppress?'正在补算，暂不判断升降':''
     const unitNote=$('#tensionUnit')
     const approximate=!issue&&(result?.interpolated||baseline.heat.interpolated)
-    unitNote.textContent=result?.preparing?'N · 预计算':result?.source==='opensim-wasm'?(result.interpolated?'N · 本机插值':'N · 本机直解'):
-      result?.source==='opensim-clip'?'N · 预计算':approximate?'N · 插值估算':'N'
+    const liveLabel=sourceLabel(result),baseLabel=sourceLabel(baseline.heat)
+    unitNote.textContent=(vis.arm==='l'?'左':'右')+' · N · '+(liveLabel===baseLabel?liveLabel:'基准 '+baseLabel+' / 当前 '+liveLabel)
     unitNote.title=[result?.source==='opensim-wasm'?'OpenSim WASM · 最近一次求解 '+result.solveMs+' ms · '+result.samples+' 个曲线采样点':'',approximate?'当前或基准使用邻近姿势插值。不同肌群误差不同，微小差值可能来自插值。':''].filter(Boolean).join(' · ')
     const quality=$('#quality')
     $('#heatOnly').disabled=!!selected && $('#heatOnly').getAttribute('aria-pressed')!=='true'
     quality.hidden=!issue
     quality.textContent=issue
     $('#basisNote').textContent=(muscles?'单侧估算'+(pose.t<.46?' · 下放按同深度估算':'')+' · ':'')+'外力矩不代表关节压力'
-    if(diff&&muscles)pose.tensionColors=differenceColors(now,baseline)
+    if(diff&&muscles){
+      pose.tensionColors=suppress?{}:differenceColors(now,baseline)
+      if(result.otherHeat||baseline.otherHeat){
+        const a=result.otherHeat??result,b=baseline.otherHeat??baseline.heat
+        const colors=comparable(a,b)?differenceColors({heat:a},{heat:b}):{}
+        pose.tensionColorsBySide={[vis.arm]:pose.tensionColors,[vis.arm==='l'?'r':'l']:colors}
+      }
+    }
     for(const [k,row] of Object.entries(rows)){
       if($('#otherRows').hidden&&extraKeys.includes(k))continue
-      const a=value(now,k),b=value(baseline,k),{text,ratio}=difference(a,b,k)
+      const a=value(now,k),b=value(baseline,k),{text,ratio}=suppress&&!jointKeys.includes(k)?{text:"—",ratio:null}:difference(a,b,k)
       const digits=unit(k)==='N'?1:2
       const [,refOut,curOut,change]=row.children
       const number=n=>Number.isFinite(n)?n.toFixed(digits):'—'
@@ -230,9 +246,9 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
       change.textContent=text
       change.className=ratio>0?'up':ratio<0?'down':''
       change.style.setProperty('--change',Math.min(100,Math.abs(ratio||0)*400)+'%')
-      row.title=ratio==null?'缺少对比数据':label(k)+' · 差值 '+(a>b?'+':'')+number(a-b)+' '+unit(k)
+      row.title=ratio==null?'缺少对比数据':label(k)+' · 差值 '+(ratio===0?number(0):(a>b?'+':'')+number(a-b))+' '+unit(k)
     }
-    plot.update(key,p,reference,pose.t,opts,value(now,key),value(baseline,key))
+    plot.update(key,p,reference,pose.t,opts,...(suppress&&!jointKeys.includes(key)?[null,null]:[value(now,key),value(baseline,key)]))
     if(!muscles||selected||result.error||diff&&issue)return
     pose.focusMuscles=targets(key)
     const ids=diff&&['2','major'].includes(key)?[key,key==='2'?'major':'2']:[key]
@@ -247,7 +263,7 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
       item.hidden=true
       const m=marks[i]
       if(!m||w<470&&i===1)return
-      const positions=m.joint?[project(m.joint)]:['l','r'].map(s=>anchor(m.mesh,s)).filter(Boolean).map(project).sort((a,b)=>a.x-b.x)
+      const positions=m.joint?[project(m.joint)]:(latest?.effort||reference.effort?[vis.arm]:['l','r']).map(s=>anchor(m.mesh,s)).filter(Boolean).map(project).sort((a,b)=>a.x-b.x)
       if(!positions.length)return
       const point=i?positions.at(-1):positions[0]
       const {x,y}=point

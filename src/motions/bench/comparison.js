@@ -1,3 +1,4 @@
+import {asym} from './effort.js'
 import {change} from '../../simulation/kernel.js'
 import {sample,regions,cellRegion} from './tension.js'
 import {depth} from './solver.js'
@@ -26,6 +27,15 @@ export function difference(a,b,k){
     Math.abs(ratio)<.0005?'<0.1%':(Math.abs(ratio)*100).toFixed(1)+'%'
   return {text:(delta>0?'↑ ':'↓ ')+num,ratio}
 }
+export function sourceLabel(r){
+  if(r?.error)return r.pending?'求解中':'无解'
+  if(r?.unverified)return '跨姿态估算'
+  if(r?.source==='opensim-wasm')return r.interpolated?(r.refining?'补算中':'本机插值'):'本机直解'
+  return r?.source==='opensim-clip'?'预计算':'采样表'
+}
+export function comparable(a,b){
+  return ![a,b].some(r=>r?.error||r?.unverified||r?.preparing||r?.refining&&r?.interpolated)
+}
 export function differenceColors(current,reference){
   const palette={}
   function tint(k){
@@ -40,21 +50,26 @@ export function differenceColors(current,reference){
   return palette
 }
 // Mirror the rig's actual shoulder trajectory for lookup, including travel at lockout.
-function sampleHeat(p,t,{kg,level,shift,supported,strength,model},role="reference"){
+function sampleHeat(p,t,{kg,level,shift,supported,strength,model,side},role="reference"){
   const k=depth(t)
-  return supported?(model?.source?.read??sample)(p,{t,k,r:{retract:p.r.retract-p.r.travel*(1-k)}},kg,level,shift,strength,role):{error:'此人体未采样'}
+  return supported?(model?.source?.read??sample)(p,{t,k,r:{retract:p.r.retract-p.r.travel*(1-k)}},kg,level,shift,strength,role,side):{error:'此人体未采样'}
 }
 export function estimate(p,t,options){
   const {model,side,kg}=options
-  return {heat:sampleHeat(p,t,options),torque:moments(model.geometry(p,t)[side],kg)}
+  const heat=sampleHeat(p,t,options)
+  let otherHeat
+  if(asym(p.effort))otherHeat=sampleHeat(p,t,{...options,side:side==='l'?'r':'l'},'otherReference')
+  else model.source?.stop?.('otherReference')
+  return {heat,otherHeat,torque:moments(model.geometry(p,t)[side],kg,p,side)}
 }
 export function trajectory(p,key,options){
   // Keep gaps for unsolved frames. Muscle sampling depends only on depth and retraction.
   const torque=jointNames[key]
+  if(!torque && options.suppress)return Array(201).fill(null)
   const values=[]
   for(let i=0;i<=200;i++){
     const t=i/200
-    const point=torque?moments(options.model.geometry(p,t)[options.side],options.kg)[key]:
+    const point=torque?moments(options.model.geometry(p,t)[options.side],options.kg,p,options.side)[key]:
       value({heat:sampleHeat(p,t,options,'chart')},key)
     values.push(Number.isFinite(point)?point:null)
   }

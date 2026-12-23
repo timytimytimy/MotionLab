@@ -1,0 +1,49 @@
+body[data-motion=squat] aside{width:clamp(332px,27vw,402px)}
+#presetHint{font-size:12px;line-height:1.55;color:#aab1bf;margin:8px 0}
+#balanceBlock{padding:14px;background:#20242a;border:1px solid #373b44;border-radius:12px;margin:14px 0}
+aside small{color:#a6aebc;font-size:12px}
+#balanceBlock h3{font-size:14px}
+.splitFoot{font-size:12px;margin:12px 0 6px;color:#c5cbd6}
+.splitFoot b{font-size:16px;letter-spacing:.2px;color:#ff945b}
+.splitFoot span:last-child b{color:#66d7ce}
+.footBar{position:relative;height:5px;border-radius:6px;overflow:hidden;background:#5dc6bd}
+.footBar i{display:block;height:100%;background:#ff854a;border-right:2px solid #20242a}
+.live{width:100%;text-align:right;font-size:13px;border-spacing:0;margin:13px 0 7px;table-layout:fixed}
+.live :is(td,th):first-child{text-align:left;width:42%}
+.live td{border-top:1px solid #363b43;height:33px;color:#dce1ea}
+.live th{color:#a6afbc;font-size:12px;font-weight:450;padding-bottom:6px}
+.live button{height:27px;color:#e5e9f1;padding:0 6px;margin-right:-5px;font-size:14px}
+.live button.active{background:#473329;color:#ffa471}
+#sqLegend{position:absolute;top:72px;left:22px;color:#d3d9e3;font-size:12px}
+.stagefoot .float.active{color:#fba275;border-color:#805038;background:#30251fdb}
+.graphTitle{gap:12px}
+.graphTitle select{height:30px;font-size:13px}
+#graphBody{height:clamp(80px,11.5dvh,136px)}
+#graphValue{white-space:nowrap}
+#compare{background:#1b1e23de}
+#compare.active{color:#ff9159}
+#poseFields .field:first-child{display:flex;align-items:center;justify-content:space-between}
+#rack{width:56%}
+#poseFields .field:first-child label{margin:0}
+@media(min-width:781px) and (max-width:1120px){
+ .graphTitle{gap:6px}.graphTitle .seriesKey{display:none}
+ #foldGraph b{display:none}.stagefoot{gap:5px}.stagefoot button{padding-inline:7px}
+}
+@media(max-width:780px){
+ body[data-motion=squat] aside{width:100%}
+ .stagefoot{bottom:7px;gap:4px;inset-inline:7px}
+ .stagefoot button,#plumb,#gear{font-size:12px;padding-inline:5px;height:27px}
+ .graphTitle{gap:6px;flex-wrap:nowrap}
+ .graphTitle .seriesKey,#foldGraph b{display:none}
+ #graphValue{font-size:13px}
+ #graphBody{height:66px}
+ #sqLegend{top:48px;left:10px;font-size:11px}
+ #compare{padding-inline:5px;font-size:12px;right:7px}
+}
+#sqAnalysis{position:absolute;inset:0;pointer-events:none}
+#sqAnalysis button{position:absolute;top:0;left:0;pointer-events:auto;font-size:12px;width:100px;padding:0 4px;height:28px;background:#1a222bf5;border:1px solid #6f7a8a;color:#ecf0f7}
+#sqAnalysis button.chosen{color:#ffa87c;border-color:#dc7642;background:#35251ff5}
+@media(max-width:500px){
+ #sqAnalysis button{font-size:11px;width:96px}
+ #cameras button svg{display:none}
+}

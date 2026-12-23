@@ -6,7 +6,7 @@
             <div
               class="segmented"
               id="armChoice"
-              aria-label="显示哪一侧的外力矩"
+              aria-label="显示哪一侧的张力与外力矩"
             >
               <button data-arm="l">左侧</button
               ><button data-arm="r">右侧</button>
@@ -64,7 +64,7 @@
             </table>
             <div id="forceNote">
               <span id="assumption"></span
-              ><span>仅计杠铃重力，不表示关节压力</span>
+              ><span>仅计手部外力，不表示关节压力</span>
             </div>
           </div>
         </section>
@@ -75,6 +75,19 @@
  <label for="strength" title="1× 对应 100 kg 参考力量，基准与当前姿势同步调整">模型力量</label>
  <select id="strength" aria-label="模型力量"></select>
  </div>
+ <details id="effortLab">
+  <summary>发力实验<span id="effortSummary"></span></summary>
+  <label class="row" for="effort-spread">沿杠施力<output id="effortDirection"></output></label>
+  <input id="effort-spread" type="range" min="-20" max="20" value="0" aria-label="沿杠施力，负为内夹，正为外掰">
+  <label class="row" for="effort-left">竖向分担<output id="effortShare"></output></label>
+  <input id="effort-left" type="range" min="40" max="60" value="50" aria-label="左手竖向分担百分比">
+  <div class="row"><select id="effortView" aria-label="查看单侧结果"><option value="l">看左侧</option><option value="r">看右侧</option></select><span id="effortNote"></span></div>
+  <div class="row capacityRow"><select id="effort-muscle" aria-label="限制肌群"></select><select id="effort-side" aria-label="限制侧别"><option value="both">双侧</option><option value="l">仅左侧</option><option value="r">仅右侧</option></select></div>
+  <label class="row" for="effort-capacity">保留发力能力<output id="effortLimit"></output></label>
+  <input id="effort-capacity" type="range" min="40" max="100" value="100" aria-label="保留发力能力百分比">
+  <div class="row"><button id="isolateEffort">对照同姿态无限制</button><button id="clearEffort">重置实验</button></div>
+  <small>横向力按每手 490.5 N 的比例设定。左右差异模拟杠铃偏载。保持轨迹不变，重新求解肌肉张力。</small>
+ </details>
  <div id="scapBox">
  <div class="row"><select id="quickAxis" aria-label="选择对比参数"></select><span id="scapKind"></span><span class="grow"></span><output for="scapRange" id="scapValue"></output></div>
  <input id="scapRange" type="range" min="-10" max="10" step="1" aria-label="双侧固定后缩角度">

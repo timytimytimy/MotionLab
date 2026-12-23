@@ -1074,3 +1074,21 @@ select {
   header #motionMenu{max-width:34vw;font-size:13px}
   .stage #cameras button{padding-inline:6px}
 }
+#motionMenu[hidden],#railShade[hidden],#motionRail[hidden]{display:none}
+#motionSwitch{width:auto;font-weight:550;font-size:15px;color:#e3e5e9;padding-inline:5px;gap:8px}
+#motionSwitch svg{color:#a7afbc}
+#motionRail{flex:0 0 90px;background:#17191e;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:stretch;padding:0 8px;gap:7px;overflow:auto;scrollbar-width:thin}
+#motionRail>div{color:#939ba9;text-align:center;padding:20px 0 9px;font-size:12px;letter-spacing:1px}
+#motionRail a{position:relative;text-decoration:none;color:#b1b8c2;font-size:12px;line-height:1.4;display:flex;align-items:center;text-align:center;flex-direction:column;gap:6px;padding:13px 3px;border-radius:10px;border:1px solid transparent}
+#motionRail a:hover{background:#24272d;color:#fff}
+#motionRail a[aria-current]{background:#352720;border-color:#604032;color:#ff935a;font-weight:600}
+#motionRail a[aria-current]:before{content:'';position:absolute;left:-9px;top:24%;height:52%;border-radius:0 4px 4px 0;width:3px;background:var(--accent)}
+#motionSwitch:focus-visible,#motionRail a:focus-visible{outline:2px solid var(--accent)}
+@media(max-width:1000px){
+ #motionRail{position:fixed;inset:0 auto 0 0;width:184px;z-index:102;padding:12px}
+ #motionRail a{flex-direction:row;gap:14px;padding:12px;font-size:15px}
+ #motionRail>div{text-align:left;padding-left:12px}
+ #railShade{position:fixed;inset:0;background:#05060999;z-index:101}
+ #motionSwitch{font-size:13px;gap:5px}
+}
+@media(max-width:480px){header .slash{display:none}header #motionSwitch{padding:0}}

@@ -1,0 +1,24 @@
+<div id="cameras" class="views segmented"></div>
+<div class="tools segmented">
+  <button class="icon" data-i="plus" id="plus" title="放大"></button>
+  <button class="icon" data-i="minus" id="minus" title="缩小"></button>
+  <button class="icon" data-i="fit" id="fit" title="恢复当前机位"></button>
+</div>
+<div class="stagefoot">
+ <div class="segmented" aria-label="显示模式">
+  <button data-layer="muscles">完整</button><button data-layer="focus">肌群示意</button><button data-layer="bones">骨骼</button>
+ </div>
+ <div class="grow"></div>
+ <button class="float" id="plumb">杠心垂线</button>
+ <button class="float" id="gear">杠铃</button>
+</div>
+<div id="sqLegend" hidden>按伸髋、伸膝和踝部外力矩示意 · 非肌肉张力</div>
+<div id="sqAnalysis" hidden>
+ <svg width="100%" height="100%" aria-hidden="true">
+  <path id="legAxis" stroke="#88e3db" stroke-width="2" fill="none" opacity=".8"/>
+  <path id="legLabels" stroke="#c0cbd9" stroke-width="1" fill="none"/>
+  <path id="legLever" stroke="#ff864b" stroke-width="3" fill="none"/>
+  <g stroke="#19212d" stroke-width="1.5"><circle id="sq-dot-hip" r="5"/><circle id="sq-dot-knee" r="5"/><circle id="sq-dot-ankle" r="5"/></g>
+ </svg>
+ <button id="sq-hip"></button><button id="sq-knee"></button><button id="sq-ankle"></button>
+</div>

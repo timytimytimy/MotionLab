@@ -542,3 +542,15 @@
   #legend:not([hidden]){max-width:calc(100% - 20px);column-gap:9px}
   #acTravel{font-size:11px}
 }
+#effortLab{margin-top:10px;border:1px solid #393b43;border-radius:10px;padding:0 12px;background:#202228;font-size:13px}
+#effortLab summary{cursor:pointer;line-height:36px;font-weight:600}
+#effortSummary{float:right;max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#ffad7a;font-size:12px;font-weight:500}
+#effortLab label.row,#effortLab .row{justify-content:space-between;gap:6px;margin:6px 0}
+#effortLab input{width:100%;margin:2px 0 6px}
+#effortLab output{color:#ffad7a;font-variant-numeric:tabular-nums}
+#effortLab select,#effortLab button{font-size:13px;height:30px}
+#effortLab select{min-width:0;padding-left:8px}
+#effortLab small{display:block;color:#b5bac5;line-height:1.55;margin-bottom:10px;font-size:12px}
+#effortLab #effortNote{font-size:12px;color:#ddd}
+#effort-muscle{flex:1}
+#effortLab .capacityRow{border-top:1px solid #393b43;padding-top:10px}

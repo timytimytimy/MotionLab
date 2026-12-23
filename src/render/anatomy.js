@@ -315,7 +315,7 @@ export function anatomy(scene, asset, rig, {
         // Keep unmeasured tissue in anatomical colour. Grey still means
         // missing or unchanged in comparison and unavailable frames.
         const fallback=frame.muscleView==='difference'||frame.muscleView==='missing'?neutral:muscleBase
-        b.tint.setHex(atlas?muscleBase:(frame.tensionColors?.[b.base]??fallback))
+        b.tint.setHex(atlas?muscleBase:((frame.tensionColorsBySide?.[b.side]??frame.tensionColors)?.[b.base]??fallback))
         if(!atlas&&frame.focusMuscles?.includes(b.base))b.tint.multiplyScalar(1.13)
       }
       const { r, g, b: blue } = b.tint

@@ -12,7 +12,7 @@ export function samplePeaks({geometry,params,measure,keys,sides,steps=400}){
   for(let i=0;i<=steps;i++){
     const t=i/steps,frame=geometry(params,t)
     for(const s of sides){
-      const row=measure(frame[s])
+      const row=measure(frame[s],s)
       for(const k of keys){
         const item=result[s][k],value=row[k]
         item.values.push(value)

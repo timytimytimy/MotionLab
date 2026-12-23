@@ -1,0 +1,92 @@
+{
+  "gravity": [
+    -9.81,
+    0,
+    0
+  ],
+  "coordinates": [
+    "ground_thorax_rot_x",
+    "ground_thorax_rot_y",
+    "ground_thorax_rot_z",
+    "ground_thorax_tx",
+    "ground_thorax_ty",
+    "ground_thorax_tz",
+    "clav_prot",
+    "clav_elev",
+    "scapula_abduction",
+    "scapula_elevation",
+    "scapula_upward_rot",
+    "scapula_winging",
+    "plane_elv",
+    "shoulder_elv",
+    "axial_rot",
+    "elbow_flexion",
+    "pro_sup"
+  ],
+  "muscles": [
+    "TrapeziusScapula_M",
+    "TrapeziusScapula_S",
+    "TrapeziusScapula_I",
+    "TrapeziusClavicle_S",
+    "SerratusAnterior_I",
+    "SerratusAnterior_M",
+    "SerratusAnterior_S",
+    "Rhomboideus_S",
+    "Rhomboideus_I",
+    "LevatorScapulae",
+    "Coracobrachialis",
+    "DeltoideusClavicle_A",
+    "DeltoideusScapula_P",
+    "DeltoideusScapula_M",
+    "LatissimusDorsi_S",
+    "LatissimusDorsi_M",
+    "LatissimusDorsi_I",
+    "PectoralisMajorClavicle_S",
+    "PectoralisMajorThorax_I",
+    "PectoralisMajorThorax_M",
+    "TeresMajor",
+    "Infraspinatus_I",
+    "Infraspinatus_S",
+    "PectoralisMinor",
+    "TeresMinor",
+    "Subscapularis_S",
+    "Subscapularis_M",
+    "Subscapularis_I",
+    "Supraspinatus_P",
+    "Supraspinatus_A",
+    "TRIlong",
+    "BIC_long",
+    "BIC_brevis"
+  ],
+  "controls": [
+    "ground_thorax_rot_x_actuator",
+    "ground_thorax_rot_y_actuator",
+    "ground_thorax_rot_z_actuator",
+    "ground_thorax_tx_actuator",
+    "ground_thorax_ty_actuator",
+    "ground_thorax_tz_actuator",
+    "elbow_actuator",
+    "pro_sup_actuator"
+  ],
+  "joints": [
+    "GlenoHumeral",
+    "elbow",
+    "rc"
+  ],
+  "bodies": [
+    "hand"
+  ],
+  "reaction": "GlenoHumeral",
+  "cone": [
+    "Glenoid_Center",
+    "HumHead_Center",
+    "Glenoid_Edge"
+  ],
+  "free": [
+    "plane_elv",
+    "shoulder_elv",
+    "axial_rot",
+    "elbow_flexion"
+  ],
+  "expectedRank": 14
+}

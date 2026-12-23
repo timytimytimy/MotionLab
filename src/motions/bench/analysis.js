@@ -1,6 +1,5 @@
 import {
   sampleCycle,
-  armLength,
   moments,
   handForce,
   colors,
@@ -83,7 +82,7 @@ export function makeAnalysis(model, vis, base, draw, jump) {
     if (key !== now) {
       cycle =
         now === JSON.stringify(base) ? initial : sampleCycle(model.geometry, p)
-      settings={anchor:p.anchor,follow:p.follow,touch:p.touch}
+      settings={grip:p.grip,effort:p.effort,anchor:p.anchor,follow:p.follow,touch:p.touch}
       bottom=model.solve(p,.5,{muscles:false})
       reference=model.geometry({...p,follow:false,
         l:{...p.l,palm:p.anchor},r:{...p.r,palm:p.anchor}},.5)
@@ -94,7 +93,6 @@ export function makeAnalysis(model, vis, base, draw, jump) {
   function render(pose, t) {
     const s = vis.arm,
       rows = cycle[s],
-      arm = pose[s],
       current = pose.moments[s]
     const next = key + s + kg
     if (next !== graphKey) {
@@ -104,7 +102,7 @@ export function makeAnalysis(model, vis, base, draw, jump) {
         el.setAttribute('aria-pressed', String(s === el.dataset.arm))
       }
       const arm0=bottom[s],{abduction:abd,inner}=arm0
-      const actual=moments(arm0,kg),control=moments(reference[s],kg)
+      const actual=moments(arm0,kg,settings,s),control=moments(reference[s],kg,settings,s)
       $('#actualTouch').textContent='落点 '+settings.touch+' → '+fmt(bottom.contact*100)+' cm'
       $('#pathNote').textContent=settings.follow?'尽量保持双腕中点在头脚方向的位置。':'锁定落点，允许腕心前后移动。'
       $('#bottomAngles').textContent=(s==='l'?'左':'右')+'侧底部 · 肩外展 '+fmt(abd)+'° / 肘内角 '+fmt(inner)+'°'
@@ -159,12 +157,14 @@ export function makeAnalysis(model, vis, base, draw, jump) {
       el.moment.textContent = fmt(current[k])
       el.joint.setAttribute('aria-pressed', String(vis.joint === k))
     }
+    const load=pose.simulation.chains[s].contacts[0].forceN
+    const force=Math.hypot(...load)
     $('#assumption').textContent = vis.joint
       ? jointNames[vis.joint] +
         '力臂 ' +
-        fmt(100 * armLength(arm[vis.joint], arm.G)) +
+        fmt(100 * current[vis.joint] / force) +
         ' cm'
-      : '每手 ' + fmt(handForce(kg)) + ' N · 均分'
+      : settings.effort?(s==='l'?'左':'右')+'手合力 '+fmt(force)+' N': '每手 ' + fmt(handForce(kg)) + ' N · 均分'
   }
   return {
     prepare,

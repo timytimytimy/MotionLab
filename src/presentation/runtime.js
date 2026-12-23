@@ -1,3 +1,4 @@
+import {navigation} from './navigation.js'
 import {start} from '../main.js'
 import {mountStandard} from './standard.js'
 
@@ -6,6 +7,7 @@ export function run(packages,defaultId){
   const byId=new Map(packages.map(pkg=>[pkg.motion.id,pkg]))
   const style=document.createElement('style')
   document.head.append(style)
+  const drafts=new Map()
   let current,controller
   function mount(){
     const id=new URLSearchParams(location.hash.slice(1)).get('motion')
@@ -20,8 +22,9 @@ export function run(packages,defaultId){
     style.textContent=pkg.css
     document.body.innerHTML=pkg.html
     try{
+      navigation(packages,pkg.motion,controller.signal)
       start(pkg.motion,pkg.mount??mountStandard,{
-        equipment:pkg.equipment, signal:controller.signal,
+        drafts,equipment:pkg.equipment, signal:controller.signal,
         switchMotion:key=>{
           if(byId.has(key))location.hash='motion='+key
         }

@@ -29,7 +29,7 @@ function icon(key) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" width="${solid ? 19 : 17}" height="${solid ? 19 : 17}" fill="${solid ? 'currentColor' : 'none'}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8"><path d="${paths[key]}"/></svg>`
 }
 
-export function start(motion,mount,{body,createView,avatarFactory,equipment,signal,switchMotion}={}) {
+export function start(motion,mount,{body,createView,avatarFactory,equipment,signal,switchMotion,drafts}={}) {
   prepareControls(motion,$)
   const updateMetrics=metricRows(motion,$)
   all('[data-i]').forEach((el) =>
@@ -252,7 +252,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     if ($('dialog[open]')||e.metaKey||e.ctrlKey||e.altKey||
         e.target.matches('input:not([type=range]),textarea')||
         (e.target.matches('select')&&e.code!=='KeyB'))return
-    if (e.code === 'Space') {
+    if (e.code === 'Space' && !e.target.matches('button,a,summary')) {
       e.preventDefault()
       if (!e.repeat) play(!playing)
     }
@@ -303,6 +303,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   }
 
   signal?.addEventListener('abort',()=>{
+    if(view)drafts?.set(motion.id,{p:structuredClone(p),t,side,preset:picker.value,extra:motion.readExtra?.(encode(motion,p,t,view.extras?.()))})
     playing=false
     cancelAnimationFrame(handle)
     clearTimeout(holdTimer)
@@ -312,6 +313,13 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   try{
     markPreset(initial)
     view=mount({signal,playing:()=>playing,equipment,body,createView,avatarFactory,$,all,active,motion,base,draw,jump,edit,pause:()=>play(false),toast})
+    const cached=drafts?.get(motion.id)
+    if(cached){
+      ;({p,t,side}=cached)
+      markPreset(cached.preset)
+      view.restore?.(cached.extra??{})
+      view.onSide?.(side)
+    }
     controls()
     play(false)
     draw()

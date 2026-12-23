@@ -127,12 +127,13 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
         startKey=key
       }
     }
-    const pose = model.solve(p,t,{massKg:analysis.kg,...heat.settings(),muscles:mode!=='bones'})
+    const pose = model.solve(p,t,{massKg:analysis.kg,...heat.settings(),side:vis.arm,muscles:mode!=='bones'})
     if(showTravel){
       const mm=s=> (1000*Math.hypot(...pose[s].girdle.ac.map((v,i)=>v-startPose[s].girdle.ac[i]))).toFixed(1)
       $('#acTravel').textContent='锁骨外端距起点 · 左 '+mm('l')+' / 右 '+mm('r')+' mm'
     }
     if(mode==='bones')source.stop('current')
+    if(!pose.simulation.recruitment.otherHeat)source.stop('opposite')
     if(mode==='bones'||$('#heatRegion').value!=='2')source.stop('minor')
     const result=mode==='bones'?null:heat.update(p,pose)
     comparison.update(p,pose,result)

@@ -61,7 +61,9 @@ export function makeView(canvas, onCamera, avatarFactory=createAvatar,{equipment
     const arm = pose[vis.arm],
       A = arm[vis.joint],
       G = arm.G,
-      B = V(G.x, A.y, G.z)
+      dir=V(...pose.simulation.chains[vis.arm].contacts[0].forceN).normalize(),
+      B=G.clone().addScaledVector(dir,A.clone().sub(G).dot(dir))
+    arrow.setDirection(dir)
     ink.color.set(colors[vis.joint])
     anchor.position.copy(A)
     rod.position.lerpVectors(A, B, 0.5)

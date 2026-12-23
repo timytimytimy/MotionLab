@@ -35,6 +35,7 @@ export const ranges = {
 }
 export const version = 'motionlab.bench/2'
 export const legacyVersion = 'motionlab.bench/1'
+import {readEffort} from './effort.js'
 export function validate(data) {
   const legacy=data?.version===legacyVersion
   if (!legacy && data?.version !== version) throw Error('文件格式不兼容')
@@ -63,6 +64,7 @@ export function validate(data) {
       ;(side ? out[side] : out)[key] = v
     }
   }
+  if(data.parameters?.effort!==undefined)out.effort=readEffort(data.parameters.effort)
   return out
 }
 export function depth(t) {

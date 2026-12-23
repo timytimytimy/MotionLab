@@ -1,0 +1,130 @@
+import {standardView} from '../../render/view.js'
+import {makeChart} from '../../presentation/chart.js'
+import {Color,Vector3} from 'three'
+
+export function mount(ctx){
+ const {$,all,motion,body,avatarFactory,equipment,base,active,draw,jump,createView=standardView}=ctx
+ const model=motion.createModel(body),d=motion.display,metrics=d.metrics
+ const view=createView($('canvas'),()=>{cam=null;active('[data-cam]',()=>false)},avatarFactory,{display:d,equipment})
+ const vis={line:true,bar:true}
+ let mode='muscles',cam='iso',side='l',metric=metrics[0]
+ const switchView=id=>{
+  cam=id;view.setView(id);active('[data-cam]',b=>b.dataset.cam===id)
+ }
+ for(const btn of all('[data-cam]'))btn.onclick=()=>switchView(btn.dataset.cam)
+ $('#plus').onclick=()=>view.zoom(.85)
+ $('#minus').onclick=()=>view.zoom(1/.85)
+ $('#fit').onclick=()=>switchView(cam??'iso')
+ function paint(){
+  view.layers(mode==='bones'?'bones':'tension',[],null,null,null,{head:true,tendons:true})
+  active('[data-layer]',b=>b.dataset.layer===mode)
+  $('#sqLegend').hidden=mode!=='focus'
+  for(const [id,k] of [['#plumb','line'],['#gear','bar']]){
+   const btn=$(id)
+   btn.setAttribute('aria-pressed',String(vis[k]))
+   btn.classList.toggle('active',vis[k])
+   btn.onclick=()=>{vis[k]=!vis[k];paint();draw()}
+  }
+ }
+ for(const b of all('[data-layer]'))b.onclick=()=>{mode=b.dataset.layer;paint();draw()}
+ paint()
+ const chart=makeChart($,jump,{
+   unit:()=>metric.unit.trim(),digits:()=>1,seriesTitle:()=> '动作曲线',
+   signatureFor:()=>side,
+   trajectory:p=>Array.from({length:201},(_,i)=>metric.curve(p,i/200,model,side))
+ })
+ const picker=document.createElement('select')
+ picker.setAttribute('aria-label','曲线指标')
+ metrics.forEach(m=>picker.add(new Option(m.label,m.id)))
+ const choice=document.createElement('select')
+ choice.setAttribute('aria-label','曲线侧别')
+ choice.add(new Option('左侧','l'));choice.add(new Option('右侧','r'))
+ $('#foldGraph').after(picker,choice)
+ picker.onchange=()=>{metric=metrics[picker.selectedIndex];draw()}
+ choice.onchange=()=>{side=choice.value;draw()}
+ $('#foldGraph').onclick=()=>{chart.expand($('#graphBody').hidden);draw()}
+ const rows=[]
+ for(const m of metrics){
+  if(m.id==='left')continue
+  const tr=document.createElement('tr')
+  const single=['height','pitch'].includes(m.id)
+  const moment=m.unit.includes('N')
+  tr.insertCell().textContent=m.label
+  for(const s of single?['l']:['l','r']){
+   const cell=tr.insertCell()
+   if(single)cell.colSpan=2
+   const b=document.createElement('button')
+   b.setAttribute('aria-label',(single?'':s==='l'?'左侧':'右侧')+m.label+'曲线')
+   cell.append(b)
+   b.onclick=()=>{metric=m;if(!single)side=s;chart.expand(true);draw()}
+   rows.push(frame=>{
+    b.textContent=m.read(frame,s).toFixed(1)+(moment?'':m.unit)
+    b.classList.toggle('active',metric===m&&(single||side===s))
+   })
+  }
+  $(moment?'#liveMoments':'#angles').append(tr)
+ }
+ function show(frame,p,t){
+  const f=frame.metrics.left
+  $('#shareL').textContent=f.toFixed(1)+'%'
+  $('#shareR').textContent=(100-f).toFixed(1)+'%'
+  $('.footBar i').style.width=f+'%'
+  for(const row of rows)row(frame)
+  picker.value=metric.id;choice.value=side
+  choice.hidden=['height','pitch','left'].includes(metric.id)
+  chart.update(metric.id,p,base,t,null,metric.read(frame,side),metric.curve(base,t,model,side))
+ }
+ const layer=$('#sqAnalysis')
+ const labels=['hip','knee','ankle']
+ const selectedKey=()=>({kneeAngle:'knee',hipAngle:'hip',shinAngle:'ankle'})[metric.id]??metric.id
+ view.onProjection((frame,project,w,h)=>{
+   layer.hidden=cam!=='side'||!vis.line
+   if(layer.hidden)return
+   const c=frame.support[side],m=frame.metrics[side]
+   const at=a=>project(new Vector3(...a))
+   const path=points=>points.map(({x,y},i)=>(i?'L':'M')+x+' '+y).join(' ')
+   const pts=labels.map(k=>at(c.points[k]))
+   const bar=at(frame.equipment.bar.position)
+   $('#legAxis').setAttribute('d',path([bar,...pts]))
+   const joint=selectedKey(),ix=labels.indexOf(joint)
+   const lines=[]
+   labels.forEach((k,i)=>{
+     const {x,y}=pts[i],sel=k===joint
+     const tag=$('#sq-'+k)
+     const dir=i===1?-1:1
+     const px=Math.min(w-108,Math.max(4,x+(dir===1?52:-154)))
+     const py=Math.min(h-58,Math.max(42,y-(i===2?42:16)))
+     tag.style.transform='translate('+px+'px,'+py+'px)'
+     tag.classList.toggle('chosen',sel)
+     tag.textContent=['髋','膝','踝'][i]+' '+m[k].toFixed(1)+' N·m'
+     lines.push(path([pts[i],{x:px+(dir===1?0:100),y:py+14}]))
+     const dot=$('#sq-dot-'+k)
+     dot.setAttribute('cx',x);dot.setAttribute('cy',y)
+     dot.setAttribute('fill',sel?'#ff8b4e':'#c6f4f1')
+   })
+   $('#legLabels').setAttribute('d',lines.join(' '))
+   $('#legLever').setAttribute('d',ix<0?'':path([pts[ix],{x:bar.x,y:pts[ix].y}]))
+ })
+ for(const id of labels)$('#sq-'+id).onclick=()=>{metric=metrics.find(m=>m.id===id);chart.expand(true);draw()}
+ function shade(frame){
+  frame.muscleView=mode==='focus'?'heat':'atlas'
+  if(mode!=='focus')return
+  frame.tensionColorsBySide={}
+  for(const s of ['l','r']){
+   const map=frame.tensionColorsBySide[s]={}
+   for(const [i,key] of ['knee','hip','ankle'].entries()){
+    const color=new Color(0xcbb8ae).lerp(new Color(0xf02029),Math.min(1,frame.metrics[s][key]/[130,145,45][i])).getHex()
+    for(const mesh of d.muscles[i].meshes)map[mesh]=color
+   }
+  }
+ }
+ return {
+  resize:view.resize,dispose:view.dispose,
+  reset(){mode='muscles';vis.bar=vis.line=true;metric=metrics[0];side='l';paint();switchView('iso')},
+  render(p,t){
+    const frame=model.solve(p,t)
+    shade(frame);show(frame,p,t);view.update(frame,vis)
+    return frame
+  }
+ }
+}

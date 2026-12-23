@@ -1,6 +1,6 @@
 import {resolveLoads} from '../../simulation/kernel.js'
 import {verticalMomentArm,verticalForce,samplePeaks} from '../../biomechanics/load.js'
-// kg, m, N, N·m. Each palm receives half of the downward gravitational load.
+import {handLoad} from './effort.js'
 export const joints = ['S', 'E', 'W']
 export const jointNames = { S: '肩', E: '肘', W: '腕' }
 export const colors = { S: '#ff894e', E: '#57d4c5', W: '#9caaff' }
@@ -19,12 +19,14 @@ export function readMass(kg = defaultMassKg) {
 export const handForce=kg=>verticalForce(kg,2)
 export const armLength=verticalMomentArm
 const xyz = p => [p.x,p.y,p.z]
-export function armLoads(arm,kg) {
+export function armLoads(arm,kg,p,side) {
+  const variable=p?.effort&&(p.effort.spread||p.effort.left!==50)
+  const forceN=variable?handLoad(p,kg,side):[0,-handForce(kg),0]
   const points=Object.fromEntries(joints.map(k=>[k,xyz(arm[k])]))
-  return {points,contacts:[{point:xyz(arm.G),forceN:[0,-handForce(kg),0],
-    path:[...joints],source:'assumed-equal-grip'}]}
+  return {points,contacts:[{point:xyz(arm.G),forceN,
+    path:[...joints],source:variable?'assumed-two-supports':'assumed-equal-grip'}]}
 }
-export const moments=(arm,kg)=>resolveLoads(armLoads(arm,kg)).magnitudesNm
+export const moments=(arm,kg,p,side)=>resolveLoads(armLoads(arm,kg,p,side)).magnitudesNm
 export const sampleCycle=(geometry,params)=>samplePeaks({
-  geometry,params,measure:arm=>moments(arm,1),keys:joints,sides:['l','r']
+  geometry,params,measure:(arm,s)=>moments(arm,1,params,s),keys:joints,sides:['l','r']
 })
