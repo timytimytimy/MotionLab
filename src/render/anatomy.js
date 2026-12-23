@@ -1,3 +1,4 @@
+import { buildTendonMask } from './tendons.js'
 import {fiberUV, fiberSurface} from './fibers.js'
 import { canvasRenderer } from './canvas.js'
 import * as T from 'three'
@@ -129,7 +130,16 @@ export function anatomy(scene, asset, rig, {
   veil.setIndex(surfaceIndex)
   let batches = []
   let heat=false
-  function layers(mode, groups, study, surface, visible=null, {connective=true}={}) {
+  const tendonMask=buildTendonMask(body.geometry,meta)
+  let showTendons=true
+  // Compose after heat/focus. Only the muscle belly follows the active colour scale.
+  function shade(c,i,ao,r,g,b) {
+    const w=showTendons ? tendonMask[i]/255 : 0
+    const ivory=w*(.72+.28*ao), belly=ao*(1-w)
+    c.setXYZ(i,r*belly+1.15*ivory,g*belly+1.03*ivory,b*belly+.84*ivory)
+  }
+  function layers(mode, groups, study, surface, visible=null, {connective=true,tendons=true}={}) {
+    showTendons=tendons
     const fade=mode==='tension' && !study && surface?.opacity<1 && surface.bases.size
     mask.visible=overlay.visible=!!fade && surface.opacity>0
     if(fade)overlay.material.opacity=surface.opacity
@@ -188,7 +198,8 @@ export function anatomy(scene, asset, rig, {
         const col = table[Math.floor(uv.getX(i) * 512)]
         if (!col) continue
         const ao = 0.20 + 0.80 * Math.max(0, (uv.getY(i) * 8 - 0.5) / 7) ** 1.27
-        c.setXYZ(i, col.r * ao, col.g * ao, col.b * ao)
+        if(muscle)shade(c,i,ao,col.r,col.g,col.b)
+        else c.setXYZ(i, col.r * ao, col.g * ao, col.b * ao)
         const batch = muscle && byCell[Math.floor(uv.getX(i) * 512)]
         if (batch) {
           batch.indices.push(i)
@@ -248,7 +259,7 @@ export function anatomy(scene, asset, rig, {
         sky = heat ? blue : blue*1.11 + 0.087 * (1 - strength)
       for (let n = 0; n < b.indices.length; n++) {
         const a = b.ao[n]
-        c.setXYZ(b.indices[n], red * a, green * a, sky * a)
+        shade(c,b.indices[n],a,red,green,sky)
       }
     }
     if (batches.length) c.needsUpdate = true

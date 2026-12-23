@@ -10,8 +10,9 @@ export function mountStandard(ctx){
   const muscles=d.muscles??[],objects=d.objects??[]
   const vis=Object.fromEntries(objects.map(x=>[x.id,!!x.visible]))
   const groups=new Set()
+  let tendons=true
   function paint(){
-    scene.layers(groups.size?'focus':'bones',[...groups])
+    scene.layers(groups.size?'focus':'bones',[...groups],null,null,null,{tendons})
   }
   function choice(label,initial,toggle){
     const row=document.createElement('label')
@@ -32,6 +33,7 @@ export function mountStandard(ctx){
       if(visible)groups.add(i)
       block.append(choice(label,!!visible,on=>{if(on)groups.add(i);else groups.delete(i);paint()}))
     })
+    if(muscles.length)block.append(choice("肌腱与腱膜示意",tendons,on=>{tendons=on;paint()}))
     for(const obj of objects)block.append(choice(obj.label,vis[obj.id],on=>{vis[obj.id]=on}))
     $('aside .scroll').append(block)
   }
