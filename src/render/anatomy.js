@@ -61,7 +61,7 @@ function sheathMask({position,palette},cells){
 }
 export function anatomy(scene, asset, rig, {
   groupFor=()=>-1, categories=[], studyColor=()=>null,
-  boneTint=()=>null
+  boneTint=()=>null, forearmFit=fitForearms
 }={}) {
   const { gltf, buffer, offset } = asset
   const cells = Object.fromEntries(meta.structures.map((a) => [a.cell, a.base]))
@@ -86,6 +86,7 @@ export function anatomy(scene, asset, rig, {
     )
   }
   const meshes = {}
+  let updateElbows
   for (const p of gltf.meshes[0].primitives) {
     const g = new T.BufferGeometry(),
       name = p.extras.layer
@@ -98,7 +99,7 @@ export function anatomy(scene, asset, rig, {
     }))
       g.setAttribute(key, read(p.attributes[attr]))
     g.setIndex(read(p.indices))
-    if(name==='muscles')fitForearms(g,meta,rig)
+    if(name==='muscles')updateElbows=forearmFit(g,meta,rig)
     g.setAttribute(
       'color',
       new T.BufferAttribute(
@@ -298,6 +299,7 @@ export function anatomy(scene, asset, rig, {
     return sum.divideScalar(count).applyMatrix4(body.matrixWorld)
   }
   layers.animate = (frame) => {
+    updateElbows?.()
     links.update()
     if (!meshes.muscles.visible) return
     const c = meshes.muscles.geometry.attributes.color

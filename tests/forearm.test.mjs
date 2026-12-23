@@ -62,6 +62,7 @@ test('双侧前臂跟随卧推全程，肘腕与动作帧一致，肌腱开关�
     for(const t of [0,.23,.51,.78,1]){
       const frame=model.solve(params,t)
       apply(frame)
+      layers.animate(frame)
       for(const side of ['l','r']){
         const arm=frame[side]
         for(const [joint,goal] of [['forearm',arm.E],['hand',arm.W]]){
@@ -79,4 +80,48 @@ test('双侧前臂跟随卧推全程，肘腕与动作帧一致，肌腱开关�
       }
     }
   }
+})
+
+test('伸肌近端跟随肱骨，往返播放不累积肘部形变',()=>{
+  const names=new Set(['extensor_carpi_radialis_longus','extensor_carpi_radialis_brevis',
+    'extensor_digitorum','extensor_carpi_ulnaris'])
+  const pins=meta.structures.filter(s=>names.has(s.base)).map(s=>{
+    const {joint,offset}=s.attachments[0]
+    const origin=new Vector3(...meta.joints.find(j=>j.name===joint).position).add(new Vector3(...offset))
+    let min=Infinity,index
+    for(let i=0;i<n;i++){
+      if(Math.floor(palette.getX(i)*512)!==s.cell)continue
+      const distance=point(i).distanceTo(origin)
+      if(distance<min){min=distance;index=i}
+    }
+    assert.ok(min<.006,s.id)
+    const bone=rig.bones[joint]
+    const local=point(index).applyMatrix4(rig.skeleton.boneInverses[rig.skeleton.bones.indexOf(bone)])
+    return {index,local,bone,id:s.id}
+  })
+  assert.equal(pins.length,8)
+  const model=bench.createModel(),apply=bindPose(rig)
+  function update(frame){
+    apply(frame)
+    layers.animate(frame)
+  }
+  const first=model.solve(bench.makePreset('optimal'),.215)
+  update(first)
+  const before=p.array.slice()
+  let moved=false
+  for(const preset of ['optimal','narrow','wide','open','tucked','wrist','shrug']){
+    const params=bench.makePreset(preset)
+    for(let j=0;j<=20;j++){
+      update(model.solve(params,j/20))
+      for(const {index,local,bone,id} of pins){
+        const vertex=mesh.getVertexPosition(index,new Vector3())
+        const attached=local.clone().applyMatrix4(bone.matrixWorld)
+        assert.ok(vertex.distanceTo(attached)<.001,id)
+      }
+      if(j===10)moved||=before.some((x,i)=>Math.abs(x-p.array[i])>.001)
+    }
+  }
+  assert.ok(moved)
+  update(first)
+  assert.deepEqual(p.array,before)
 })

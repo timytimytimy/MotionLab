@@ -10,6 +10,7 @@
     "optimize:full": "node src/motions/bench/optimize.mjs --full",
     "optimize:publish": "node src/motions/bench/optimize.mjs --full --write",
     "audit:tendons": "node scripts/tendon-audit.mjs",
+    "audit:forearm": "node scripts/forearm-audit.mjs",
     "body:extract": "node scripts/extract-body.mjs",
     "build": "node build.mjs",
     "test": "node --test tests/*.test.mjs"

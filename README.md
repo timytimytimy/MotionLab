@@ -31,7 +31,8 @@ npm test
 动作包只向每帧传入 `muscleView`（`atlas`、`heat`、`missing`、`difference`）、`tensionColors` 和可选的 `focusMuscles`。改变外观不应改变姿势、张力求解或镜头。修改着色时同时检查以下几处。
 
 - `src/render/fibers.js` 在绑定姿势中设置纤维方向，生成并缓存 1024² 颜色明暗和凹凸、粗糙度贴图。纤维方向仅供示意。
-- `src/render/forearm.js` 仅在加载显示模型时细分前臂肌肉长边，把屈肘与旋转的蒙皮权重分开过渡。细分后顶点总数超过 65535，重建分层索引时需沿用 32 位类型。换模型需重新校验绑定姿势与辅助骨。
+- `src/render/forearm.js` 在显示副本中细分长边，保护原始肌肉起点附近的绑定，分别过渡肘屈曲和前臂旋转。细分后顶点总数超过 65535，重建分层索引时需沿用 32 位类型。
+- `src/render/elbow-path.js` 在姿态绑定后、肌腱连接更新前，沿二次曲线修正双侧肱桡肌、桡侧腕长伸肌和短伸肌、指伸肌、尺侧腕伸肌的肌腹。每帧由绑定姿势重新计算，WebGL 和 Canvas 共用顶点。局部曲率和粗细是显示参数，不参与肌腱长度、力臂、张力或关节力矩计算。换模型时需重新校验起点、采样截面和辅助骨。
 - `src/render/anatomy.js` 和 `canvas.js` 共用肌腱权重及纤维图案。前者用 WebGL 材质和灯光，后者用软件光照近似，不保证逐像素相同。腹壁浅色为表面腱膜示意，仅在完整且打开肌腱时出现，未添加腹直肌鞘实体。
 - `src/render/palette.js` 和卧推的 `style.css` 控制张力颜色及图例。修改色阶时要保留平方根映射并检查低值、峰值、无解和对比视图。
 
@@ -172,3 +173,12 @@ src/render/fibers.js 在模型静止姿态上构建纤维坐标，使用程序�
 human-muscle-rig © 2026 Robin Neubauer, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Adapted from BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International (https://dbarchive.biosciencedbc.jp/en/bodyparts3d/).
 
 使用 [human-muscle-rig v1.0.0](https://github.com/robin38n/human-muscle-rig/releases/tag/v1.0.0) 的完整 GLB 与元数据。在运行时应用自定义颜色、分层、姿态及动画。保留 [原作者说明](assets/human-muscle-rig.NOTICE.md) 与 [Three.js MIT 许可](assets/THREE-LICENSE.txt)。分发衍生版本时保留署名和改动说明。
+
+
+### 前臂渲染的对照实验
+
+用 `npm run audit:forearm` 在同一份 human-muscle-rig 上比较原始线性蒙皮（LBS）、双四元数蒙皮（DQS）与当前显示修正（C6）。三组共用细分拓扑。DQS 实验参考 [libigl 的双四元数混合实现](https://github.com/libigl/libigl/blob/main/include/igl/dqs.cpp)，只在离线脚本运行。它缓解了局部压扁，但没有消除肘外侧的折返，还增加了明显拉伸的三角面。网页沿用 Three.js 蒙皮并增加局部路径修正。
+
+- 默认、窄握、宽握、开肘、夹肘、直腕各采 21 帧。记录两侧四组伸肌起点最近的原网格顶点，与该顶点刚性跟随肱骨时的位置偏差。1008 次采样的最大偏差从旧版的 12.14 mm 降至 0.90 mm。这个量只检查绑定漂移，不能代表人体解剖精度。
+- 对上述五组肌肉的肘侧区域，统计三角面面积降至静止时 45% 以下、增至 180% 以上，以及面法线与平均顶点法线反向的次数。C6 的面积过度拉伸次数从旧版 2778 降至 1033，明显压缩次数从 6880 增至 9006。该检查不能排除穿插，也没有模拟软组织接触。
+- 修改后用同一预设、相机、图层复查下放 21.5% 和接近底部 51% 两帧，再查侧面、凳下和锁定。保留基线和失败实验记录，先确认原模型绑定，再决定是否需要更换变形算法。

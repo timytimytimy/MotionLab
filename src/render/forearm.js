@@ -1,3 +1,4 @@
+import {elbowPaths} from './elbow-path.js'
 import {BufferAttribute,MathUtils,Vector3} from 'three'
 
 // Specific to the human-muscle-rig bind pose. None of these indices, weights
@@ -89,6 +90,12 @@ function refine(g,labels){
   }
 }
 
+export function refineForearms(g,meta){
+  const labels=new Map(meta.structures.filter(s=>groups.has(s.base)).map(s=>[s.cell,s]))
+  refine(g,labels)
+  return labels
+}
+
 export function fitForearms(g,meta,rig){
   const sides={}
   for(const side of ['l','r']){
@@ -100,9 +107,16 @@ export function fitForearms(g,meta,rig){
     axis.divideScalar(axis.lengthSq())
     sides[side]={elbow,axis,ids}
   }
-  const labels=new Map(meta.structures.filter(s=>groups.has(s.base)).map(s=>[s.cell,s]))
-  refine(g,labels)
+  const labels=refineForearms(g,meta)
   const {position,palette,skinIndex:b,skinWeight:w}=g.attributes
+  const origins=new Map()
+  for(const [cell,m] of labels){
+    const a=m.attachments[0]
+    const side=sides[m.side==='left'?'l':'r']
+    const {axis,elbow}=side
+    const p=new Vector3(...meta.joints.find(j=>j.name===a.joint).position).add(new Vector3(...a.offset)).sub(elbow)
+    origins.set(cell,{p,t:p.dot(axis),side})
+  }
   const point=new Vector3()
   for(let i=0;i<position.count;i++){
     const muscle=labels.get(Math.floor(palette.getX(i)*512))
@@ -118,8 +132,12 @@ export function fitForearms(g,meta,rig){
     }
     // Separate elbow flexion from forearm roll. Spread the transition across
     // the long muscle bellies instead of folding at one row of vertices.
-    const flow=ramp(t,-.26,.22),middle=1.92*flow*(1-flow)
-    const mix=ramp(t,-.35,-.24)*(1-ramp(t,.16,.36))
+    const {p,t:start}=origins.get(muscle.cell)
+    const lo=Math.max(-.35,Math.min(-.14,start-.03))
+    const flow=ramp(t,lo,.205),middle=2.4*flow*(1-flow)
+    const protect=ramp(point.distanceTo(p),.006,.032)
+    if(!protect)continue
+    const mix=protect*ramp(t,-.36,-.32)*(1-ramp(t,.16,.36))
     const total=d[0]+d[1]+d[2]
     d[0]+=mix*((1-flow)*(1-middle)*total-d[0])
     d[1]+=mix*(middle*total-d[1])
@@ -128,7 +146,7 @@ export function fitForearms(g,meta,rig){
     const ulnar=muscle.base.endsWith('carpi_ulnaris')
     const roll=muscle.base==='anconeus'?0:ulnar?3*ramp(t,.35,.98)
       :3*(.75*ramp(t,.11,.97)+.25*Math.max(0,t))
-    const blend=ramp(t,.03,.33)*(1-ramp(t,.72,.95))
+    const blend=protect*ramp(t,.03,.33)*(1-ramp(t,.72,.95))
     const mass=d[2]+d[3]+d[4]+d[5]
     for(let j=2;j<6;j++){
       const share=Math.max(0,1-Math.abs(j-2-roll))
@@ -137,4 +155,5 @@ export function fitForearms(g,meta,rig){
     for(let j=0;j<6;j++)if(d[j]>0)weights.set(ids[j],d[j])
     writeSkin(w,b,i,weights)
   }
+  return elbowPaths(g,labels,origins,rig)
 }
