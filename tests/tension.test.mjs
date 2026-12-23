@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import bench from '../src/motions/bench/index.js'
 import {regions,sample,cellRegion,maxima} from '../src/motions/bench/tension.js'
-import {heatTint} from '../src/motions/bench/heat-panel.js'
+import {heatTint,colorsFor,minorDifference} from '../src/motions/bench/heat-panel.js'
 import {depth} from '../src/motions/bench/solver.js'
 import {decode,encode} from '../src/core/motion.js'
 import data from '../src/motions/bench/heat.json' with {type:'json'}
@@ -64,12 +64,13 @@ test('胸小肌读数、组合插值、下放同深度和稳定对照',()=>{
     assert.equal(v.values.length,33)
   }
 })
-test('锁定附近、非对称、超出网格和欠定组合不沿用上一帧的值',()=>{
+test('非对称、超出网格和欠定组合不沿用上一帧的值',()=>{
   const p=bench.makePreset('still')
-  for(const v of [result(p,0),result(p,.82,100),result(bench.makePreset('shrug'),.82),
+  for(const v of [result(p,.82,100),result(bench.makePreset('shrug'),.82),
     result(bench.makePreset('diff'),.82),result({...p,grip:60,touch:16},.82),result(bench.makePreset('narrow'),.51)]){
     assert.ok(v.error)
     assert.equal(v.values,undefined)
+    assert.deepEqual(colorsFor(v),{})
   }
 })
 test('旧方案兼容且新方案保存稳定和偏移档位',()=>{
@@ -78,4 +79,44 @@ test('旧方案兼容且新方案保存稳定和偏移档位',()=>{
   assert.deepEqual(decode(bench,encode(bench,p,.82,settings)).extra,settings)
   assert.deepEqual(decode(bench,encode(bench,p,.82,{massKg:100})).extra,{massKg:100})
   assert.throws(()=>encode(bench,p,.82,{heatLevel:4}))
+})
+
+test('默认全程与对照动作锁定时保留可行张力，臂长适配仅用于近顶端',()=>{
+  const p=bench.makePreset('optimal')
+  for(let i=0;i<=100;i++){
+    const v=result(p,i/100)
+    assert.ok(!v.error,'t='+i)
+    assert.ok(v.lowerMm>=0 && v.lowerMm<=60)
+    assert.ok(v.values.every(x=>x>=0&&Number.isFinite(x)))
+    if(i>12&&i<89)assert.equal(v.lowerMm,0)
+  }
+  for(const key of ['optimal','still','neutralScapula','wide','narrow','tucked','wrist','open']){
+    const p=bench.makePreset(key)
+    const top=result(p,1)
+    assert.ok(top.lowerMm>0)
+    assert.deepEqual(top.sums,result(p,0).sums)
+    assert.ok(top.sums[1]>0)
+    assert.notEqual(colorsFor(top).pectoralis_major_sternocostal,heatTint(0))
+    assert.notDeepEqual(top.sums,result(p,.90).sums)
+  }
+})
+test('伸肘辅助取有符号执行器力矩负向分量，长头仍显示自身解',()=>{
+  const p=bench.makePreset('still')
+  const push=result(p,.78),top=result(p,1)
+  assert.equal(push.extensionNm.toFixed(2),'21.73')
+  assert.equal(push.sums[6].toFixed(2),'0.00')
+  assert.equal(colorsFor(push).triceps_medial,colorsFor(push).triceps_lateral)
+  assert.notEqual(colorsFor(push).triceps_medial,heatTint(0))
+  assert.ok(top.elbowNm>0 && top.extensionNm===0 && top.sums[6]>0)
+  assert.equal(colorsFor(top).triceps_medial,heatTint(0))
+  assert.notEqual(colorsFor(top).triceps_long,heatTint(0))
+})
+test('胸小肌按同一帧、同一重量和约束对照，允许出现相反的变化',()=>{
+  const p=bench.makePreset('neutralScapula')
+  for(const [t,delta] of [[.82,'16.54'],[.78,'-21.04']]){
+    const pose=model.solve(p,t,{massKg:40})
+    const v=result(p,t)
+    assert.equal(minorDifference(p,pose,40,2,-5,v).toFixed(2),delta)
+    assert.notEqual(colorsFor(v).pectoralis_minor,colorsFor(result(bench.makePreset('still'),t)).pectoralis_minor)
+  }
 })

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import bench from '../src/motions/bench/index.js'
-import {anchor,parts,dragAxis,dragValue} from '../src/motions/bench/drag.js'
+import {dragAxis,dragValue} from '../src/presentation/drag.js'
+import {anchor,parts} from '../src/motions/bench/drag.js'
 
 test('局部精调覆盖全部连续参数，默认统一使用动作包的范围与步长',()=>{
   const fields=bench.fields

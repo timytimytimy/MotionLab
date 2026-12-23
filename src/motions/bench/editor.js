@@ -1,57 +1,72 @@
+import { makeComparison } from './compare-panel.js'
+import { ratioForStrength } from './capacity.js'
 import { makeHeat } from './heat-panel.js'
-import { directEdit } from './direct.js'
+import { directEdit } from '../../presentation/direct.js'
 import { barSize } from './dimensions.js'
-import { categories, studies } from './muscles.js'
+import { categories, studies, groupFor } from './muscles.js'
+import { cellRegion } from './tension.js'
 import { makeAnalysis } from './analysis.js'
 import { makeView } from './scene.js'
 import { distance } from '../../core/frame.js'
 const sides=['l','r']
 
-export function mount({ $, all, active, base, motion, draw, jump, edit, pause, createView=makeView, avatarFactory, body }) {
-  const vis={alignment:true,bench:true,bar:true,path:false,elbow:false}
+export function mount({ equipment, signal, $, all, active, base, motion, draw, jump, edit, pause, createView=makeView, avatarFactory, body }) {
+  const vis=Object.fromEntries(motion.display.objects.map(o=>[o.id,!!o.visible]))
   const groups=new Set([0,1,2])
-  let mode='tension', cam='iso', study='retraction', previous=null
+  let mode='muscles', cam='iso', study=null, previous=null
   const model=motion.createModel(body)
-  const scene=createView($('canvas'),()=>active('[data-cam]',()=>false),avatarFactory)
+  const scene=createView($('canvas'),()=>active('[data-cam]',()=>false),avatarFactory,{equipment})
   let pathKey,elbows
   const analysis=makeAnalysis(model,vis,base,draw,jump)
-  analysis.kg=40
   const heat=makeHeat({$,draw,pause,paint,analysis,jump})
-  const direct=directEdit({$,motion,model,scene,vis,pause,draw})
-  const names = categories.map((c) => c.title),
-    colors = categories.map((c) => c.color)
-  const dot = (i) => `<i style="--dot:${colors[i]}"></i>`
+  const direct=directEdit({signal,$,motion,model,scene,vis,pause,draw})
+  const comparison=makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,
+    choose(key){
+      if(mode==='bones')mode='muscles'
+      heat.select(key)
+    }
+  })
+  const names = categories.map((c) => c.title)
+  const localBases=[...Object.keys(cellRegion),'triceps_medial','triceps_lateral']
   $('#studyTabs').innerHTML = Object.entries(studies)
     .map(([id, x]) => `<button data-study="${id}">${x.title}</button>`)
     .join('')
   for (const button of all('[data-study]'))
     button.onclick = () => {
-      study = button.dataset.study
-      mode = 'study'
+      study = study===button.dataset.study?null:button.dataset.study
+      mode='focus'
+      heat.endSolo()
+      if(study)heat.selectMesh(studies[study].muscles[0])
       paint()
       draw()
     }
   function paint() {
-    const only=heat.layers(mode==='tension')
-    vis.isolate=mode==='tension'&&!!only
+    const muscular=mode!=='bones'
+    const only=heat.layers(muscular)
+    vis.isolate=muscular&&!!only
     $('#obj-bar').disabled=vis.isolate
     $('#obj-bar').checked=vis.bar&&!vis.isolate
     $('#obj-bar').parentElement.title=vis.isolate?'单看肌肉时临时隐藏杠铃':''
-    scene.layers(mode, [...groups], mode==='tension'?only:study)
-    $('#legend').hidden=mode==='tension'
+    // Visibility and force colouring are independent. The selected muscle
+    // follows the user into local view, even when its group was previously off.
+    let visible=null
+    if(mode==='focus'&&!only){
+      const target=heat.targets()[0]
+      if(study&&!studies[study].muscles.includes(target))study=null
+      if(!study)groups.add(groupFor(target))
+      visible=new Set(study?studies[study].muscles:localBases.filter(name=>groups.has(groupFor(name))))
+    }
+    names.forEach((_,i)=>{
+      const box=$('#group-'+i)
+      box.checked=groups.has(i)
+      box.disabled=mode==='focus'&&!study&&!only&&groups.size===1&&box.checked
+    })
+    scene.layers(muscular?'tension':'bones',[...groups],muscular?only:null,heat.surface(),visible)
+    $('#legend').hidden=muscular
+    $('#legend').innerHTML='<span><i style="--dot:#ff762d"></i>肩胛骨</span>'
     active('[data-mode]', (b) => b.dataset.mode === mode)
-    active('[data-study]', (b) => mode === 'study' && b.dataset.study === study)
-    $('#studyTabs').hidden = cam !== 'back' || mode==='tension'
-    $('#legend').innerHTML =
-      mode === 'bones'
-        ? '<span><i style="--dot:#ff762d"></i>肩胛骨</span>'
-        : mode === 'study'
-          ? '<span>' + dot(0) + studies[study].title + ' · 示意</span>'
-          : [...groups]
-              .sort()
-              .map((i) => `<span>${dot(i)}${names[i]}</span>`)
-              .join('')
-    $('#legend').classList.toggle('study', cam === 'back')
+    active('[data-study]', (b) => mode==='focus' && b.dataset.study===study)
+    $('#studyTabs').hidden = cam !== 'back' || !muscular
   }
   function sync(p,side) {
     direct.sync(p,side)
@@ -61,23 +76,6 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, pause, c
     $('#wristNote').textContent=off?'当前角度超出自动搜索的握杠对齐范围，仅作演示。':'侧面看，0° 为手背与前臂对齐。'
     $('#wristNote').classList.toggle('off',off)
   }
-  const rows = [
-    ['retract', '肩胛后缩'],
-    ['up', '肩胛上回旋'],
-    ['lift', '肩胛上提'],
-    ['abduction', '肩外展（俯视）'],
-    ['inner','肘内角'],
-    ['flex', '肘屈曲'],
-    ['extension','腕背伸（侧面）'],
-    ['tilt', '前臂偏离垂直'],
-    ['frontTilt', '头侧偏角（外为正）'],
-  ]
-  $('#metrics').innerHTML = rows
-    .map(
-      ([k, title]) =>
-        `<tr><td>${title}</td><td id="${k}-l"></td><td id="${k}-r"></td></tr>`,
-    )
-    .join('')
   const cm = x => (x*100).toFixed(1)
   function dimensions(d){
     const items=[
@@ -101,7 +99,8 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, pause, c
       elbows=model.elbowPath(p)
     }
     const pose = model.solve(p,t,{massKg:analysis.kg})
-    if(mode==='tension')heat.update(p,pose)
+    const result=mode==='bones'?null:heat.update(p,pose)
+    comparison.update(p,pose,result)
     direct.frame(pose)
     scene.update(pose,vis,elbows)
     analysis.render(pose, t)
@@ -109,38 +108,38 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, pause, c
     $('#shoulderSpan').textContent=cm(distance(pose.l.S,pose.r.S))
     $('#handSpans').textContent=cm(distance(pose.l.G,pose.r.G))+' / '+indexDistance
     $('#indexReadout').textContent='食指间距约 '+indexDistance+' cm · 力环间距 81 cm'
-    for (const [key] of rows)
-      for (const s of sides)
-        $('#' + key + '-' + s).textContent = pose[s][key].toFixed(1) + '°'
+    return pose
   }
   $('#inspectBottom').onclick=()=>jump(motion.phases[1].target)
   for(const btn of all('[data-follow]'))btn.onclick=()=>edit(p=>{ p.follow=btn.dataset.follow==='yes' })
   for (const el of all('[data-mode]'))
     el.onclick = () => {
       mode = el.dataset.mode
+      study=null
+      heat.endSolo()
       paint()
       draw()
     }
   for (const [i, name] of names.entries()) {
     $('#groups').insertAdjacentHTML(
       'beforeend',
-      `<label>${dot(i)}${name}<input type="checkbox" id="group-${i}" ${groups.has(i) ? 'checked' : ''}></label>`,
+      `<label>${name}<input type="checkbox" id="group-${i}" ${groups.has(i) ? 'checked' : ''}></label>`,
     )
     $('#group-' + i).onchange = (e) => {
       if (e.target.checked) groups.add(i)
       else groups.delete(i)
-      if (mode === 'bones' || mode === 'study' || mode==='tension') mode = 'focus'
+      mode='focus'
+      study=null
+      heat.endSolo()
+      if(!groups.size)groups.add(i)
+      if(!groups.has(groupFor(heat.targets()[0]))){
+        heat.selectMesh(Object.keys(cellRegion).find(name=>groups.has(groupFor(name))))
+      }
       paint()
       draw()
     }
   }
-  for (const [key, label] of Object.entries({
-    bench: '卧推凳',
-    bar: '杠铃',
-    path: '杠铃轨迹',
-    elbow: '肘部轨迹',
-    alignment: '头侧与侧面对齐线',
-  })) {
+  for (const {id:key,label} of motion.display.objects) {
     $('#objects').insertAdjacentHTML(
       'beforeend',
       `<label>${label}<input type="checkbox" id="obj-${key}" ${vis[key] ? 'checked' : ''}></label>`,
@@ -154,17 +153,16 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, pause, c
     ($('#layerPanel').hidden = !$('#layerPanel').hidden)
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('#layerPanel,#layers')) $('#layerPanel').hidden = true
-  })
+  },{signal})
   function chooseCamera(id) {
     if (id === 'back') {
-      if (!previous) previous = { mode, bench: vis.bench, bar: vis.bar }
+      if (!previous) previous = { bench: vis.bench, bar: vis.bar }
       vis.bench = false
       vis.bar = previous.bar
-      if(mode!=='tension')mode = 'study'
-      study = 'retraction'
+      study = null
     } else if (previous) {
       Object.assign(vis, { bench: previous.bench, bar: previous.bar })
-      if (mode === 'study') mode = previous.mode
+      study=null
       previous = null
     }
     for (const k of ['bench', 'bar']) $('#obj-' + k).checked = vis[k]
@@ -185,11 +183,15 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, pause, c
   dimensions(model.dimensions)
   paint()
   return {
-    sync,render,resize:scene.resize,
+    sync,render,resize:scene.resize,dispose:scene.dispose,
     onSide(side){if(side!=='both')vis.arm=side},
     focus(key,t){if(key==='shrug'&&(t<=.56||t>=.98))return .78},
-    reset(){direct.close();vis.arm='l';vis.joint=null;analysis.kg=40;heat.defaults();mode='tension';chooseCamera('iso')},
-    extras:()=>({massKg:analysis.kg,...heat.settings()}),
-    restore(extra){analysis.kg=extra.massKg;heat.restore(extra);vis.arm='l'},
+    ready:comparison.ready,
+    reset(){comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;mode='muscles';chooseCamera('iso')},
+    extras(){
+      const {strength,...options}=heat.settings()
+      return {massKg:analysis.kg,strengthRatio:ratioForStrength(strength),...options}
+    },
+    restore(extra){heat.restore(extra);vis.arm='l'},
   }
 }

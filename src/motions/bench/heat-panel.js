@@ -1,17 +1,55 @@
-import {regions,cellRegion,maxima,sample,bundleNames} from './tension.js'
+import {ratios,ratioForStrength,strengthForRatio} from './capacity.js'
+import {targets as muscleTargets} from './comparison.js'
+import {surfaceLayer} from './surface.js'
+import {regions,cellRegion,maxima,maxExtension,sample,bundleNames} from './tension.js'
 
-// Palette from light apricot to saturated red. The fixed scale never
-// renormalizes with time, pose selection, or constraint switches.
-const stops=[[246,222,186],[255,157,76],[251,70,45],[218,21,49],[149,0,32]]
-export function heatTint(ratio){
-  const x=Math.min(1,Math.max(0,ratio))*4
-  const i=Math.min(3,Math.floor(x))
-  return stops[i].reduce((color,v,j)=>color*256+Math.round(v+(x-i)*(stops[i+1][j]-v)),0)
+import {heatTint} from '../../render/palette.js'
+export {heatTint}
+export function colorsFor(result){
+  const colors={}
+  if(!result.ratios)return colors
+  for(const [base,id] of Object.entries(cellRegion))
+    colors[base]=heatTint(Math.sqrt(result.ratios[id]))
+  // There are no independent medial/lateral bundle forces in this model.
+  // Display the shared residual EXTENSION torque, never the flexion magnitude.
+  const tint=heatTint(Math.sqrt(result.extensionNm/maxExtension))
+  colors.triceps_medial=colors.triceps_lateral=tint
+  return colors
 }
+export function minorDifference(p,pose,kg,level,shift,result){
+  if(result.error)return null
+  const ref=sample(p,{...pose,r:{...pose.r,retract:10}},kg,level,shift,result.strength)
+  return ref.error?null:result.sums[2]-ref.sums[2]
+}
+const triMeshes=['triceps_long','triceps_medial','triceps_lateral']
 const limits=['关闭','放宽','默认','收紧']
 export function makeHeat({$,draw,pause,paint,analysis,jump}){
   const region=$('#heatRegion'),levels=$('#stability'),shift=$('#heatShift'),info=$('#heatInfo')
+  const power=$('#strength'),extra=$('#detailStrength')
+  for(const el of [power,extra]){
+    for(const ratio of ratios)el.add(new Option(ratio+'× · 参考 '+Math.round(ratio*100)+' kg',String(ratio)))
+    el.onchange=()=>{setPower(Number(el.value));draw()}
+  }
+  function setPower(n){power.value=extra.value=String(n)}
+  setPower(1)
   let solo=false,latest=null
+  const targets=()=>region.value==='group'?triMeshes:muscleTargets(region.value)
+  const alpha=$('#surfaceAlpha'),auto=$('#surfaceAuto')
+  let manual=null, surface=null
+  alpha.oninput=()=>{manual=alpha.valueAsNumber/100;paint();draw()}
+  auto.onclick=()=>{manual=null;paint();draw()}
+  function syncSurface(enabled){
+    surface=enabled&&!solo?surfaceLayer(targets(),manual):null
+    $('#surfaceOptions').hidden=!surface
+    if(!surface)return
+    const value=Math.round(surface.opacity*100)
+    alpha.value=value
+    alpha.style.setProperty('--v',value+'%')
+    $('#surfaceValue').textContent=value+'%'
+    auto.setAttribute('aria-pressed',String(manual===null))
+    $('#surfaceNote').textContent=manual!==null?'手动调节，所选肌肉保持清晰':
+      surface.bases.size?'已淡化遮挡所选肌肉的表层':'选择深层肌肉时自动淡化表层'
+  }
   const rows=regions.map(([label,ids],i)=>{
     region.add(new Option(label,String(i)))
     const row=document.createElement('div')
@@ -21,7 +59,6 @@ export function makeHeat({$,draw,pause,paint,analysis,jump}){
       ids.map(j=>'<div class="row">'+bundleNames[j]+'<div class="grow"></div><output></output></div>').join('')+'</details>'
     row.querySelector('button').onclick=()=>{
       region.value=String(i)
-      solo=true
       info.close()
       paint()
       draw()
@@ -29,17 +66,29 @@ export function makeHeat({$,draw,pause,paint,analysis,jump}){
     $('#heatRows').append(row)
     return [...row.querySelectorAll('output')]
   })
+  region.add(new Option('胸大肌','major'))
+  region.add(new Option('三头肌 · 伸肘辅助','group'))
+  const nm=v=>v==null?'—':v.toFixed(1)+' N·m'
   const fmt=n=>n==null?'—':n.toFixed(2)+' N'
   function details(){
     const {result,kg,t}=latest
-    $('#heatCaption').textContent=kg+' kg · 周期 '+(t*100).toFixed(1)+'% · '+(result.error||$('#heatSource').textContent)
+    $('#heatCaption').textContent=kg+' kg · 周期 '+(t*100).toFixed(1)+'% · '+$('#heatSource').textContent
+    const peak=$('#peakActivation')
+    peak.hidden=!result.peaks
+    if(result.peaks){
+      const values=result.peaks.map(n=>(n*100).toFixed(1))
+      peak.textContent=(result.interpolated?'相邻采样点的最高肌束激活 ':'当前最高肌束激活 ')+[...new Set(values)].join('–')+'% · 模型估算'
+    }
+    $('#elbowCaption').textContent='伸肘辅助力矩 '+nm(result.extensionNm)+' · 三头肌内外侧共用此示意，长头单独计算。'
     rows.forEach(([sum,...bundles],i)=>{
       sum.textContent=fmt(result.sums?.[i])
       bundles.forEach((out,j)=>out.textContent=fmt(result.values?.[regions[i][1][j]]))
     })
   }
   $('#heatOnly').onclick=()=>{solo=!solo;paint();draw()}
-  region.onchange=()=>{paint();draw()}
+  region.onchange=()=>{
+    paint();draw()
+  }
   $('#heatDetails').onclick=()=>{
     pause()
     details()
@@ -52,13 +101,12 @@ export function makeHeat({$,draw,pause,paint,analysis,jump}){
     shift.value='-5'
     region.value='0'
     solo=false
+    manual=null
   }
   function demo(key){
     info.close()
     defaults()
     region.value='2'
-    solo=true
-    analysis.kg=40
     pause()
     $('#preset').value=key
     $('#preset').dispatchEvent(new Event('change'))
@@ -68,39 +116,63 @@ export function makeHeat({$,draw,pause,paint,analysis,jump}){
   $('#demoTen').onclick=()=>demo('still')
   $('#demoZero').onclick=()=>demo('neutralScapula')
   return {
-    defaults,
-    settings(){return {heatLevel:+levels.value,heatShift:+shift.value}},
-    restore({heatLevel=2,heatShift=-5}){
+    select(key){
+      region.value=key
+      paint()
+    },
+    defaults,surface:()=>surface,targets,
+    endSolo(){solo=false},
+    selectMesh(base){region.value=String(cellRegion[base])},
+    resetStrength(){setPower(1)},
+    settings(){return {strength:strengthForRatio(+power.value),heatLevel:+levels.value,heatShift:+shift.value}},
+    restore({heatLevel=2,heatShift=-5,strength}){
+      setPower(ratioForStrength(strength))
       levels.value=String(heatLevel)
       shift.value=String(heatShift)
     },
     layers(enabled){
       $('#heatPanel').hidden=!enabled
-      $('#heatOnly').textContent=solo?'全身':'单看'
+      $('#heatOnly').textContent=solo?'返回':'单看'
       $('#heatOnly').setAttribute('aria-pressed',String(solo))
-      return solo?regions[+region.value][2]:null
+      syncSurface(enabled)
+      $('#triLegend').hidden=solo
+      return solo?targets():null
     },
     update(p,pose){
       const kg=analysis.kg
       const result=pose.bodyId==='human-muscle-rig@1.0.0'
-        ? sample(p,pose,kg,+levels.value,+shift.value)
+        ? sample(p,pose,kg,+levels.value,+shift.value,strengthForRatio(+power.value))
         : {error:'此人体未采样'}
       latest={result,kg,t:pose.t}
       const i=+region.value
-      $('#heatForce').textContent=fmt(result.sums?.[i])
+      const triceps=region.value==='group'
+      $('#heatForce').textContent=triceps?nm(result.extensionNm):fmt(region.value==='major'&&result.sums?result.sums[0]+result.sums[1]:result.sums?.[i])
+      const detail=$('#focusRead'), note=$('#heatDelta')
+      detail.hidden=(!triceps&&i!==2)||!!result.error
+      if(!detail.hidden){
+        let ratio
+        if(triceps){
+          note.textContent='长头 '+fmt(result.sums[6])+' · 内外侧为伸肘辅助示意'
+          ratio=result.ratios[6]
+        }else{
+          const delta=minorDifference(p,pose,kg,+levels.value,+shift.value,result)
+          note.textContent=delta==null?'后缩 10° 缺少参考解':
+            '较同帧后缩 10°  '+(Math.abs(delta)<.005?'持平':(delta>0?'↑ +':'↓ −')+fmt(Math.abs(delta)))
+          ratio=result.ratios[2]
+        }
+        $('#heatTrack i').style.width=(Math.sqrt(ratio)*100)+'%'
+      }
       const source=$('#heatSource')
       source.classList.toggle('empty',!!result.error)
       const method=result.mirrored?'同深度估算':result.interpolated?'插值':'采样'
       source.textContent=result.error?'无张力数据 · '+result.error:
         'OpenSim '+method+' · '+limits[+levels.value]+'约束 · '+(+shift.value)+'° 偏移'
-      $('#heatScale').hidden=!!result.error
-      pose.tensionColors={}
-      if(result.ratios){
-        for(const [base,id] of Object.entries(cellRegion)){
-          pose.tensionColors[base]=heatTint(result.ratios[id])
-        }
-      }
+      if(result.lowerMm>0)source.textContent='臂长适配 · 求解杠高降低 '+(result.lowerMm<.05?'不足 0.1':result.lowerMm.toFixed(1))+' mm · '+method
+      source.textContent+=' · 力量 '+power.value+'×'
+      $('#heatScale').hidden=!!result.error||!detail.hidden
+      pose.tensionColors=colorsFor(result)
       if(info.open)details()
+      return result
     }
   }
 }

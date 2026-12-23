@@ -1,0 +1,76 @@
+/* Direct editing keeps the projection viewport fixed while the user selects a part. */
+#allSettings[hidden],#fine[hidden],#direct [hidden],#pins [hidden],#dragValue[hidden]{display:none}
+#pins{position:absolute;inset:0;pointer-events:none}
+#pins button{position:absolute;left:-19px;top:-19px;width:38px;height:38px;border:0;padding:0;background:none;pointer-events:auto;touch-action:none;user-select:none;cursor:grab;outline-offset:-4px}
+#pins button:before{content:"";width:10px;height:10px;border-radius:50%;background:#ff8049;border:2px solid #fff;box-shadow:0 0 0 4px #16191d66,0 1px 8px #000a}
+#pins button:is(:hover,[aria-pressed=true]):before{background:white;border-color:#ff884c;box-shadow:0 0 0 5px #ff804955,0 0 12px #121416}
+#pins button.moving{cursor:grabbing;z-index:2}
+#pins button.moving:after{content:'↔';position:absolute;transform:rotate(var(--dir));font:36px Arial;letter-spacing:3px;color:white;text-shadow:0 1px 5px black}
+#pins button:hover:not(.moving):after,#dragValue{position:absolute;background:#15171df5;padding:5px 10px;color:#fff;font-size:12px;white-space:nowrap;border-radius:8px;box-shadow:0 3px 16px #0005;pointer-events:none}
+@media(hover:hover){#pins button:hover:not(.moving):after{content:attr(data-title);bottom:38px}}
+#dragValue{transform:translateX(-50%);z-index:5;border:1px solid #ff874d90;font-weight:600}
+#direct{background:#1c1f25;padding:10px clamp(12px,2.4vw,36px) 7px;border-top:1px solid #34373f;container-type:inline-size}
+#directTop,#directLine,#parts,#fine{display:flex;align-items:center;gap:8px}
+#directLine{height:40px;justify-content:space-between;margin-top:3px}
+#directTop,#directLine{max-width:1100px;margin-inline:auto}
+#directTop button{height:32px}
+#parts{gap:3px;background:#12151a;border:1px solid #353943;padding:2px;border-radius:10px;flex:1;max-width:420px}
+#parts button{height:29px;flex:1;padding:0 8px;border-radius:7px}
+#parts button[aria-pressed=true],#pinSwitch[aria-pressed=true],#moreSettings[aria-expanded=true]{color:#ffae80;background:#42312c}
+#pinSwitch:before{content:'';height:7px;width:7px;border:1.5px solid currentColor;border-radius:50%;background:currentColor}
+#pinSwitch{margin-left:auto}
+#quickPreset,#axis,#editSide{border:1px solid #41454f;background-color:#272b33;color:#f4f5f7;height:33px;max-width:100%;font-size:13px;padding-left:9px}
+#quickPreset{width:210px}
+#moreSettings{border:1px solid #454852}
+#fine{flex:1;min-width:0;max-width:670px}
+#fine input{flex:1;width:0;min-width:24px;touch-action:none}
+#fine button{width:28px;height:28px;padding:0;flex:none;background:#32363f;font-size:17px}
+#fine button:disabled{opacity:.4}
+#fine #doneEdit{background:none}
+#fineValue{white-space:nowrap;font-weight:600;color:#ff9962;font-size:14px;min-width:47px;text-align:center}
+#intro,#instant{font-size:13px;color:#adb3bd}
+#instant{color:#d2d6dd;white-space:nowrap;margin-left:auto}
+#direct.previewing #fine{display:none}
+#direct.previewing #intro{display:block;color:#ffa173}
+#direct.previewing #intro[hidden]{display:block}
+#compare{touch-action:none;user-select:none;-webkit-touch-callout:none}
+#hint{pointer-events:none}
+@container (max-width:860px){
+ #direct.editing #instant{display:none}
+ #fine{max-width:none}
+ #directTop button{padding-inline:7px}
+ #quickPreset{width:170px}
+}
+@container (max-width:630px){
+ #directTop{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
+ #quickPreset{width:100%}
+ #parts{grid-row:2;grid-column:1/-1;max-width:none}
+ #directLine{height:39px}
+ #intro,#instant{font-size:12px}
+ #direct:not(.editing) #instant,#moreSettings svg{display:none}
+ #fine{gap:4px}
+ #fine button{width:23px}
+ #fine #axis,#fine #editSide{font-size:12px;background-image:none;appearance:auto;padding:0 1px}
+ #fine #axis{max-width:88px}
+ #fineValue{font-size:12px;min-width:35px}
+ #fine #doneEdit{width:18px}
+}
+@media(max-width:780px){
+ #direct{padding:7px 10px 3px}
+ .stage{height:clamp(275px,calc(100dvh - 305px),610px)}
+ .left{position:relative}
+ #allSettings:not([hidden]){position:fixed;bottom:0;max-height:75dvh;left:0;right:0;z-index:10;border-radius:18px 18px 0 0;box-shadow:0 -10px 55px #0009}
+ #allSettings .scroll{overflow:auto;padding-bottom:26px}
+ #pins button:before{width:9px;height:9px}
+}
+@media(min-width:781px){
+ #allSettings:not([hidden]){position:fixed;right:0;top:64px;bottom:0;z-index:10;box-shadow:-16px 0 50px #0006}
+ #direct{min-height:96px}
+}
+@media(max-height:660px){body{overflow:auto}main{min-height:550px}}
+#pins i{position:absolute;top:0;left:0;width:36px;height:1px;transform-origin:0 50%;background:#ffecd9;box-shadow:0 0 4px #14161a;z-index:-1}
+#pins{isolation:isolate}
+#pins button{border-radius:50%}
+#pins button[aria-pressed=true]{z-index:1}
+#pins button.moving{z-index:2}
+#pins button:hover:not(.moving){z-index:3}

@@ -1,24 +1,3 @@
-        <section id="direct" aria-label="局部调节">
-          <div id="directTop">
-            <select id="quickPreset" aria-label="快速切换动作预设"></select>
-            <div id="parts" role="group" aria-label="选择部位"></div>
-            <button id="pinSwitch" aria-pressed="true" title="显示或隐藏模型控制点">选点</button>
-            <button id="moreSettings" aria-expanded="false" data-i="sliders">全部参数</button>
-          </div>
-          <div id="directLine">
-            <div id="intro">拖动模型上的圆点粗调，点选部位精调</div>
-            <div id="fine" hidden>
-              <select id="axis" aria-label="精调参数"></select>
-              <select id="editSide" aria-label="作用侧"><option value="both">双侧</option><option value="l">左侧</option><option value="r">右侧</option></select>
-              <button id="stepDown" aria-label="减少一步">−</button>
-              <input id="precision" type="range" aria-label="精调数值">
-              <button id="stepUp" aria-label="增加一步">+</button>
-              <output id="fineValue" for="precision"></output>
-              <button id="doneEdit" aria-label="收起精调" data-i="close"></button>
-            </div>
-            <div id="instant"></div>
-          </div>
-        </section>
         <section class="forces" aria-label="杠铃外力矩分析">
           <div class="row forceTitle">
             <button id="fold" aria-expanded="false" title="展开或收起力矩面板">
@@ -33,22 +12,7 @@
               ><button data-arm="r">右侧</button>
             </div>
             <span class="grow"></span>
-            <span class="loadHint">杠铃总重</span>
-            <div class="row kg">
-              <button id="lighter" aria-label="减轻 2.5 千克">−</button>
-              <input
-                type="number"
-                id="kg"
-                value="100"
-                step="0.1"
-                min="0"
-                max="500"
-                inputmode="decimal"
-                aria-label="杠铃总重，千克"
-              />
-              <span>kg</span>
-              <button id="heavier" aria-label="增加 2.5 千克">+</button>
-            </div>
+            <span id="fixedLoad" title="所有姿势按相同杠铃总重计算"></span>
             <button id="info" title="查看计算方法" data-i="help"></button>
           </div>
           <div id="forceBody" hidden>
@@ -104,3 +68,26 @@
             </div>
           </div>
         </section>
+<section id="loadsPanel" aria-label="负荷对比">
+ <div class="inspectTitle row"><h2>负荷对比</h2><span class="grow"></span><button id="examplePose" title="100 kg · 固定肩胛 0° · 推起 82%">肩胛示例</button><button id="foldPanel" class="icon" title="收起负荷对比" aria-label="收起负荷对比"><svg viewBox="0 0 20 20" width="20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M12 3V17"/></svg></button></div>
+ <div class="refRow row"><label for="refPose">基准</label><select id="refPose" aria-label="对比基准"></select><button id="capturePose" title="保存当前姿势为本次对比基准">设为基准</button></div>
+ <div class="row strengthLine">
+ <label for="strength" title="1× 对应 100 kg 参考力量，基准与当前姿势同步调整">模型力量</label>
+ <select id="strength" aria-label="模型力量"></select>
+ </div>
+ <div id="scapBox">
+ <div class="row"><select id="quickAxis" aria-label="选择对比参数"></select><span id="scapKind"></span><span class="grow"></span><output for="scapRange" id="scapValue"></output></div>
+ <input id="scapRange" type="range" min="-10" max="10" step="1" aria-label="双侧固定后缩角度">
+ <div class="row ticks"><span>−10°</span><span>0°</span><span>10°</span></div>
+ </div>
+ <div id="muscleCompare">
+ <div class="row inspectHeading"><h3>肌肉张力</h3><small>N</small><span class="grow"></span><span id="heatActions"></span></div>
+ <div id="quality" hidden></div>
+ <div class="compareRows" id="muscleRows"></div>
+ <button id="allMuscles" aria-expanded="false" aria-controls="otherRows">全部肌群</button>
+ <div class="compareRows" id="otherRows" hidden></div>
+ </div>
+ <div class="row inspectHeading" id="torqueHeading"><h3>关节外力矩</h3><small>N·m</small><span class="grow"></span></div>
+ <div class="compareRows" id="jointRows"></div>
+ <div id="basisNote">模型估算 · 单侧 · 外力矩不代表关节压力</div>
+</section>

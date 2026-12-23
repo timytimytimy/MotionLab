@@ -1,0 +1,111 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {Scene} from 'three'
+import {surfaceLayer} from '../src/motions/bench/surface.js'
+import {anatomy} from '../src/render/anatomy.js'
+import {parseGLB,createSkeleton} from '../src/human/skeleton.js'
+import {blendSurface} from '../src/render/canvas.js'
+import meta from '../assets/human-muscle-rig.json' with {type:'json'}
+
+test('自动淡化局部遮挡，手动调节时保留所选肌群',()=>{
+  const chest=surfaceLayer(['pectoralis_minor'])
+  assert.equal(chest.opacity,.32)
+  assert.ok(chest.bases.has('pectoralis_major_clavicular')&&chest.bases.has('pectoralis_major_sternocostal'))
+  assert.ok(!chest.bases.has('pectoralis_minor')&&!chest.bases.has('trapezius_upper'))
+  assert.ok(surfaceLayer(['rhomboids']).bases.has('trapezius_middle'))
+  assert.equal(surfaceLayer(['pectoralis_major_clavicular']).opacity,1)
+  const manual=surfaceLayer(['triceps_long','triceps_medial','triceps_lateral'],.4)
+  assert.ok(manual.bases.has('latissimus_dorsi'))
+  assert.ok(!manual.bases.has('triceps_long')&&!manual.bases.has('triceps_lateral'))
+  assert.equal(manual.opacity,.4)
+})
+test('真实肌肉网格分层后没有丢失或重复三角面，单看与原始图层可恢复',()=>{
+  const data=readFileSync(new URL('../assets/human-muscle-rig.glb',import.meta.url))
+  const asset=parseGLB(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
+  const scene=new Scene()
+  const layers=anatomy(scene,asset,createSkeleton(asset))
+  const mesh=scene.children.find(m=>m.material?.bumpMap&&!m.material.transparent)
+  const overlay=scene.children.find(m=>m.material?.userData.surface)
+  const mask=scene.children.find(m=>m.material?.colorWrite===false)
+  const idx=mesh.geometry.index
+  const names=Object.fromEntries(meta.structures.map(s=>[s.cell,s.base]))
+  for(const p of meta.patches)names[p.cell]=p.covering.replace(/_[lr]$/,'')
+  const target=['pectoralis_minor'],surface=surfaceLayer(target)
+  layers('tension',[],null,surface)
+  assert.equal(overlay.skeleton,mesh.skeleton)
+  assert.equal(overlay.geometry.attributes.color,mesh.geometry.attributes.color)
+  assert.ok(overlay.visible&&mask.visible)
+  assert.equal(overlay.material.opacity,.32)
+  let front=0,deep=0,minor=0
+  const uv=mesh.geometry.attributes.palette
+  for(let i=0;i<idx.count;i+=3){
+    const base=names[Math.floor(uv.getX(idx.array[i])*512)]
+    if(base==='pectoralis_minor')minor+=3
+    const outer=surface.bases.has(base)
+    const split=outer?overlay.geometry.index:mesh.geometry.index
+    for(let j=0;j<3;j++)assert.equal(split.array[outer?front++:deep++],idx.array[i+j])
+  }
+  assert.ok(front>0&&minor>0)
+  assert.equal(overlay.geometry.drawRange.count,front)
+  assert.equal(mesh.geometry.drawRange.count,deep)
+  layers('tension',[],target)
+  assert.equal(mesh.geometry.drawRange.count,minor)
+  assert.ok(!overlay.visible&&!mask.visible)
+  layers('tension',[],null,surfaceLayer(target,0))
+  assert.ok(!overlay.visible&&mesh.geometry.drawRange.count<idx.count)
+  layers('tension',[],null,surfaceLayer(target,1))
+  assert.ok(!overlay.visible&&mesh.geometry.index===idx)
+  layers('bones',[],null)
+  assert.ok(!overlay.visible&&!mesh.visible)
+})
+test('软件渲染透明合成保留底色及透明背景',()=>{
+  assert.equal(blendSurface(0xff000000,0xffffffff,.5),0xff808080)
+  assert.equal(blendSurface(0,0xff2288ff,.5),0x802288ff)
+  assert.equal(blendSurface(0xff123456,0xffffffff,0),0xff123456)
+})
+
+test('完整与局部按相同张力着色，局部筛选与表层淡化可同时使用',async()=>{
+  const {categories,groupFor}=await import('../src/motions/bench/muscles.js')
+  const {cellRegion}=await import('../src/motions/bench/tension.js')
+  const {colorsFor}=await import('../src/motions/bench/heat-panel.js')
+  const {default:bench}=await import('../src/motions/bench/index.js')
+  const {sample}=await import('../src/motions/bench/tension.js')
+  const model=bench.createModel(),p=bench.makePreset('optimal')
+  const frame=model.solve(p,.78,{massKg:40})
+  const input=readFileSync(new URL('../assets/human-muscle-rig.glb',import.meta.url))
+  const asset=parseGLB(input.buffer.slice(input.byteOffset,input.byteOffset+input.byteLength))
+  const scene=new Scene()
+  const layers=anatomy(scene,asset,createSkeleton(asset),{groupFor,categories})
+  const mesh=scene.children.find(m=>m.material?.bumpMap&&!m.material.transparent)
+  const overlay=scene.children.find(m=>m.material?.userData.surface)
+  const attrs=mesh.geometry.attributes
+  const cell=meta.structures.find(s=>s.base==='pectoralis_minor').cell
+  const i=attrs.palette.array.findIndex((v,j)=>j%2===0&&Math.floor(v*512)===cell)/2
+  assert.ok(i>=0)
+  const color=()=>Array.from(attrs.color.array.slice(i*3,i*3+3))
+  const names=Object.keys(cellRegion)
+  for(const name of names)assert.ok(groupFor(name)>=0,name)
+  assert.equal(groupFor('pectoralis_minor'),2)
+  const surface=surfaceLayer(['pectoralis_minor'])
+  frame.tensionColors=colorsFor(sample(p,frame,40))
+  layers('tension',[0,2],null,surface)
+  layers.animate(frame)
+  const full=color(),count=mesh.geometry.drawRange.count
+  const visible=new Set(names.filter(n=>[0,2].includes(groupFor(n))))
+  layers('tension',[0,2],null,surface,visible)
+  layers.animate(frame)
+  assert.deepEqual(color(),full)
+  assert.ok(overlay.visible&&mesh.geometry.drawRange.count<count)
+  const idx=mesh.geometry.index.array.slice(0,mesh.geometry.drawRange.count)
+  assert.ok(idx.includes(i))
+  const groups=new Set(meta.structures.filter(s=>visible.has(s.base)).map(s=>s.cell))
+  for(const patch of meta.patches)if(visible.has(patch.covering.replace(/_[rl]$/,'')))groups.add(patch.cell)
+  for(let j=0;j<idx.length;j+=3)assert.ok(groups.has(Math.floor(attrs.palette.getX(idx[j])*512)))
+  frame.tensionColors=colorsFor(sample(p,frame,16))
+  layers.animate(frame)
+  assert.notDeepEqual(color(),full)
+  frame.tensionColors={}
+  layers.animate(frame)
+  assert.notDeepEqual(color(),full)
+})

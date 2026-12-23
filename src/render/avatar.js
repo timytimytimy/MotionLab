@@ -1,5 +1,5 @@
 import bytes from '../../assets/human-muscle-rig.glb'
-import {createSkeleton,parseGLB} from './skeleton.js'
+import {createSkeleton,parseGLB} from '../human/skeleton.js'
 import {bindPose} from './binding.js'
 import {anatomy} from './anatomy.js'
 

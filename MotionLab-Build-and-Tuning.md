@@ -141,11 +141,11 @@ npm run build
 |---|---|---|
 | 1. 注册动作 | 在 `index.js` 定义 ID、版本、时长、阶段、参数、预设、校验和 `createModel` | `fields` 区分全局、左右侧输入。用 `makePreset('optimal')` 取得界面默认方案，`defaults()` 仅为底层初值 |
 | 2. 求解姿态 | 实现 `model.solve(parameters, t)`，返回关节位置、角度和异常标志 | `solver.js`、`wrist.js` |
-| 3. 连接视图 | `editor.js` 导出 `mount(ctx)`，返回含 `render(p,t,side)` 的对象。把参数组挂到 `sidebar.html` | `scene.js`、`dimensions.js`、`stage.html` |
+| 3. 连接视图 | 优先在 display 中声明机位、参数组、肌群和指标。需要专属交互时用可选的 `editor.js` 导出 `mount(ctx)` | `scene.js`、`dimensions.js`、`stage.html` |
 | 4. 提供对照 | 建立基准、单变量对照、组合问题和自定义方案 | `presets.js`、`muscles.js` |
 | 5. 加入分析与搜索 | 分开维护逐帧指标、全程汇总、可行性筛选和离线结果 | `moments.js`、`analysis.js`、`optimize.mjs`、`optimum.json` |
 
-公共编辑器已处理时间轴、参数滑杆、方案读写和对比。新增动作时先复用现有接口。出现第二个动作也需要的功能时，再考虑移入 `src/core/` 或 `src/shared/`。
+公共编辑器已处理时间轴、参数滑杆、方案读写和对比。新增动作时先复用现有接口。出现第二个动作也需要的功能时，再考虑按职责移入 `src/human/`、`src/biomechanics/`、`src/presentation/` 或 `src/render/`。
 
 ## 6. 用对照实验验证联动
 

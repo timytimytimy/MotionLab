@@ -1,3 +1,5 @@
+import {display} from './display.js'
+import {readStrength,strengthForRatio} from './capacity.js'
 import { defineMotion } from '../../core/motion.js'
 import { createModel } from './model.js'
 import { ranges, version, legacyVersion, validate } from './solver.js'
@@ -40,7 +42,7 @@ export default defineMotion({
     {name:'底部',end:.56,target:.51,keyframe:true},
     {name:'推起',end:1,target:.78},
   ],
-  fields, presets, makePreset, initial:'optimal',
+  fields, display, presets, makePreset, initial:'optimal',
   menu:[
     {ids:['optimal','reference','greedy','custom']},
     {label:'动作示例',ids:['narrow','wide','wrist','open','tucked','shrug']},
@@ -52,7 +54,10 @@ export default defineMotion({
   readExtra:data=>{
     const {heatLevel=2,heatShift=-5}=data
     if(![0,1,2,3].includes(heatLevel)||![-5,0,5].includes(heatShift))throw Error('张力设置无效')
-    return {massKg:readMass(data.massKg),...(data.heatLevel!==undefined||data.heatShift!==undefined?{heatLevel,heatShift}:{})}
+    if(data.strengthRatio!==undefined&&data.strength!==undefined)throw Error('模型力量设置冲突')
+    const strength=data.strengthRatio!==undefined?strengthForRatio(data.strengthRatio):
+      data.strength!==undefined?readStrength(data.strength):undefined
+    return {massKg:readMass(data.massKg),...(strength!==undefined?{strength}:{}),...(data.heatLevel!==undefined||data.heatShift!==undefined?{heatLevel,heatShift}:{})}
   },
   analysis:{moments,sampleCycle}, search:optimum,
 })

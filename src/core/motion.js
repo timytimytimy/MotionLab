@@ -1,3 +1,4 @@
+import {validateDisplay} from './descriptors.js'
 // API v1 is DOM-free. Package code is trusted at build time; user files are data only.
 export const API = 1
 export const validId = id => typeof id==='string' && /^[a-z][a-z0-9-]{0,47}$/.test(id)
@@ -17,10 +18,15 @@ export function defineMotion(m) {
   const keys=new Set()
   for(const f of m.fields){
     check(/^[a-z][a-zA-Z0-9_-]*$/.test(f.key)&&!keys.has(f.key)&&f.label&&f.group,'参数 '+f.key)
-    check(Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<f.max&&Number.isFinite(f.step)&&f.step>0,'范围 '+f.key)
+    if(f.options){
+      check(f.scope==='global'&&Array.isArray(f.options)&&f.options.length>0&&
+        f.options.every(o=>typeof o.value==='string'&&o.value&&o.label)&&
+        new Set(f.options.map(o=>o.value)).size===f.options.length,'选项 '+f.key)
+    }else check(Number.isFinite(f.min)&&Number.isFinite(f.max)&&f.min<f.max&&Number.isFinite(f.step)&&f.step>0,'范围 '+f.key)
     check(['global','side'].includes(f.scope),'参数作用域')
     keys.add(f.key)
   }
+  validateDisplay(m,check)
   const listed=m.menu.flatMap(g=>g.ids)
   check(new Set(listed).size===listed.length&&listed.includes(m.initial)&&listed.includes('custom')&&m.initial!=='custom','预设菜单')
   for(const id of listed) {
@@ -28,7 +34,7 @@ export function defineMotion(m) {
     const p=m.validate({version:m.version,parameters:m.makePreset(id)})
     for(const f of m.fields)for(const obj of f.scope==='side'?[p.l,p.r]:[p]){
       const val=obj?.[f.key]
-      check(Number.isFinite(val)&&val>=f.min&&val<=f.max,id+'.'+f.key)
+      check(f.options?f.options.some(o=>o.value===val):Number.isFinite(val)&&val>=f.min&&val<=f.max,id+'.'+f.key)
     }
   }
   return Object.freeze(m)

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {fiberUV,fiberSurface} from '../src/shared/fibers.js'
+import {fiberUV,fiberSurface} from '../src/render/fibers.js'
 import {readFileSync} from 'node:fs'
 import {parseGLB} from '../src/motions/bench/solver.js'
 import meta from '../assets/human-muscle-rig.json' with {type:'json'}

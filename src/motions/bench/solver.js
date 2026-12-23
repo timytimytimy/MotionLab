@@ -1,9 +1,9 @@
-import { parseGLB, createSkeleton } from '../../shared/skeleton.js'
+import { parseGLB, createSkeleton } from '../../human/skeleton.js'
 export { parseGLB }
 import { calibrate, wristConfig, maxHeight, linkage } from './wrist.js'
 // SI units, +X anatomical left, +Y up, +Z feet. Joint axes live in the rig bind frame.
 import { Vector3, Quaternion, Matrix4 } from 'three'
-import {bodyProfile} from '../../shared/body.js'
+import {bodyProfile} from '../../human/body.js'
 export const V = (...p) => new Vector3(...p),
   Q = () => new Quaternion(),
   rad = Math.PI / 180

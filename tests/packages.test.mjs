@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import {pathToFileURL} from 'node:url'
 import bench from '../src/motions/bench/index.js'
 import { defineMotion, decode, encode, phaseIndex, stepTime, storageKey } from '../src/core/motion.js'
-import {parseGLB} from '../src/shared/skeleton.js'
+import {parseGLB} from '../src/human/skeleton.js'
 
 test('接口校验拒绝重名参数、无效阶段、未知预设和错误接口版本',()=>{
   for(const change of [
@@ -32,7 +32,7 @@ test('版本化存档可读旧卧推 JSON，校验时间、重量与动作身份
   for(const invalid of [{massKg:-1},{motionId:'other'},{time:1.1},{version:'bad'}])
     assert.throws(()=>decode(bench,{...file,...invalid}))
 })
-test('新建独立包后无需改核心即可构建双动作，删除示例后恢复单页',async()=>{
+test('新动作包自动进入同页注册表，删除后清理兼容入口',async()=>{
   const tmp=mkdtempSync(join(tmpdir(),'motionlab-'))
   try{
     for(const name of ['scripts','templates','src','build.mjs','package.json'])cpSync(name,join(tmp,name),{recursive:true})
@@ -55,6 +55,8 @@ test('新建独立包后无需改核心即可构建双动作，删除示例后�
     run('build.mjs')
     const html=name=>readFileSync(join(tmp,'dist',name+'.html'),'utf8')
     assert.ok(html('index').includes('id="motionMenu"'))
+    assert.ok(html('index').includes('测试屈肘'))
+    assert.ok(html('test-elbow').includes('#motion=test-elbow'))
     assert.ok(html('test-elbow').includes('测试屈肘'))
     assert.ok(!html('test-elbow').includes('腕背伸'))
     rmSync(join(tmp,'src/motions/test-elbow'),{recursive:true})

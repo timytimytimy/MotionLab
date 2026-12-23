@@ -1,0 +1,14 @@
+<section id="compareGraph" aria-label="动作对比曲线">
+ <div class="graphTitle row"><button id="foldGraph" aria-expanded="true" aria-controls="graphBody"><i></i><b id="graphName"></b></button>
+ <div class="seriesKey"><i></i>当前 <i></i>基准</div><span class="grow"></span><output id="graphValue"></output></div>
+ <div id="graphBody">
+ <div id="graphAxis"></div>
+ <div id="graphPlot" role="slider" tabindex="0" aria-label="拖动曲线查看动作进度" aria-valuemin="0" aria-valuemax="100">
+ <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+ <path d="M0 0H1000 M0 25H1000 M0 50H1000 M0 75H1000 M0 100H1000" stroke="#383c43" vector-effect="non-scaling-stroke"/>
+ <path id="riseArea" fill="#ff626a" opacity=".32"/><path id="fallArea" fill="#4a9dff" opacity=".34"/>
+ <path id="baseCurve" fill="none" stroke="#c8cdd6" stroke-width="1.7" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>
+ <path id="liveCurve" fill="none" stroke="#ff803b" stroke-width="2.6" vector-effect="non-scaling-stroke"/>
+ </svg><div id="graphCursor"><i></i><b></b><span></span></div>
+ </div></div>
+</section>

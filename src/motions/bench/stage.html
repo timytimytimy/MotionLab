@@ -16,15 +16,7 @@
           </div>
           <span class="mark" id="mark-l" hidden>左</span
           ><span class="mark" id="mark-r" hidden>右</span>
-          <div class="views segmented" id="cameras">
-            <button data-cam="iso" class="active" data-i="box">立体</button
-            ><button data-cam="side" title="观察腕背伸角，暂时隐藏挡住手腕的杠铃片">侧面</button
-            ><button data-cam="head" title="正对杠铃，观察腕肘对齐和力环间距">头侧</button
-            ><button data-cam="above">俯视</button
-            ><button data-cam="back" title="从下方查看中斜方肌和菱形肌">
-              凳下
-            </button>
-          </div>
+          <div class="views segmented" id="cameras"></div>
           <div class="tools segmented">
             <button class="icon" id="plus" title="放大" data-i="plus"></button>
             <button
@@ -42,7 +34,7 @@
           </div>
           <div class="stagefoot">
             <div class="segmented" id="modes">
-              <button data-mode="tension" class="active">张力</button><button data-mode="muscles">示意</button
+              <button data-mode="muscles" class="active" title="显示完整肌肉与骨骼">完整</button
               ><button data-mode="bones">骨骼</button
               ><button data-mode="focus" title="只显示所选肌群和骨骼">
                 局部
@@ -54,16 +46,23 @@
               <i data-i="drag"></i>拖动圆点调姿势<span></span>拖空白旋转
             </div>
             <div class="popup" id="layerPanel" hidden>
-              <h4>肌群示意 <small>可多选</small></h4>
+              <div id="surfaceOptions" hidden>
+                <div class="row">
+                  <label for="surfaceAlpha">表层不透明度</label>
+                  <output id="surfaceValue" for="surfaceAlpha"></output>
+                  <button id="surfaceAuto" aria-pressed="true" title="自动淡化遮挡所选肌肉的表层">自动</button>
+                </div>
+                <input id="surfaceAlpha" type="range" min="0" max="100" step="1" value="100">
+                <small id="surfaceNote"></small>
+              </div>
+              <div id="studyTabs" hidden></div>
+              <h4>局部肌群 <small>可多选</small></h4>
               <div id="groups"></div>
               <h4>场景</h4>
               <div id="objects"></div>
             </div>
           </div>
           <div id="legend"></div>
-          <div id="studyTabs" hidden></div>
-          <div id="pins" aria-label="卧推动作控制点"></div>
-          <div id="dragValue" hidden></div>
           <div id="heatPanel" hidden>
             <div class="heatLine">
               <select id="heatRegion" aria-label="查看肌肉主动张力"></select>
@@ -71,6 +70,15 @@
               <button id="heatOnly" aria-pressed="false">单看</button>
               <button id="heatDetails">详情</button>
             </div>
+            <div id="focusRead" hidden>
+              <div id="heatDelta"></div>
+              <div id="heatTrack"><i></i></div>
+            </div>
             <div id="heatSource"></div>
-            <div id="heatScale"><i></i> 低 → 高 · 各区自身峰值</div>
+            <div id="heatScale"><i></i> 低 → 高 · 分区色阶 <span id="triLegend"> · 三头内外侧为伸肘示意</span></div>
           </div>
+<div id="deltaTools">
+ <button id="deltaToggle" class="float" aria-pressed="false">差异着色</button>
+ <div id="deltaKey" hidden><span>减少</span><span>持平</span><span>增加</span></div>
+</div>
+<div id="annotations" aria-hidden="true"><div><i></i><span></span></div><div><i></i><span></span></div></div>

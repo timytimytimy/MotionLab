@@ -1,8 +1,8 @@
 // Preserve exact GLB offsets rather than the rounded positions in the metadata.
 import {readFileSync,writeFileSync} from 'node:fs'
 import meta from '../assets/human-muscle-rig.json' with {type:'json'}
-import {parseGLB,skinNodes} from '../src/shared/skeleton.js'
-import {measureSurface} from '../src/shared/measure.js'
+import {parseGLB,skinNodes} from '../src/human/skeleton.js'
+import {measureSurface} from '../src/human/measure.js'
 const bytes = readFileSync(new URL('../assets/human-muscle-rig.glb',import.meta.url))
 const asset = parseGLB(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length))
 const data = {

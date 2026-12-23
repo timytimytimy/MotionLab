@@ -85,9 +85,39 @@ export function anatomy(scene, asset, rig, {
     meshes[name] = m
   }
   scene.add(rig.root)
+  // A separate index buffer lets the two layers share skinning, colours and fibres.
+  // Resolve the nearest surface before blending, so overlapping faces and the
+  // back of a muscle never multiply its opacity.
+  const body=meshes.muscles
+  const whole=body.geometry.index
+  const veil=new T.BufferGeometry()
+  for(const [key,attr] of Object.entries(body.geometry.attributes))veil.setAttribute(key,attr)
+  function pass(material,order){
+    const m=new T.SkinnedMesh(veil,material)
+    material.forceSinglePass=true
+    material.transparent=true
+    m.frustumCulled=false
+    m.renderOrder=order
+    m.bind(rig.skeleton,new T.Matrix4())
+    m.visible=false
+    scene.add(m)
+    return m
+  }
+  const mask=pass(new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false,depthWrite:true}),1)
+  mask.material.userData.skipCanvas=true
+  const overlay=pass(body.material.clone(),2)
+  overlay.material.depthWrite=false
+  overlay.material.depthFunc=T.EqualDepth
+  overlay.material.userData.surface=true
+  const subset=()=>new T.BufferAttribute(new whole.array.constructor(whole.count),1)
+  const deepIndex=subset(),surfaceIndex=subset()
+  veil.setIndex(surfaceIndex)
   let batches = []
   let heat=false
-  function layers(mode, groups, study) {
+  function layers(mode, groups, study, surface, visible=null) {
+    const fade=mode==='tension' && !study && surface?.opacity<1 && surface.bases.size
+    mask.visible=overlay.visible=!!fade && surface.opacity>0
+    if(fade)overlay.material.opacity=surface.opacity
     heat=mode==='tension'
     batches = []
     const byCell = {}
@@ -116,7 +146,7 @@ export function anatomy(scene, asset, rig, {
                 ? '#b8b7b8'
                 : '#e3d8cc'
         const selected = muscle && heat
-          ? (!targeted || study.includes(base) ? '#a4a7af' : null)
+          ? ((targeted ? study.includes(base) : !visible || visible.has(base)) ? '#a4a7af' : null)
           : muscle && targeted ? studyColor(study, base) : tint
         table[i] = selected ? color(selected) : null
         if (muscle && selected && (heat || targeted || active)) {
@@ -134,7 +164,7 @@ export function anatomy(scene, asset, rig, {
         }
         if (muscle && mode === 'focus' && !active) table[i] = null
       }
-      const keep = []
+      const deepFocus=fade ? surface.selected : null
       for (let i = 0; i < uv.count; i++) {
         const col = table[Math.floor(uv.getX(i) * 512)]
         if (!col) continue
@@ -143,20 +173,47 @@ export function anatomy(scene, asset, rig, {
         const batch = muscle && byCell[Math.floor(uv.getX(i) * 512)]
         if (batch) {
           batch.indices.push(i)
-          batch.ao.push(ao)
+          // Deep muscles retain occlusion baked under their covering tissue.
+          batch.ao.push(heat && (targeted || deepFocus?.has(batch.base)) ? .72+.28*ao : ao)
         }
       }
       if (muscle) {
-        const idx = read(5)
-        if (mode === 'focus' || targeted) {
-          for (let i = 0; i < idx.count; i += 3)
-            if (table[Math.floor(uv.getX(idx.getX(i)) * 512)])
-              keep.push(idx.getX(i), idx.getX(i + 1), idx.getX(i + 2))
-          g.setIndex(new T.BufferAttribute(new Uint16Array(keep), 1))
-        } else g.setIndex(idx)
+        if (mode === 'focus' || targeted || fade || visible) {
+          let kept=0,front=0
+          for(let i=0;i<whole.count;i+=3){
+            const cell=Math.floor(uv.getX(whole.array[i])*512)
+            if(!table[cell])continue
+            const outer=fade && surface.bases.has(cells[cell])
+            const dest=outer?surfaceIndex.array:deepIndex.array
+            const start=outer?front:kept
+            for(let j=0;j<3;j++)dest[start+j]=whole.array[i+j]
+            if(outer)front+=3
+            else kept+=3
+          }
+          g.setIndex(deepIndex)
+          g.setDrawRange(0,kept)
+          veil.setDrawRange(0,front)
+          deepIndex.needsUpdate=true
+          if(front)surfaceIndex.needsUpdate=true
+        } else {
+          g.setIndex(whole)
+          g.setDrawRange(0,whole.count)
+        }
       }
       c.needsUpdate = true
     }
+  }
+  // Follow the visible skinned mesh even when moving the camera while paused.
+  layers.anchor = (base,side) => {
+    const batch=batches.find(b=>b.base===base&&b.side===side&&b.indices.length)
+    if(!batch||!body.visible)return null
+    const sum=new T.Vector3(), point=new T.Vector3()
+    const count=Math.min(batch.indices.length,40)
+    for(let i=0;i<count;i++){
+      const index=batch.indices[Math.floor(i*batch.indices.length/count)]
+      sum.add(body.getVertexPosition(index,point))
+    }
+    return sum.divideScalar(count).applyMatrix4(body.matrixWorld)
   }
   layers.animate = (frame) => {
     if (!meshes.muscles.visible) return
@@ -165,6 +222,7 @@ export function anatomy(scene, asset, rig, {
       const values = frame.highlights[b.side]
       const strength = values?.[b.base] ?? values?.default ?? 0
       if(heat)b.tint.setHex(frame.tensionColors?.[b.base] ?? 0xa4a7af)
+      if(heat&&frame.focusMuscles?.includes(b.base))b.tint.multiplyScalar(1.32)
       const { r, g, b: blue } = b.tint
       const red = heat ? r : r * (.92 + .34 * strength),
         green = heat ? g : g*1.14 + 0.105 * (1 - strength),

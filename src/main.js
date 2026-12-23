@@ -1,3 +1,4 @@
+import {prepareControls,addFields,metricRows} from './presentation/controls.js'
 import {decode,encode,phaseIndex,stepTime,storageKey} from './core/motion.js'
 const $ = (s) => document.querySelector(s),
   all = (s) => [...document.querySelectorAll(s)]
@@ -28,7 +29,9 @@ function icon(key) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" width="${solid ? 19 : 17}" height="${solid ? 19 : 17}" fill="${solid ? 'currentColor' : 'none'}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8"><path d="${paths[key]}"/></svg>`
 }
 
-export function start(motion,mount,{body,createView,avatarFactory}={}) {
+export function start(motion,mount,{body,createView,avatarFactory,equipment,signal,switchMotion}={}) {
+  prepareControls(motion,$)
+  const updateMetrics=metricRows(motion,$)
   all('[data-i]').forEach((el) =>
     el.insertAdjacentHTML('afterbegin', icon(el.dataset.i)),
   )
@@ -37,7 +40,7 @@ export function start(motion,mount,{body,createView,avatarFactory}={}) {
   let p=motion.makePreset(initial), t=motion.start, side='both'
   let playing=false, loop=true, compare=false, view
   const menu=$('#motionMenu')
-  if(menu)menu.onchange=()=>location.assign(menu.value)
+  if(menu)menu.onchange=()=>switchMotion(menu.value)
   const phaseBar=$('.phases')
   let lastEnd=0
   phaseBar.style.gridTemplateColumns=phases.map(({end})=>{
@@ -78,18 +81,13 @@ export function start(motion,mount,{body,createView,avatarFactory}={}) {
     )
   }
   function controls(){
-    for(const {key,unit,scope} of fields){
-      const perSide=scope==='side'
-      const val=perSide?p[side==='both'?'l':side][key]:p[key]
-      const mixed=perSide&&side==='both'&&p.l[key]!==p.r[key]
-      slider($('#'+key),mixed?(p.l[key]+p.r[key])/2:val)
-      $('#v-'+key).textContent=mixed?'左 '+p.l[key]+unit+' / 右 '+p.r[key]+unit:val+unit
-    }
+    syncFields(p,side,slider)
     active('[data-side]',b=>b.dataset.side===side)
     view.sync?.(p,side)
   }
   function draw(){
-    view.render(compare?base:p,t,side)
+    const frame=view.render(compare?base:p,t,side)
+    if(frame)updateMetrics(frame)
     slider($('#seek'),Math.round(t*1000))
     $('#time').textContent=(t*duration).toFixed(2)
     const index=phaseIndex(motion,t)
@@ -150,27 +148,7 @@ export function start(motion,mount,{body,createView,avatarFactory}={}) {
     controls()
     draw()
   }
-  for(const {key,group,label,hint,min,max,step,scope} of fields){
-    const container=document.getElementById(group+'Fields')
-    if(!container)throw Error('缺少参数分组 '+group)
-    const row=document.createElement('div')
-    row.className='field'
-    row.title=hint??''
-    const caption=document.createElement('label')
-    caption.htmlFor=key
-    caption.textContent=label
-    const out=document.createElement('output')
-    out.id='v-'+key
-    caption.append(out)
-    const input=document.createElement('input')
-    Object.assign(input,{type:'range',min,max,step,id:key})
-    input.oninput=()=>edit(params=>{
-      if(scope==='global')params[key]=input.valueAsNumber
-      else for(const s of side==='both'?['l','r']:[side])params[s][key]=input.valueAsNumber
-    },key)
-    row.append(caption,input)
-    container.append(row)
-  }
+  const syncFields=addFields(fields,edit,()=>side)
   for(const el of all('[data-side]'))el.onclick=()=>{
     side=el.dataset.side
     view.onSide?.(side)
@@ -212,7 +190,7 @@ export function start(motion,mount,{body,createView,avatarFactory}={}) {
     if(preview){preview=false;comparing(false);draw()}
   }
   compareBtn.onpointerup=compareBtn.onpointercancel=compareBtn.onlostpointercapture=endPreview
-  window.addEventListener('blur',endPreview)
+  window.addEventListener('blur',endPreview,{signal})
   compareBtn.addEventListener('click',e=>{
     if(held&&e.detail){held=false;e.stopImmediatePropagation()}
   },true)
@@ -274,11 +252,11 @@ export function start(motion,mount,{body,createView,avatarFactory}={}) {
     }
     if (e.code === 'KeyB') {
       e.preventDefault()
-      if (!e.repeat) $('#compare').click()
+      if (!e.repeat && $('#compare').getClientRects().length) $('#compare').click()
     }
     if (!e.target.matches('input') && ['ArrowLeft', 'ArrowRight'].includes(e.key))
       jump(t + (e.key === 'ArrowLeft' ? -0.02/duration : 0.02/duration))
-  })
+  },{signal})
   $('#load').onclick = () => $('#file').click()
   $('#file').onchange = async (e) => {
     const file = e.target.files[0]
@@ -286,6 +264,7 @@ export function start(motion,mount,{body,createView,avatarFactory}={}) {
     try {
       if (file.size > 65536) throw Error('请选择 MotionLab 导出的 JSON')
       const data=decode(motion,JSON.parse(await file.text()))
+      if(signal?.aborted)return
       view.restore?.(data.extra)
       play(false)
       side='both'
@@ -293,6 +272,7 @@ export function start(motion,mount,{body,createView,avatarFactory}={}) {
       replace('custom',data.parameters)
       toast(data.notice??'已载入'+motion.name+'方案')
     } catch (err) {
+      if(signal?.aborted)return
       toast(err instanceof SyntaxError ? '无法识别 JSON' : err.message)
     } finally {
       e.target.value = ''
@@ -316,12 +296,20 @@ export function start(motion,mount,{body,createView,avatarFactory}={}) {
     setTimeout(() => URL.revokeObjectURL(a.href), 2000)
   }
 
+  signal?.addEventListener('abort',()=>{
+    playing=false
+    cancelAnimationFrame(handle)
+    clearTimeout(holdTimer)
+    clearTimeout(toastTimeout)
+    view?.dispose?.()
+  },{once:true})
   try{
     markPreset(initial)
-    view=mount({body,createView,avatarFactory,$,all,active,motion,base,draw,jump,edit,pause:()=>play(false),toast})
+    view=mount({signal,equipment,body,createView,avatarFactory,$,all,active,motion,base,draw,jump,edit,pause:()=>play(false),toast})
     controls()
     play(false)
     draw()
+    view.ready?.()
     view.resize?.()
     $('#busy').hidden=true
   }catch(err){

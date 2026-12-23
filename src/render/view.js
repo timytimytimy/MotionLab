@@ -1,0 +1,61 @@
+import {Vector3, MathUtils} from 'three'
+import {createStage} from './anatomy.js'
+import {createAvatar} from './avatar.js'
+import {observeStage} from './resources.js'
+import {gestures} from './gestures.js'
+
+// A motion may supply an equipment adapter without taking over the viewport.
+export function standardView(canvas,onCamera,avatarFactory=createAvatar,{display={},equipment}={}){
+  const {scene,cam,renderer}=createStage(canvas)
+  const groups=display.muscles??[]
+  const avatar=avatarFactory(scene,{
+    categories:groups,groupFor:base=>groups.findIndex(g=>g.meshes.includes(base))
+  })
+  const gear=equipment?.(scene)
+  const cameras=display.cameras??[]
+  const home=cameras[0]?.pose??[50,5,2.1,.92,0]
+  let [yaw,pitch,span,y,z]=home,dx=0,dy=0,w=1,h=1,latest,projectPins
+  const project=point=>{
+    const v=new Vector3().copy(point).project(cam)
+    return {x:(1+v.x)*w/2,y:canvas.offsetTop+(1-v.y)*h/2}
+  }
+  function render(){
+    const a=yaw*Math.PI/180,b=pitch*Math.PI/180
+    const height=span*Math.max(1,.65*h/w),width=height*w/h
+    Object.assign(cam,{left:dx-width/2,right:dx+width/2,top:dy+height/2,bottom:dy-height/2})
+    cam.updateProjectionMatrix()
+    cam.position.set(4*Math.sin(a)*Math.cos(b),4*Math.sin(b)+y,4*Math.cos(a)*Math.cos(b)+z)
+    cam.up.set(-Math.sin(a)*Math.sin(b),Math.cos(b),-Math.cos(a)*Math.sin(b))
+    cam.lookAt(0,y,z)
+    renderer.render(scene,cam)
+    if(latest)projectPins?.(latest,project,w,h)
+  }
+  function resize(){
+    w=Math.max(canvas.clientWidth,1)
+    h=Math.max(canvas.clientHeight,1)
+    renderer.setSize(w,h,false)
+    render()
+  }
+  function setView(id){
+    const pose=cameras.find(c=>c.id===id)?.pose??home
+    ;[yaw,pitch,span,y,z]=pose
+    dx=dy=0
+    render()
+  }
+  function zoom(ratio){span=MathUtils.clamp(span*ratio,.12,6);render()}
+  gestures(canvas,{zoom,render,
+    pan(x,y){dx-=x*(cam.right-cam.left)/w;dy+=y*(cam.top-cam.bottom)/h},
+    rotate(x,y){yaw-=x*.38;pitch=MathUtils.clamp(pitch+y*.38,-90,90);onCamera()}
+  })
+  const release=observeStage(canvas,resize,scene,renderer)
+  return {layers:avatar.layers,setView,resize,zoom,project,
+    onProjection(fn){projectPins=fn},
+    update(frame,visible){
+      latest=frame
+      avatar.update(frame)
+      gear?.update(frame.equipment,visible,frame)
+      render()
+    },
+    dispose(){try{gear?.dispose?.()}finally{release()}}
+  }
+}

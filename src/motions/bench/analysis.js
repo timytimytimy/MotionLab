@@ -6,14 +6,14 @@ import {
   colors,
   joints,
   jointNames,
-  readMass,
+  defaultMassKg as kg,
 } from './moments.js'
 const $ = (s) => document.querySelector(s)
 const fmt = (n) => n.toFixed(1)
 export function makeAnalysis(model, vis, base, draw, jump) {
-  let kg = 100,
-    initial = sampleCycle(model.geometry, base),
-    cycle,
+  $('#fixedLoad').textContent='杠铃 '+kg+' kg'
+  const initial = sampleCycle(model.geometry, base)
+  let cycle,
     key = '',
     bottom, reference, settings,
     graphKey = ''
@@ -49,30 +49,8 @@ export function makeAnalysis(model, vis, base, draw, jump) {
       vis.joint = vis.joint === k ? null : k
       draw()
     }
-    row.peak.onclick = () => jump(kg ? cycle[vis.arm][k].time : 0)
+    row.peak.onclick = () => jump(cycle[vis.arm][k].time)
   }
-  function mass(value) {
-    kg = readMass(value)
-    $('#kg').value = kg
-    draw()
-  }
-  $('#kg').onchange = (e) => {
-    const v = e.target.valueAsNumber
-    if (!Number.isFinite(v) || v < 0 || v > 500 || !Number.isInteger(v * 10)) {
-      e.target.value = kg
-      e.target.setCustomValidity('请输入 0 到 500，最多一位小数')
-      e.target.reportValidity()
-      e.target.setCustomValidity('')
-      return
-    }
-    mass(v)
-  }
-  $('#kg').onkeydown = (e) => {
-    if (e.key === 'Enter') e.target.blur()
-  }
-  $('#heavier').onclick = () =>
-    mass(Math.min(500, Math.round(kg * 10 + 25) / 10))
-  $('#lighter').onclick = () => mass(Math.max(0, Math.round(kg * 10 - 25) / 10))
   for (const el of document.querySelectorAll('[data-arm]'))
     el.onclick = () => {
       vis.arm = el.dataset.arm
@@ -193,10 +171,6 @@ export function makeAnalysis(model, vis, base, draw, jump) {
     render,
     get kg() {
       return kg
-    },
-    set kg(v) {
-      kg = readMass(v)
-      $('#kg').value = kg
     },
   }
 }

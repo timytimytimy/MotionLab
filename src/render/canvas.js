@@ -14,11 +14,12 @@ export function canvasRenderer(canvas) {
   )
   const eye=new Vector3(),half=new Vector3()
   const {levels,size}=fiberSurface()
-  let w, h, im, depth, pixels
+  let w, h, im, depth, pixels, backdrop
   function setSize(width, height) {
     const ratio = Math.min(1.5, Math.max(1, devicePixelRatio), 1250 / width)
     w = canvas.width = Math.floor(width * ratio)
     h = canvas.height = Math.floor(height * ratio)
+    backdrop=null
     depth = new Float32Array(w * h)
     im = ctx.createImageData(w, h)
     pixels = new Uint32Array(im.data.buffer)
@@ -98,7 +99,9 @@ export function canvasRenderer(canvas) {
       pts[k + 5] = ca ? ca[j + 1] : base.g
       pts[k + 6] = ca ? ca[j + 2] : base.b
     }
-    const count = idx ? idx.length : position.count
+    const count = Math.min(g.drawRange.count,idx ? idx.length : position.count)
+    const surface=obj.material.userData.surface
+    const alpha=obj.material.opacity
     for (let i = 0; i < count; i += 3) {
       const a = (idx ? idx[i] : i) * 7,
         b = (idx ? idx[i + 1] : i + 1) * 7,
@@ -158,11 +161,12 @@ export function canvasRenderer(canvas) {
             const tone=(tex[row+l0]*(1-tx)+tex[row+l1]*tx)*(1-ty)+(tex[row2+l0]*(1-tx)+tex[row2+l1]*tx)*ty
             f*=Math.max(.12,tone*1.45-.29)
           }
-          pixels[q] =
+          const shaded =
             0xff000000 |
             (lut[Math.min(4095, ((bc+u*db+vv*eb) * f) | 0)] << 16) |
             (lut[Math.min(4095, ((gc+u*dg+vv*eg) * f) | 0)] << 8) |
             lut[Math.min(4095, ((r+u*dr+vv*er) * f) | 0)]
+          pixels[q]=surface ? blendSurface(backdrop[q],shaded,alpha) : shaded
         }
       }
     }
@@ -196,14 +200,21 @@ export function canvasRenderer(canvas) {
       proj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
       depth.fill(Infinity)
       pixels.fill(0)
-      const lines = []
+      const lines = [],surfaces=[]
       scene.traverseVisible((o) => {
         if (o.isMesh) {
           o.skeleton?.update()
-          mesh(o)
+          if(o.material.userData.surface)surfaces.push(o)
+          else mesh(o)
         }
         if (o.isLine) lines.push(o)
       })
+      // Reuse the opaque background even if a closer surface supersedes a fragment.
+      if(surfaces.length){
+        backdrop??=new Uint32Array(pixels.length)
+        backdrop.set(pixels)
+        for(const surface of surfaces)mesh(surface)
+      }
       ctx.putImageData(im, 0, 0)
       for (const l of lines) {
         ctx.globalCompositeOperation = l.isLineSegments
@@ -214,4 +225,16 @@ export function canvasRenderer(canvas) {
       ctx.globalCompositeOperation = 'source-over'
     },
   }
+}
+
+
+// Opaque pixels and transparent canvas background use unpremultiplied RGBA.
+export function blendSurface(under,over,alpha){
+  if(!alpha)return under
+  if(!(under>>>24))return ((over&0xffffff)|(Math.round(alpha*255)<<24))>>>0
+  const u=1-alpha
+  const r=Math.round((over&255)*alpha+(under&255)*u)
+  const g=Math.round(((over>>8)&255)*alpha+((under>>8)&255)*u)
+  const b=Math.round(((over>>16)&255)*alpha+((under>>16)&255)*u)
+  return (0xff000000|(b<<16)|(g<<8)|r)>>>0
 }

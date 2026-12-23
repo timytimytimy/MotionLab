@@ -4,12 +4,12 @@ export const categories = [
   {
     title: '辅助肌',
     color: '#ff795b',
-    match: /^deltoid_anterior|coracobrachialis|anconeus/,
+    match: /^deltoid_anterior|deltoid_lateral|coracobrachialis|anconeus|teres_major/,
   },
   {
     title: '肩胛稳定肌',
     color: '#ff9b95',
-    match: /^(rhomboids|trapezius_.*|serratus_anterior|levator_scapulae)$/,
+    match: /^(pectoralis_minor|rhomboids|trapezius_.*|serratus_anterior|levator_scapulae)$/,
   },
   {
     title: '拮抗肌',

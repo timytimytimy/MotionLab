@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {search} from '../src/core/search.js'
+import {search} from '../src/biomechanics/search.js'
 import {optimize} from '../src/motions/bench/search.js'
 import released from '../src/motions/bench/optimum.json' with {type:'json'}
 

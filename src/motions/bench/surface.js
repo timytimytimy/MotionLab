@@ -1,0 +1,23 @@
+// Display policy only. The motion solver and sampled tensions are independent.
+const chest=['pectoralis_major_clavicular','pectoralis_major_sternocostal','pectoralis_major_abdominal']
+const shoulder=['deltoid_anterior','deltoid_lateral','deltoid_posterior']
+const traps=['trapezius_upper','trapezius_middle','trapezius_lower']
+const back=['latissimus_dorsi',...traps]
+const arm=['triceps_lateral','triceps_long','biceps_brachii_long','biceps_brachii_short']
+const all=[...chest,...shoulder,...back,...arm]
+const covers={
+  pectoralis_minor:[...chest,'deltoid_anterior'],
+  serratus_anterior:[...chest,'latissimus_dorsi'],
+  rhomboids:back, levator_scapulae:traps,
+  supraspinatus:[...traps,...shoulder], infraspinatus:[...back,...shoulder],
+  teres_minor:[...shoulder,'latissimus_dorsi'], teres_major:[...shoulder,'latissimus_dorsi'],
+  subscapularis:[...chest,...shoulder,'latissimus_dorsi'],
+  coracobrachialis:[...chest,...shoulder,...arm],
+}
+export function surfaceLayer(targets,manual=null){
+  const selected=new Set(targets)
+  const near=targets.flatMap(name=>covers[name]??[])
+  const bases=new Set((manual===null?near:all).filter(name=>!selected.has(name)))
+  const opacity=manual===null?(bases.size ? .32 : 1):manual
+  return {bases,selected,opacity}
+}

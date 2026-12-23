@@ -1,52 +1,75 @@
-import { build } from 'esbuild'
-import { readFileSync,writeFileSync,existsSync,readdirSync,mkdirSync,rmSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
-import { validId,defineMotion } from './src/core/motion.js'
+import {build} from 'esbuild'
+import {readFileSync,writeFileSync,existsSync,readdirSync,mkdirSync,rmSync} from 'node:fs'
+import {pathToFileURL} from 'node:url'
+import {validId,defineMotion} from './src/core/motion.js'
 const read=file=>readFileSync(file,'utf8')
-const escape=value=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const escape=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const {defaultMotion}=JSON.parse(read('package.json'))
-const root='src/motions'
-const list=[]
+const root='src/motions',packages=[]
 for(const entry of readdirSync(root,{withFileTypes:true})){
   if(!entry.isDirectory()||entry.name.startsWith('.'))continue
-  const id=entry.name
+  const id=entry.name,dir=root+'/'+id
   if(!validId(id))throw Error('无效目录 '+id)
-  const dir=root+'/'+id
   const m=defineMotion((await import(pathToFileURL(dir+'/index.js'))).default)
   if(m.id!==id)throw Error('动作 ID 与目录名不一致 '+id)
-  list.push({m,dir,file:id===defaultMotion?'index.html':id+'.html'})
+  packages.push({m,dir})
 }
-if(!list.some(p=>p.m.id===defaultMotion))throw Error('缺少默认动作 '+defaultMotion)
-const outputs=[]
-for(const {m,dir,file} of list){
-  const optional=f=>existsSync(dir+'/'+f)?read(dir+'/'+f):''
-  const menu=list.length===1?'<strong>'+escape(m.name)+'</strong>':
-    '<select id="motionMenu" aria-label="切换动作">'+list.map(item=>
-      '<option value="./'+item.file+'"'+(item.m.id===m.id?' selected':'')+'>'+escape(item.m.name)+'</option>'
+const home=packages.find(p=>p.m.id===defaultMotion)
+if(!home)throw Error('缺少默认动作 '+defaultMotion)
+
+const page=read('src/page.html')
+const [head,body]=page.split('<body>')
+const template=body.split('<script>')[0].replace('THREE_LICENSE',()=>escape(read('assets/THREE-LICENSE.txt')))
+const imports=["import {run} from './src/presentation/runtime.js'"]
+const registry=packages.map(({m,dir},i)=>{
+  const has=file=>existsSync(dir+'/'+file)
+  const optional=file=>has(file)?read(dir+'/'+file):''
+  imports.push("import motion"+i+" from './"+dir+"/index.js'")
+  if(has('editor.js'))imports.push("import {mount as mount"+i+"} from './"+dir+"/editor.js'")
+  if(has('equipment.js'))imports.push("import {createEquipment as gear"+i+"} from './"+dir+"/equipment.js'")
+  const menu=packages.length===1?'<strong>'+escape(m.name)+'</strong>':
+    '<select id="motionMenu" aria-label="切换动作">'+packages.map(({m:item})=>
+      '<option value="'+item.id+'"'+(item.id===m.id?' selected':'')+'>'+escape(item.name)+'</option>'
     ).join('')+'</select>'
   const slots={menu,name:escape(m.name),duration:m.duration.toFixed(2)}
   for(const slot of ['stage','sidebar','analysis','guide','dialogs'])slots[slot]=optional(slot+'.html')
-  const bundle=await build({
-    stdin:{contents:`import {start} from './src/main.js'
-      import motion from './${dir}/index.js'
-      import {mount} from './${dir}/editor.js'
-      start(motion,mount)`,resolveDir:process.cwd()},
-    loader:{'.glb':'binary'},bundle:true,minify:true,write:false,format:'iife',target:'es2020',legalComments:'none'
-  })
-  const html=read('src/page.html').replace(/{{(\w+)}}/g,(_,key)=>slots[key])
-    .replace('/*STYLE*/',()=>read('src/style.css')+'\n'+optional('style.css'))
-    .replace('THREE_LICENSE',()=>read('assets/THREE-LICENSE.txt'))
-    .replace('/*SCRIPT*/',()=>bundle.outputFiles[0].text.replaceAll('</script','<\\/script'))
-  for(const f of m.fields)if(!html.includes('id="'+f.group+'Fields"'))throw Error('缺少分组 '+f.group+'Fields')
-  outputs.push({file,html})
+  let css=optional('style.css')
+  if(m.display?.customChart||m.display?.metrics?.some(x=>x.curve)){
+    slots.analysis+=read('src/presentation/chart.html')
+    css=read('src/presentation/chart.css')+'\n'+css
+  }
+  if(m.display?.parts){
+    slots.analysis=read('src/presentation/direct.html')+slots.analysis
+    slots.stage+='<div id="pins" aria-label="'+escape(m.name)+'控制点"></div><div id="dragValue" hidden></div>'
+    css=read('src/presentation/direct.css')+'\n'+css
+  }
+  const html=template.replace(/{{(\w+)}}/g,(_,key)=>slots[key])
+  if(!m.display)for(const f of m.fields)if(!html.includes('id="'+f.group+'Fields"'))throw Error('缺少分组 '+f.group+'Fields')
+  return '{motion:motion'+i+',html:'+JSON.stringify(html)+',css:'+JSON.stringify(css)+
+    (has('editor.js')?',mount:mount'+i:'')+(has('equipment.js')?',equipment:gear'+i:'')+'}'
+})
+const contents=imports.join('\n')+'\nrun(['+registry.join(',')+'],'+JSON.stringify(defaultMotion)+')'
+const bundle=await build({
+  stdin:{contents,resolveDir:process.cwd()},loader:{'.glb':'binary'},bundle:true,
+  minify:true,write:false,format:'iife',target:'es2020',charset:'utf8',legalComments:'none'
+})
+const script=bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
+const index=head.replace('{{name}}',()=>escape(home.m.name)).replace('/*STYLE*/',()=>read('src/style.css'))+
+  '<body><script>'+script.replace(/[ \t]+$/gm,'')+'</script></body></html>'
+const outputs=new Map([['index.html',index]])
+// Preserve previous filenames as small offline links, keeping the model in index.html once.
+for(const {m} of packages){
+  if(m.id===defaultMotion)continue
+  const url='./index.html#motion='+m.id
+  outputs.set(m.id+'.html','<!doctype html><!-- motionlab-generated --><meta charset="utf-8"><title>'+
+    escape(m.name)+'</title><a href="'+url+'">'+escape(m.name)+'</a><script>location.replace("'+url+'")</script>')
 }
 mkdirSync('dist',{recursive:true})
-for(const {file,html} of outputs){
+for(const [file,html] of outputs){
   writeFileSync('dist/'+file,html)
   console.log('Built dist/'+file)
 }
-// Drop retired generated pages only, never unrelated static files.
 for(const file of readdirSync('dist')){
-  if(!outputs.some(o=>o.file===file)&&/^[a-z][a-z0-9-]*\.html$/.test(file)&&
+  if(!outputs.has(file)&&/^[a-z][a-z0-9-]*\.html$/.test(file)&&
     read('dist/'+file).includes('<!-- motionlab-generated -->'))rmSync('dist/'+file)
 }

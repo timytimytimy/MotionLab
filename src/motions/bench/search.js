@@ -1,4 +1,4 @@
-import {search} from '../../core/search.js'
+import {search} from '../../biomechanics/search.js'
 import {barSize} from './dimensions.js'
 import {defaults,createRig,ranges,rad} from './solver.js'
 import {wristConfig,maxHeight,linkage} from './wrist.js'

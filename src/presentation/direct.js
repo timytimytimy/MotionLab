@@ -1,6 +1,7 @@
-import {anchor,dragAxis,dragValue,parts} from './drag.js'
+import {dragAxis,dragValue} from './drag.js'
 
-export function directEdit({$,motion,model,scene,vis,pause,draw}){
+export function directEdit({signal,$,motion,model,scene,vis,pause,draw}){
+  const {anchor,parts,instant}=motion.display
   const pins=[],fields=Object.fromEntries(motion.fields.map(f=>[f.key,f]))
   const axis=$('#axis'), fine=$('#precision'), dock=$('#direct')
   let p,side,t,part=null,drag=null,visible=true
@@ -91,7 +92,7 @@ export function directEdit({$,motion,model,scene,vis,pause,draw}){
       if(!panel.hidden)advanced(false)
       else{close();draw()}
     }
-  })
+  },{signal})
   function tangent(name,s){
     const {key,min,max,scope}=param()
     const seed=+fine.value
@@ -100,7 +101,7 @@ export function directEdit({$,motion,model,scene,vis,pause,draw}){
       const test={...p,l:{...p.l},r:{...p.r}}
       if(scope==='global')test[key]=value
       else for(const target of side==='both'?['l','r']:[side])test[target][key]=value
-      return scene.project(anchor(model.geometry(test,t),name,s,key))
+      return scene.project(anchor((model.geometry??model.solve)(test,t),name,s,key))
     }
     return dragAxis(at(lo),at(hi),hi-lo)
   }
@@ -142,7 +143,7 @@ export function directEdit({$,motion,model,scene,vis,pause,draw}){
     btn.textContent=def.name
     btn.onclick=()=>{focus(part===name?null:name);draw()}
     $('#parts').append(btn)
-    for(const s of name==='bar'?['l']:['l','r']){
+    for(const s of def.single?['l']:['l','r']){
       const el=document.createElement('button')
       const stem=document.createElement('i')
       $('#pins').append(stem)
@@ -150,7 +151,7 @@ export function directEdit({$,motion,model,scene,vis,pause,draw}){
       pins.push(pin)
       el.dataset.pin=name
       el.dataset.limb=s
-      el.title=(name==='bar'?'':s==='l'?'左':'右')+def.name
+      el.title=(def.single?'':s==='l'?'左':'右')+def.name
       el.setAttribute('aria-label',el.title+'，拖动粗调或点选精调')
       el.onpointerdown=e=>begin(e,pin)
       el.onpointermove=move
@@ -173,7 +174,7 @@ export function directEdit({$,motion,model,scene,vis,pause,draw}){
       stem.hidden=true
       const occupied=taken.find(pt=>Math.hypot(x-pt.x,y-pt.y)<31)
       const duplicate=occupied?.name===name
-      el.hidden=drag?.pin!==pin&&(hideAll||(name==='bar'&&(!vis.bar||vis.isolate))||duplicate||
+      el.hidden=drag?.pin!==pin&&(hideAll||parts[name].hidden?.(vis)||duplicate||
         x<10||x>w-10||y<10||y>h-10)
       if(el.hidden)continue
       let px=x,py=y
@@ -205,8 +206,7 @@ export function directEdit({$,motion,model,scene,vis,pause,draw}){
     },
     frame(pose){
       t=pose.t
-      const m=pose.moments[vis.arm]
-      $('#instant').textContent=(vis.arm==='l'?'左':'右')+'侧 · 肩 '+m.S.toFixed(1)+'　肘 '+m.E.toFixed(1)+'　腕 '+m.W.toFixed(1)+' N·m'
+      $('#instant').textContent=instant?.(pose,vis)??''
       const previewing=comparing()
       dock.classList.toggle('previewing',previewing)
       $('#intro').textContent=previewing?'正在对比默认动作':visible?'拖动圆点粗调，点选部位精调':'选择部位精调，点「选点」显示控制点'
