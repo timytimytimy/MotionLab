@@ -43,7 +43,7 @@ export function canvasRenderer(canvas) {
       inds = skinIndex?.array,
       wt = skinWeight?.array
     const base = obj.material.map?.userData.canvasTint ?? obj.material.color
-    const uv = bm && obj.material.bumpMap ? attr.uv.array : null
+    const uv = (bm || obj.material.userData.tendon) && obj.material.bumpMap ? attr.uv.array : null
     const ca = color?.array
     for (let i = 0, k = 0; i < position.count; i++, k += 7) {
       const j = i * 3

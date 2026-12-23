@@ -49,6 +49,14 @@
               <div id="tendonOptions">
                 <label title="浅色示意肌腱和腱膜区域，不代表张力，范围为近似值">肌腱与腱膜示意<input id="tendons" type="checkbox" checked></label>
               </div>
+              <div id="linkOptions">
+                <label title="沿肌肉和骨骼表面生成的局部三维连接，随动作变形，仅供示意">三维连接<select id="bridges" aria-label="三维肌腱连接">
+                  <option value="on">融合显示</option>
+                  <option value="only">单看连接</option>
+                  <option value="off">隐藏</option>
+                </select></label>
+                <small id="linkHint" hidden>仅显示新增连接片和骨骼，肌腹已隐藏。</small>
+              </div>
               <div id="connectiveOptions">
                 <label title="显示模型已有的跟腱、髌韧带、髂胫束、胸腰筋膜、腹白线、屈肌支持带和足底长韧带">原生结缔组织<input id="connective" type="checkbox" checked></label>
               </div>

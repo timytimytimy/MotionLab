@@ -520,3 +520,4 @@
  #loadsPanel .cmpRow{height:clamp(31px,4.1dvh,38px)}
  .strengthLine{margin-top:8px}
 }
+#bridges{font-size:13px;max-width:115px;height:30px;padding-left:9px}

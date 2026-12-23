@@ -1,3 +1,4 @@
+import {createTendonLinks} from './tendon-links.js'
 import { buildTendonMask } from './tendons.js'
 import {fiberUV, fiberSurface} from './fibers.js'
 import { canvasRenderer } from './canvas.js'
@@ -131,6 +132,7 @@ export function anatomy(scene, asset, rig, {
   let batches = []
   let heat=false
   const tendonMask=buildTendonMask(body.geometry,meta)
+  const links=createTendonLinks(scene,meshes,meta)
   let showTendons=true
   // Compose after heat/focus. Only the muscle belly follows the active colour scale.
   function shade(c,i,ao,r,g,b) {
@@ -138,7 +140,7 @@ export function anatomy(scene, asset, rig, {
     const ivory=w*(.72+.28*ao), belly=ao*(1-w)
     c.setXYZ(i,r*belly+1.15*ivory,g*belly+1.03*ivory,b*belly+.84*ivory)
   }
-  function layers(mode, groups, study, surface, visible=null, {connective=true,tendons=true}={}) {
+  function layers(mode, groups, study, surface, visible=null, {connective=true,tendons=true,bridges=true}={}) {
     showTendons=tendons
     const fade=mode==='tension' && !study && surface?.opacity<1 && surface.bases.size
     mask.visible=overlay.visible=!!fade && surface.opacity>0
@@ -232,6 +234,16 @@ export function anatomy(scene, asset, rig, {
       }
       c.needsUpdate = true
     }
+    const activeBases=new Set(batches.map(b=>b.base))
+    const allowed=base=>body.visible && tendons && (mode==='muscles'||activeBases.has(base))
+      && !(fade&&surface.bases.has(base))
+    const available=links.show(allowed,bridges!==false&&bridges!=='off')
+    const only=available && bridges==='only'
+    if(only){
+      body.visible=overlay.visible=mask.visible=false
+      if(meshes.connective)meshes.connective.visible=false
+    }
+    return {available,only}
   }
   // Follow the visible skinned mesh even when moving the camera while paused.
   layers.anchor = (base,side) => {
@@ -246,6 +258,7 @@ export function anatomy(scene, asset, rig, {
     return sum.divideScalar(count).applyMatrix4(body.matrixWorld)
   }
   layers.animate = (frame) => {
+    links.update()
     if (!meshes.muscles.visible) return
     const c = meshes.muscles.geometry.attributes.color
     for (const b of batches) {

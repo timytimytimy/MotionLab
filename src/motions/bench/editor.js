@@ -13,6 +13,7 @@ const sides=['l','r']
 export function mount({ equipment, signal, $, all, active, base, motion, draw, jump, edit, pause, createView=makeView, avatarFactory, body }) {
   const vis=Object.fromEntries(motion.display.objects.map(o=>[o.id,!!o.visible]))
   const groups=new Set([0,1,2])
+  const bridges=$('#bridges')
   const tendons=$('#tendons')
   const connective=$('#connective')
   let mode='muscles', cam='iso', study=null, previous=null
@@ -64,9 +65,16 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
       box.disabled=mode==='focus'&&!study&&!only&&groups.size===1&&box.checked
     })
     $('#tendonOptions').hidden=!muscular
+    $('#linkOptions').hidden=!muscular||!tendons.checked
     $('#connectiveOptions').hidden=mode!=='muscles'||vis.isolate
-    scene.layers(muscular?'tension':'bones',[...groups],muscular?only:null,heat.surface(),visible,
-      {connective:connective.checked,tendons:tendons.checked})
+    const linkState=scene.layers(muscular?'tension':'bones',[...groups],muscular?only:null,heat.surface(),visible,
+      {connective:connective.checked,tendons:tendons.checked,bridges:bridges.value})
+    if(linkState){
+      $('#linkOptions').hidden=!linkState.available
+      if(!linkState.available)bridges.value='on'
+      $('#linkHint').hidden=!linkState.only
+      if(linkState.only)$('#connectiveOptions').hidden=true
+    }
     $('#legend').hidden=muscular
     $('#legend').innerHTML='<span><i style="--dot:#ff762d"></i>肩胛骨</span>'
     active('[data-mode]', (b) => b.dataset.mode === mode)
@@ -154,7 +162,7 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
       draw()
     }
   }
-  tendons.onchange = connective.onchange = () => { paint(); draw() }
+  bridges.onchange = tendons.onchange = connective.onchange = () => { paint(); draw() }
   $('#layers').onclick = () =>
     ($('#layerPanel').hidden = !$('#layerPanel').hidden)
   document.addEventListener('pointerdown', (e) => {
@@ -193,7 +201,7 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
     onSide(side){if(side!=='both')vis.arm=side},
     focus(key,t){if(key==='shrug'&&(t<=.56||t>=.98))return .78},
     ready:comparison.ready,
-    reset(){tendons.checked=tendons.defaultChecked;connective.checked=connective.defaultChecked;comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;mode='muscles';chooseCamera('iso')},
+    reset(){bridges.value="on";tendons.checked=tendons.defaultChecked;connective.checked=connective.defaultChecked;comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;mode='muscles';chooseCamera('iso')},
     extras(){
       const {strength,...options}=heat.settings()
       return {massKg:analysis.kg,strengthRatio:ratioForStrength(strength),...options}

@@ -5,6 +5,7 @@ import {Scene} from 'three'
 import {parseGLB,createSkeleton} from '../src/human/skeleton.js'
 import {anatomy} from '../src/render/anatomy.js'
 import {buildTendonMask} from '../src/render/tendons.js'
+import profiles from '../assets/tendon-profiles.json' with {type:'json'}
 import meta from '../assets/human-muscle-rig.json' with {type:'json'}
 
 const data=readFileSync(new URL('../assets/human-muscle-rig.glb',import.meta.url))
@@ -17,14 +18,16 @@ const mask=buildTendonMask(mesh.geometry,meta)
 const cells=new Map(meta.structures.filter(s=>s.layer==='muscles').map(s=>[s.cell,{...s,indices:[]}]))
 for(let i=0;i<position.count;i++)cells.get(Math.floor(palette.getX(i)*512))?.indices.push(i)
 
-test('每侧肌肉均有浅色过渡并保留肌腹，胸骨边缘和三头肌两端可见',()=>{
+test('逐侧检查肌腱和肌腹，直接肌性附着保持肌腹色',()=>{
   assert.equal(cells.size,206)
   for(const {base,id,indices} of cells.values()){
-    assert.ok(indices.some(i=>mask[i]>100),id)
+    const {start,end}=profiles[base]
+    if(start[0]==='direct'&&end[0]==='direct')assert.ok(indices.every(i=>mask[i]===0),id)
+    else assert.ok(indices.some(i=>mask[i]>100),id)
     assert.ok(indices.some(i=>mask[i]===0),id)
     if(base.startsWith('triceps_')){
-      assert.ok(indices.some(i=>position.getY(i)<1.07&&mask[i]>205),id+' elbow')
-      assert.ok(indices.some(i=>position.getY(i)>1.23&&mask[i]>150),id+' upper')
+      assert.ok(indices.some(i=>position.getY(i)<1.07&&mask[i]>(base==='triceps_medial'?145:205)),id+' elbow')
+      assert.equal(indices.some(i=>position.getY(i)>1.23&&mask[i]>150),base==='triceps_long',id+' upper')
       assert.ok(indices.some(i=>Math.abs(position.getY(i)-1.15)<.025&&mask[i]===0),id+' belly')
     }
     if(base==='pectoralis_major_sternocostal'){
@@ -59,4 +62,77 @@ test('完整、局部和单看保留肌腱色，张力只影响肌腹，关闭�
   }
   layers('bones',[])
   assert.equal(mesh.visible,false)
+})
+
+import {inspectTendons} from '../src/render/tendon-links.js'
+import {bindPose} from '../src/render/binding.js'
+import {Vector3} from 'three'
+import elbow from '../src/motions/elbow-demo/index.js'
+import bench from '../src/motions/bench/index.js'
+
+test('六类附着配置覆盖全部肌群，缺失路径有显式标记',()=>{
+  const kinds=new Set(),structures=new Set(meta.structures.map(s=>s.base))
+  assert.equal(Object.keys(profiles).length,103)
+  for(const {base,attachments} of cells.values()){
+    const {start,end,proxy,via}=profiles[base]
+    assert.equal(!!proxy,!attachments?.length,base)
+    for(const [kind,...names] of [start,end]){
+      kinds.add(kind)
+      assert.ok(names.length)
+      for(const name of names)assert.ok(structures.has(name)||['hyoid','palmar_aponeurosis'].includes(name),name)
+    }
+    if(via)assert.ok(structures.has(via))
+  }
+  assert.deepEqual([...kinds].sort(),['common','cord','direct','fan','sheet','short'])
+})
+test('切换连接时隐藏无关网格，深层目标不受浅层连接遮挡',()=>{
+  const links=scene.getObjectByName('tendon-links')
+  const active=()=>inspectTendons(links).filter(p=>p.visible).map(p=>p.id)
+  layers('tension',[])
+  assert.equal(active().length,16)
+  layers('tension',[],['triceps_long'],null,null,{bridges:'only'})
+  assert.ok(links.visible&&!mesh.visible)
+  assert.deepEqual(active(),['triceps_sheet','triceps_sheet'])
+  layers('tension',[],['triceps_medial'],null,null,{bridges:'only'})
+  assert.ok(mesh.visible&&!links.visible)
+  layers('tension',[],null,{opacity:.3,bases:new Set(profilesForChest()),selected:new Set(['pectoralis_minor'])})
+  assert.ok(!active().includes('pectoral_fan'))
+  function profilesForChest(){return Object.keys(profiles).filter(n=>n.startsWith('pectoralis_major'))}
+  for(const options of [{tendons:false},{bridges:'off'},{bridges:false}]){
+    layers('tension',[],null,null,null,options)
+    assert.ok(!links.visible&&mesh.visible)
+  }
+  layers('bones',[])
+  assert.ok(!links.visible&&!mesh.visible)
+})
+test('卧推及屈肘切换时两侧轨道跟随原网格，单看连接仍动态更新',()=>{
+  const rig=createSkeleton(asset),local=new Scene(),apply=bindPose(rig)
+  const paint=anatomy(local,asset,rig)
+  const links=local.getObjectByName('tendon-links')
+  const {position}=links.geometry.attributes
+  const n=links.userData.ringSize
+  const p=new Vector3(),target=new Vector3()
+  let initial,moved=false
+  for(const motion of [elbow,bench]){
+    const model=motion.createModel(),params=motion.makePreset(motion.initial)
+    for(const t of [0,.25,.51,.8,1]){
+      const frame=model.solve(params,t)
+      apply(frame)
+      paint('tension',[],null,null,null,{bridges:t===0?'on':'only'})
+      paint.animate(frame)
+      if(!initial)initial=position.array.slice()
+      else if(!moved)moved=initial.some((f,i)=>Math.abs(f-position.array[i])>.001)
+      for(const part of inspectTendons(links)){
+        for(const [j,{a,b}] of part.rows.entries()){
+          for(const [pin,k] of [[a,n/2],[b,0]]){
+            p.fromBufferAttribute(position,part.first+j*n*part.steps+k)
+            pin.mesh.getVertexPosition(pin.index,target)
+            assert.ok(p.distanceTo(target)<1e-6,part.id)
+          }
+        }
+      }
+      assert.ok(position.array.every(Number.isFinite)&&links.geometry.attributes.normal.array.every(Number.isFinite))
+    }
+  }
+  assert.ok(moved)
 })
