@@ -109,3 +109,46 @@ test('完整与局部按相同张力着色，局部筛选与表层淡化可同�
   layers.animate(frame)
   assert.notDeepEqual(color(),full)
 })
+
+test('完整视图仅恢复原模型的七类结缔组织，张力、局部和单看保持独立',()=>{
+  const data=readFileSync(new URL('../assets/human-muscle-rig.glb',import.meta.url))
+  const asset=parseGLB(data.buffer.slice(data.byteOffset,data.byteOffset+data.length))
+  const scene=new Scene(), rig=createSkeleton(asset)
+  const layers=anatomy(scene,asset,rig)
+  const tissues=meta.structures.filter(s=>s.layer==='connective')
+  const ids=new Map(tissues.map(s=>[s.cell,s.id]))
+  for(const patch of meta.patches)ids.set(patch.cell,patch.covering)
+  const tissue=scene.children.find(m=>m.isMesh&&ids.has(Math.floor(m.geometry.attributes.palette.getX(0)*512)))
+  const g=tissue.geometry,original=g.index
+  assert.equal(tissue.skeleton,rig.skeleton)
+  layers('tension',[])
+  assert.ok(tissue.visible)
+  const filtered=g.index
+  const count=new Map()
+  for(let i=0;i<filtered.count;i++){
+    const key=ids.get(Math.floor(g.attributes.palette.getX(filtered.getX(i))*512))
+    count.set(key,(count.get(key)??0)+1)
+  }
+  assert.equal(count.size,13)
+  // Compare to the actual GLB, including both extra thoracolumbar patches.
+  const expected=original.array.filter(i=>ids.get(Math.floor(g.attributes.palette.getX(i)*512))!=='larynx')
+  assert.deepEqual(filtered.array,expected)
+  assert.deepEqual([...count.keys()].sort(),tissues.filter(s=>s.base!=='larynx').map(s=>s.id).sort())
+  const tint=g.attributes.color.array.slice()
+  layers.animate({highlights:{l:{},r:{}},tensionColors:{calcaneal_tendon:0xff0000}})
+  assert.deepEqual(g.attributes.color.array,tint)
+  for(const args of [
+    ['tension',[],null,null,null,{connective:false}],
+    ['tension',[],['pectoralis_minor']],
+    ['tension',[],null,null,new Set(['triceps_long'])],
+    ['focus',[]],['bones',[]]
+  ]){
+    layers(...args)
+    assert.equal(tissue.visible,false)
+  }
+  layers('muscles',[])
+  assert.equal(g.index,original)
+  layers('tension',[],null,surfaceLayer(['pectoralis_minor']))
+  assert.ok(tissue.visible)
+  assert.equal(g.index,filtered)
+})

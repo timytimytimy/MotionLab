@@ -13,6 +13,7 @@ const sides=['l','r']
 export function mount({ equipment, signal, $, all, active, base, motion, draw, jump, edit, pause, createView=makeView, avatarFactory, body }) {
   const vis=Object.fromEntries(motion.display.objects.map(o=>[o.id,!!o.visible]))
   const groups=new Set([0,1,2])
+  const connective=$('#connective')
   let mode='muscles', cam='iso', study=null, previous=null
   const model=motion.createModel(body)
   const scene=createView($('canvas'),()=>active('[data-cam]',()=>false),avatarFactory,{equipment})
@@ -61,7 +62,9 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
       box.checked=groups.has(i)
       box.disabled=mode==='focus'&&!study&&!only&&groups.size===1&&box.checked
     })
-    scene.layers(muscular?'tension':'bones',[...groups],muscular?only:null,heat.surface(),visible)
+    $('#connectiveOptions').hidden=mode!=='muscles'||vis.isolate
+    scene.layers(muscular?'tension':'bones',[...groups],muscular?only:null,heat.surface(),visible,
+      {connective:connective.checked})
     $('#legend').hidden=muscular
     $('#legend').innerHTML='<span><i style="--dot:#ff762d"></i>肩胛骨</span>'
     active('[data-mode]', (b) => b.dataset.mode === mode)
@@ -149,6 +152,7 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
       draw()
     }
   }
+  connective.onchange = () => { paint(); draw() }
   $('#layers').onclick = () =>
     ($('#layerPanel').hidden = !$('#layerPanel').hidden)
   document.addEventListener('pointerdown', (e) => {
@@ -187,7 +191,7 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
     onSide(side){if(side!=='both')vis.arm=side},
     focus(key,t){if(key==='shrug'&&(t<=.56||t>=.98))return .78},
     ready:comparison.ready,
-    reset(){comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;mode='muscles';chooseCamera('iso')},
+    reset(){connective.checked=connective.defaultChecked;comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;mode='muscles';chooseCamera('iso')},
     extras(){
       const {strength,...options}=heat.settings()
       return {massKg:analysis.kg,strengthRatio:ratioForStrength(strength),...options}

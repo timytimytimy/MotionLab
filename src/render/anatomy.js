@@ -85,6 +85,21 @@ export function anatomy(scene, asset, rig, {
     meshes[name] = m
   }
   scene.add(rig.root)
+  // This asset groups the larynx with the connective tissues. Keep the
+  // original index for the unfiltered anatomy view. Never edit the GLB.
+  const tissue = meshes.connective?.geometry
+  const originalTissue = tissue?.index
+  let connectiveIndex
+  if (tissue) {
+    const indices = []
+    const { palette } = tissue.attributes
+    for (let i = 0; i < originalTissue.count; i += 3) {
+      const cell = Math.floor(palette.getX(originalTissue.getX(i)) * 512)
+      if (cells[cell] === 'larynx') continue
+      for (let j = 0; j < 3; j++) indices.push(originalTissue.getX(i+j))
+    }
+    connectiveIndex = new T.BufferAttribute(new originalTissue.array.constructor(indices), 1)
+  }
   // A separate index buffer lets the two layers share skinning, colours and fibres.
   // Resolve the nearest surface before blending, so overlapping faces and the
   // back of a muscle never multiply its opacity.
@@ -114,7 +129,7 @@ export function anatomy(scene, asset, rig, {
   veil.setIndex(surfaceIndex)
   let batches = []
   let heat=false
-  function layers(mode, groups, study, surface, visible=null) {
+  function layers(mode, groups, study, surface, visible=null, {connective=true}={}) {
     const fade=mode==='tension' && !study && surface?.opacity<1 && surface.bases.size
     mask.visible=overlay.visible=!!fade && surface.opacity>0
     if(fade)overlay.material.opacity=surface.opacity
@@ -122,13 +137,16 @@ export function anatomy(scene, asset, rig, {
     batches = []
     const byCell = {}
     const targeted = mode === 'study' || (heat && !!study)
+    const showConnective = heat && connective && !targeted && !visible
+    if (tissue) tissue.setIndex(heat ? connectiveIndex : originalTissue)
 
     for (const [name, m] of Object.entries(meshes)) {
       const muscle = name === 'muscles',
         bone = name === 'bones',
         shell = name === 'shell'
       m.visible =
-        bone || mode === 'muscles' || ((mode === 'focus' || targeted || heat) && muscle)
+        bone || mode === 'muscles' || (name === 'connective' && showConnective) ||
+        ((mode === 'focus' || targeted || heat) && muscle)
       if (!m.visible) continue
       const g = m.geometry,
         { palette:uv, color: c } = g.attributes,
@@ -145,7 +163,8 @@ export function anatomy(scene, asset, rig, {
               : muscle
                 ? '#b8b7b8'
                 : '#e3d8cc'
-        const selected = muscle && heat
+        // Fixed ivory, independent of active tension and comparison colours.
+        const selected = name === 'connective' && heat ? '#f2e3c6' : muscle && heat
           ? ((targeted ? study.includes(base) : !visible || visible.has(base)) ? '#a4a7af' : null)
           : muscle && targeted ? studyColor(study, base) : tint
         table[i] = selected ? color(selected) : null
