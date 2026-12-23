@@ -1,3 +1,4 @@
+import { makeHeat } from './heat-panel.js'
 import { directEdit } from './direct.js'
 import { barSize } from './dimensions.js'
 import { categories, studies } from './muscles.js'
@@ -9,11 +10,13 @@ const sides=['l','r']
 export function mount({ $, all, active, base, motion, draw, jump, edit, pause, createView=makeView, avatarFactory, body }) {
   const vis={alignment:true,bench:true,bar:true,path:false,elbow:false}
   const groups=new Set([0,1,2])
-  let mode='muscles', cam='iso', study='retraction', previous=null
+  let mode='tension', cam='iso', study='retraction', previous=null
   const model=motion.createModel(body)
   const scene=createView($('canvas'),()=>active('[data-cam]',()=>false),avatarFactory)
   let pathKey,elbows
   const analysis=makeAnalysis(model,vis,base,draw,jump)
+  analysis.kg=40
+  const heat=makeHeat({$,draw,pause,paint,analysis,jump})
   const direct=directEdit({$,motion,model,scene,vis,pause,draw})
   const names = categories.map((c) => c.title),
     colors = categories.map((c) => c.color)
@@ -29,10 +32,16 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, pause, c
       draw()
     }
   function paint() {
-    scene.layers(mode, [...groups], study)
+    const only=heat.layers(mode==='tension')
+    vis.isolate=mode==='tension'&&!!only
+    $('#obj-bar').disabled=vis.isolate
+    $('#obj-bar').checked=vis.bar&&!vis.isolate
+    $('#obj-bar').parentElement.title=vis.isolate?'单看肌肉时临时隐藏杠铃':''
+    scene.layers(mode, [...groups], mode==='tension'?only:study)
+    $('#legend').hidden=mode==='tension'
     active('[data-mode]', (b) => b.dataset.mode === mode)
     active('[data-study]', (b) => mode === 'study' && b.dataset.study === study)
-    $('#studyTabs').hidden = cam !== 'back'
+    $('#studyTabs').hidden = cam !== 'back' || mode==='tension'
     $('#legend').innerHTML =
       mode === 'bones'
         ? '<span><i style="--dot:#ff762d"></i>肩胛骨</span>'
@@ -92,6 +101,7 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, pause, c
       elbows=model.elbowPath(p)
     }
     const pose = model.solve(p,t,{massKg:analysis.kg})
+    if(mode==='tension')heat.update(p,pose)
     direct.frame(pose)
     scene.update(pose,vis,elbows)
     analysis.render(pose, t)
@@ -119,7 +129,7 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, pause, c
     $('#group-' + i).onchange = (e) => {
       if (e.target.checked) groups.add(i)
       else groups.delete(i)
-      if (mode === 'bones' || mode === 'study') mode = 'focus'
+      if (mode === 'bones' || mode === 'study' || mode==='tension') mode = 'focus'
       paint()
       draw()
     }
@@ -150,7 +160,7 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, pause, c
       if (!previous) previous = { mode, bench: vis.bench, bar: vis.bar }
       vis.bench = false
       vis.bar = previous.bar
-      mode = 'study'
+      if(mode!=='tension')mode = 'study'
       study = 'retraction'
     } else if (previous) {
       Object.assign(vis, { bench: previous.bench, bar: previous.bar })
@@ -178,8 +188,8 @@ export function mount({ $, all, active, base, motion, draw, jump, edit, pause, c
     sync,render,resize:scene.resize,
     onSide(side){if(side!=='both')vis.arm=side},
     focus(key,t){if(key==='shrug'&&(t<=.56||t>=.98))return .78},
-    reset(){direct.close();vis.arm='l';vis.joint=null;analysis.kg=100;chooseCamera('iso')},
-    extras:()=>({massKg:analysis.kg}),
-    restore({massKg}){analysis.kg=massKg;vis.arm='l'},
+    reset(){direct.close();vis.arm='l';vis.joint=null;analysis.kg=40;heat.defaults();mode='tension';chooseCamera('iso')},
+    extras:()=>({massKg:analysis.kg,...heat.settings()}),
+    restore(extra){analysis.kg=extra.massKg;heat.restore(extra);vis.arm='l'},
   }
 }

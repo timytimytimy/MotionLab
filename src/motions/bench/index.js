@@ -44,11 +44,15 @@ export default defineMotion({
   menu:[
     {ids:['optimal','reference','greedy','custom']},
     {label:'动作示例',ids:['narrow','wide','wrist','open','tucked','shrug']},
-    {label:'肩胛对照',ids:['still','diff']}
+    {label:'肩胛对照',ids:['still','neutralScapula','diff']}
   ],
   validate,createModel,
   legacy:{versions:[version,legacyVersion],storage:['motionlab.last-custom.2','motionlab.last-custom.1']},
   notice:data=>data.version===legacyVersion?'旧版手掌倾角已改用腕背伸 15°':null,
-  readExtra:data=>({massKg:readMass(data.massKg)}),
+  readExtra:data=>{
+    const {heatLevel=2,heatShift=-5}=data
+    if(![0,1,2,3].includes(heatLevel)||![-5,0,5].includes(heatShift))throw Error('张力设置无效')
+    return {massKg:readMass(data.massKg),...(data.heatLevel!==undefined||data.heatShift!==undefined?{heatLevel,heatShift}:{})}
+  },
   analysis:{moments,sampleCycle}, search:optimum,
 })

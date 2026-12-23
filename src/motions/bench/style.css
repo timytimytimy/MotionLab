@@ -405,3 +405,47 @@
 #pins button[aria-pressed=true]{z-index:1}
 #pins button.moving{z-index:2}
 #pins button:hover:not(.moving){z-index:3}
+
+#legend[hidden],#heatPanel[hidden],#heatScale[hidden]{display:none}
+#heatPanel{position:absolute;top:68px;left:22px;pointer-events:none;font-size:12px;line-height:1.55;color:#d2d5de;z-index:2}
+.heatLine{display:flex;align-items:center;gap:6px;pointer-events:auto;background:#171b21eb;border:1px solid #40434a;border-radius:10px;padding:4px}
+#heatRegion{max-width:155px;height:30px;padding-left:7px;background-color:#282c34;color:#fff}
+#heatForce{min-width:76px;text-align:center;font-weight:600;color:#ffac7e;font-size:14px}
+#heatPanel button{font-size:12px;height:29px;padding:0 8px}
+#heatPanel button[aria-pressed=true],#heatDetails{background:#383d45;color:white}
+#heatPanel button[aria-pressed=true]{color:#ffac7e}
+#heatSource,#heatScale{margin:5px 0 0 4px;width:fit-content;border-radius:5px;background:#171a20c9;padding:1px 5px}
+#heatSource.empty{color:#ffbc87}
+#heatScale i{display:inline-block;width:80px;height:7px;vertical-align:middle;background:linear-gradient(90deg,#f6deba,#ff9d4c,#fb462d,#da1531,#950020);border-radius:9px;margin-right:6px}
+#heatInfo{width:min(490px,96vw);max-height:85dvh;padding:20px}
+#heatInfo p{margin:9px 0;font-size:13px}
+#heatInfo details{font-size:13px;margin:5px 0}
+#heatInfo summary{color:#ffac7e}
+#heatInfo output{font-weight:550;color:#ffae7a}
+#heatInfo .heatRow{padding:5px 1px;border-top:1px solid #383a42}
+.heatRow button{font-weight:600;padding:0;color:#fff}
+.heatRow details .row{margin-top:7px}
+.heatRow details summary{font-size:12px;color:#adb1bd!important}
+.heatOptions,.heatDemo div{display:flex;gap:8px}
+.heatOptions label{flex:1;color:#c1c6d3;font-size:12px}
+.heatOptions select{display:block;width:100%;margin-top:4px}
+.heatDemo{margin-top:14px;color:#eee;font-size:13px}
+.heatDemo button{margin-top:6px;flex:1;color:#ffab79;background:#482f23;border:1px solid #815039}
+@media(max-width:1020px),(max-height:795px){#heatPanel{top:55px;left:12px}}
+@media(max-width:780px){
+ #heatPanel{top:49px;left:9px}
+ .heatLine{gap:3px;padding:2px}
+ #heatRegion{max-width:32vw;font-size:12px;height:27px;padding-right:12px;background-position:right 2px center}
+ #heatForce{font-size:12px;min-width:64px}
+ #heatPanel button{padding:0 6px;height:26px}
+ #heatSource,#heatScale{font-size:11px;margin:3px 0 0}
+ #heatScale i{width:51px}
+ #heatInfo{padding:14px}
+ #modes button{padding-inline:7px}
+ .heatRow details .row{font-size:11px}
+}
+@media(max-width:365px){
+ #modes button{padding-inline:5px}
+ #heatPanel button{padding-inline:4px}
+ #heatRegion{max-width:102px}
+}

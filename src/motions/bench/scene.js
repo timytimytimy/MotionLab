@@ -421,12 +421,12 @@ export function makeView(canvas, onCamera, avatarFactory=createAvatar) {
     }
     latest=pose
     showSide=vis.arm
-    guideOn=vis.alignment
+    guideOn=vis.alignment&&!vis.isolate
     avatar.update(pose)
     const bar=pose.equipment.bar
     updateLever(pose, vis)
     gear.bench.visible = vis.bench
-    gear.bar.visible = vis.bar
+    gear.bar.visible = vis.bar && !vis.isolate
     trace.visible = vis.path
     gear.bar.position.fromArray(bar.position)
     gear.bar.quaternion.fromArray(bar.rotation)

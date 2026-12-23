@@ -8,7 +8,7 @@ def unit(v):
     return v / np.linalg.norm(v)
 
 
-def fit(model, frames):
+def fit(model, frames, *, skip_unreachable=False):
     """Project shoulder offsets onto the AC constraint and fit the wrist and elbow plane."""
     state = model.initSystem()
     coords = [model.getCoordinateSet().get(i) for i in range(17)]
@@ -64,6 +64,8 @@ def fit(model, frames):
         diff = error(r.x)
         a, b, _c = positions()
         if (b - a) @ np.cross(normal, axis) < 0:
+            if skip_unreachable:
+                continue
             raise RuntimeError("elbow flipped")
         q = np.array([coord.getValue(state) for coord in coords])
         contact = (
@@ -91,6 +93,8 @@ def fit(model, frames):
             or audit["ik_error_mm"] > 0.1
             or abs(audit["actual_offset_deg"] - target) > 0.001
         ):
+            if skip_unreachable:
+                continue
             raise ValueError(audit)
         yield SimpleNamespace(
             retract=target,

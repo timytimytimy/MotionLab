@@ -52,8 +52,13 @@ export const presets = {
     name: '自定义方案',
     hint: '切换预设后可在这里恢复最近一次调整。导出 JSON 可另存多组。',
   },
+  neutralScapula:{
+    name:'固定肩胛 0°',
+    arm:{retract:0,travel:0},
+    hint:'双侧后缩固定为 0°，可与固定肩胛 10° 在同一帧对照。',
+  },
   still: {
-    name: '固定肩胛',
+    name: '固定肩胛 10°',
     arm: { travel: 0 },
     hint: '后缩变化幅度 0°。拖动时间轴，对比顶端和底部的肩胛位置。',
   },

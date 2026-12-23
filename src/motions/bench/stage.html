@@ -42,10 +42,10 @@
           </div>
           <div class="stagefoot">
             <div class="segmented" id="modes">
-              <button data-mode="muscles" class="active">肌肉</button
+              <button data-mode="tension" class="active">张力</button><button data-mode="muscles">示意</button
               ><button data-mode="bones">骨骼</button
               ><button data-mode="focus" title="只显示所选肌群和骨骼">
-                局部肌群
+                局部
               </button>
             </div>
             <button id="layers" class="float" data-i="layers">图层</button>
@@ -64,3 +64,13 @@
           <div id="studyTabs" hidden></div>
           <div id="pins" aria-label="卧推动作控制点"></div>
           <div id="dragValue" hidden></div>
+          <div id="heatPanel" hidden>
+            <div class="heatLine">
+              <select id="heatRegion" aria-label="查看肌肉主动张力"></select>
+              <output id="heatForce"></output>
+              <button id="heatOnly" aria-pressed="false">单看</button>
+              <button id="heatDetails">详情</button>
+            </div>
+            <div id="heatSource"></div>
+            <div id="heatScale"><i></i> 低 → 高 · 各区自身峰值</div>
+          </div>

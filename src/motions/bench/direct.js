@@ -173,7 +173,7 @@ export function directEdit({$,motion,model,scene,vis,pause,draw}){
       stem.hidden=true
       const occupied=taken.find(pt=>Math.hypot(x-pt.x,y-pt.y)<31)
       const duplicate=occupied?.name===name
-      el.hidden=drag?.pin!==pin&&(hideAll||(name==='bar'&&!vis.bar)||duplicate||
+      el.hidden=drag?.pin!==pin&&(hideAll||(name==='bar'&&(!vis.bar||vis.isolate))||duplicate||
         x<10||x>w-10||y<10||y>h-10)
       if(el.hidden)continue
       let px=x,py=y

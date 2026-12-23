@@ -86,17 +86,19 @@ export function anatomy(scene, asset, rig, {
   }
   scene.add(rig.root)
   let batches = []
+  let heat=false
   function layers(mode, groups, study) {
+    heat=mode==='tension'
     batches = []
     const byCell = {}
-    const targeted = mode === 'study'
+    const targeted = mode === 'study' || (heat && !!study)
 
     for (const [name, m] of Object.entries(meshes)) {
       const muscle = name === 'muscles',
         bone = name === 'bones',
         shell = name === 'shell'
       m.visible =
-        bone || mode === 'muscles' || ((mode === 'focus' || targeted) && muscle)
+        bone || mode === 'muscles' || ((mode === 'focus' || targeted || heat) && muscle)
       if (!m.visible) continue
       const g = m.geometry,
         { palette:uv, color: c } = g.attributes,
@@ -105,7 +107,7 @@ export function anatomy(scene, asset, rig, {
         const group = groupFor(base),
           active = group >= 0 && groups.includes(group)
         const tint = bone
-          ? boneTint(base,mode) ?? '#efe7d9'
+          ? heat && targeted ? '#808894' : (boneTint(base,mode) ?? '#efe7d9')
           : active
             ? categories[group].color
             : shell
@@ -113,9 +115,11 @@ export function anatomy(scene, asset, rig, {
               : muscle
                 ? '#b8b7b8'
                 : '#e3d8cc'
-        const selected = muscle && targeted ? studyColor(study, base) : tint
+        const selected = muscle && heat
+          ? (!targeted || study.includes(base) ? '#a4a7af' : null)
+          : muscle && targeted ? studyColor(study, base) : tint
         table[i] = selected ? color(selected) : null
-        if (muscle && selected && (targeted || active)) {
+        if (muscle && selected && (heat || targeted || active)) {
           const side = meta.structures.find((q) => q.cell === Number(i))?.side
           const patch = meta.patches.find((q) => q.cell === Number(i))
           const batch = {
@@ -160,10 +164,11 @@ export function anatomy(scene, asset, rig, {
     for (const b of batches) {
       const values = frame.highlights[b.side]
       const strength = values?.[b.base] ?? values?.default ?? 0
+      if(heat)b.tint.setHex(frame.tensionColors?.[b.base] ?? 0xa4a7af)
       const { r, g, b: blue } = b.tint
-      const red = r * (.92 + .34 * strength),
-        green = g*1.14 + 0.105 * (1 - strength),
-        sky = blue*1.11 + 0.087 * (1 - strength)
+      const red = heat ? r : r * (.92 + .34 * strength),
+        green = heat ? g : g*1.14 + 0.105 * (1 - strength),
+        sky = heat ? blue : blue*1.11 + 0.087 * (1 - strength)
       for (let n = 0; n < b.indices.length; n++) {
         const a = b.ao[n]
         c.setXYZ(b.indices[n], red * a, green * a, sky * a)

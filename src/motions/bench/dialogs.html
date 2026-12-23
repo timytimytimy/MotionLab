@@ -25,3 +25,24 @@
         不计肢段自重、惯性、横向挤杠力、肌肉作用和胸部支撑。数值是杠铃重力相对关节中心产生的合外力矩大小，无法据此判断关节内部压力、损伤风险或肌肉发力。杠铃片仅为示意。
       </p>
     </dialog>
+    <dialog id="heatInfo">
+      <div class="row"><h2>肌肉主动张力</h2><div class="grow"></div><button id="heatClose" aria-label="关闭张力详情" data-i="close"></button></div>
+      <p id="heatCaption"></p>
+      <div class="heatOptions">
+        <label>稳定约束<select id="stability"><option value="0">关闭</option><option value="1">放宽 3°</option><option value="2" selected>模型默认</option><option value="3">收紧 3°</option></select></label>
+        <label>实验升降偏移<select id="heatShift"><option value="-5">−5°</option><option value="0">0°</option><option value="5">+5°</option></select></label>
+      </div>
+      <div class="heatDemo">
+        <b>胸小肌对照 · 40 kg · 周期 82%</b>
+        <div><button id="demoTen">后缩 10°</button><button id="demoZero">后缩 0°</button></div>
+      </div>
+      <p>对照按钮会载入对应姿态，恢复默认稳定约束和 −5° 实验偏移，单独显示胸小肌。点「全身」恢复杠铃和其他肌肉。</p>
+      <details><summary>数据范围与颜色含义</summary>
+        <p>OpenSim 右肩模型的准静态主动张力，单位 N。双侧对称时镜像显示。各区域按自身在数据集中的峰值着色，跨区域比较请看牛顿数。多束区域显示各束主动张力的标量和。未映射区域为灰色。没有可用解时数字和着色一起清除。</p>
+        <p>16–40 kg，当前后缩 ±10°，上回旋 4°，上提与耸肩均为 0°。实验升降偏移是 OpenSim 装配前的模型输入，独立于编辑器上提。默认几何可选三档偏移。其余组合仅覆盖 −5°。</p>
+        <p>可同调握距和开肘。也可在握距 76 cm、开肘 75° 下单独改腕背伸（联动 0–35°）、落点或底部抬高。其余采用默认值。部分组合、接近锁定或触胸时可能缺少解。</p>
+        <p>采样点之间按动作深度、当前后缩及相关参数插值。下放复用同深度推起解，忽略惯性和离心差异。编辑骨架与 OpenSim 骨架有几何差异。仅用于探索，不能据此推断肌电、疼痛或损伤。</p>
+      </details>
+      <p>点部位名可单看。展开肌束查看细分值。</p>
+      <div id="heatRows"></div>
+    </dialog>
