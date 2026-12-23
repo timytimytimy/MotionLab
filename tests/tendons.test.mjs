@@ -152,7 +152,8 @@ test('解剖原色独立于张力和焦点，差异模式保留冷灰和蓝色',
   const neutral=paint('difference',{})
   assert.ok(neutral[0]<neutral[2])
   assert.deepEqual(paint('missing',{}),neutral)
-  assert.notDeepEqual(paint('heat',{}),neutral)
+  assert.deepEqual(paint('heat',{}),natural)
+  assert.notDeepEqual(natural,neutral)
   assert.equal(paint('heat',{[name]:0xff0000})[2],0)
 })
 

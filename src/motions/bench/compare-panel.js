@@ -1,3 +1,4 @@
+import {supportsTension} from './tension.js'
 import {quickFields} from '../../core/descriptors.js'
 import {mainKeys,extraKeys,jointKeys,label,unit,value,difference,differenceColors,estimate,targets} from './comparison.js'
 import {makeChart} from './compare-chart.js'
@@ -182,11 +183,12 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     }
     if(!open)return
     const {heatLevel:level,heatShift:shift,strength}=heat.settings()
-    const opts={kg:analysis.kg,side:vis.arm,level,shift,strength,model,supported:pose.bodyId==='human-muscle-rig@1.0.0'}
+    const opts={kg:analysis.kg,side:vis.arm,level,shift,strength,model,supported:supportsTension(pose.bodyId)}
     const now={heat:result||{},torque:pose.moments[vis.arm]}
     const baseline=estimate(reference,pose.t,opts)
     const muscles=!!result
     $('#atlasKey').hidden=!atlas.checked
+    $('#muscleKey').hidden=pose.muscleView!=='heat'||!muscles
     $('#muscleCompare').hidden=tools.hidden=!muscles
     if(previous!==region.value){
       selected=vis.joint=null

@@ -1,7 +1,7 @@
 import {ratios,ratioForStrength,strengthForRatio} from './capacity.js'
 import {targets as muscleTargets} from './comparison.js'
 import {surfaceLayer} from './surface.js'
-import {regions,cellRegion,maxima,maxExtension,sample,bundleNames} from './tension.js'
+import {supportsTension,regions,cellRegion,maxima,maxExtension,sample,bundleNames} from './tension.js'
 
 import {heatTint} from '../../render/palette.js'
 export {heatTint}
@@ -140,7 +140,7 @@ export function makeHeat({$,draw,pause,paint,analysis,jump}){
     },
     update(p,pose){
       const kg=analysis.kg
-      const result=pose.bodyId==='human-muscle-rig@1.0.0'
+      const result=supportsTension(pose.bodyId)
         ? sample(p,pose,kg,+levels.value,+shift.value,strengthForRatio(+power.value))
         : {error:'此人体未采样'}
       latest={result,kg,t:pose.t}

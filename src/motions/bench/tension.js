@@ -3,6 +3,11 @@ import {readAtlas,solutionAt} from './strength-atlas.js'
 import {strengths,capacities,minimumRatio} from './capacity.js'
 import {depth} from './solver.js'
 
+// The two male releases have identical bind transforms, hand anchors and
+// segment dimensions. Other bodies need explicit validation before reuse.
+const sampledBodies=new Set(['human-muscle-rig@1.0.0','human-muscle-rig@1.1.0'])
+export const supportsTension=bodyId=>sampledBodies.has(bodyId)
+
 // An anatomical region can cover multiple bundles or multiple display meshes.
 // The colour represents the sum of active tensions for this region, per side.
 export const regions=[

@@ -334,7 +334,11 @@
 #focusRead{padding:6px 9px;margin-top:5px;background:#16191fec;border-radius:7px;width:fit-content;min-width:210px;font-size:13px;color:#ffbf9c}
 #heatTrack{margin-top:4px;background:#383b43;height:4px;border-radius:3px;overflow:hidden}
 #heatTrack i{display:block;height:100%;background:linear-gradient(90deg,#ffc181,#ff523d)}
-#heatScale i{background:linear-gradient(90deg,#f8baa3,#f3866a 6.25%,#e55241 25%,#cc2630 56.25%,#950020)}
+#muscleKey:not([hidden]){display:flex;align-items:center;gap:6px;margin:5px 0 2px;color:#abb1be;font-size:12px}
+#muscleKey i,#muscleKey b{height:8px;border-radius:5px}
+#muscleKey i{width:54px}
+#muscleKey b{margin-left:8px;width:14px;background:#d47b65}
+#muscleKey i,#heatScale i{background:linear-gradient(90deg,#f8baa3,#f3866a 6.25%,#e55241 25%,#cc2630 56.25%,#950020)}
 #heatPanel :is(#focusRead,#triLegend)[hidden]{display:none}
 @media(max-width:780px),(max-height:630px){
  #focusRead{padding:3px 6px;font-size:12px}

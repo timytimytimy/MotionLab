@@ -5,6 +5,7 @@ import {fiberUV, fiberSurface} from './fibers.js'
 import { canvasRenderer } from './canvas.js'
 import * as T from 'three'
 import meta from '../../assets/human-muscle-rig.json' with { type: 'json' }
+const muscleBase=0xd47b65, neutral=0xa4a7af
 const color = (x) => new T.Color(x)
 function applyFibers(geo, material, cells) {
   const {position,palette}=geo.attributes
@@ -308,8 +309,10 @@ export function anatomy(scene, asset, rig, {
       const strength = values?.[b.base] ?? values?.default ?? 0
       if(heat){
         const atlas=frame.muscleView==='atlas'
-        const fallback=frame.muscleView==='difference'||frame.muscleView==='missing'?0xa4a7af:0xaf8278
-        b.tint.setHex(atlas?0xd47b65:(frame.tensionColors?.[b.base]??fallback))
+        // Keep unmeasured tissue in anatomical colour. Grey still means
+        // missing or unchanged in comparison and unavailable frames.
+        const fallback=frame.muscleView==='difference'||frame.muscleView==='missing'?neutral:muscleBase
+        b.tint.setHex(atlas?muscleBase:(frame.tensionColors?.[b.base]??fallback))
         if(!atlas&&frame.focusMuscles?.includes(b.base))b.tint.multiplyScalar(1.13)
       }
       const { r, g, b: blue } = b.tint

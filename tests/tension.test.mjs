@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import bench from '../src/motions/bench/index.js'
-import {regions,sample,cellRegion,maxima} from '../src/motions/bench/tension.js'
+import {supportsTension,regions,sample,cellRegion,maxima} from '../src/motions/bench/tension.js'
 import {heatTint,colorsFor,minorDifference} from '../src/motions/bench/heat-panel.js'
 import {depth} from '../src/motions/bench/solver.js'
 import {decode,encode} from '../src/core/motion.js'
@@ -11,6 +11,20 @@ import meta from '../assets/human-muscle-rig.json' with {type:'json'}
 
 const model=bench.createModel()
 const result=(p,t,kg=40,level=2)=>sample(p,model.solve(p,t,{massKg:kg}),kg,level)
+test('卧推张力支持核对过的男性骨架，其他人体不套用旧表',()=>{
+  const p=bench.makePreset('optimal')
+  const frame=model.solve(p,.215,{massKg:100})
+  assert.equal(frame.bodyId,meta.name+'@'+meta.version)
+  assert.equal(meta.compatibility.skeletonSha256,'77fe0fd01d9eaac8ba2f59b14d4428666cad62f4aa0f67fb95bd8b10114644a0')
+  assert.ok(supportsTension(frame.bodyId))
+  assert.ok(supportsTension('human-muscle-rig@1.0.0'))
+  assert.ok(!supportsTension('other@1.1.0'))
+  assert.ok(!supportsTension('human-muscle-rig@2.0.0'))
+  const heat=sample(p,frame,100,2,-5,2.5)
+  assert.ok(heat.sums[0]>0)
+  assert.ok(Number.isInteger(colorsFor(heat).latissimus_dorsi))
+})
+
 test('每条肌束只汇总一次，每个可见区域有双侧网格',()=>{
   assert.equal(regions.length,22)
   assert.deepEqual(regions.flatMap(r=>r[1]).sort((a,b)=>a-b),Array.from({length:33},(_,i)=>i))

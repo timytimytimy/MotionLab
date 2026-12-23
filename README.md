@@ -26,7 +26,9 @@ npm test
 
 ## 肌肉外观与数据着色
 
-卧推在「完整」「局部」中默认显示主动张力。红色越深，越接近该区在样本中的峰值。灰棕色部位未估算，整帧无解时回到灰色。切换「图层 → 解剖原色」可在同一机位查看肌肉和腱膜，数值继续更新。开启「差异着色」会退出原色，红蓝表示相对基准增减，灰色表示持平或缺数据。
+卧推在「完整」「局部」中默认显示主动张力。红色越深，越接近该区在样本中的峰值。未估算区域保留暖棕色解剖原色，整帧无解时回到灰色。切换「图层 → 解剖原色」可在同一机位查看肌肉和腱膜，数值继续更新。开启「差异着色」会退出原色，红蓝表示相对基准增减，灰色表示持平或缺数据。
+
+v1.1.0 更新了男性模型的躯干网格和部分补面。升级人体时须同时替换 GLB、JSON 和署名文件，运行 `npm run body:extract`，检查骨架、关节轴、手掌锚点和人体尺寸。仅在确认与张力表兼容后，在卧推动作包的 `supportsTension` 中登记版本。当前两版男性骨架一致，沿用同一份 OpenSim 张力表。重建肌腱筛查结果用 `npm run audit:tendons -- docs/tendon-audit.csv`。
 
 动作包只向每帧传入 `muscleView`（`atlas`、`heat`、`missing`、`difference`）、`tensionColors` 和可选的 `focusMuscles`。改变外观不应改变姿势、张力求解或镜头。修改着色时同时检查以下几处。
 
@@ -176,7 +178,7 @@ src/render/fibers.js 在模型静止姿态上构建纤维坐标，使用程序�
 
 human-muscle-rig © 2026 Robin Neubauer, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Adapted from BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International (https://dbarchive.biosciencedbc.jp/en/bodyparts3d/).
 
-使用 [human-muscle-rig v1.0.0](https://github.com/robin38n/human-muscle-rig/releases/tag/v1.0.0) 的完整 GLB 与元数据。在运行时应用自定义颜色、分层、姿态及动画。保留 [原作者说明](assets/human-muscle-rig.NOTICE.md) 与 [Three.js MIT 许可](assets/THREE-LICENSE.txt)。分发衍生版本时保留署名和改动说明。
+使用 [human-muscle-rig v1.1.0](https://github.com/robin38n/human-muscle-rig/releases/tag/v1.1.0) 的完整 GLB 与元数据。在运行时应用自定义颜色、分层、姿态及动画。保留 [原作者说明](assets/human-muscle-rig.NOTICE.md) 与 [Three.js MIT 许可](assets/THREE-LICENSE.txt)。分发衍生版本时保留署名和改动说明。
 
 
 ### 前臂渲染的对照实验
