@@ -165,7 +165,7 @@ export function makeHeat({$,draw,pause,paint,analysis,jump}){
       const source=$('#heatSource')
       source.classList.toggle('empty',!!result.error)
       const method=result.mirrored?'同深度估算':result.interpolated?'插值':'采样'
-      source.textContent=result.error?(result.combination?'':'无张力数据 · ')+result.error:
+      source.textContent=result.error?(result.pending||result.failed?'':'无张力数据 · ')+result.error:
         'OpenSim '+method+' · '+limits[+levels.value]+'约束 · '+(+shift.value)+'° 偏移'
       if(result.lowerMm>0)source.textContent='臂长适配 · 求解杠高降低 '+(result.lowerMm<.05?'不足 0.1':result.lowerMm.toFixed(1))+' mm · '+method
       source.textContent+=' · 力量 '+power.value+'×'

@@ -1,3 +1,4 @@
+import {jointData} from './joint-atlas.js'
 import { makeComparison } from './compare-panel.js'
 import { ratioForStrength } from './capacity.js'
 import { makeHeat } from './heat-panel.js'
@@ -11,6 +12,7 @@ import { distance } from '../../core/frame.js'
 const sides=['l','r']
 
 export function mount({ equipment, signal, $, all, active, base, motion, draw, jump, edit, pause, createView=makeView, avatarFactory, body }) {
+  jointData.subscribe(draw,signal)
   const vis=Object.fromEntries(motion.display.objects.map(o=>[o.id,!!o.visible]))
   const groups=new Set([0,1,2])
   const headCover=$('#headCover')

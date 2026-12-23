@@ -1,4 +1,5 @@
 import {build} from 'esbuild'
+import {createHash} from 'node:crypto'
 import {readFileSync,writeFileSync,existsSync,readdirSync,mkdirSync,rmSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {validId,defineMotion} from './src/core/motion.js'
@@ -49,7 +50,20 @@ const registry=packages.map(({m,dir},i)=>{
     (has('editor.js')?',mount:mount'+i:'')+(has('equipment.js')?',equipment:gear'+i:'')+'}'
 })
 const contents=imports.join('\n')+'\nrun(['+registry.join(',')+'],'+JSON.stringify(defaultMotion)+')'
+// Offline builds remain self-contained. Hosted builds can request large
+// optional tables by content hash. No knowledge of a specific motion here.
+const assets=new Map()
+const hosted=process.argv.includes('--hosted')
+const externalTables={name:'motion-tables',setup(builder){
+  builder.onLoad({filter:/\.atlas\.json$/},({path})=>{
+    const bytes=readFileSync(path)
+    const name='atlas-'+createHash('sha256').update(bytes).digest('hex').slice(0,20)+'.json'
+    assets.set(name,bytes)
+    return {contents:JSON.stringify('./'+name),loader:'json'}
+  })
+}}
 const bundle=await build({
+  plugins:hosted?[externalTables]:[],
   stdin:{contents,resolveDir:process.cwd()},loader:{'.glb':'binary'},bundle:true,
   minify:true,write:false,format:'iife',target:'es2020',charset:'utf8',legalComments:'none'
 })
@@ -65,11 +79,13 @@ for(const {m} of packages){
     escape(m.name)+'</title><a href="'+url+'">'+escape(m.name)+'</a><script>location.replace("'+url+'")</script>')
 }
 mkdirSync('dist',{recursive:true})
+for(const [name,bytes] of assets)writeFileSync('dist/'+name,bytes)
 for(const [file,html] of outputs){
   writeFileSync('dist/'+file,html)
   console.log('Built dist/'+file)
 }
 for(const file of readdirSync('dist')){
+  if(/^atlas-[0-9a-f]{20}\.json$/.test(file)&&!assets.has(file))rmSync('dist/'+file)
   if(!outputs.has(file)&&/^[a-z][a-z0-9-]*\.html$/.test(file)&&
     read('dist/'+file).includes('<!-- motionlab-generated -->'))rmSync('dist/'+file)
 }

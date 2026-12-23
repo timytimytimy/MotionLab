@@ -1,3 +1,6 @@
+import {regions,total} from './regions.js'
+import {dimensions as dims,phases,retractions} from './grid-spec.js'
+import {jointData,jointRecord,jointPeaks} from './joint-atlas.js'
 import atlas from './heat.json' with {type:'json'}
 import {readAtlas,solutionAt} from './strength-atlas.js'
 import {strengths,capacities,minimumRatio} from './capacity.js'
@@ -8,48 +11,17 @@ import {depth} from './solver.js'
 const sampledBodies=new Set(['human-muscle-rig@1.0.0','human-muscle-rig@1.1.0'])
 export const supportsTension=bodyId=>sampledBodies.has(bodyId)
 
-// An anatomical region can cover multiple bundles or multiple display meshes.
-// The colour represents the sum of active tensions for this region, per side.
-export const regions=[
-  ['胸大肌 · 锁骨束',[17],['pectoralis_major_clavicular']],
-  ['胸大肌 · 胸肋部',[18,19],['pectoralis_major_sternocostal','pectoralis_major_abdominal']],
-  ['胸小肌',[23],['pectoralis_minor']],
-  ['三角肌 · 前束',[11],['deltoid_anterior']],
-  ['三角肌 · 中束',[13],['deltoid_lateral']],
-  ['三角肌 · 后束',[12],['deltoid_posterior']],
-  ['肱三头肌 · 长头',[30],['triceps_long']],
-  ['前锯肌',[4,5,6],['serratus_anterior']],
-  ['菱形肌',[7,8],['rhomboids']],
-  ['斜方肌 · 上部',[1,3],['trapezius_upper']],
-  ['斜方肌 · 中部',[0],['trapezius_middle']],
-  ['斜方肌 · 下部',[2],['trapezius_lower']],
-  ['肩胛提肌',[9],['levator_scapulae']],
-  ['冈上肌',[28,29],['supraspinatus']],
-  ['冈下肌',[21,22],['infraspinatus']],
-  ['肩胛下肌',[25,26,27],['subscapularis']],
-  ['小圆肌',[24],['teres_minor']],
-  ['大圆肌',[20],['teres_major']],
-  ['喙肱肌',[10],['coracobrachialis']],
-  ['背阔肌',[14,15,16],['latissimus_dorsi']],
-  ['肱二头肌 · 长头',[31],['biceps_brachii_long']],
-  ['肱二头肌 · 短头',[32],['biceps_brachii_short']],
-]
+export {regions,total} from './regions.js'
 export const bundleNames=atlas.labels
 export const cellRegion=Object.fromEntries(regions.flatMap(([,_,cells],i)=>cells.map(c=>[c,i])))
-export const total=(values,ids)=>ids.reduce((a,i)=>a+values[i],0)
-
-const phases=[51,62,66,72,78,82,86,90,93,96,98,100]
 const depths=phases.map(t=>depth(t/100))
 const angles=[-10,-7.5,-5,-2.5,0,2.5,5,7.5,10]
-const coarse=[-10,-5,0,5,10]
 const mass=[16,32,40,60,80,100,120]
 export const tensionMassSupported=kg=>kg>=mass[0]&&kg<=mass.at(-1)
-const grip=[46,48,60,68,76,84], flare=[35,55,65,75,80]
-const dims=[grip,flare,[0,19,35],[9,16,23],[0,7,15]]
 const lookup=new Map()
-export const maxima=regions.map(()=>0)
+export const maxima=jointPeaks.regions.slice()
 
-export let maxExtension=0
+export let maxExtension=jointPeaks.extension
 function unpack(){
   const raw=atob(atlas.data), size=atlas.stride
   if(size!==150)throw Error("张力表版本不匹配")
@@ -83,19 +55,69 @@ function bracket(values,x,keys=values){
   }
   return []
 }
-// Grip and flare share a grid. Each remaining axis has only a separate
-// sweep through the reference pose. Suggest a return path without changing p.
-function missingCombination(p){
-  const arm=[],extra=[]
-  if(p.grip!==76)arm.push('掌心握距')
-  if(p.r.flare!==75)arm.push('开肘偏好')
-  if(p.r.palm!==19)extra.push(['腕背伸','19°'])
-  if(p.touch!==9)extra.push(['基准落点','9 cm'])
-  if(p.stop!==0)extra.push(['底部抬高','0 cm'])
-  const names=arm.concat(extra.map(([label])=>label)).join('、')
-  const restore=extra.slice(arm.length?0:1).map(([label,value])=>label+' '+value)
-  return {combination:true,error:names+'的组合暂无张力数据。可恢复'+restore.join('、')+'。'}
+// A trajectory has 201 frames but only 12 sampled depths. Fold the static
+// slider weights once per depth and retraction. Keep the finer reference
+// column separate. Never average a strength bound or blend over a missing row.
+const plans=new Map()
+function columns(target,kg,level,shift,strength,mixed,original){
+  const id=[...target,kg,level,shift,strength,+mixed].join(',')
+  if(plans.has(id))return plans.get(id)
+  const axes=dims.map((xs,i)=>bracket(xs,target[i]))
+  axes.push([[shift+5,1]],bracket(mass,kg),[[level,1]])
+  if(axes.some(xs=>!xs.length))return {error:'超出采样范围'}
+  if(mixed){
+    const issue=jointData.prepare(axes[0],axes[1])
+    if(issue)return issue
+  }
+  const buckets=[[],[]]
+  function visit(coords,weight){
+    if(coords.length===axes.length){
+      const core=coords[0]===76&&coords[1]===75&&coords[2]===19&&coords[3]===9&&!coords[4]
+      buckets[+core].push({coords,weight,prefix:coords.join(',')+','})
+      return
+    }
+    for(const [value,w] of axes[coords.length])visit([...coords,value],weight*w)
+  }
+  visit([],1)
+  const groups=[]
+  for(const [i,items] of buckets.entries()){
+    if(!items.length)continue
+    const cache=new Map()
+    function get(t,r){
+      const index=t*100+r
+      if(cache.has(index))return cache.get(index)
+      const sum=new Float64Array(35)
+      const stats={sum,required:0,low:1,high:0,limited:false,complete:true}
+      const suffix=t+','+(r*2+20)
+      for(const {coords,weight,prefix} of items){
+        const key=prefix+suffix
+        const record=solved.get(key)??(mixed&&r%5===0?jointRecord([...coords,t],r):undefined)
+        if(record)stats.required=Math.max(stats.required,record.need)
+        else stats.complete=false
+        const point=solutionAt(record,strength)
+        if(point){
+          stats.low=Math.min(stats.low,point.peak/strength)
+          stats.high=Math.max(stats.high,point.peak/strength)
+        }
+        const row=original?lookup.get(key):point?.row
+        if(!row){
+          if(record&&record.need>strength){stats.limited=true;continue}
+          cache.set(index,null)
+          return null
+        }
+        for(let j=0;j<35;j++)sum[j]+=weight*row[j]
+      }
+      cache.set(index,stats)
+      return stats
+    }
+    groups.push({get,core:!!i,size:items.length})
+  }
+  // Current, baseline and recently edited plans. No raw data retained.
+  if(plans.size>=6)plans.delete(plans.keys().next().value)
+  plans.set(id,{groups})
+  return plans.get(id)
 }
+
 export function sample(p,pose,kg,level=2,shift=-5,strength=1){
   const a=p.r
   if(!(kg===100?capacities:strengths).includes(strength))return {error:'模型力量档位无效'}
@@ -107,58 +129,48 @@ export function sample(p,pose,kg,level=2,shift=-5,strength=1){
     return {error:'需用联动腕角 0–35°，基准 19°'}
   const other=Number(a.palm!==19)+Number(p.touch!==9)+Number(p.stop!==0)
   const arm=p.grip!==76||a.flare!==75
-  if(other>1||other&&arm)return missingCombination(p)
+  // Other loads are kept for regression against historical experiments.
+  const joint=kg===100 && level===2 && shift===-5
+  if(kg!==100&&(other>1||other&&arm))return {error:'多参数联合估算使用 100 kg 参考重量'}
   if((other||arm)&&shift!==-5)return {error:'扩展动作仅覆盖实验偏移 −5°'}
   const original=strength===1&&kg<=40
   if(!original&&(other||arm)&&level!==2)return {error:'该姿势的力量实验仅支持默认稳定约束'}
   const r=pose.r.retract
-  if(r< -10-1e-7||r>10+1e-7)return {error:'当前后缩超出 ±10°'}
+  if(r< -20-1e-7||r>10+1e-7)return {error:'当前后缩超出 −20° 至 10°'}
+  if(!joint&&r< -10-1e-7)return {error:'前伸超过 10° 需使用 100 kg、默认稳定约束和 −5° 偏移'}
   const target=[p.grip,a.flare,a.palm,p.touch,p.stop]
-  const axes=dims.map((xs,i)=>bracket(xs,target[i]))
-  axes.push([[shift+5,1]],bracket(mass,kg),[[level,1]],bracket(depths,pose.k,phases))
-  if(axes.some(xs=>!xs.length))return {error:'超出采样范围'}
-  const result=new Float64Array(33),coords=[]
+  const mixed=joint && (other>1||other&&arm||r< -10)
+  const plan=columns(target,kg,level,shift,strength,mixed,original)
+  if(plan.error)return plan
+  const times=bracket(depths,pose.k,phases)
+  if(!times.length)return {error:'超出采样范围'}
+  const result=new Float64Array(33)
   let hits=0,lowerMm=0,elbowNm=0,required=0,peakLow=1,peakHigh=0,complete=true,limited=false
-  function visit(i,weight){
-    if(i===axes.length){
-      // The reference column has denser retraction samples.
-      const core=coords[0]===76&&coords[1]===75&&coords[2]===19&&coords[3]===9&&!coords[4]
-      const rs=bracket(core?angles:coarse,r)
-      if(!rs.length)return false
-      for(const [v,w] of rs){
-        const key=coords.join(',')+','+(v*2+20)
-        const record=solved.get(key)
-        if(record)required=Math.max(required,record.need)
-        else complete=false
-        const solvedPoint=solutionAt(record,strength)
-        if(solvedPoint){
-          const activation=solvedPoint.peak/strength
-          peakLow=Math.min(peakLow,activation)
-          peakHigh=Math.max(peakHigh,activation)
-        }
-        const row=original?lookup.get(key):solvedPoint?.row
-        if(!row){
-          if(record&&record.need>strength){limited=true;continue}
-          return false
-        }
-        hits++
-        lowerMm+=weight*w*row[33]
-        elbowNm+=weight*w*row[34]
-        for(let j=0;j<33;j++)result[j]+=weight*w*row[j]
+  for(const {get,core,size} of plan.groups){
+    const rs=bracket(core&&r>=-10?angles:retractions,r)
+    if(!rs.length)return {error:'超出采样范围'}
+    for(const [t,u] of times)for(const [v,w] of rs){
+      const cell=get(t,v)
+      if(!cell){
+        if(joint)return {error:'当前帧或相邻采样点无法匹配求解骨架，张力留空',unreachable:true}
+        return {error:pose.k<depth(.90)+1e-6?'近锁定段无解':'该帧缺少可行解'}
       }
-      return true
+      required=Math.max(required,cell.required)
+      peakLow=Math.min(peakLow,cell.low)
+      peakHigh=Math.max(peakHigh,cell.high)
+      limited||=cell.limited
+      complete&&=cell.complete
+      hits+=size
+      lowerMm+=u*w*cell.sum[33]
+      elbowNm+=u*w*cell.sum[34]
+      for(let j=0;j<33;j++)result[j]+=u*w*cell.sum[j]
     }
-    for(const [value,w] of axes[i]){
-      coords.push(value)
-      if(!visit(i+1,weight*w))return false
-      coords.pop()
-    }
-    return true
   }
-  if(!visit(0,1))return {error:pose.k<depth(.90)+1e-6?'近锁定段无解':'该帧缺少可行解'}
   if(limited){
     const min=minimumRatio(required)
-    return {error:min?'本帧力量不足，请调至 '+min+'× 或更高':'本帧所需力量超过 2×',required,strength,limited}
+    const subject=hits>1?'相邻采样点':'本帧'
+    const error=subject+(min?'力量不足，估算需 '+min+'× 或更高':'所需力量超过 2×')
+    return {error,required,strength,limited}
   }
   const sums=regions.map(([,ids])=>total(result,ids))
   return {values:result,sums,lowerMm,elbowNm,strength,peaks:complete&&peakLow<=peakHigh?[peakLow,peakHigh]:null,required:complete?required:null,extensionNm:Math.max(0,-elbowNm),ratios:sums.map((v,i)=>maxima[i]>=.01?v/maxima[i]:0),

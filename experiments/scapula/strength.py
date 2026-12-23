@@ -40,7 +40,24 @@ def solve(frame,level,arms,external):
         if need>scale:break
         if entries and entries[-1][1]<=scale:continue
         variant=stronger(test,scale)
-        x=conic(variant,cone=cone)
+        try:
+            x=conic(variant,cone=cone)
+        except RuntimeError:
+            if not cone:
+                raise
+            # Re-express both sides of the same homogeneous GH cone in
+            # different units. Keep the residual threshold and replay the
+            # solution in the original units below.
+            effect,target,reaction,bias=variant.system
+            for factor in (10.,.1):
+                scaled=SimpleNamespace(**vars(variant))
+                scaled.system=(effect,target,reaction*factor,bias*factor)
+                try:
+                    x=conic(scaled,cone=True)
+                    break
+                except RuntimeError:
+                    if factor==.1:
+                        raise
         met=replay(variant,x,cone=cone)
         active=x[:33]*variant.active
         residual=np.linalg.norm((active+frame.passive)@arms+external)

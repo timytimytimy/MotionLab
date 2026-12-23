@@ -208,6 +208,10 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     range.style.setProperty('--v',100*(range.valueAsNumber-range.min)/(range.max-range.min)+'%')
     range.setAttribute('aria-valuetext',$('#scapValue').textContent)
     const issue=result?.error?'当前 · '+result.error:baseline.heat.error?'基准 · '+baseline.heat.error:''
+    const unitNote=$('#tensionUnit')
+    const approximate=!issue&&(result?.interpolated||baseline.heat.interpolated)
+    unitNote.textContent=approximate?'N · 插值估算':'N'
+    unitNote.title=approximate?'当前或基准使用邻近姿势插值。不同肌群误差不同，微小差值可能来自插值。':''
     const quality=$('#quality')
     $('#heatOnly').disabled=!!selected && $('#heatOnly').getAttribute('aria-pressed')!=='true'
     quality.hidden=!issue

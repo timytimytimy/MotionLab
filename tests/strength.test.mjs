@@ -47,7 +47,7 @@ test('重量插值保留当前力量，缺少网格或跨越力量边界不外�
   assert.ok(Math.abs(heat(90).sums[2]-(heat(80).sums[2]+heat(100).sums[2])/2)<.001)
   assert.ok(heat(121).error&&heat(15).error)
   assert.ok(estimate(p,.51,{...opts,strength:2,kg:90}).heat.error)
-  assert.ok(estimate({...p,grip:68,touch:12},.82,{...opts,strength:3}).heat.error)
+  assert.ok(estimate({...p,grip:68,touch:12},.82,{...opts,strength:3}).heat.sums.every(Number.isFinite))
   for(const key of ['wide','open','wrist','tucked','narrow']){
     const a=estimate(bench.makePreset(key),.82,{...opts,strength:2.5})
     assert.equal(a.heat.values?.length,33,key)

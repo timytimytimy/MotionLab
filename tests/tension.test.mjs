@@ -134,23 +134,3 @@ test('胸小肌按同一帧、同一重量和约束对照，允许出现相反�
     assert.notEqual(colorsFor(v).pectoralis_minor,colorsFor(result(bench.makePreset('still'),t)).pectoralis_minor)
   }
 })
-
-test('默认开肘 59° 全程可插值，组合缺测时指出冲突项，恢复后继续显示张力',()=>{
-  const p=bench.makePreset('optimal')
-  p.r.flare=p.l.flare=59
-  const at=t=>sample(p,model.solve(p,t,{massKg:100}),100,2,-5,2.5)
-  for(let i=0;i<=200;i++)assert.ok(at(i/200).interpolated)
-  p.touch=16
-  assert.match(at(.51).error,/开肘偏好、基准落点.*暂无张力数据.*基准落点 9 cm/)
-  assert.equal(p.touch,16)
-  p.touch=9
-  assert.ok(at(.51).sums)
-  p.grip=68
-  assert.ok(at(.51).sums)
-  p.r.palm=p.l.palm=20
-  p.stop=5
-  assert.match(at(.51).error,/掌心握距、开肘偏好、腕背伸、底部抬高.*腕背伸 19°、底部抬高 0 cm/)
-  p.grip=76
-  p.l.flare=p.r.flare=75
-  assert.match(at(.51).error,/腕背伸、底部抬高.*恢复底部抬高 0 cm/)
-})
