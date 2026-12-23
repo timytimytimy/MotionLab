@@ -12,13 +12,13 @@ import bench from '../src/motions/bench/index.js'
 
 // A shared layer must never have to know the list of installed packages.
 test('公共层不反向依赖任何动作包，骨架与力学层不依赖界面或材质',()=>{
-  for(const layer of ['core','human','biomechanics','render','presentation']){
+  for(const layer of ['core','kinematics','human','biomechanics','render','presentation']){
     const dir='src/'+layer
     for(const file of readdirSync(dir,{recursive:true}).filter(s=>s.endsWith('.js'))){
       const code=readFileSync(join(dir,file),'utf8')
       assert.doesNotMatch(code,/['"][^'"]*\/motions\//,file)
       if(layer!=='presentation')assert.doesNotMatch(code,/['"][^'"]*\/presentation\//,file)
-      if(['core','human','biomechanics'].includes(layer))
+      if(['core','kinematics','human','biomechanics'].includes(layer))
         assert.doesNotMatch(code,/\b(document|window)\.[A-Za-z_]|['"][^'"]*\/render\//,file)
     }
   }

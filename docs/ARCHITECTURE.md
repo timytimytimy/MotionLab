@@ -14,6 +14,7 @@ npm test
 
 | 负责方向 | 主目录 | 对外提供 | 建议先跑的测试 |
 | --- | --- | --- | --- |
+| 运动学约束 | [kinematics](../src/kinematics) | 固定长度、方向偏好与可达性检查，不读取动作名或骨骼名 | shoulder、architecture |
 | 人体模型 | [human](../src/human) 和 [assets](../assets) | 骨骼层级、关节轴、骨长和人体尺寸。模型尺寸以米计 | frames、scale |
 | 生物力学 | [biomechanics](../src/biomechanics) | 外力矩、双侧峰值采样和通用参数搜索。动作特有的约束、采样数据保留在包内 | moments、search、strength |
 | 动作开发 | [motions](../src/motions) 下自己的目录 | 可调字段、预设、运动学与指标计算、展示配置、器械适配 | packages、architecture 和该动作的数值测试 |
@@ -79,3 +80,31 @@ node --test tests/fibers.test.mjs tests/surface.test.mjs tests/frames.test.mjs
 - 提交说明写清改了哪些目录、如何复现、检查结果和已知限制。更换第三方模型或素材时保留授权、署名和改动说明。
 
 继续阅读 [接口与姿态帧](../MOTION_PACKAGE.md) 以及 [动作包构建与调优流程](../MotionLab-Build-and-Tuning.md)。
+
+## C7 肩带求解与 C8 扩展
+
+C7 先实现卧推需要的肩带闭合。各层的责任如下。
+
+1. [卧推动作包](../src/motions/bench/solver.js)决定后缩随深度的变化、推起额外上提、杠铃轨迹和握点。每侧先调用肩带的 `target` 得到盂肱关节中心 GH，再按真实握点求肘腕位置。最后把肘点和跟随权重交给 `solve`，求出锁骨和肩胛骨姿态，再设置上臂的世界方向。快路径只需要 GH 和手臂几何。两条路径使用相同的 GH。
+2. [人体层](../src/human/shoulder.js)定义胸锁点 SC、肩锁点 AC 和 GH。AC 来自人体绑定姿势的配对标志点。移植骨架时要标定左右 AC、骨轴和坐标变换。肩胛与锁骨共用胸廓父节点。上臂是肩胛的子节点。参考表取自右肩，镜像时分别处理位移和轴向量。基础上提 0°、上回旋 4° 时保留原 GH 路径，其他姿势叠加同一后缩量下 OpenSim 导出的相对位移。
+3. [通用约束](../src/kinematics/closure.js)固定两段长度，在以 SC 和 GH 为球心的交圆上选择最接近期望 AC 的点。骨段不可达或分支不明时报告错误。锁骨绕 SC 做最短旋转，肩胛绕 GH 修正朝向并回算原点。上臂方向只影响可行姿态选择，不反向改变 GH 和握点。后缩变化幅度为零时跟随项关闭，单独设置的耸肩仍可生效。
+4. [显示层](../src/render/binding.js)读取姿态帧中的局部位移和旋转。完整帧的 `frame.l.girdle` 与 `frame.r.girdle` 提供世界坐标 `ac`（米）、`closureError`（米）、`clavicleElevation`、`clavicleProtraction`（相对绑定姿势的角度差，度）和 `priorAdjustment`（最终肩胛旋转偏离参考的角度，度）。图例显示 AC 相对当前方案起点的直线位移，不累计行程。
+
+**模型边界**　OpenSim 装配时强制匹配后缩，上提和上回旋用作初值。上臂跟随权重上限 0.08 和关节盂参考方向属于工程假设。尚未拟合真人卧推节律、求解锁骨轴向扭转或施加肩胛与胸廓的接触约束。连接误差只衡量模型内的配对点。已有主动张力表未按新姿态重算，超范围继续显示缺失。
+
+**C8 后续**　可将新身体区域的标志点、局部轴和姿态参考放在人体层，动作包只指定任务、接触阶段和偏好。例如深蹲需要脚底支撑和杠位，硬拉还需要离地阶段与双手握杠。共用几何约束和残差检查，多个接触同时耦合时再引入全身求解器。C7 没有实现全身平衡或动力学。
+
+### 复现与回归
+
+日常构建直接打包 `src/human/girdle.json`，无需 Python 服务。重建时使用与 [肩部实验](../experiments/scapula/run.py) 相同的上游目录和 Python 环境。脚本校验模型版本，参考上提偏移为 −5°，按后缩、上提、上回旋依次存储 10 × 8 × 11 个样本。每行前三项为 GH 相对位移（米），后三项为肩胛相对旋转向量（弧度）。
+
+```sh
+python experiments/scapula/girdle.py "$UPSTREAM" src/human/girdle.json
+python experiments/scapula/girdle.py "$UPSTREAM" --check
+node --test tests/shoulder.test.mjs
+npm test
+npm run build
+```
+
+- `--check` 用 20 个网格单元内部的非采样点比较前端采样函数与 OpenSim 直接装配。回归阈值为 0.25 mm 和 0.1°，只检查参考表插值。
+- 每个预设抽取 401 帧，在两块骨骼上独立读取 AC，检查左右闭合、骨长、握点、帧间连续性和快路径一致性。另测改变握距和开肘的响应、单侧编辑、随机跳帧和固定方案。

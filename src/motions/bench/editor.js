@@ -19,7 +19,7 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
   let mode='muscles', cam='iso', study=null, previous=null
   const model=motion.createModel(body)
   const scene=createView($('canvas'),()=>active('[data-cam]',()=>false),avatarFactory,{equipment})
-  let pathKey,elbows
+  let pathKey,elbows,priorMode,startKey,startPose
   const analysis=makeAnalysis(model,vis,base,draw,jump)
   const heat=makeHeat({$,draw,pause,paint,analysis,jump})
   const direct=directEdit({signal,$,motion,model,scene,vis,pause,draw})
@@ -77,7 +77,8 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
       if(linkState.only)$('#connectiveOptions').hidden=true
     }
     $('#legend').hidden=muscular
-    $('#legend').innerHTML='<span><i style="--dot:#ff762d"></i>肩胛骨</span>'
+    $('#legend').innerHTML='<span><i style="--dot:#29cec1"></i>锁骨</span><span><i style="--dot:#ff762d"></i>肩胛骨</span>'
+    if(cam==='girdle')$('#legend').insertAdjacentHTML('beforeend','<span id="acTravel"></span>')
     active('[data-mode]', (b) => b.dataset.mode === mode)
     active('[data-study]', (b) => mode==='focus' && b.dataset.study===study)
     $('#studyTabs').hidden = cam !== 'back' || !muscular
@@ -112,7 +113,19 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
       pathKey=JSON.stringify(p)
       elbows=model.elbowPath(p)
     }
+    const showTravel=cam==='girdle'&&mode==='bones'
+    if(showTravel){
+      const key=JSON.stringify(p)
+      if(startKey!==key){
+        startPose=model.solve(p,0)
+        startKey=key
+      }
+    }
     const pose = model.solve(p,t,{massKg:analysis.kg})
+    if(showTravel){
+      const mm=s=> (1000*Math.hypot(...pose[s].girdle.ac.map((v,i)=>v-startPose[s].girdle.ac[i]))).toFixed(1)
+      $('#acTravel').textContent='锁骨外端距起点 · 左 '+mm('l')+' / 右 '+mm('r')+' mm'
+    }
     const result=mode==='bones'?null:heat.update(p,pose)
     comparison.update(p,pose,result)
     direct.frame(pose)
@@ -128,6 +141,7 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
   for(const btn of all('[data-follow]'))btn.onclick=()=>edit(p=>{ p.follow=btn.dataset.follow==='yes' })
   for (const el of all('[data-mode]'))
     el.onclick = () => {
+      priorMode=null
       mode = el.dataset.mode
       study=null
       heat.endSolo()
@@ -170,6 +184,13 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
     if (!e.target.closest('#layerPanel,#layers')) $('#layerPanel').hidden = true
   },{signal})
   function chooseCamera(id) {
+    if(id==='girdle'){
+      if(cam!=='girdle')priorMode=mode
+      mode='bones'
+    }else if(priorMode){
+      if(mode==='bones')mode=priorMode
+      priorMode=null
+    }
     if (id === 'back') {
       if (!previous) previous = { bench: vis.bench, bar: vis.bar }
       vis.bench = false
@@ -202,7 +223,7 @@ export function mount({ equipment, signal, $, all, active, base, motion, draw, j
     onSide(side){if(side!=='both')vis.arm=side},
     focus(key,t){if(key==='shrug'&&(t<=.56||t>=.98))return .78},
     ready:comparison.ready,
-    reset(){bridges.value="on";tendons.checked=tendons.defaultChecked;connective.checked=connective.defaultChecked;comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;mode='muscles';chooseCamera('iso')},
+    reset(){bridges.value="on";tendons.checked=tendons.defaultChecked;connective.checked=connective.defaultChecked;comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;priorMode=null;mode='muscles';chooseCamera('iso')},
     extras(){
       const {strength,...options}=heat.settings()
       return {massKg:analysis.kg,strengthRatio:ratioForStrength(strength),...options}

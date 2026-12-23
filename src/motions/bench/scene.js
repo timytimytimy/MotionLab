@@ -14,7 +14,7 @@ export const cameras=Object.fromEntries(display.cameras.map(c=>[c.id,c.pose]))
 export function makeView(canvas, onCamera, avatarFactory=createAvatar,{equipment=createEquipment}={}) {
   const {scene,cam,renderer}=createStage(canvas)
   const avatar = avatarFactory(scene, {categories,groupFor,studyColor,
-      boneTint:(base,mode)=>base==='scapula'&&mode==='bones'?'#ff762d':null}),
+      boneTint:(base,mode)=>mode==='bones'?({scapula:'#ff762d',clavicle:'#29cec1'}[base]??null):null}),
     gear = equipment(scene)
   // Draw the moment arm from the selected joint to the vertical load line.
   const lever = new T.Group()

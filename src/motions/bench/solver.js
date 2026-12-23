@@ -3,12 +3,12 @@ export { parseGLB }
 import { calibrate, wristConfig, maxHeight, linkage } from './wrist.js'
 // SI units, +X anatomical left, +Y up, +Z feet. Joint axes live in the rig bind frame.
 import { Vector3, Quaternion, Matrix4 } from 'three'
+import {createShoulder} from '../../human/shoulder.js'
 import {bodyProfile} from '../../human/body.js'
 export const V = (...p) => new Vector3(...p),
   Q = () => new Quaternion(),
   rad = Math.PI / 180
-const rot = (axis, deg) => Q().setFromAxisAngle(axis, deg * rad),
-  world = (b) => b.getWorldPosition(V())
+const rot = (axis, deg) => Q().setFromAxisAngle(axis, deg * rad)
 const delta = (a, b) => b.clone().sub(a),
   orientation = (b) => b.getWorldQuaternion(Q())
 export const sides = ['l', 'r'],
@@ -123,25 +123,19 @@ export function createRig(source) {
     )
     setWorld(foot, rot(V(0, 1, 0), s * 16))
     for (const n of ['thigh', 'shin']) ease(joint, bones, n, side)
-    const scap = get('scapula'),
-      upper = get('upper_arm'),
+    const upper = get('upper_arm'),
       fore = get('forearm'),
       radius = get('radius'),
-      hand = get('hand'),
-      clav = get('clavicle')
+      hand = get('hand')
     const lower = radius.position.clone().add(hand.position)
     const handQ = rot(V(0, 0, 1), 180 - s * 12)
     const gripOffset = V(
       ...body.palms[side],
     ).applyQuaternion(handQ)
-    const restTip = V(s * 0.14349, 1.345919, 0.066715)
-    const scapTip = restTip.clone().sub(V(...joint[scap.name].position)),
-      clavTip = restTip.clone().sub(V(...joint[clav.name].position))
     arms.push({
       s,
       side,
-      scap,
-      clav,
+      girdle:createShoulder({side,bones,body}),
       upper,
       fore,
       radius,
@@ -151,34 +145,19 @@ export function createRig(source) {
       gripOffset,
       calibration:calibrate(handQ,gripOffset,get('middle_01').position),
       restQ:handQ.clone(),work:{},
-      scapTip,
-      clavTip,
       a: fore.position.length(),
       b: lower.length(),
       hinge: V(...joint[fore.name].dof.flexion),
     })
   }
   function shoulder(a, p, k, t = 0) {
-    const { scap, clav, upper, scapTip, clavTip } = a,
-      axes = joint[scap.name].dof
     // Extra elevation is confined to the push. It returns to baseline at lockout.
     const raise =
       t <= 0.56 || t >= 1 ? 0 : Math.sin((Math.PI * (t - 0.56)) / 0.44) ** 2
     a.lift = Math.min(25, p.lift + (p.shrug ?? 0) * raise)
     a.retraction = p.retract - p.travel * (1 - k)
-    scap.quaternion
-      .copy(rot(V(...axes.protraction), -a.retraction))
-      .multiply(rot(V(...axes.elevation), a.lift))
-      .multiply(rot(V(...axes.upward), p.up))
-    const tip = scapTip
-      .clone()
-      .applyQuaternion(scap.quaternion)
-      .add(scap.position)
-    clav.quaternion.setFromUnitVectors(
-      clavTip.clone().normalize(),
-      tip.sub(clav.position).normalize(),
-    )
-    a.S = world(upper)
+    a.target=a.girdle.target({retract:a.retraction,lift:a.lift,up:p.up})
+    a.S=a.target.world
   }
   // A counterfactual strategy: hold the average fore-aft location of both
   // wrist centres at the bottom. Both hands must share the same bar position.
@@ -248,6 +227,10 @@ export function createRig(source) {
       const u = delta(S, E),
         v = delta(E, W),
         h = u.clone().cross(v).normalize()
+      // Travel=0 pins the shoulder strategy. Otherwise allow a small,
+      // bounded arm-direction preference within the AC closure manifold.
+      const tracking=.08*Math.min(1,p[side].travel/6)
+      const girdle=a.girdle.solve(a.target,E,tracking)
       setWorld(upper, align(fore.position, hinge, u, h))
       setWorld(fore, align(lower, hinge, v, h))
       // Distribute pronation through the radius without moving the wrist endpoint.
@@ -267,6 +250,7 @@ export function createRig(source) {
         E,
         W,
         G,
+        girdle,
         retract: a.retraction,
         lift: a.lift,
         up: p[side].up,
