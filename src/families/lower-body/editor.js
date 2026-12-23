@@ -4,6 +4,7 @@ import {Color,Vector3} from 'three'
 
 export function mount(ctx){
  const {$,all,motion,body,avatarFactory,equipment,base,active,draw,jump,createView=standardView}=ctx
+ $('#strategyNote').textContent=motion.display.strategyNote
  const model=motion.createModel(body),d=motion.display,metrics=d.metrics
  const view=createView($('canvas'),()=>{cam=null;active('[data-cam]',()=>false)},avatarFactory,{display:d,equipment})
  const vis={line:true,bar:true}
@@ -85,7 +86,8 @@ export function mount(ctx){
    const path=points=>points.map(({x,y},i)=>(i?'L':'M')+x+' '+y).join(' ')
    const pts=labels.map(k=>at(c.points[k]))
    const bar=at(frame.equipment.bar.position)
-   $('#legAxis').setAttribute('d',path([bar,...pts]))
+   const chain=frame.shoulders?[bar,at(frame.shoulders[side]),...pts]:[bar,...pts]
+   $('#legAxis').setAttribute('d',path(chain))
    const joint=selectedKey(),ix=labels.indexOf(joint)
    const lines=[]
    labels.forEach((k,i)=>{

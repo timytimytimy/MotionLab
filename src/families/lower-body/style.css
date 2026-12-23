@@ -1,4 +1,4 @@
-body[data-motion=squat] aside{width:clamp(332px,27vw,402px)}
+body[data-motion] aside{width:clamp(332px,27vw,402px)}
 #presetHint{font-size:12px;line-height:1.55;color:#aab1bf;margin:8px 0}
 #balanceBlock{padding:14px;background:#20242a;border:1px solid #373b44;border-radius:12px;margin:14px 0}
 aside small{color:#a6aebc;font-size:12px}
@@ -22,15 +22,15 @@ aside small{color:#a6aebc;font-size:12px}
 #graphValue{white-space:nowrap}
 #compare{background:#1b1e23de}
 #compare.active{color:#ff9159}
-#poseFields .field:first-child{display:flex;align-items:center;justify-content:space-between}
+#poseFields .field:has(.fieldChoice){display:flex;align-items:center;justify-content:space-between}
 #rack{width:56%}
-#poseFields .field:first-child label{margin:0}
+#poseFields .field:has(.fieldChoice) label{margin:0}
 @media(min-width:781px) and (max-width:1120px){
  .graphTitle{gap:6px}.graphTitle .seriesKey{display:none}
  #foldGraph b{display:none}.stagefoot{gap:5px}.stagefoot button{padding-inline:7px}
 }
 @media(max-width:780px){
- body[data-motion=squat] aside{width:100%}
+ body[data-motion] aside{width:100%}
  .stagefoot{bottom:7px;gap:4px;inset-inline:7px}
  .stagefoot button,#plumb,#gear{font-size:12px;padding-inline:5px;height:27px}
  .graphTitle{gap:6px;flex-wrap:nowrap}

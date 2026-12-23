@@ -23,11 +23,17 @@ const [head,body]=page.split('<body>')
 const template=body.split('<script>')[0].replace('THREE_LICENSE',()=>escape(read('assets/THREE-LICENSE.txt')))
 const imports=["import {run} from './src/presentation/runtime.js'"]
 const registry=packages.map(({m,dir},i)=>{
-  const has=file=>existsSync(dir+'/'+file)
-  const optional=file=>has(file)?read(dir+'/'+file):''
+  const layout=m.display?.layout
+  if(layout && !validId(layout))throw Error('无效公共布局 '+layout)
+  const locate=file=>{
+    const local=dir+'/'+file,shared='src/families/'+layout+'/'+file
+    return existsSync(local)?local:layout&&existsSync(shared)?shared:null
+  }
+  const has=file=>!!locate(file)
+  const optional=file=>has(file)?read(locate(file)):''
   imports.push("import motion"+i+" from './"+dir+"/index.js'")
-  if(has('editor.js'))imports.push("import {mount as mount"+i+"} from './"+dir+"/editor.js'")
-  if(has('equipment.js'))imports.push("import {createEquipment as gear"+i+"} from './"+dir+"/equipment.js'")
+  if(has('editor.js'))imports.push("import {mount as mount"+i+"} from './"+locate('editor.js')+"'")
+  if(has('equipment.js'))imports.push("import {createEquipment as gear"+i+"} from './"+locate('equipment.js')+"'")
   const menu=packages.length===1?'<strong>'+escape(m.name)+'</strong>':
     '<select id="motionMenu" aria-label="切换动作">'+packages.map(({m:item})=>
       '<option value="'+item.id+'"'+(item.id===m.id?' selected':'')+'>'+escape(item.name)+'</option>'

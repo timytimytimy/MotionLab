@@ -1,0 +1,42 @@
+import {defineMotion} from '../../core/motion.js'
+import {lowerBodyDisplay} from '../lower-body/display.js'
+import {createPullModel} from './model.js'
+import {duration} from './geometry.js'
+
+export function definePull({id,name,icon,order,normal,ranges,presets}){
+ const field=(group,key,label,unit,hint)=>{
+  const [min,max]=ranges[key]
+  return {group,key,label,unit,min,max,hint,step:1,scope:'global'}
+ }
+ const fields=[
+  field('pose','hip','起拉髋高',' cm','离地瞬间髋关节中心距地面的高度'),
+  field('pose','distance','起拉杠距',' cm','杠心在双踝中点前方的水平距离'),
+  field('feet','stance','站距',' cm','双踝中心之间的距离'),
+  field('feet','toe','脚尖外展','°','两脚分别向外旋转的角度'),
+  field('load','grip','握距',' cm','两手握点间距，双正握'),
+  field('load','shift','起拉横移',' cm','杠铃和骨盆的横移量，锁定时回到中心')
+ ]
+ const choices={...presets,custom:{name:'自定义方案',hint:'拖动滑块查看联动，按 B 对比本动作的默认姿势。'}}
+ function validate({parameters:p}){
+  const clean={}
+  for(const {key,label,min,max} of fields){
+   const n=p?.[key]
+   if(!Number.isInteger(n)||n<min||n>max)throw Error(name+'参数无效 · '+label)
+   clean[key]=n
+  }
+  return clean
+ }
+ const display=lowerBodyDisplay('杠心从 22.5 cm 起拉。仅模拟离地后的静载，未计地面对杠铃片的支撑。')
+ display.metrics=[...display.metrics].sort((a,b)=>Number(b.id==='hip')-Number(a.id==='hip'))
+ return defineMotion({
+  apiVersion:1,id,name,version:'motionlab.'+id+'/1',duration,start:0,
+  navigation:{icon,order},display,fields,
+  phases:[{name:'起拉',end:.22,target:0},{name:'伸髋',end:.46,target:.31},
+   {name:'锁定',end:.54,target:.5,keyframe:true},{name:'下放',end:1,target:.77}],
+  initial:'standard',menu:[{ids:Object.keys(choices)}],presets:choices,
+  makePreset(key,custom){
+   return validate({parameters:key==='custom'&&custom?custom:{...normal,...choices[key].set}})
+  },
+  createModel:source=>createPullModel(id,source),validate
+ })
+}

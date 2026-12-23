@@ -6,7 +6,7 @@ export function createEquipment(scene){
  const grid=new T.GridHelper(12,60,0x667180,0x596271)
  grid.material.transparent=true;grid.material.opacity=.075
  grid.position.y=-.011
- const platform=add(scene,new T.BoxGeometry(1.65,.032,.88),standard(0x282e37,.02,.8),0,-.021,.035)
+ const platform=add(scene,new T.BoxGeometry(1.95,.032,.88),standard(0x282e37,.02,.8),0,-.021,.035)
  const pads=[1,-1].map(s=>{
   const pad=new T.Group()
   add(pad,new T.BoxGeometry(.115,.006,.275),standard(0x101419),0,-.001,.05)

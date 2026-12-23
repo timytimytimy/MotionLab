@@ -1,0 +1,51 @@
+import {Quaternion} from 'three'
+import {bodyProfile} from '../../human/body.js'
+import {createSkeleton} from '../../human/skeleton.js'
+import {captureFrame} from '../../core/frame.js'
+import {createSimulation} from '../../simulation/kernel.js'
+import {barSize} from '../../biomechanics/barbell.js'
+import {bend} from '../../kinematics/two-link.js'
+import {sides,lateral,position as V,measures,massKg} from '../lower-body/support.js'
+import {poseLowerBody,poseArm} from '../lower-body/rig.js'
+import {geometry,duration} from './geometry.js'
+
+export function createPullModel(id,source){
+ const body=bodyProfile(source),rig={...createSkeleton(body),body}
+ const {bones,root}=rig
+ const center=bones.thigh_l.getWorldPosition(V()).lerp(bones.thigh_r.getWorldPosition(V()),.5)
+ const palms={}
+ for(const side of sides){
+  palms[side]=new Quaternion().setFromAxisAngle(V(1,0,0),-.31)
+    .multiply(new Quaternion().setFromAxisAngle(V(0,1,0),Math.PI))
+    .multiply(new Quaternion().setFromAxisAngle(V(0,0,1),-lateral(side)*.23))
+ }
+ const dimensions={...body.dimensions,halfHip:bones.thigh_l.getWorldPosition(V()).x,
+   shoulder:bones.upper_arm_l.getWorldPosition(V()).sub(center),
+   palm:V(...body.palms.l).applyQuaternion(palms.l)}
+ for(const [name,rot] of Object.entries(body.fingers))bones[name].quaternion.fromArray(rot).normalize()
+ const project=(p,t)=>geometry(p,t,dimensions)
+ function pose(p,t){
+  const g=project(p,t)
+  poseLowerBody(rig,center,g)
+  const shoulders={}
+  for(const side of sides){
+   const s=lateral(side),palm=palms[side]
+   const S=bones['upper_arm_'+side].getWorldPosition(V())
+   const W=g.bar.clone().add(V(s*p.grip/200,0,0)).sub(V(...body.palms[side]).applyQuaternion(palm))
+   const E=bend(S,W,dimensions.upper,dimensions.lower,S.clone().add(V(s*.25,0,-1)))
+   poseArm(rig,side,S,E,W,palm)
+   shoulders[side]=S.toArray()
+  }
+  root.updateMatrixWorld(true)
+  const frame=captureFrame(rig,id,t)
+  frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg}
+  frame.support=g.loads
+  frame.shoulders=shoulders
+  frame.metrics=measures(g)
+  frame.stance=p.stance
+  frame.toe=g.toe
+  return frame
+ }
+ const simulation=createSimulation({duration,pose,loads:frame=>frame.support})
+ return {...simulation,dimensions,measure:(p,t)=>measures(project(p,t)),geometry:project}
+}
