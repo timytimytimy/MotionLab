@@ -19,7 +19,9 @@ for (motion,key,name),rows in groupby(map(json.loads,open(sys.argv[1])),lambda r
     m=cache[full,key]; d=mj.MjData(m)
     if full: assert abs(sum(m.body_mass[1:-2])-rows[0]['kg'])<1e-8
     pos=np.array([[p['pos'] for p in r['parts']] for r in rows])
-    acc=np.diff(pos,n=2,axis=0)*(60/(4 if full else 3))**2
+    time=np.array([r.get('seconds',i*(4 if full else 3)/60) for i,r in enumerate(rows)])
+    assert np.ptp(np.diff(time))<1e-9
+    acc=np.diff(pos,n=2,axis=0)/(time[1]-time[0])**2
     acc=np.pad(acc,((1,1),(0,0),(0,0)),mode='edge')
     count=stats.setdefault(motion,[0,0,0,0,0,0])
     for i,r in enumerate(rows):

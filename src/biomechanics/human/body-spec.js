@@ -1,4 +1,4 @@
-import {elbowCapacity} from './physical.js'
+import {elbowCapacity,longHeadRadius} from './physical.js'
 import {bodyProfile as mass} from './mass.js'
 import tendonData from './leg/tendons.json' with {type:'json'}
 import atlas from './leg/physiology.json' with {type:'json'}
@@ -30,7 +30,7 @@ const shoulder=[
  ['latissimus_dorsi','背阔肌',2000,-.12,-.22,-.07,.065],
  ['teres_major','大圆肌',900,-.06,-.07,-.06,.057],
  ['biceps_brachii_long','肱二头肌长头',elbowCapacity.biceps_brachii_long,0,.023,.025,.07,.04],
- ['triceps_long','肱三头肌长头',elbowCapacity.triceps_long,0,-.03,-.026,.09,-.022],
+ ['triceps_long','肱三头肌长头',elbowCapacity.triceps_long,0,-.03,-.026,.09,-longHeadRadius],
 ]
 export const anatomy=Object.freeze({
  id:'studio-reference/1',mass,radii,shoulder,tendons:tendonData.paths,

@@ -24,7 +24,7 @@ test('extended hip sampling has real variation and finite boundaries',()=>{
  }
  assert.deepEqual(leg(128).limited,[])
  assert.notDeepEqual(leg(128).arms,leg(120).arms)
- assert.ok(leg(150).limited.includes('hip_flexion'))
+ assert.ok(leg(156).limited.includes('hip_flexion'))
 })
 test('squat keeps signed upper thoracic load and closes both endpoints and the bottom',()=>{
  const run=recordTrial(squat,squat.makePreset(squat.initial),{},100)

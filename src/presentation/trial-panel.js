@@ -28,7 +28,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  const full=descriptor(motion).scope==='body-bar'
  const host=document.createElement('details')
  host.id='personal'
- host.innerHTML=`<summary>个体与轨迹 <small>M1 · 统一逆分析</small></summary>
+ host.innerHTML=`<summary>个体与轨迹 <small>M2 · 路径与逆分析</small></summary>
  <p>五个动作共用人体档案。按本面板负重与能力求解，力量固定。外部旧版面板仅供示范对照。</p>
  <div class="bodyGrid">${Object.entries(labels).map(([k,label])=>`<label>${label}<input type="number" step="any" name="${k}"></label>`).join('')}</div>
  <p data-measure></p><div class="trialActions"><button class="solid" data-run>按当前动作计算</button><button data-default>参考体型</button>
@@ -126,7 +126,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
    const partial=rows.filter(f=>f.simulation.motor?.unmet>.1).length
    const limited=rows.filter(f=>['l','r'].some(s=>f.simulation.motor?.[s]?.limited?.length)).length
    const count=code=>rows.filter(f=>f.issues.some(x=>x.code===code)).length
-   status.textContent=(imported?'导入':'生成')+' '+rows.length+' 帧 · 接触或平衡失败 '+errors+' · 募集缺口 '+partial+' 帧 · 路径超界 '+limited+' 帧 · 握力超限 '+count('grip-limit')+' 帧 · 实验编号 '+data[0].run
+   status.textContent=(imported?'导入':'生成')+' '+rows.length+' 帧'+(!imported&&source.timing?' · 支撑约束调整时长 '+source.timing.seconds.toFixed(2)+' → '+source.frames.at(-1).seconds.toFixed(2)+' 秒':'')+' · 接触或平衡失败 '+errors+' · 募集缺口 '+partial+' 帧 · 路径超界 '+limited+' 帧 · 握力超限 '+count('grip-limit')+' 帧 · 实验编号 '+data[0].run
    exit.hidden=false
    draw()
   }catch(e){if(!stop()){clear();status.textContent=e.message;draw()}}
@@ -175,13 +175,15 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   const labels={'history-interrupted':'历史曾中断，后续疲劳仅供参考','grip-limit':'单手需求超限','couple-limit':'握杠力偶超限','activation-floor':'最低激活无法达到','v1-controls-unknown':'旧版轨迹未记录能力限制','scaling-range':'体型超出验证范围','path-domain':'路径超界'}
   const warning=f.issues.filter(x=>labels[x.code]).map(x=>labels[x.code]+(x.value==null?'':' '+fmt(x.value)+' / '+fmt(x.bound)+' '+x.unit))
   const peakHand=Math.max(0,...(inv.grip?.contacts??[]).filter(c=>c.id.startsWith('hand-')).map(c=>Math.hypot(...c.forceN)))
-  const warn=[f.outputs.tension==='experimental'?'实验估算':'仅供诊断 · 不报告完整反力',...new Set(warning),
-   full?'单手需求峰值 '+fmt(peakHand)+' / '+fmt(f.personal.profile.gripN)+' N':'局部屈肘 · 前臂与手',
+  const warn=[f.provenance.migrated?'V69 输入已按 M2 重算':'',
+   inv.redistributed?(inv.redistributed==='hands'?'掌面':'足底')+'接触力与募集联合调整':'',
+   f.outputs.tension==='experimental'?'实验估算':'仅供诊断 · 不报告完整反力',...new Set(warning),
+   full?'单手需求峰值 '+fmt(peakHand)+' / '+fmt(f.personal.profile.gripN)+' N':'局部屈肘 · 肘前绕行与伸肘滑轮估算',
    q?'髋屈曲 '+fmt(q[0],2)+'° · 屈膝 '+fmt(q[2],2)+'°':'',
-   q?.[0]>120&&q[0]<=145?'髋部扩展采样（实验范围）':'',
+   q?.[0]>120&&q[0]<=155?'髋部扩展几何（实验范围）':'',
    pair&&Math.abs(pair.change)>.01?(pair.hands?'手':'足')+'部横向力修正 ΔFx '+fmt(pair.change*(selected==='l'?1:-1),1)+' N':'',
    pair?.preload>.01?'双手增载 '+fmt(pair.preload)+' N，杠片支撑 '+fmt(inv.plate.forceN[1])+' N':'',
-   f.gripGap>.05?'手杠偏差 '+fmt(f.gripGap*100)+' cm，检查接触':'',f.edge?'端点单侧差分':'',a.limited.length?'下肢角度超出路径表，按边界估算':'',
+   f.gripGap>.05?'手杠偏差 '+fmt(f.gripGap*100)+' cm，检查接触':'',f.edge?'端点单侧差分':'',a.limited.length?'路径超界或绕行分支不确定':'',
    peak?peak.axis+' 力矩缺口 '+fmt(b.unmet,2)+' N·m，张力仅为部分解':''].filter(Boolean).join(' · ')
   const open=result.querySelector('details')?.open
   const axis=result.querySelector('select')?.value??(motion.id==='squat'?'l.knee':motion.id==='bench'?'l.shoulderX':'l.hip')
@@ -200,8 +202,9 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
    const ledger=b.ledger.find(r=>r.axis===select.value)
    select.nextElementSibling.innerHTML='<p>轴力矩 '+fmt(ledger.target)+' N·m · 残差 '+fmt(ledger.error,3)+' N·m · 附着点为参考骨局部坐标或肩中心相对坐标，单位 mm。— 表示无独立路径。</p>'+
     ledger.terms.map(x=>{
-     const id=x.id.replace(/^[lr]\./,''),pair=a.attachments?.[id]
+     const id=x.id.replace(/^[lr]\./,''),pair=a.attachments?.[id],route=a.routing?.[id]
      return '<div class="pathRead"><b>'+id+'</b>　力臂 '+fmt(x.arm*1000,2)+' · 长 '+fmt(x.length*1000)+
+      (route?'<br>绕行面合力 '+route.wraps.map(w=>w.id+' '+fmt(Math.hypot(...w.forceN),1)+' N').join(' · '):'')+
       (pair?'<br>'+pair.map(([bone,...xyz])=>bone+' ('+xyz.map(v=>fmt(v*1000)).join(', ')+')').join(' → '):'')+'</div>'
     }).join('')
   }

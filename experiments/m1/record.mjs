@@ -18,7 +18,7 @@ for(const id of ['squat','bench','deadlift','sumo-deadlift','elbow-demo']){
    const {inverse:d,motor:b}=f.simulation
    const parts=f.equipment.bar?segments(f,{grip:t.gripM*100}):hingeParts(f,t.loadKg)
    const pos=k=>f.joints[k].world
-   console.log(JSON.stringify({id,key,name,i:i++,scale:f.personal.scale,kg:f.personal.mass.kg,q:f.personalQ?.l,angle:f.angle,
+   console.log(JSON.stringify({id,key,name,i:i++,seconds:f.seconds,timing:t.timing,redistributed:d?.redistributed,scale:f.personal.scale,kg:f.personal.mass.kg,q:f.personalQ?.l,angle:f.angle,
     parts,points:Object.fromEntries(['foot_l','foot_r','toes_l','upper_arm_l','thigh_l','head','spine_05','neck_01','spine_01'].map(k=>[k,pos(k)])),
     gap:f.gripGap,plate:d?.plate?.forceN[1],grips:d?.grip?.contacts,contacts:d?.contacts,net:d?.rows,forces:b?.forces,
     unmet:b?.unmet,limited:b?[...b.l.limited,...b.r?.limited??[]]:[],error:f.error,issues:f.issues,validity:f.validity}))

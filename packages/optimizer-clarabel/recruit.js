@@ -8,7 +8,7 @@ function csc(M){
  }
  return [new Uint32Array(p),new Uint32Array(idx),new Float64Array(v)]
 }
-export function recruit({capacity:C,E,b,R,bias,axis,cos,weights,peakFloor,gradient},coneUnit=1000){
+export function recruit({capacity:C,E,b,R,bias,axis,cos,weights,peakFloor,gradient,cones=[]},coneUnit=1000){
  const m=C.length,n=E[0].length
  const I=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>+(i===j)))
  const diag=I.slice(0,m)
@@ -28,8 +28,14 @@ export function recruit({capacity:C,E,b,R,bias,axis,cos,weights,peakFloor,gradie
   M.push(R[0].map((_,j)=>-(R[0][j]*w[0]+R[1][j]*w[1]+R[2][j]*w[2])/coneUnit))
   rhs.push(dot(w,bias)/coneUnit)
  }
+ // Extra affine second-order cones: ||bias + A x|| <= bound + L x.
+ for(const {bound,bias:B,A,linear:L} of cones){
+  if(!(bound>=0)||B.length!==A.length||A.some(t=>t.length!==n))throw Error('contact cone')
+  M.push(L?L.map(v=>-v):Array(n).fill(0),...A.map(t=>t.map(v=>-v)))
+  rhs.push(bound,...B)
+ }
  const r=solve(...P,linear,...csc(M),new Float64Array(rhs),n,M.length,
- JSON.stringify({zero:E.length,nonneg:peakFloor?3*m:2*m,soc:axis?[4]:[],exp:0,power:[]}),
+ JSON.stringify({zero:E.length,nonneg:peakFloor?3*m:2*m,soc:[...(axis?[4]:[]),...cones.map(c=>1+c.bias.length)],exp:0,power:[]}),
  JSON.stringify({verbose:false,max_iter:200,time_limit:1e10,tol_gap_abs:1e-8,tol_gap_rel:1e-8}))
  if(r.status!=='optimal')return {status:r.status}
  const x=Array.from(r.x)

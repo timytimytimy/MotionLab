@@ -1,3 +1,4 @@
+import {gripUse} from '../biomechanics/human/distribute.js'
 import {physics as P} from '../biomechanics/human/physical.js'
 import {Vector3,Quaternion} from 'three'
 
@@ -45,7 +46,7 @@ export function wrenchCheck(f){
   if(!c.forceN.every(Number.isFinite))throw Error('接触力无效')
   if(c.id.startsWith('hand-')){
    const bound=f.personal.profile.gripN
-   const load=Math.hypot(x,y,z),torque=Math.hypot(...c.coupleNm??[0])
+   const {force:load,twist:torque}=gripUse(c)
    if(load>bound+P.forceToleranceN)issue(f,'grip-limit',c.id,load,bound,'N','partial','prior')
    if(torque>bound*P.bar.shaft/2+P.forceToleranceN)issue(f,'couple-limit',c.id,torque,bound*P.bar.shaft/2,'N·m','partial','prior')
   }else if(y< -P.forceToleranceN||Math.hypot(x,z)>P.friction*y+P.forceToleranceN)

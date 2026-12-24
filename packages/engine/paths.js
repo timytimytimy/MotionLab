@@ -1,4 +1,4 @@
-import {add,sub,mul,dot,norm,unit} from './motor.js'
+import {add,sub,mul,dot,norm,unit,cross} from './motor.js'
 
 // Endpoints in one frame. A cylinder is infinite along axis. Unroll the
 // tangent-arc-tangent path to account for the rise along the cylinder.
@@ -53,4 +53,49 @@ export function section(samples,q){
 export function inertialPart(name,m,pos,q,radii){
  if(!(m>0)||radii.some(r=>!(r>0)))throw RangeError('segment '+name)
  return {name,m,pos,q:q.slice(),I:radii.map(r=>m*r*r)}
+}
+
+// Tangency points on a finite cylinder. Winding is the signed direction
+// about its axis, selected by anatomy. Zero chooses the shortest branch.
+export function cylinder(a,b,{center,axis,radius:r,height,winding=0}){
+ const z=unit(axis),u=sub(a,center),v=sub(b,center),x=dot(u,z),y=dot(v,z)
+ const U=add(u,z,-x),V=add(v,z,-y),A=norm(U),B=norm(V)
+ if(!(r>0&&norm(axis)>1e-10))throw RangeError('wrap cylinder')
+ if(A<=r||B<=r)return null
+ const signed=Math.atan2(dot(z,cross(U,V)),dot(U,V))
+ const alpha=Math.acos(r/A),beta=Math.acos(r/B)
+ if(Math.abs(signed)<=alpha+beta)return null
+ const side=winding||Math.sign(signed)
+ const arc=(side*signed<0?2*Math.PI:0)+side*signed-alpha-beta
+ const left=Math.sqrt(A*A-r*r),right=Math.sqrt(B*B-r*r),run=left+r*arc+right
+ const slope=(y-x)/run
+ const tangent=(P,t,h)=>add(add(center,z,h),add(mul(P,Math.cos(t)),cross(z,P),Math.sin(t)),r/norm(P))
+ const h0=x+slope*left,h1=y-slope*right
+ if(Math.min(h0,h1)>height/2||Math.max(h0,h1)<-height/2)return null
+ return {start:tangent(U,side*alpha,h0),end:tangent(V,-side*beta,h1),
+  arcLength:r*arc*Math.hypot(1,slope),winding:side}
+}
+
+// Two separated cylinders: alternate tangent contacts on the common
+// free span. Converge both positions before differentiating the path.
+export function routedSpan(a,b,objects){
+ const hits=objects.map(()=>null)
+ let settled=false
+ for(let iteration=0;iteration<24;iteration++){
+  let change=0
+  for(const [i,obj] of objects.entries()){
+   const lo=hits[i-1]?.end??a,hi=hits[i+1]?.start??b
+   const old=hits[i],hit=cylinder(lo,hi,obj)
+   if(!!old!==!!hit)change=Infinity
+   else if(hit)change=Math.max(change,norm(sub(hit.start,old.start)),norm(sub(hit.end,old.end)))
+   hits[i]=hit
+  }
+  if(change<1e-9||objects.length===1){settled=true;break}
+ }
+ let p=a,length=0
+ for(const hit of hits)if(hit){
+  length+=norm(sub(hit.start,p))+hit.arcLength
+  p=hit.end
+ }
+ return {length:length+norm(sub(b,p)),pull:unit(sub(p,b)),settled,hits}
 }

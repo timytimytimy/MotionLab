@@ -1,3 +1,7 @@
+import offsets from './offsets.json' with {type:'json'}
+import {bodyProfile} from '../../human/body.js'
+import {Vector3,Quaternion} from 'three'
+const bind=bodyProfile().axes
 import {physics,elbowCapacity} from './physical.js'
 import {scaledLeg} from './leg/scaled.js'
 import {span} from '../../../packages/engine/paths.js'
@@ -35,8 +39,8 @@ export function prepareLimb(f,s,o){
  const supine=o.task?.supine
  const q=f.personalQ?.[s]??(supine?[tilt/rad-90,-Math.asin(side*thigh[0])/rad,kneeAngle,Math.atan2(-shank[2],-shank[1])/rad]:
   problem(f.simulation.chains[s],f.metrics,toe,s).q)
- const leg=properties(q,o.unified)
  const scale=f.personal?.scale
+ const leg=scale?{arms:[],capacity:[],passive:[],pathLengths:[]}:properties(q,o.unified)
  const scaled=scale&&scaledLeg(leg,q,scale)
  const attachments=scaled?.points
  // Positive flexion at hip, negative extension at knee in the atlas.
@@ -54,13 +58,24 @@ export function prepareLimb(f,s,o){
  const front=unit(cross([1,0,0],up))
  const hinge=cross(hum,fore)
  const elbow=norm(hinge)>.025?unit(hinge):mul(out,supine?1:-1)
+ // Retain humeral twist, including when elbow flexion approaches zero.
+ const local=key=>new Vector3(...bind[key+'_'+s].dof.flexion).applyQuaternion(new Quaternion(...f.joints['upper_arm_'+s].orientation)).toArray()
+ const anterior=scale?unit(cross(local('forearm'),hum)):front
+ const lateral=mul(cross(anterior,hum),side)
+ const thorax=scale&&sub(add(f.joints.spine_05.world,new Vector3(...sub(bind['upper_arm_'+s].position,bind.spine_05.position))
+  .applyQuaternion(new Quaternion(...f.joints.spine_05.orientation)).multiplyScalar(scale.shoulder).toArray()),S)
  const arms=[],pathLengths=[],lines=[],muscles=[],strength=[]
  function line(id,label,c,x,y,z,t,lever=0){
   if(scale){
    x*=scale.shoulder;y*=scale.torso;z*=scale.shoulder;t*=scale.upper;lever*=scale.lower
   }
-  const origin=add(add(mul(out,x),up,y),front,z)
-  const insert=mul(hum,t)
+  let origin=add(add(mul(out,x),up,y),front,z)
+  let insert=mul(hum,t)
+  if(scale){
+   if(['pectoralis_major_sternocostal','latissimus_dorsi'].includes(id))origin=add(origin,thorax)
+   const [a,b]=offsets[id]??[0,0]
+   insert=add(add(insert,anterior,a*scale.upper),lateral,b*scale.upper)
+  }
   if(scale)attachments[id]=[['shoulder',...origin],['shoulder',...insert]]
   let pull=unit(sub(origin,insert))
   // A line crossing the humeral head must follow a tangent on the
@@ -110,8 +125,17 @@ export function prepareLimb(f,s,o){
  function finish(lower,arm,wrist){
   const names=groups.map(g=>group(g.id,g.label,g.meshes,g.indices,lower))
   const joints={}
+  const axial=cross(thigh,shank)
+  const transverse=norm(axial)>.01?unit(axial):unit(sub([1,0,0],mul(thigh,thigh[0])))
+  const proximal=mul(thigh,-1),forward=cross(transverse,proximal)
+  const world=([x,y,z])=>add(add(mul(forward,x),proximal,y),transverse,side*z)
   for(const [k,cols,axis] of [['thigh',[0,1],thigh],['shin',[2],shank],['foot',[3],shank]]){
-   const paths=leg.arms.flatMap((r,i)=>cols.some(j=>Math.abs(r[j])>.0001)?[[mul(axis,-1),lower.forces[i]]]:[])
+   const level={thigh:0,shin:1,foot:2}[k]
+   const paths=leg.arms.flatMap((r,i)=>{
+    const dir=scaled?.paths[bundles[i]].cuts[level]
+    if(scaled)return dir?[[world(dir),lower.forces[i]]]:[]
+    return cols.some(j=>Math.abs(r[j])>.0001)?[[mul(axis,-1),lower.forces[i]]]:[]
+   })
    joints[k]=contact(row(k),paths)
   }
 
@@ -121,8 +145,12 @@ export function prepareLimb(f,s,o){
   joints.hand=contact(row('hand'),wrist.forces.map(v=>[mul(fore,-1),v]))
   names.push(group('wristFlex','腕屈肌',['flexor_carpi_radialis','flexor_carpi_ulnaris','flexor_digitorum_profundus'],[0,1,4],wrist),
    group('wristExt','腕伸肌',['extensor_carpi_radialis_longus','extensor_carpi_radialis_brevis','extensor_carpi_ulnaris','extensor_digitorum'],[2,3,5],wrist))
+  const routing=scaled&&Object.fromEntries(bundles.flatMap((name,i)=>{
+   const p=scaled.paths[name]
+   return p.branch||p.seam?[[name,{branch:p.branch,sided:p.sided,wraps:p.contacts.map(c=>({id:c.key,forceN:mul(world(c.perN),lower.forces[i])}))}]]:[]
+  }))
   const deficits={leg:lower.unmet,arm:arm.unmet,wrist:wrist.unmet}
-  return {...(scale?{attachments}:{}),names,joints,q,target,armError:arm.error,limited:leg.limited,deficits,unmet:Math.max(...Object.values(deficits)),
+  return {...(scale?{attachments,routing}:{}),names,joints,q,target,armError:arm.error,limited:leg.limited,deficits,unmet:Math.max(...Object.values(deficits)),
    state:{lower:lower.state,arm:arm.state,wrist:wrist.state}}
  }
 }

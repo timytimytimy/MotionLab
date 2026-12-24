@@ -37,7 +37,7 @@ export function descriptor(motion){
 export function manifest(motion,body){
  return freeze({task:descriptor(motion),mode:'inverse',model:physics.revision,
   body:tag(body.personal),environment:physics,units:'SI',coordinates:'world.Y-up.xyzw',
-  controller:'prescribed/1',solver:'NE-Clarabel/2',preprocess:'quadratic/1',
+  controller:'prescribed/1',solver:'NE-Clarabel/3',preprocess:'quadratic/1',
   capability:{contact:'geometry-proxies',capacity:'fixed',reaction:'estimated',prediction:false},
   sources:{mass:'profile',inertia:'prior',strength:'prior',pressure:'assumed',contact:'inferred',pose:'input'}})
 }
@@ -57,13 +57,21 @@ export function controls(raw={}){
 }
 export function compileTrial(motion,trial){
  const body=compileHuman(trial.profile),spec=manifest(motion,body),legacy=trial.schema==='motionlab.trial/1'
- if(!legacy&&JSON.stringify(canonical(spec))!==JSON.stringify(canonical(trial.spec)))throw Error('人体、物理版本或接触声明不匹配')
+ // Accept an exact V69 manifest as a prescribed input, never as a
+ // saved V70 solution. Recompute the run tag and every output.
+ const migrated=!legacy&&trial.spec?.model==='studio-si/2'
+ let expected=spec
+ if(migrated){
+  const {handWidth,...old}=physics
+  expected={...spec,model:'studio-si/2',solver:'NE-Clarabel/2',environment:{...old,revision:'studio-si/2'}}
+ }
+ if(!legacy&&JSON.stringify(canonical(expected))!==JSON.stringify(canonical(trial.spec)))throw Error('人体、物理版本或接触声明不匹配')
  if(!legacy&&!trial.controls)throw Error('缺少干预声明')
  const c=controls(legacy?{}:trial.controls)
  if(spec.task.scope!=='body-bar'&&(c.effort||c.limit<100||c.backLimit<100))throw Error('所选限制超出局部模型范围')
  const task=spec.task,has=k=>task.allowed.includes(k)
  const run=tag([legacy,spec,c,trial.loadKg,trial.gripM,trial.toeRad,trial.frames])
- return {body,legacy,run,spec,task:{...task,supine:has('thorax-pad'),headPad:has('head-pad'),
+ return {body,legacy,migrated,run,spec,task:{...task,supine:has('thorax-pad'),headPad:has('head-pad'),
   plateSupport:has('plates-ground'),backContact:has('thorax-shaft')},
   policy:{...c,pressure:c.pressurePa/1000,power:body.personal.profile.power,unified:true,activationDynamics:true}}
 }

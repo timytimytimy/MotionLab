@@ -92,7 +92,6 @@ export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
  if(!support?.contacts||!f.joints.neck_01)return {error:'缺少全身支撑数据'}
  const parts=segments(f,p)
  const needs=sampled??inertialLoads(segments(prev,p),parts,segments(next,p),dt)
- const loads=Object.fromEntries(needs.map(c=>[c.id,opposite(c)]))
  const bar=f.equipment.bar
  const plate={id:'plates',point:[bar.position[0],0,bar.position[2]],forceN:[0,f.contact?.plateN??0,0]}
  // At liftoff, recompute the minimum preload for the dynamic COM.
@@ -123,9 +122,18 @@ export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
   if(feet.contacts.some(c=>Math.abs(c.forceN[0])+Math.abs(c.forceN[2])>physics.friction*c.forceN[1]+1e-5))return {...result,error:'接触摩擦上限'}
   grip.residual=equilibrium([opposite(needs.at(-1)),plate,...grip.contacts])
  }
+ return recut(f,result)
+}
+
+// All proposed contact distributions are checked again after optimization.
+export function recut(f,result,linearize=false){
+ const {needs,grip,plate}=result,feet=result
+ const pad=feet.contacts.find(c=>c.id==='head')
+ const loads=Object.fromEntries(needs.map(c=>[c.id,opposite(c)]))
+ grip.residual=equilibrium([opposite(needs.at(-1)),plate,...grip.contacts])
  const residual=equilibrium([...Object.values(loads),plate,...feet.contacts])
  result.residual=residual
- if(!residual.balanced||!grip.residual.balanced)return {...result,error:'三维平衡残差超限'}
+ if(!linearize&&(!residual.balanced||!grip.residual.balanced))return {...result,error:'三维平衡残差超限'}
  const rows={}
  const cut=(key,chain)=>{
   const at=f.joints[key].world
@@ -168,6 +176,6 @@ export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
   cut(k,trunk)
  }
  const closure=equilibrium([...trunk,loads.pelvis,...legs,...feet.contacts.filter(c=>c.id.startsWith('pelvis-'))])
- if(!closure.balanced)return {...result,error:'人体分段受力未闭合'}
+ if(!linearize&&!closure.balanced)return {...result,error:'人体分段受力未闭合'}
  return {...result,rows,closure}
 }

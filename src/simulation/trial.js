@@ -7,8 +7,10 @@ import {segments} from '../biomechanics/human/segments.js'
 import {inverse,connectInverse} from '../biomechanics/human/inverse.js'
 import {hinge,hingeParts} from '../biomechanics/human/hinge.js'
 
+import {distribute} from '../biomechanics/human/distribute.js'
 import {step} from './motor-cycle.js'
 import {coupleContact} from '../biomechanics/human/paired-contact.js'
+import {planTempo} from './tempo.js'
 import {sampleLoads} from './timeline.js'
 
 const sides=['l','r'],rad=Math.PI/180
@@ -24,7 +26,7 @@ function array(v,n,key){
  return v.slice()
 }
 // Presets are only a source of examples. No pose generator in the reader.
-export function recordTrial(motion,p,profile,loadKg,count=61,intervention={}){
+export function recordTrial(motion,p,profile,loadKg,count=61,intervention={},{retime=true}={}){
  const body=compileHuman(profile),spec=manifest(motion,body)
  const settings=controls({...intervention,effort:p.effort&&p.offsetM!=null?{...p.effort,left:50}:p.effort??intervention.effort})
  const model=motion.createModel(body)
@@ -52,7 +54,19 @@ export function recordTrial(motion,p,profile,loadKg,count=61,intervention={}){
    frames.push(row)
   }
  }finally{model.local?.dispose()}
- return {schema,spec,controls:settings,motionId:motion.id,profile:body.personal.profile,loadKg,gripM:p.grip/100||undefined,toeRad:(p.toe??0)*rad,frames}
+ const trial={schema,spec,controls:settings,motionId:motion.id,profile:body.personal.profile,loadKg,gripM:p.grip/100||undefined,toeRad:(p.toe??0)*rad,frames}
+ if(retime&&spec.task.scope==='body-bar'&&!spec.task.allowed.includes('thorax-pad')){
+  const rows=frames.map(r=>{
+   const f={joints:rebuild(body,r),equipment:{},personal:body.personal,simulation:{}}
+   return {f,seconds:r.seconds,parts:configure(f,r,trial,{...spec.task,backContact:spec.task.allowed.includes('thorax-shaft')},body)}
+  })
+  const plan=planTempo(rows)
+  if(plan&&plan.factor*motion.duration/(count-1)<=1){
+   trial.timing=plan
+   for(const r of frames)r.seconds*=plan.factor
+  }
+ }
+ return trial
 }
 function rebuild(body,row){
  const joints={}
@@ -137,14 +151,14 @@ export function* analyzeTrial(motion,trial){
  range(trial.loadKg,0,600,'负重')
  if(!trial.profile||typeof trial.profile!=='object'||Array.isArray(trial.profile))throw Error('缺少人体档案')
  if(!connectInverse())throw Error('动态求解器未载入')
- const {body,task,policy,legacy,run,spec}=compileTrial(motion,trial)
+ const {body,task,policy,legacy,migrated,run,spec}=compileTrial(motion,trial)
  const rows=raw.map((r,i)=>{
   try{
    const seconds=range(r.seconds,0,1e7,'时间戳')
    if(i)range(seconds-raw[i-1].seconds,.001,1,'帧间隔')
    const t=(seconds-raw[0].seconds)/(raw.at(-1).seconds-raw[0].seconds)
    const f={schema:'motionlab.frame/1',motionId:motion.id,bodyId:body.id,personal:body.personal,
-    seconds,t,index:i,run,issues:[],provenance:{model:spec.model,mode:spec.mode,legacy},replayTime:t,joints:rebuild(body,r),equipment:{},highlights:{},simulation:{}}
+    seconds,t,index:i,run,issues:[],provenance:{model:spec.model,mode:spec.mode,legacy,migrated},replayTime:t,joints:rebuild(body,r),equipment:{},highlights:{},simulation:{}}
    if(legacy)issue(f,'v1-controls-unknown','trial',null,null,'','partial','assumed')
    const parts=configure(f,r,trial,task,body)
    if(f.equipment.bar){
@@ -176,14 +190,33 @@ export function* analyzeTrial(motion,trial){
      f.error=inv.error
     }else{
      coupleContact(f,solve,task,history,dt,policy)
-     wrenchCheck(f)
-     if(f.issues.some(x=>x.impact==='invalid'))f.error='接触反力无效'
     }
    }
    if(f.error){lost=true;history=undefined;yield conclude(f);continue}
   }
-  const b=f.simulation.motor=f.equipment.bar?
+  let b=f.simulation.motor=f.equipment.bar?
    step(f,{task,...policy},history,dt):hinge(f,needs,history,dt)
+  if(f.equipment.bar&&b.unmet>physics.supportToleranceNm){
+   for(const hands of [true,false]){
+    if(![b.l,b.r].some(({deficits:d})=>(hands?Math.max(d.arm,d.wrist):d.leg)>physics.supportToleranceNm))continue
+    const saved=f.simulation.inverse
+    const next=distribute(f,hands,history,dt,{task,...policy})
+    if(!next)continue
+    f.simulation.inverse=next
+    const test=step(f,{task,...policy},history,dt)
+    if(test.unmet<b.unmet)b=f.simulation.motor=test
+    else f.simulation.inverse=saved
+   }
+  }
+  if(f.equipment.bar){
+   wrenchCheck(f)
+   if(f.issues.some(x=>x.impact==='invalid')){
+    f.error='接触反力无效'
+    delete f.simulation.motor
+    lost=true;history=undefined
+    yield conclude(f);continue
+   }
+  }
   if(![...b.forces,b.unmet].every(Number.isFinite))throw Error('募集结果异常')
   history=b.state
   yield conclude(f)
