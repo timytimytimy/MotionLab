@@ -67,6 +67,9 @@ export function balance(hip,bar,pitch,toe,joints,phase){
 }
 export function pullMeasures(pose){
  const m=measures(pose)
+ m.barZ=100*pose.bar.z
+ // Include the full bar mass even while the floor supports the plates.
+ m.systemZ=100*pose.contact.body.reduce((sum,[kg,P])=>sum+kg*P.z,massKg*pose.bar.z)/(bodyKg+massKg)
  for(const side of sides){
   const leg=pose.legs[side],s=lateral(side)
   const {hip,knee,ankle}=resolveLoads(pose.loads[side]).momentsNm

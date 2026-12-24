@@ -159,6 +159,9 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
    const knee=frame.metrics[side].kneeExtension
    contactRead.textContent=(plateN>.01?'杠片触地 · 地面分担 '+fmt(plateN)+' N':'双手承重 100 kg')+
     ' · '+(side==='l'?'左':'右')+'脚垂直力 '+fmt(force)+' N · 内向力 '+fmt(shear)+' N · 足底压力中心距踝 '+fmt(100*along)+' cm · '+(knee>=0?'伸膝':'屈膝')+'需求 '+fmt(Math.abs(knee))+' N·m'
+   const z=frame.metrics.systemZ
+   const mm=10*(z-model.measure(p,motion.start).systemZ)
+   contactRead.textContent+=' · 人杠合重心距踝 '+fmt(z)+' cm · 相对离地时'+(Math.abs(mm)<.05?'偏移 <0.1':(mm>0?'前移 ':'后移 ')+fmt(Math.abs(mm)))+' mm'
    $('#basisNote').textContent=(a.engine??'本机求解')+' · 含分段自重，足底力为准静态估算'
   }
   if(coupled)coupled.render(p,a)

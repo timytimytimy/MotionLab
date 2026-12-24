@@ -4,7 +4,7 @@ import {gunzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const rows=JSON.parse(readFileSync(process.argv[2]))
-assert.equal(rows.length,96)
+assert.equal(rows.length,112)
 for(const m of [conv,sumo]){
  const model=m.createModel(),err=[],times=[],switches=[]
  const start=performance.now()

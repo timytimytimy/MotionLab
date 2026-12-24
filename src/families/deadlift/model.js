@@ -28,7 +28,17 @@ export function createPullModel(id,source){
    palm:V(...body.palms.l).applyQuaternion(palms.l)}
  for(const [name,rot] of Object.entries(body.fingers))bones[name].quaternion.fromArray(rot).normalize()
  const local=pullSolver()
- const project=(p,t)=>geometry(p,t,dimensions)
+ // The two legs, upper body and comparison curves share a prescribed pose.
+ // Keep this cache private so callers editing geometry cannot change later solves.
+ const recent=new Map()
+ function project(p,t){
+  const key=JSON.stringify([p,t])
+  if(!recent.has(key)){
+   if(recent.size>=32)recent.delete(recent.keys().next().value)
+   recent.set(key,geometry(p,t,dimensions))
+  }
+  return recent.get(key)
+ }
  function pose(p,t){
   const g=project(p,t)
   poseLowerBody(rig,center,g)
@@ -44,8 +54,8 @@ export function createPullModel(id,source){
   root.updateMatrixWorld(true)
   const frame=captureFrame(rig,id,t)
   frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg}
-  frame.support=g.loads
-  frame.contact=g.contact
+  frame.support=structuredClone(g.loads)
+  frame.contact={...g.contact,body:g.contact.body.map(([mass,pos])=>[mass,pos.clone()])}
   frame.shoulders=shoulders
   frame.metrics=measures(g)
   frame.stance=p.stance
@@ -64,5 +74,5 @@ export function createPullModel(id,source){
   if(options?.onlyUpper)return attach({},g,p,side,options)
   return attach(atGeometry(g,measures(g),side,{...options,optimizer:local.solve}),g,p,side,options)
  }
- return {...simulation,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
+ return {...simulation,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:(p,t)=>geometry(p,t,dimensions)}
 }

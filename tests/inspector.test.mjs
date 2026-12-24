@@ -49,9 +49,9 @@ test('快捷编辑和精调读取同一份参数，杠位选项与开肘双侧�
   assert.equal(pose.l.flare,57)
   assert.equal(pose.r.flare,57)
 })
-test('下肢锚点在快速几何与完整帧一致，六个硬拉参数从字段声明生成',()=>{
+test('下肢锚点在快速几何与完整帧一致，八个硬拉参数从字段声明生成',()=>{
   for(const m of lower){
-    if(m!==squat)assert.equal(quickFields(m).length,6)
+    if(m!==squat)assert.equal(quickFields(m).length,8)
     const model=m.createModel(),p=m.makePreset(m.initial)
     for(const t of [0,.25,.5,.75,1]){
       const frame=model.solve(p,t),geometry=model.geometry(p,t)

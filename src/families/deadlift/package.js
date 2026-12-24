@@ -12,6 +12,8 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
  }
  const fields=[
   field('pose','hip','起拉髋高',' cm','离地瞬间髋关节中心距地面的高度'),
+  {key:'track',label:'起拉轨迹',group:'pose',scope:'global',options:[{label:'合重心稳定',value:'steady'},{label:'原轨迹',value:'original'}]},
+  {key:'kneeStart',label:'起拉膝前移',unit:' mm',group:'pose',scope:'global',min:40,max:85,step:5,hint:'稳定模式下膝中心在踝前方的距离，侧移前取值。'},
   field('pose','distance','起拉杠距',' cm','杠心在双踝中点前方的水平距离'),
   field('feet','stance','站距',' cm','双踝中心之间的距离'),
   field('feet','toe','脚尖外展','°','两脚分别向外旋转的角度'),
@@ -20,9 +22,15 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
  ]
  const choices={...presets,custom:{name:'自定义方案',hint:'拖动滑块查看联动，可保存当前姿势为对比基准。'}}
  function validate({parameters:p}){
+  p={track:'original',kneeStart:normal.kneeStart,...p}
   const clean={}
   for(const {key,label,min,max} of fields){
    const n=p?.[key]
+   if(key==='track'){
+    if(n!=='steady'&&n!=='original')throw Error('无效轨迹')
+    clean[key]=n
+    continue
+   }
    if(!Number.isInteger(n)||n<min||n>max)throw Error(name+'参数无效 · '+label)
    clean[key]=n
   }
@@ -34,6 +42,9 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
  })
  display.metrics=[...display.metrics].sort((a,b)=>Number(b.id==='hip')-Number(a.id==='hip'))
  display.pull=true
+ display.metrics.push(...[['systemZ','人杠合重心距踝'],['barZ','杠心距踝']].map(([id,label])=>({
+  id,label,unit:' cm',read:frame=>frame.metrics[id],curve:(p,t,model)=>model.measure(p,t)[id]
+ })))
  for(const [id,label,unit] of [['kneeExtension','伸膝净需求',' N·m'],['hipAdduction','髋内收净需求',' N·m'],
   ['hipAxial','髋轴向外力矩',' N·m'],['kneeFrontal','膝额面外力矩',' N·m'],
   ['kneeAxial','膝轴向外力矩',' N·m'],['ankleRoll','踝侧倾外力矩',' N·m'],

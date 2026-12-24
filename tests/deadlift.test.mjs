@@ -55,7 +55,7 @@ for(const motion of [conventional,sumo]){
  })
  test(motion.id+' • full parameter corners start on floor, lift continuously, clear shanks and finish centered',()=>{
   for(let mask=0;mask<2**motion.fields.length;mask++){
-   const p=Object.fromEntries(motion.fields.map((k,i)=>[k.key,mask&(1<<i)?k.min:k.max]))
+   const p=Object.fromEntries(motion.fields.map((k,i)=>[k.key,k.options?k.options[(mask>>i)&1].value:mask&(1<<i)?k.min:k.max]))
    let prev
    for(let i=0;i<=100;i++){
     const g=model.geometry(p,.46*i/100)
@@ -115,5 +115,22 @@ test('P0 • plate transfer, full support and signed moments during early lift',
  for(let i=0;i<4;i++){
   const [c,s]=demand.map(row=>row[i])
   assert.ok(c.hip>s.hip&&s.kneeExtension>c.kneeExtension&&c.kneeExtension>0)
+ }
+})
+
+for(const m of [conventional,sumo])test(m.id+' • loaded COM, initial posterior chain and V47 replay',()=>{
+ const model=m.createModel(),p=m.makePreset('standard'),old=m.makePreset('legacy')
+ const {track,kneeStart,...prior}=old
+ assert.deepEqual(m.validate({parameters:prior}),old)
+ assert.ok(p.hip>old.hip)
+ const before=model.muscleAt(old,m.start,'l'),after=model.muscleAt(p,m.start,'l')
+ for(const i of [0,2])assert.ok(after.sums[i]>before.sums[i])
+ const start=model.geometry(p,m.start)
+ const z=g=>g.contact.body.reduce((s,[mass,c])=>s+mass*c.z,100*g.bar.z)/175.337
+ for(let i=0;i<=500;i++){
+  const t=i/500,g=model.geometry(p,t)
+  near(z(g)*100,model.measure(p,t).systemZ)
+  assert.ok(Math.abs(z(g)-z(start))<.0001)
+  if(g.bar.y<=g.legs.l.K.y)assert.ok(Math.abs(g.bar.z-start.bar.z)<.005)
  }
 })

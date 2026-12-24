@@ -40,7 +40,8 @@ for(const motion of [conv,sumo]){
   const doc=encode(motion,p,.04,{recruitment:opts})
   assert.equal(decode(motion,doc).extra.gripLimit,400)
   assert.throws(()=>encode(motion,p,.04,{recruitment:{pressure:100}}))
-  assert.equal(!!model.muscleAt(p,.04,'l',{power:.8}).upperError,motion===conv)
+  assert.equal(!!model.muscleAt(motion.makePreset('legacy'),.04,'l',{power:.8}).upperError,motion===conv)
+  assert.ok(model.muscleAt(p,.04,'l',{power:.8}).upperError)
   assert.equal(model.muscleAt(p,.04,'l').upperError,null)
  })
 }

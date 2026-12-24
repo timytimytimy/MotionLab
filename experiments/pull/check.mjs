@@ -5,7 +5,7 @@ import {gunzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const rows=JSON.parse(readFileSync(process.argv[2]))
-assert.equal(rows.length,132)
+assert.equal(rows.length,154)
 const bytes=gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))
 for(const motion of [conv,sumo]){
  const model=motion.createModel()
