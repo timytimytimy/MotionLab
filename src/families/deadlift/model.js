@@ -1,3 +1,5 @@
+import {discLoads} from '../../simulation/flexion.js'
+import {pressureTarget} from '../../simulation/spine.js'
 import {stanceReport} from '../../simulation/reactions.js'
 import {attachUpper} from './upper.js'
 import {recruitLegs,atGeometry} from '../../families/lower-body/recruit.js'
@@ -24,7 +26,12 @@ export function createPullModel(id,source){
     .multiply(new Quaternion().setFromAxisAngle(V(0,1,0),Math.PI))
     .multiply(new Quaternion().setFromAxisAngle(V(0,0,1),-lateral(side)*.23))
  }
- const dimensions={...body.dimensions,halfHip:bones.thigh_l.getWorldPosition(V()).x,
+ const links=Array.from({length:5},(_,i)=>{
+  const v=bones['spine_0'+(i+1)].position.clone()
+  if(!i)v.add(bones.pelvis.position).sub(center)
+  return [v.y,v.z]
+ })
+ const dimensions={links,...body.dimensions,halfHip:bones.thigh_l.getWorldPosition(V()).x,
    shoulder:bones.upper_arm_l.getWorldPosition(V()).sub(center),
    palm:V(...body.palms.l).applyQuaternion(palms.l)}
  for(const [name,rot] of Object.entries(body.fingers))bones[name].quaternion.fromArray(rot).normalize()
@@ -55,6 +62,7 @@ export function createPullModel(id,source){
   root.updateMatrixWorld(true)
   const frame=captureFrame(rig,id,t)
   frame.stack=stack
+  frame.bending=!!(p.lumbar||p.thoracic)
   frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg}
   frame.support=structuredClone(g.loads)
   frame.contact={...g.contact,body:g.contact.body.map(([mass,pos])=>[mass,pos.clone()])}
@@ -69,6 +77,7 @@ export function createPullModel(id,source){
   const results=recruitLegs(frame,p,{...opts,optimizer:local.solve})
   const g=project(p,frame.t)
   for(const s of sides)results[s]=attach(results[s],g,p,s,opts)
+  frame.discs=results.l.pull?.discs
   return results
  }})
  function muscleAt(p,t,side,options){
@@ -76,5 +85,5 @@ export function createPullModel(id,source){
   if(options?.onlyUpper)return attach({},g,p,side,options)
   return attach(atGeometry(g,measures(g),side,{...options,optimizer:local.solve}),g,p,side,options)
  }
- return {...simulation,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:(p,t)=>geometry(p,t,dimensions)}
+ return {...simulation,local,dimensions,muscleAt,discsAt:(p,t,o)=>discLoads(project(p,t),pressureTarget(o?.pressure??12)),measure:(p,t)=>measures(project(p,t)),geometry:(p,t)=>geometry(p,t,dimensions)}
 }

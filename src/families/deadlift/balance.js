@@ -3,9 +3,9 @@ import {resolveLoads} from '../../simulation/kernel.js'
 import {bodyProfile} from '../../simulation/body.js'
 import {standing} from '../../simulation/balance.js'
 export const bodyKg=bodyProfile.kg,liftoff=.04
-export function balance(hip,bar,pitch,toe,joints,phase){
+export function balance(hip,bar,pitch,toe,joints,phase,flex){
  const transfer=.5-.5*Math.cos(Math.PI*Math.min(1,phase/liftoff))
- const result=standing({hip,bar,pitch,toe,joints,massKg,transfer,shearPrior:true})
+ const result=standing({hip,bar,pitch,toe,joints,massKg,transfer,shearPrior:true,flex})
  for(const side of sides){
   const s=lateral(side),{K,H,A}=joints[side]
   const u=K.clone().sub(H),v=A.clone().sub(K)
@@ -22,6 +22,10 @@ export function balance(hip,bar,pitch,toe,joints,phase){
 }
 export function pullMeasures(pose){
  const m=measures(pose)
+ if(pose.flex){
+  const {back,offset}=pose.flex
+  m.pitch+=(Math.atan2(back.z,back.y)-Math.atan2(back.z-offset.z,back.y-offset.y))/rad
+ }
  m.barZ=100*pose.bar.z
  // Include the full bar mass even while the floor supports the plates.
  m.systemZ=100*pose.contact.body.reduce((sum,[kg,P])=>sum+kg*P.z,massKg*pose.bar.z)/(bodyKg+massKg)

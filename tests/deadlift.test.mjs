@@ -134,3 +134,35 @@ for(const m of [conventional,sumo])test(m.id+' • loaded COM, initial posterior
   if(g.bar.y<=g.legs.l.K.y)assert.ok(Math.abs(g.bar.z-start.bar.z)<.005)
  }
 })
+
+for(const motion of [conventional,sumo])test(motion.id+' • regional flexion, disc balance, grip and whole-body response',()=>{
+ const model=motion.createModel(),p=motion.makePreset('standard'),profile=bodyProfile()
+ const lift=(lumbar,thoracic)=>model.solve({...p,lumbar,thoracic},.04)
+ const neutral=lift(0,0),low=lift(24,0),upper=lift(0,18),both=lift(24,18)
+ for(const [a,i] of [[low,1],[upper,3]]){
+  assert.ok(a.discs[i].tension>0)
+  assert.equal(a.discs[i===1?3:1].tension,0)
+  for(const g of [0,1,2,19])assert.notEqual(a.simulation.recruitment.l.sums[g],neutral.simulation.recruitment.l.sums[g])
+ }
+ const flex={...p,lumbar:24,thoracic:18}
+ const legacy={...p}
+ delete legacy.lumbar;delete legacy.thoracic
+ assert.deepEqual(motion.validate({parameters:legacy}),p)
+ assert.deepEqual(decode(motion,encode(motion,flex,.04)).parameters,flex)
+ // Each strategy holds its own initial COM, even at lockout.
+ assert.deepEqual(model.solve(flex,.5).stack,model.solve(p,.5).stack)
+ assert.ok(model.solve(flex,.5).discs.every(d=>d.tension===0))
+ near(both.stack.chest-both.stack.pelvis-(neutral.stack.chest-neutral.stack.pelvis),42*Math.PI/180)
+ for(let j=0;j<=100;j++){
+  const t=j/100,f=model.solve(flex,t)
+  assert.ok(f.simulation.support.residual.balanced)
+  assert.ok(f.simulation.recruitment.l.sums.every(Number.isFinite),'frame '+j)
+  for(const d of f.discs)near(d.active+d.passive+d.pressure,d.moment)
+  for(const metric of motion.display.discMetrics)near(metric.read(f),metric.curve(flex,t,model))
+  for(const s of ['l','r']){
+   const grip=V(f.equipment.bar.position)
+   grip.x+=(s==='l'?1:-1)*p.grip/200
+   near(V(profile.palms[s]).applyQuaternion(worldQ(f,'hand_'+s)).add(V(f.joints['hand_'+s].world)).distanceTo(grip),0)
+  }
+ }
+})

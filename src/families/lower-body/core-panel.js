@@ -60,6 +60,8 @@ export function stackPanel(ctx,view){
   if(!frame.stack)return
   if(!open&&show){set(false);return}
   if(!show)return
+  select.disabled=!!frame.bending
+  if(frame.bending)select.value=0
   if(trial&&timer)stop()
   slider.disabled=run.disabled=!!trial
   get('output').textContent=trial?'随代偿':slider.value+'%'

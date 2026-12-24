@@ -1,6 +1,7 @@
 import {canMatch,recruitMuscles} from '../../simulation/recruitment.js'
-import {bodyProfile as mass} from '../../simulation/body.js'
+import {discLoads} from '../../simulation/flexion.js'
 import atlas from './pull-atlas.json' with {type:'json'}
+import high from './shoulder-high.json' with {type:'json'}
 import spec from '../../simulation/trunk-groups.json' with {type:'json'}
 import {pressureTarget,spineBalance} from '../../simulation/spine.js'
 import {bundles,groups,readExtra as readLegs} from '../lower-body/recruit.js'
@@ -8,6 +9,7 @@ import {bend} from '../../kinematics/two-link.js'
 import {position as V,rad} from '../lower-body/support.js'
 import {twoSupports} from '../../simulation/contacts.js'
 
+const table=[...atlas.table,...high]
 const more=[
  ['多裂肌 · 深层组','deep_spinal_muscles'],['腹横肌 · 环向等效','transversus_abdominis'],
  ['肱肌','brachialis'],['肱桡肌','brachioradialis'],['肱三头肌外侧及内侧','triceps_lateral','triceps_medial'],
@@ -34,32 +36,31 @@ export function handLoads(g,p){
  return {l:-positive[1],r:-negative[1]}
 }
 function torso(g,pressure){
- const h=Math.sin(g.pitch),reach=g.bar.z-g.hip.z
- const moment=y=>9.81*(g.contact.carried*(reach-y*h)+mass.trunk*(.32-y)*h+
-   mass.arms*((.55*.504-y)*h+.45*reach))
  // Solve the three surface drives for a prescribed pressure with zero excursion.
  const air=pressureTarget(pressure),wall=air.wall
- const row=lerp(atlas.spine,.45*g.pitch/rad/5)
+ const discs=discLoads(g,air)
+ const coord=.45*g.pitch/rad+(g.flex?.lumbar??0)
+ const row=lerp(atlas.spine,Math.max(0,Math.min(10,coord/5)))
  const cap=row.filter((_,i)=>!(i%2)),lever=row.filter((_,i)=>i%2)
- const lumbar=moment(.105),thoracic=moment(.30)+9.81*mass.trunk*(.30-.32)*h*.5
- const solution=spineBalance({offset:air.pressure*5*Math.PI*.04251-lumbar/2,
+ const lumbar=discs[0].moment,thoracic=discs[3].moment
+ const solution=spineBalance({offset:-discs[0].active/2,
   coefficients:cap.map((c,i)=>c*lever[i]),capacity:cap,limit:Infinity,
   drives:cap.map((_,i)=>i>=2&&i<=4 ? .05+.2*wall : null)})
- return {forces:solution.active??Array(6).fill(null),drive:solution.drive,lumbar,thoracic,air,residual:solution.residual}
+ return {discs,lumbarDeg:g.flex?.lumbar??0,thoracicDeg:g.flex?.thoracic??0,limitedBack:coord>50||coord<0,forces:solution.active??Array(6).fill(null),drive:solution.drive,lumbar,thoracic,air,residual:solution.residual}
 }
 const dot=(a,v)=>a[0]*v.x+a[1]*v.y+a[2]*v.z
 function hanging(g,p,d,hand,solve,power,match){
  // Right limb expressed in local OpenSim anterior / superior / right axes.
- const {pitch,bar,hip}=g,c=Math.cos(pitch),s=Math.sin(pitch)
- const S=d.shoulder.clone().applyAxisAngle(V(1,0,0),pitch).add(hip)
+ const {bar,hip}=g,pitch=g.pitch+(g.flex?.add[5]??0),c=Math.cos(pitch),s=Math.sin(pitch)
+ const S=d.shoulder.clone().add(g.flex?.offset??V()).applyAxisAngle(V(1,0,0),g.pitch).add(hip)
  const G=bar.clone().add(V(p.grip/200,0,0)),W=G.clone().sub(d.palm)
  const E=bend(S,W,d.upper,d.lower,S.clone().add(V(.25,0,-1)))
  const local=({x,y,z})=>V(c*z-s*y,c*y+s*z,x)
  const u=local(E.clone().sub(S)).normalize(),down=V(s,-c,0)
  const f=Math.atan2(u.x,-u.y)/rad,a=Math.asin(u.z)/rad
- const x=f/5-1,j=Math.min(Math.floor(x),atlas.table.length-2)
- if(j<0||x>atlas.table.length-1)throw RangeError('硬拉肩部超出采样范围')
- const data=lerp([lerp(atlas.table[j],a/5),lerp(atlas.table[j+1],a/5)],x-j)
+ const x=Math.min(table.length-1,Math.max(0,f/5-1)),j=Math.min(Math.floor(x),table.length-2)
+ const limitedArm=f<5||f>table.length*5||a<0||a>30,spread=Math.min(6,Math.max(0,a/5))
+ const data=lerp([lerp(table[j],spread),lerp(table[j+1],spread)],x-j)
  const hinge=u.clone().cross(local(W.clone().sub(E))).normalize()
  const moment=(P,mass)=>local(G.clone().sub(P)).cross(down).multiplyScalar(hand+.45*mass*9.81)
  const M=moment(S,3.705),elbow=moment(E,1.65).dot(hinge)
@@ -81,14 +82,14 @@ function hanging(g,p,d,hand,solve,power,match){
  const wristArms=[[.014,.011],[.015,-.014],[-.012,.013],[-.013,-.012]]
  const wr=recruit(wristArms,[550,650,750,500].map(v=>v*power),
    [-wrist.z,-wrist.dot(V(c,s,0))],['wrist'])
- return {r,wr,shoulder:M.length(),elbow,wrist:wrist.length(),axial:r.y?support(r.y)-traction:null}
+ return {r,wr,limitedArm,shoulder:M.length(),elbow,wrist:wrist.length(),axial:r.y?support(r.y)-traction:null}
 }
 export function attachUpper(leg,g,p,d,side,options,solver){
  if(options.skipUpper)return leg
  const {pressure=12,gripLimit=550,power=1}=options
  const match=canMatch(options),backCap=power*(options.backLimit??100)/100
  const hand=handLoads(g,p)[side],core=torso(g,pressure)
- const arm=solver.arm([g.pitch,g.bar.z-g.hip.z,g.bar.y-g.hip.y,p.grip,hand,power,match],
+ const arm=solver.arm([g.pitch,g.flex?.lumbar,g.flex?.thoracic,g.bar.z-g.hip.z,g.bar.y-g.hip.y,p.grip,hand,power,match],
   ()=>hanging(g,p,d,hand,solver.solve,power,match))
  const {r,wr}=arm,raw=r.y
  const coreOk=core.drive>=0&&(match||core.drive<=backCap)

@@ -82,3 +82,5 @@ if __name__=='__main__':
     out=dict(spine=spine(),names=arm.names,capacity=arm.cap,
              table=[[arm.sample(f,a) for a in range(0,31,5)] for f in range(5,81,5)])
     (root/'pull-atlas.json').write_text(json.dumps(out,separators=(',',':'))+'\n')
+    high=[[arm.sample(f,a) for a in range(0,31,5)] for f in range(85,101,5)]
+    (root/'shoulder-high.json').write_text(json.dumps(high,separators=(',',':'))+'\n')

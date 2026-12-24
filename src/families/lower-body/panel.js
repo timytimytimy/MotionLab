@@ -130,6 +130,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   anatomy.apply(view,{mode,targets:target,solo,visible:solo?new Set(target):mode==='focus'?allMuscles:null})
  }
  const stack=upper.length?stackPanel(ctx,view):null
+ const discs=motion.display.discPanel?.(ctx,select)
  let saved
  const replay=motion.display.mountFree?.(ctx,model,()=>{
   saved={diff:inspector.diff,atlas:anatomy.atlas,mode:getMode(),solo}
@@ -168,6 +169,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   const gain=matchStrength(now.l,now.r,refs.l,refs.r)
   const a=now[side],b=refs[side]
   if(pull){
+   discs(p,a.pull,b.pull,getMetric())
    const k=a.pull,tag=$('#trunkNote')
    tag.style.color=k.gripOk&&!a.upperError?'':'var(--warm)'
    tag.textContent=[
@@ -222,7 +224,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   $('#effortSummary').textContent=settings.limit===100?'无限制':groups.find(g=>g.id===settings.region)?.label+' '+settings.limit+'%'
   const selected=getMetric()
   groups.forEach((g,i)=>drawRow(list.rows[g.id],a.sums?.[i],b.sums?.[i],'N',selected===metrics[i]))
-  const baseMetrics={metrics:trial?.initial.metrics??model.measure(baselineData.p,t)}
+  const baseMetrics={discs:b.pull?.discs,metrics:trial?.initial.metrics??model.measure(baselineData.p,t)}
   for(const {metric,row} of joints)
     drawRow(row,metric.read(frame,side),metric.read(baseMetrics,side),'N·m',selected===metric)
   if(!details.hidden){

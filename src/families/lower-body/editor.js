@@ -48,11 +48,11 @@ export function mount(ctx){
     const f=p===opts.ref?trial.initial:row
     return metric.index===undefined?metric.read(f,side):f.result.sums[metric.index]
    }):metric.index!==undefined?
-    panel.trajectory(p,side,p===opts?.ref?opts.before:opts.now,metric.index):Array.from({length:201},(_,i)=>metric.curve(p,i/200,model,side))
+    panel.trajectory(p,side,p===opts?.ref?opts.before:opts.now,metric.index):Array.from({length:201},(_,i)=>metric.curve(p,i/200,model,side,p===opts?.ref?opts.before:opts.now))
  })
  const picker=document.createElement('select')
  picker.setAttribute('aria-label','曲线指标')
- const available=[...panel.metrics,...metrics]
+ const available=[...panel.metrics,...(d.discMetrics??[]),...metrics]
  available.forEach(m=>picker.add(new Option(m.label,m.id)))
  const choice=document.createElement('select')
  choice.setAttribute('aria-label','曲线侧别')
@@ -89,7 +89,7 @@ export function mount(ctx){
   $('.footBar i').style.width=f+'%'
   for(const row of rows)row(frame)
   picker.value=metric.id;choice.value=side
-  choice.hidden=['height','pitch','left','barZ','systemZ'].includes(metric.id)
+  choice.hidden=!!metric.disc||['height','pitch','left','barZ','systemZ'].includes(metric.id)
   const {a,b,baselineData,baseMetrics}=panel.update(frame,p,t,trial)
   const i=metric.index
   if(!panel.open)return
@@ -110,7 +110,8 @@ export function mount(ctx){
    const path=points=>points.map(({x,y},i)=>(i?'L':'M')+x+' '+y).join(' ')
    const pts=labels.map(k=>at(c.points[k]))
    const bar=at(frame.equipment.bar.position)
-   const chain=frame.shoulders?[bar,at(frame.shoulders[side]),...pts]:[bar,...pts]
+   const spine=frame.bending?[5,4,3,2,1].map(i=>at(frame.joints['spine_0'+i].world)):[]
+   const chain=frame.shoulders?[bar,at(frame.shoulders[side]),...spine,...pts]:[bar,...pts]
    $('#legAxis').setAttribute('d',path(chain))
    const joint=selectedKey(),ix=labels.indexOf(joint)
    const lines=[]

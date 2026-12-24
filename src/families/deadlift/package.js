@@ -1,3 +1,4 @@
+import {discMetrics,discPanel} from './disc-panel.js'
 import {readExtra,upper} from './upper.js'
 import {defineMotion} from '../../core/motion.js'
 import {lowerBodyDisplay} from '../lower-body/display.js'
@@ -12,6 +13,8 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
  }
  const fields=[
   field('pose','hip','起拉髋高',' cm','离地瞬间髋关节中心距地面的高度'),
+  {key:'lumbar',group:'pose',scope:'global',label:'腰椎屈曲',unit:'°',min:0,max:24,step:1,hint:'相对中立参考的额外屈曲，起拉时最大，锁定时归零。'},
+  {key:'thoracic',group:'pose',scope:'global',label:'胸椎屈曲',unit:'°',min:0,max:18,step:1,hint:'独立调整胸椎，保持手杠接触，锁定时归零。'},
   {key:'track',label:'起拉轨迹',group:'pose',scope:'global',options:[{label:'合重心稳定',value:'steady'},{label:'原轨迹',value:'original'}]},
   {key:'kneeStart',label:'起拉膝前移',unit:' mm',group:'pose',scope:'global',min:40,max:85,step:5,hint:'稳定模式下膝中心在踝前方的距离，侧移前取值。'},
   field('pose','distance','起拉杠距',' cm','杠心在双踝中点前方的水平距离'),
@@ -22,7 +25,7 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
  ]
  const choices={...presets,custom:{name:'自定义方案',hint:'拖动滑块查看联动，可保存当前姿势为对比基准。'}}
  function validate({parameters:p}){
-  p={track:'original',kneeStart:normal.kneeStart,...p}
+  p={lumbar:0,thoracic:0,track:'original',kneeStart:normal.kneeStart,...p}
   const clean={}
   for(const {key,label,min,max} of fields){
    const n=p?.[key]
@@ -42,6 +45,8 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
  })
  display.metrics=[...display.metrics].sort((a,b)=>Number(b.id==='hip')-Number(a.id==='hip'))
  display.pull=true
+ display.discMetrics=discMetrics
+ display.discPanel=discPanel
  display.metrics.push(...[['systemZ','人杠合重心距踝'],['barZ','杠心距踝']].map(([id,label])=>({
   id,label,unit:' cm',read:frame=>frame.metrics[id],curve:(p,t,model)=>model.measure(p,t)[id]
  })))

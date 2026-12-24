@@ -1,3 +1,4 @@
+import {bendShape} from '../../simulation/flexion.js'
 import {bend} from '../../kinematics/two-link.js'
 import {barSize} from '../../biomechanics/barbell.js'
 import {position as V,rad,sides,lateral} from '../lower-body/support.js'
@@ -26,7 +27,9 @@ export function geometry(p,t,d){
  const z0=p.distance/100
  // At lift-off the bar height is fixed. Solve the projected torso/arm
  // triangle for the shoulder. The bar then follows the hanging arms.
- const back=V(0,shoulder.y,shoulder.z)
+ const base=V(0,shoulder.y,shoulder.z)
+ const flex=(p.lumbar||p.thoracic)&&f<1?bendShape(d.links,base,p.lumbar??0,p.thoracic??0,f):null
+ const back=flex?.back??base
  const reach=remaining(arm*.9995,p.grip/200-palm.x-shoulder.x)
  const start=V(0,hipY,hz)
  const wrist=V(0,floor-palm.y,z0-palm.z)
@@ -35,7 +38,7 @@ export function geometry(p,t,d){
  const drive=f*f
  const pitch=interpolate(angle,2*rad,.44*f+.56*drive)
  const x=p.shift/100*(1-f)
- const rotated=back.applyAxisAngle(X,pitch)
+ const rotated=back.clone().applyAxisAngle(X,pitch)
  function at(z,target){
   // Recompute attainable extension as the pelvis moves in the sagittal plane.
   const ceiling=steady?ankle+remaining(thigh+shin,half-halfHip,z)-.001:lock
@@ -63,7 +66,7 @@ export function geometry(p,t,d){
     bar.z=Math.max(bar.z,clearance)
    }
   }
-  return {...balance(hip,bar,pitch,toe,joints,phase),hip,bar,pitch,toe,f}
+  return {...balance(hip,bar,pitch,toe,joints,phase,flex),flex,hip,bar,pitch,toe,f}
  }
  // Preserve the original path for saved poses and A/B comparison.
  if(!steady)return at(hz*(1-drive*drive)-.05*Math.sin(Math.PI*f)**2,interpolate(z0,.112,f))
