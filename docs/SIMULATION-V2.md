@@ -1,5 +1,7 @@
 # 统一运动模拟层设计与迁移计划
 
+> 本页保留历史设计。V61 之后的独立化方案见 [MotionLab Engine](MOTIONLAB-ENGINE.md)，执行顺序见[路线图](ROADMAP.md#motionlab-engine)。
+
 > [P3–P4 的实验与验证](COMPENSATION.md)已完成固定容量求解与单帧代偿，[P5](../experiments/dynamics/README.md) 已接入深蹲底部单轴时序反馈和惯性负荷重算，另支持[髋膝踝主动联动](../experiments/free-squat/README.md)与主模型回放。
 
 > 进度更新见 [P0–P2 实验与实现](STATIC-BALANCE.md)。本页保留迁移前的数据，复现旧版脚本请使用 e1f3b2f。
