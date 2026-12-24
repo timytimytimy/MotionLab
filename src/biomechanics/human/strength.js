@@ -27,12 +27,23 @@ export function calibration(person,mode='size'){
    if(assigned.has(i))throw Error('重复标定 '+bundles[i])
    assigned.add(i)
   }
-  function torque(factor){
-   return indices.reduce((sum,i)=>{
-    const [F,T,O]=tendons.paths[bundles[i]],r=g.ratios[i]
-    const path=unit(i,leg.pathLengths[i],T*r,O*r,F*factor,F*tendon,F*passive)
-    return sum+sign*leg.arms[i][axis]*(path.full-path.idle)
+  // Keep the original disjoint recruitment families at every test angle.
+  // The path length, line of pull and tendon equilibrium vary with posture.
+  function at(points,ratios){
+   return factor=>indices.reduce((sum,i)=>{
+    const arm=sign*points.arms[i][axis]
+    if(arm<=0)return sum
+    const [F,T,O]=tendons.paths[bundles[i]],r=ratios[i]
+    const path=unit(i,points.pathLengths[i],T*r,O*r,F*factor,F*tendon,F*passive)
+    return sum+arm*(path.full-path.idle)
    },0)
+  }
+  const torque=at(leg,g.ratios)
+  function posture(hip,knee){
+   const points={arms:[],capacity:[],passive:[],pathLengths:[]}
+   const geometry=scaledLeg(points,[hip,0,knee,0],s)
+   if(points.limited.length)throw Error('测力姿态超出路径范围')
+   return at(points,geometry.ratios)
   }
   function fit(target){
    let lo=0,hi=tendon
@@ -46,7 +57,7 @@ export function calibration(person,mode='size'){
    if(Math.abs(torque(hi)-target)>.01)throw RangeError('标定未收敛')
    return hi
   }
-  out[key]={Nm:torque(tendon),indices,torque,fit}
+  out[key]={Nm:torque(tendon),indices,torque,fit,posture}
  }
  return out
 }

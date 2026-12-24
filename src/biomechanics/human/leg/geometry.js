@@ -4,8 +4,9 @@ import {span,routedSpan} from '../../../../packages/engine/paths.js'
 import {add,sub,mul,unit,dot} from '../../../../packages/engine/motor.js'
 if(data.sha!==atlas.sha256)throw Error('肌肉路径版本不一致')
 // In the reference right femur the patellar tendon passes anteriorly.
-// The pelvis obstacle for gluteus maximus 1 is constrained to its -X side.
-const windings={KnExt_at_fem_r:-1,KnExtVL_at_fem_r:-1,Gmax1_at_pelvis_r:1}
+// Continue the gluteal wraps on the same side as the reference range.
+// The shortest arc can jump through the pelvis at large flexion.
+const windings={KnExt_at_fem_r:-1,KnExtVL_at_fem_r:-1,Gmax1_at_pelvis_r:1,Gmax2_at_pelvis_r:1,Gmax3_at_pelvis_r:1}
 const rad=Math.PI/180
 const zero=[0,0,0]
 const factor={pelvis:'hip',femur_r:'thigh',tibia_r:'shin',patella_r:'shin',calcn_r:'h',toes_r:'h'}

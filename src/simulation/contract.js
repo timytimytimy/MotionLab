@@ -1,3 +1,4 @@
+import {checkTests,fitTests} from '../biomechanics/human/angle-tests.js'
 import {personalBody} from '../human/personal.js'
 import {physics} from '../biomechanics/human/physical.js'
 import {taskFor} from '../tasks/lifts.js'
@@ -42,13 +43,13 @@ export function descriptor(motion){
 export function manifest(motion,body){
  return freeze({task:descriptor(motion),mode:'inverse',model:physics.revision,
   body:tag(body.personal),environment:physics,units:'SI',coordinates:'world.Y-up.xyzw',
-  controller:'prescribed/1',solver:'NE-Clarabel/6',preprocess:'quadratic/1',
+  controller:'prescribed/1',solver:'NE-Clarabel/7',preprocess:'quadratic/1',
   capability:{contact:'geometry-proxies',capacity:'fixed',reaction:'estimated',prediction:false},
   sources:{mass:'profile',inertia:'prior',strength:'prior',pressure:'assumed',contact:'inferred',pose:'input'}})
 }
 export const regionalKeys=['backMVC','elbowMVC','tricepsMVC','wristMVC','shoulderMVC']
 export function controls(raw={}){
- if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>![...regionalKeys,'capacityMode','weighting','kneeMVC','ankleMVC','hipMVC','pressurePa','effort','region','limb','limit','backLimit'].includes(k)))
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>![...regionalKeys,'tests','capacityMode','weighting','kneeMVC','ankleMVC','hipMVC','pressurePa','effort','region','limb','limit','backLimit'].includes(k)))
   throw Error('不支持的干预')
  const {pressurePa=physics.pressurePa,effort,region,limb='both',limit=100,backLimit=100}=raw
  const {capacityMode='size',weighting='volume',hipMVC=0,kneeMVC=0,ankleMVC=0}=raw
@@ -62,12 +63,12 @@ export function controls(raw={}){
   if(!valid(effort.capacity)||!['both','l','r'].includes(effort.side)||
     (effort.capacity<100&&!['major','front','long'].includes(effort.muscle)))throw Error('该肌群暂无独立动态力臂或限制无效')
  }
- return {...Object.fromEntries(regionalKeys.map(k=>[k,raw[k]??0])),capacityMode,weighting,hipMVC,kneeMVC,ankleMVC,pressurePa,limit,limb,backLimit,...(region?{region}:{}),...(effort?{effort:{side:effort.side,capacity:effort.capacity,muscle:effort.muscle}}:{})}
+ return {...(raw.tests===undefined?{}:{tests:checkTests(raw.tests,raw)}),...Object.fromEntries(regionalKeys.map(k=>[k,raw[k]??0])),capacityMode,weighting,hipMVC,kneeMVC,ankleMVC,pressurePa,limit,limb,backLimit,...(region?{region}:{}),...(effort?{effort:{side:effort.side,capacity:effort.capacity,muscle:effort.muscle}}:{})}
 }
 export function compileTrial(motion,trial){
  const body=compileHuman(trial.profile),spec=manifest(motion,body),legacy=trial.schema==='motionlab.trial/1'
  // The former environment field is checked only when importing historical input.
- const oldVersion=Number(trial.spec?.model?.match(/^studio-si\/([2345])$/)?.[1])
+ const oldVersion=Number(trial.spec?.model?.match(/^studio-si\/([23456])$/)?.[1])
  const migrated=!legacy&&!!oldVersion
  let expected=spec
  if(migrated){
@@ -83,10 +84,11 @@ export function compileTrial(motion,trial){
  if(!legacy&&JSON.stringify(canonical(expected))!==JSON.stringify(canonical(trial.spec)))throw Error('人体、物理版本或接触声明不匹配')
  if(!legacy&&!trial.controls)throw Error('缺少干预声明')
  const c=controls(legacy?{}:migrated&&oldVersion<5?{...trial.controls,capacityMode:'size'}:trial.controls)
- if(spec.task.scope!=='body-bar'&&(c.backMVC||c.wristMVC||c.shoulderMVC||c.hipMVC||c.kneeMVC||c.ankleMVC||c.effort||c.limit<100||c.backLimit<100))throw Error('所选限制超出局部模型范围')
+ if(spec.task.scope!=='body-bar'&&(c.tests||c.backMVC||c.wristMVC||c.shoulderMVC||c.hipMVC||c.kneeMVC||c.ankleMVC||c.effort||c.limit<100||c.backLimit<100))throw Error('所选限制超出局部模型范围')
  const task=spec.task,has=k=>task.allowed.includes(k)
+ const {values,reports}=fitTests(body.personal,c)
  const run=tag([legacy,spec,c,trial.loadKg,trial.gripM,trial.toeRad,trial.frames])
  return {body,legacy,migrated,run,spec,task:{...task,supine:has('thorax-pad'),headPad:has('head-pad'),
   plateSupport:has('plates-ground'),backContact:has('thorax-shaft')},
-  policy:{...c,pressure:c.pressurePa/1000,power:body.personal.profile.power,unified:true,activationDynamics:true}}
+  reports,policy:{...c,...values,pressure:c.pressurePa/1000,power:body.personal.profile.power,unified:true,activationDynamics:true}}
 }

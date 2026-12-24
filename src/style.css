@@ -1133,3 +1133,10 @@ select {
 #personal .mvc{margin:12px 0}
 #personal .mvc summary{color:#ffb280}
 #personal .trialActions{margin:10px 0}
+#trialResult .demand{border-block:1px solid #394049;margin:10px 0}
+#trialResult .demand label{display:block;color:#cad2df;margin:8px 0}
+#trialResult .demand input{width:64px;color:inherit;background:#1a2028;border:1px solid #545b65;border-radius:5px;padding:4px}
+#trialResult .demand div{margin-top:10px}
+#trialResult .demand table,#trialResult .sectionLoad table{color:#e1e6eb;font-size:12px}
+#personal .protocol{display:block;margin:10px 0}
+#personal .protocol textarea{box-sizing:border-box;width:100%;margin-top:5px;background:#12161a;color:#e3e7ed;border:1px solid #484e58;border-radius:6px;padding:6px}

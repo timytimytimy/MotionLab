@@ -16,6 +16,12 @@ import {coupleContact} from '../biomechanics/human/paired-contact.js'
 import {planTempo} from './tempo.js'
 import {sampleLoads} from './timeline.js'
 
+// Keep the same pressure balance in every regional counterfactual.
+const sections={
+ lumbar:k=>k.startsWith('L')||k==='abdominalWall',
+ thorax:k=>k.startsWith('T')||k==='abdominalWall',
+ caudal:k=>k==='L5/S1'||k==='L4/L5'||k==='abdominalWall'
+}
 const sides=['l','r'],rad=Math.PI/180
 const vector=a=>new Vector3(...a)
 const quat=a=>new Quaternion(...a)
@@ -223,7 +229,7 @@ export function* analyzeTrial(motion,trial){
    }
   }
   if(![...b.forces,b.unmet].every(Number.isFinite))throw Error('募集结果异常')
-  if(b.spine&&b.unmet>physics.supportToleranceNm)b.diagnosis=explainCapacity(b,recruit,k=>k.includes('/')||k==='abdominalWall',physics.supportToleranceNm)
+  if(b.spine&&b.unmet>physics.supportToleranceNm)b.diagnosis=explainCapacity(b,recruit,k=>k.includes('/')||k==='abdominalWall',physics.supportToleranceNm,sections)
   history=b.state
   yield conclude(f)
  }

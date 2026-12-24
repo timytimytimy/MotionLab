@@ -5,6 +5,7 @@ import {splitRibs} from './rib-paths.js'
 import atlas from './column.json' with {type:'json'}
 import labels from './trunk-groups.json' with {type:'json'}
 import {sample,levels,stress,tissue} from './column.js'
+import {transferReport} from './transfer-report.js'
 import {addWall} from './wall.js'
 import {girdle,materialGirdle} from './section-load.js'
 import {equilibrium} from './reactions.js'
@@ -118,6 +119,7 @@ export function prepareTrunk(f,o,limbs=[]){
   })
   const work=wall&&{target:wall.target,actual:dot(arms.map(a=>a[levels.length]),forces),error:solved.error[levels.length],
    shortfallN:Math.max(0,wall.target-dot(arms.map(a=>a[levels.length]),block.caps))/(.1*size)}
-  return {discs,wall:work,names:grouped,air:air.pressure,gas:air,extra:event?.extra??0,unmet:solved.unmet,state:solved.state}
+  const transfer=f.personal?transferReport(f.simulation.inverse,f.equipment.bar.massKg,centres,discs):undefined
+  return {discs,transfer,wall:work,names:grouped,air:air.pressure,gas:air,extra:event?.extra??0,unmet:solved.unmet,state:solved.state}
  }
 }

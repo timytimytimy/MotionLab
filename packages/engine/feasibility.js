@@ -1,7 +1,7 @@
 // Fixed pose, wrench and contact distribution. Each shared path has one
 // variable across all rows. One independent bounded slack per equation
 // implements |R F - target| <= tol without relaxing muscle capacity.
-export function explainCapacity(motor,recruit,isTrunk,tol=.1){
+export function explainCapacity(motor,recruit,isTrunk,tol=.1,subsets={}){
  const {ledger,bounds,state,actuators:{caps,passive,range}}=motor
  const outside=bounds.filter(v=>v.gap>tol).map(v=>v.axis)
  const index=new Map(state.ids.map((id,i)=>[id,i]))
@@ -37,5 +37,9 @@ export function explainCapacity(motor,recruit,isTrunk,tol=.1){
  const limb=fits(ledger.filter(x=>!isTrunk(x.axis)))
  const all=spine&&limb?fits(ledger):false
  const cause=[spine,limb,all].includes(null)?'unknown':!spine&&!limb?'both':!spine?'spine':!limb?'limb':!all?'cross':'dynamic'
- return {cause,outside,dynamicPossible:all&&range?fits(ledger,true):null}
+ const regions={}
+ if(spine===false)for(const [key,includes] of Object.entries(subsets)){
+  regions[key]=fits(ledger.filter(x=>includes(x.axis)))
+ }
+ return {cause,outside,...(Object.keys(regions).length?{regions}:{}),dynamicPossible:all&&range?fits(ledger,true):null}
 }
