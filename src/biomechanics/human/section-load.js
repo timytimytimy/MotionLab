@@ -83,3 +83,30 @@ export function discSection(j,N,M,flex=0){
  const stretch=Math.max(0,flex*b/(10-4*j/16))
  return {area:A,mean:N/A,front,rear,nucleus,peakTension,posteriorStretch:stretch,error:err}
 }
+
+// Minimum complementary energy with in-plane translation and pitch.
+// Resolve distances along the thorax. All couples use the shoulder origin.
+export function materialGirdle(cuts,[x,y],down,back,moment,size){
+ const dz=cuts[16][0]-cuts[5][0],dy=cuts[16][1]-cuts[5][1]
+ const length=Math.hypot(dz,dy),r2=(.085*size)**2
+ let total=0,U=0,V=0
+ const ribs=cuts.slice(5).map(([z,h])=>{
+  const u=z-x,v=h-y,d=(u*dz+v*dy)/length
+  const w=Math.exp(-.5*(d/(.105*size))**2)
+  total+=w;U+=w*u;V+=w*v
+  return {u,v,w}
+ })
+ U/=total;V/=total
+ const inertia=ribs.reduce((s,{w,u,v})=>s+w*((u-U)**2+(v-V)**2+r2),0)/total
+ const gamma=(moment-U*down+V*back)/inertia
+ const rows=[]
+ let force=0,shear=0,couple=0
+ for(let i=16;i>=5;i--){
+  const {w,u,v}=ribs[i-5]
+  const fy=w/total*(down+gamma*(u-U)),fz=w/total*(back-gamma*(v-V))
+  force+=fy;shear+=fz;couple+=u*fy-v*fz+w/total*gamma*r2
+  rows[i]={force,shear,couple}
+ }
+ for(let i=0;i<5;i++)rows[i]={force:down,shear:back,couple:moment}
+ return rows
+}

@@ -5,13 +5,14 @@ import {splitRibs} from './rib-paths.js'
 import atlas from './column.json' with {type:'json'}
 import labels from './trunk-groups.json' with {type:'json'}
 import {sample,levels,stress,tissue} from './column.js'
-import {girdle} from './section-load.js'
+import {addWall} from './wall.js'
+import {girdle,materialGirdle} from './section-load.js'
 import {equilibrium} from './reactions.js'
 import {cavity,pressureTarget} from './spine.js'
 import {add,sub,cross,mul,dot,motor} from './motor.js'
 
 const rad=Math.PI/180
-const names=labels.slice(0,5).concat([['多裂肌','deep_spinal_muscles'],['肋间肌群',''],['颈胸深层肌群',''],['前锯肌','serratus_anterior'],['斜方肌','trapezius']])
+const names=labels.slice(0,5).concat([['多裂肌','deep_spinal_muscles'],['肋间肌群',''],['颈胸深层肌群',''],['前锯肌','serratus_anterior'],['斜方肌','trapezius'],['腹横肌','transversus_abdominis']])
 // Transfer adjacent cut wrenches to the SAME point before interpolation.
 // A distributed transition, not seventeen independent motion measurements.
 function transfer(f,centres){
@@ -22,12 +23,13 @@ function transfer(f,centres){
  const net=equilibrium(loads.map(x=>({...x,point:sub(x.point,shoulder)})))
  const [,down,back]=net.forceN
  const moment=-net.momentNm[0]
- const patches=girdle(centres.map(x=>[x[2],x[1]]),[shoulder[2],shoulder[1]],down,moment)
+ const cuts=centres.map(x=>[x[2],x[1]]),origin=[shoulder[2],shoulder[1]]
+ const patches=f.personal?materialGirdle(cuts,origin,down,back,moment,f.personal.scale.torso):girdle(cuts,origin,down,moment)
  return (i,t,at)=>{
   // Remove exactly the part included by the coarse shoulder cut,
   // then add the equivalent distributed rib load. At L5 both cancel.
-  const {force,couple,share}=patches[i], fraction=Math.min(1,5-t)
-  const fy=force-fraction*down,fz=(share-fraction)*back
+  const {force,couple,share,shear}=patches[i], fraction=Math.min(1,5-t)
+  const fy=force-fraction*down,fz=(shear??share*back)-fraction*back
   return {fy,fz,moment:couple-fraction*moment+(shoulder[2]-at[2])*fy-(shoulder[1]-at[1])*fz}
  }
 }
@@ -81,11 +83,13 @@ export function prepareTrunk(f,o,limbs=[]){
  const paths=f.personal?splitRibs(rows,atlas,get,size,pelvis):atlas
  const area=f.personal?areaScale(f.personal,o.capacityMode):archivedCapacity
  const shared=f.personal?extendTrunk(rows,paths,get,size,pelvis,limbs):[]
+ const wall=f.personal?addWall(rows,paths,get,size,pelvis,air):null
  const caps=paths.caps.map((v,i)=>v*spinalScale(i,o,area,size,paths.parents?.[i])*(o.backLimit??100)/100)
- const floor=paths.caps.map((v,j)=>[2,3,4].includes(paths.groups[j]) ? (f.personal?area:1)*.2*v*air.active[0]/4800 : 0)
+ const floor=paths.caps.map((v,j)=>!wall&&[2,3,4].includes(paths.groups[j]) ? .2*v*air.active[0]/4800 : 0)
  const arms=rows[0].arms.map((_,j)=>rows.map(r=>r.arms[j]))
- const block={structural:mul(paths.caps,area),ids:caps.map((_,j)=>'spine.'+paths.groups[j]+'.'+j),axes:levels,
-  initial:o.fatigue===false?0:o.initialTrunk??0,caps,arms,region:'trunk',floor,cost:paths.caps.map(c=>Math.sqrt(1000*c)),target:rows.map(r=>r.active)}
+ if(wall)arms.forEach((v,j)=>v.push(wall.arms[j]??0))
+ const block={structural:mul(paths.caps,area),ids:caps.map((_,j)=>'spine.'+paths.groups[j]+'.'+j),axes:wall?[...levels,'abdominalWall']:levels,
+  initial:o.fatigue===false?0:o.initialTrunk??0,caps,arms,region:'trunk',floor,cost:paths.caps.map(c=>Math.sqrt(1000*c)),target:rows.map(r=>r.active).concat(wall?[wall.target]:[])}
  if(shared.length){
   block.region=caps.map(()=>'trunk')
   block.passive=caps.map(()=>0)
@@ -112,6 +116,8 @@ export function prepareTrunk(f,o,limbs=[]){
    const max=a=>Math.max(...idx.map(j=>a[j]))
    return {id,label,meshes:id?[id]:[],sum:idx.reduce((s,j)=>s+forces[j],0)/2,activation:max(solved.a),fatigue:max(solved.fatigue)}
   })
-  return {discs,names:grouped,air:air.pressure,gas:air,extra:event?.extra??0,unmet:solved.unmet,state:solved.state}
+  const work=wall&&{target:wall.target,actual:dot(arms.map(a=>a[levels.length]),forces),error:solved.error[levels.length],
+   shortfallN:Math.max(0,wall.target-dot(arms.map(a=>a[levels.length]),block.caps))/(.1*size)}
+  return {discs,wall:work,names:grouped,air:air.pressure,gas:air,extra:event?.extra??0,unmet:solved.unmet,state:solved.state}
  }
 }

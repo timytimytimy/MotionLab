@@ -18,7 +18,7 @@ export function perturbPanel(motion,full,signal,pause){
   const end=loss.at(-1),bad=unmet>.1||base.at(-1).released||base.at(-1).max>.25
   const stop=loss.findIndex(r=>r.released||r.max>.25)
   const valid=stop<0?loss.length:stop
-  msg.textContent='第 '+(index+1)+' 帧静止起步 · 100 ms 后'+(full?'躯干':'肘部')+'神经驱动降低 60%。'+
+  msg.textContent='第 '+(index+1)+' 帧'+(full?'预加载 60 ms':'静止起步')+' · 计时 100 ms 后'+(full?'躯干':'肘部')+'神经驱动降低 60%。'+
    (bad?'基线存在力矩缺口、脱手或超范围，无法归因。':'')+
    (end.released?'握力超限，模拟脱手。':'')+(end.max>.25?'超出局部近似。':'')+
    '仅作短时敏感性实验，未验证个人预测。'

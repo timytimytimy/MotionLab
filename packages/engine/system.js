@@ -58,7 +58,7 @@ export function solveSystem(blocks,motor,prev,dt,options={}){
    state:{a:project(res.state.a),fatigue:project(res.state.fatigue)}}
  })
  const floorGap=Math.max(0,...problem.floor.map((v,i)=>v+problem.passive[i]-res.forces[i]))
- return {actuators:{caps:problem.caps,passive:problem.passive},parts,ledger,extensions,floorGap,forces:res.forces,state:{ids,regions:problem.region,...res.state}}
+ return {actuators:{caps:problem.caps,passive:problem.passive,range:res.range},parts,ledger,extensions,floorGap,forces:res.forces,state:{ids,regions:problem.region,...res.state}}
 }
 
 // An explicit unloaded interval between trials. Keep recovery separate

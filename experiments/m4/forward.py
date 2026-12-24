@@ -18,6 +18,17 @@ for name in ['squat','bench','deadlift','sumo-deadlift','elbow-demo']:
     history=np.zeros((35,len(axes)))
     q=7 if s['full'] else 0;v=6 if s['full'] else 0
     peak=0; dev=0; torque=0; released=False
+    ramp=round(s.get('preloadSeconds',0)/m.opt.timestep)
+    for i in range(-ramp,0):
+        w=(1+np.cos(i*np.pi/ramp))/2
+        d.qfrc_applied[v:v+len(axes)]=w*(R.T@force+ext)
+        d.xfrc_applied[:,:3]=np.outer(m.body_mass,m.opt.gravity)*(w-1)
+        mj.mj_step(m,d)
+        if not released:
+            peak=max(peak,*np.linalg.norm(d.efc_force[:6].reshape(2,3),axis=1))
+            if peak>s['grip']:
+                d.eq_active[:]=0;released=True
+    d.xfrc_applied[:]=0
     for i,(ref,r) in enumerate(packet['trace']):
         if i and s['full'] and not released:
             peak=max(peak,*np.linalg.norm(d.efc_force[:6].reshape(2,3),axis=1))
@@ -36,6 +47,7 @@ for name in ['squat','bench','deadlift','sumo-deadlift','elbow-demo']:
         if not i%20:
             mj.mj_forward(m,d)
             mj.mj_rnePostConstraint(m,d)
+            if not i:start=d.xpos[s['object']].copy()
             p=packet['rows'][i//20]
             dev=max(dev,np.linalg.norm(d.xpos[s['object']]-start-p['delta']))
         mj.mj_step(m,d)

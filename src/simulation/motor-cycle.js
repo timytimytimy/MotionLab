@@ -25,7 +25,7 @@ export function step(frame,options,prev,dt=.04){
   const names=[...l.names,...r.names,...spine.names]
   const bounds=[...left.blocks,...right.blocks,back.block].flatMap((b,i)=>capacityReport(b,parts[i]))
   const series=frame.personal?attachSeries([...left.blocks,...right.blocks,back.block],state,forces,frame.personal.scale):undefined
-  return {l,r,spine,bounds,actuators,series,unmet:Math.max(l.unmet,r.unmet,spine.unmet),ledger,extensions,floorGap,forces,state,
+  return {l,r,spine,bounds,actuators,series,unmet:Math.max(l.unmet,r.unmet,spine.unmet),ledger,extensions,floorGap:Math.max(floorGap,spine.wall?.shortfallN??0),forces,state,
    activation:Math.max(...state.a),fatigue:Math.max(...names.map(x=>x.fatigue))}
  }
  const l=limb(frame,'l',o,prev?.l,dt),r=limb(frame,'r',o,prev?.r,dt)

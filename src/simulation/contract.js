@@ -42,7 +42,7 @@ export function descriptor(motion){
 export function manifest(motion,body){
  return freeze({task:descriptor(motion),mode:'inverse',model:physics.revision,
   body:tag(body.personal),environment:physics,units:'SI',coordinates:'world.Y-up.xyzw',
-  controller:'prescribed/1',solver:'NE-Clarabel/5',preprocess:'quadratic/1',
+  controller:'prescribed/1',solver:'NE-Clarabel/6',preprocess:'quadratic/1',
   capability:{contact:'geometry-proxies',capacity:'fixed',reaction:'estimated',prediction:false},
   sources:{mass:'profile',inertia:'prior',strength:'prior',pressure:'assumed',contact:'inferred',pose:'input'}})
 }
@@ -67,7 +67,7 @@ export function controls(raw={}){
 export function compileTrial(motion,trial){
  const body=compileHuman(trial.profile),spec=manifest(motion,body),legacy=trial.schema==='motionlab.trial/1'
  // The former environment field is checked only when importing historical input.
- const oldVersion=Number(trial.spec?.model?.match(/^studio-si\/([234])$/)?.[1])
+ const oldVersion=Number(trial.spec?.model?.match(/^studio-si\/([2345])$/)?.[1])
  const migrated=!legacy&&!!oldVersion
  let expected=spec
  if(migrated){
@@ -75,14 +75,14 @@ export function compileTrial(motion,trial){
   const environment={...physics,revision}
   if(oldVersion===2)delete environment.handWidth
   if('pathScale' in trial.spec.environment){
-   if(trial.spec.environment.pathScale!==2.5)throw Error('旧版人体参数不匹配')
+   if(oldVersion>=5||trial.spec.environment.pathScale!==2.5)throw Error('旧版人体参数不匹配')
    environment.pathScale=trial.spec.environment.pathScale
   }
   expected={...spec,model:revision,solver:'NE-Clarabel/'+oldVersion,environment}
  }
  if(!legacy&&JSON.stringify(canonical(expected))!==JSON.stringify(canonical(trial.spec)))throw Error('人体、物理版本或接触声明不匹配')
  if(!legacy&&!trial.controls)throw Error('缺少干预声明')
- const c=controls(legacy?{}:migrated?{...trial.controls,capacityMode:'size'}:trial.controls)
+ const c=controls(legacy?{}:migrated&&oldVersion<5?{...trial.controls,capacityMode:'size'}:trial.controls)
  if(spec.task.scope!=='body-bar'&&(c.backMVC||c.wristMVC||c.shoulderMVC||c.hipMVC||c.kneeMVC||c.ankleMVC||c.effort||c.limit<100||c.backLimit<100))throw Error('所选限制超出局部模型范围')
  const task=spec.task,has=k=>task.allowed.includes(k)
  const run=tag([legacy,spec,c,trial.loadKg,trial.gripM,trial.toeRad,trial.frames])

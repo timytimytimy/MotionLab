@@ -30,7 +30,8 @@ test('squat keeps signed upper thoracic load, balanced supports and explicit una
  const run=recordTrial(squat,squat.makePreset(squat.initial),{},100)
  const rows=[...analyzeTrial(squat,run)]
  assert.equal(rows.length,61)
- assert.ok(rows[0].simulation.motor.ledger.find(x=>x.axis==='T3/T4').target < -3.7)
+ // V79 resolves both shear and normal forces along the anatomical thorax.
+ assert.ok(Math.abs(rows[0].simulation.motor.ledger.find(x=>x.axis==='T3/T4').target+1.97998241)<1e-5)
  const peak=Math.max(...rows.map(f=>f.personalQ.l[0]))
  assert.ok(peak>123&&peak<124)
  for(const f of rows){

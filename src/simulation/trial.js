@@ -1,3 +1,5 @@
+import {explainCapacity} from '../../packages/engine/feasibility.js'
+import {recruit} from '../../packages/optimizer-clarabel/recruit.js'
 import {patchHistory} from '../../packages/engine/contact-state.js'
 import {Quaternion,Vector3} from 'three'
 import {schema,compileHuman,compileTrial,controls,manifest} from './contract.js'
@@ -221,6 +223,7 @@ export function* analyzeTrial(motion,trial){
    }
   }
   if(![...b.forces,b.unmet].every(Number.isFinite))throw Error('募集结果异常')
+  if(b.spine&&b.unmet>physics.supportToleranceNm)b.diagnosis=explainCapacity(b,recruit,k=>k.includes('/')||k==='abdominalWall',physics.supportToleranceNm)
   history=b.state
   yield conclude(f)
  }

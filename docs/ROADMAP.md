@@ -2,6 +2,10 @@
 
 ## M0–M8　通用人体仿生引擎
 
+[V79 · 募集缺口分解、腹壁虚功和肩带传力](V79.md) · [复现实验](../experiments/v79/README.md)
+
+下一步优先核对 L5/S1 与 L4/L5 之间的力矩差、T8/T9 传力、髋屈超过 120° 时的几何和个体多角度测力。
+
 [V72–V78 · 共用力量模型、接触、肌束控制和单帧扰动](V72-78.md) · [验证脚本](../experiments/m4/README.md)
 
 [V71 · M3 组织模型与 M7 双容量验证](M3-VALIDATION.md) · [复现命令](../experiments/m3/README.md)

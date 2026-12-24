@@ -34,7 +34,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  const probe=perturbPanel(motion,full,signal,pause)
  const host=document.createElement('details')
  host.id='personal'
- host.innerHTML=`<summary>个体与轨迹 <small>V78 · 统一人体</small></summary>
+ host.innerHTML=`<summary>个体与轨迹 <small>V79 · 募集诊断</small></summary>
  <p>五个动作共用人体档案。当前估算按体型或测力标定，未测参数使用模型先验。</p>
  <div class="bodyGrid">${Object.entries(labels).map(([k,label])=>`<label>${label}<input type="number" step="any" name="${k}"></label>`).join('')}</div>
  <p data-measure></p><div class="trialActions"><button class="solid" data-run>按当前动作计算</button><button data-default>参考体型</button>
@@ -231,10 +231,10 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   const a=b[selected],inv=f.simulation.inverse
   const q=f.personalQ?.[selected],pair=inv.paired
   const peak=b.unmet>.1?b.ledger.reduce((x,y)=>Math.abs(x.error)>Math.abs(y.error)?x:y):null
-  const labels={'history-interrupted':'历史曾中断，后续疲劳仅供参考','grip-limit':'单手需求超限','couple-limit':'握杠力偶超限','activation-floor':'最低激活无法达到','v1-controls-unknown':'旧版轨迹未记录能力限制','scaling-range':'体型超出验证范围','path-domain':'路径超界'}
+  const labels={'history-interrupted':'历史曾中断，后续疲劳仅供参考','grip-limit':'单手需求超限','couple-limit':'握杠力偶超限','activation-floor':'腹壁支撑或最低激活无法达到','v1-controls-unknown':'旧版轨迹未记录能力限制','scaling-range':'体型超出验证范围','path-domain':'路径超界'}
   const warning=f.issues.filter(x=>labels[x.code]).map(x=>labels[x.code]+(x.value==null?'':' '+fmt(x.value)+' / '+fmt(x.bound)+' '+x.unit))
   const peakHand=Math.max(0,...(inv.grip?.contacts??[]).filter(c=>c.id.startsWith('hand-')).map(c=>Math.hypot(...c.forceN)))
-  const warn=[f.provenance.migrated?'旧版本输入已按 M3 重算':'',
+  const warn=[f.provenance.migrated?'旧版本输入已按 V79 重算':'',
    inv.redistributed?(inv.redistributed==='hands'?'掌面':'足底')+'接触力与募集联合调整':'',
    f.outputs.tension==='experimental'?'实验估算':'仅供诊断 · 不报告完整反力',...new Set(warning),
    full?'单手需求峰值 '+fmt(peakHand)+' / '+fmt(f.personal.profile.gripN)+' N':'局部屈肘 · 肘前绕行与伸肘滑轮估算',
@@ -243,10 +243,15 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
    pair&&Math.abs(pair.change)>.01?(pair.hands?'手':'足')+'部横向力修正 ΔFx '+fmt(pair.change*(selected==='l'?1:-1),1)+' N':'',
    pair?.preload>.01?'双手增载 '+fmt(pair.preload)+' N，杠片支撑 '+fmt(inv.plate.forceN[1])+' N':'',
    f.gripGap>.05?'手杠偏差 '+fmt(f.gripGap*100)+' cm，检查接触':'',f.edge?'端点单侧差分':'',a.limited.length?'路径超界或绕行分支不确定':'',
-   peak?peak.axis+' 力矩缺口 '+fmt(b.unmet,2)+' N·m，张力仅为部分解':''].filter(Boolean).join(' · ')
-  const bound=b.bounds?.find(x=>x.axis===peak?.axis)
-  const diagnosis=bound?'<p>'+bound.axis+' 需求 '+fmt(bound.target)+' N·m，静态单轴范围 '+fmt(bound.min)+' 到 '+fmt(bound.max)+' N·m。'+
-   (bound.gap>.1?'该姿态静态单轴容量不足。':'还需考虑多轴协同、激活动力学和疲劳。')+'</p>':''
+   peak?(peak.axis==='abdominalWall'?'腹壁虚功缺口 ':peak.axis+' 力矩缺口 ')+fmt(b.unmet,2)+' N·m，张力仅为部分解':''].filter(Boolean).join(' · ')
+  const w=b.spine?.wall,d=b.diagnosis
+  const cause={spine:'躯干静态无解',limb:'四肢静态无解',both:'躯干、四肢各自静态无解',cross:'分区可解，共用肌束后无解',
+   dynamic:d?.dynamicPossible===false?'静态可解，当前动态范围无解':d?.dynamicPossible?'动态范围可解，检查残差分配':'静态可解，动态原因待核',unknown:'可行性求解未收敛'}
+  const outside=b.bounds?.filter(v=>v.gap>.1||v.axis===peak?.axis)??[]
+  const diagnosis=(d?'<p><b>'+cause[d.cause]+'</b> · 固定本帧姿态和接触。参考模型的缺口无法判定本人力量不足。</p>':'')+
+   (peak&&outside.length?'<table><tr><th>轴 · N·m</th><th>需求</th><th>单轴静态范围</th><th>越界</th></tr>'+
+    outside.map(v=>'<tr><td>'+(v.axis==='abdominalWall'?'腹壁虚功':v.axis)+'</td><td>'+fmt(v.target)+'</td><td>'+fmt(v.min)+' 至 '+fmt(v.max)+'</td><td>'+fmt(v.gap,2)+'</td></tr>').join('')+'</table>':'')+
+   (w?'<p>腹壁虚功 '+fmt(w.actual)+' / '+fmt(w.target)+' J（每单位横向应变，假设腹压 '+fmt(b.spine.air)+' kPa）</p>':'')
   const patches=Object.entries(inv.patches??{}).filter(([,p])=>p.loaded||p.change).map(([id,p])=>id+' · '+fmt(p.forceN[1])+' N'+(p.cop?' · 压心 z '+fmt(p.cop[2]*100)+' cm':'')+(p.marginN==null?'':' · 摩擦余量 '+fmt(p.marginN)+' N')+(p.change==='load'?' · 加载':p.change==='unload'?' · 卸载':'')).join('<br>')
   const vl=a.fibers?.vaslat,pt=a.patella
   const tissue=vl?'<p>股外侧肌 '+fmt(vl.forceN)+' N · 主动 '+fmt(vl.activeN)+' / 被动 '+fmt(vl.passiveN)+' N · 等长容量 '+fmt(vl.f0)+' N · 肌腱应变 '+fmt(100*vl.strain,2)+'%</p>'+
@@ -265,15 +270,15 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   const swap=result.querySelector('[data-switch]')
   if(swap)swap.onclick=()=>{selected=selected==='l'?'r':'l';show(f,i)}
   const select=result.querySelector('select')
-  for(const x of b.ledger.filter(r=>!r.axis.includes('.')||r.axis.startsWith(selected+'.')))select.add(new Option(x.axis,x.axis))
+  for(const x of b.ledger.filter(r=>!r.axis.includes('.')||r.axis.startsWith(selected+'.')))select.add(new Option(x.axis==='abdominalWall'?'腹壁虚功':x.axis,x.axis))
   if(axis&&Array.from(select.options).some(o=>o.value===axis))select.value=axis
   select.onchange=()=>{
    const ledger=b.ledger.find(r=>r.axis===select.value)
-   select.nextElementSibling.innerHTML='<p>轴力矩 '+fmt(ledger.target)+' N·m · 残差 '+fmt(ledger.error,3)+' N·m · 附着点为参考骨局部坐标或肩中心相对坐标，单位 mm。— 表示无独立路径。</p>'+
+   select.nextElementSibling.innerHTML='<p>'+(ledger.axis==='abdominalWall'?'腹壁虚功 ':'轴力矩 ')+fmt(ledger.target)+' N·m · 残差 '+fmt(ledger.error,3)+' N·m · 附着点为参考骨局部坐标或肩中心相对坐标，单位 mm。— 表示无独立路径。</p>'+
     ledger.terms.map(x=>{
      const id=x.id.replace(/^[lr]\./,''),pair=a.attachments?.[id],route=a.routing?.[id]
      const fiber=a.fibers?.[id],series=b.series?.[x.id]
-     return '<div class="pathRead"><b>'+id+'</b>　力臂 '+fmt(x.arm*1000,2)+' · 长 '+fmt(x.length*1000)+
+     return '<div class="pathRead"><b>'+id+'</b>　'+(ledger.axis==='abdominalWall'?'单位应变长度变化 ':'力臂 ')+fmt(x.arm*1000,2)+' · 长 '+fmt(x.length*1000)+
       (fiber?'<br>主动 '+fmt(fiber.activeN)+' / 被动 '+fmt(fiber.passiveN)+' N · 纤维速度 '+fmt(fiber.velocity,3)+' m/s · 肌腱应变 '+fmt(fiber.strain*100,2)+'%':'')+
       (series?'<br>等效肌腱应变 '+fmt(series.strain*100,2)+'% · 储能 '+fmt(series.joules,3)+' J（估算）':'')+
       (route?'<br>绕行面合力 '+route.wraps.map(w=>w.id+' '+fmt(Math.hypot(...w.forceN),1)+' N').join(' · '):'')+

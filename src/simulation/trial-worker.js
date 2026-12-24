@@ -8,8 +8,8 @@ self.onmessage=({data:{motionId,task,trial}})=>{
    const {motor,inverse}=frame.simulation
    frame.simulation={inverse:{patches:inverse.patches,redistributed:inverse.redistributed,rows:inverse.rows,paired:inverse.paired,plate:inverse.plate,contacts:inverse.contacts,grip:inverse.grip,closure:inverse.closure,error:inverse.error}}
    if(motor){
-    const {l,r,spine,bounds,series,ledger,unmet,forces,floorGap}=motor
-    frame.simulation.motor={l,r,spine,bounds,series,ledger,unmet,forces,floorGap}
+    const {l,r,spine,bounds,series,ledger,unmet,forces,floorGap,diagnosis}=motor
+    frame.simulation.motor={l,r,spine,bounds,series,ledger,unmet,forces,floorGap,diagnosis}
    }
    batch.push(frame)
    if(batch.length===4){self.postMessage({batch});batch=[]}

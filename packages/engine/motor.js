@@ -95,5 +95,5 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
   return Math.max(0,Math.min(1,f+dt*(F*a[i]*(1-f)-R*f)))
  })
  if(![...forces,...a,...error].every(Number.isFinite))throw Error('动态募集数值错误')
- return {forces,tissue,a,error,unmet:Math.max(...error.map(Math.abs)),fatigue,state:{a,fatigue:next,...(tissue?{lengths:tissue.map(x=>x?.normalized)}:{})}}
+ return {range:{min:fixed,span:capacity},forces,tissue,a,error,unmet:Math.max(...error.map(Math.abs)),fatigue,state:{a,fatigue:next,...(tissue?{lengths:tissue.map(x=>x?.normalized)}:{})}}
 }
