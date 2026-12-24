@@ -5,6 +5,8 @@ import {add,dressBar,orientBar} from '../../render/barbell.js'
 export function createEquipment(scene){
  const bar=new T.Group()
  dressBar(bar)
+ const outer=bar.children.filter(p=>Math.abs(p.position.x)>.61).map(p=>[p,p.quaternion.clone()])
+ const correction=new T.Quaternion(),axis=new T.Vector3(1,0,0)
  const grid=floorGrid(-.011,{subtle:true})
  const materials=platformMaterials()
  const platform=add(scene,new T.BoxGeometry(1.95,.032,.88),materials.platform,0,-.021,.035)
@@ -25,6 +27,10 @@ export function createEquipment(scene){
   update({bar:load},vis,frame){
   bar.visible=vis.bar
   bar.position.fromArray(load.position)
+  bar.userData.contact=load.plateAngle!=null
+  bar.quaternion.fromArray(load.rotation??[0,0,0,1])
+  correction.setFromAxisAngle(axis,load.plateAngle??0).multiply(bar.quaternion.clone().invert())
+  for(const [part,rest] of outer)part.quaternion.copy(correction).multiply(rest)
   platform.visible=true
   for(const [s,pad] of pads){
    pad.position.x=s*frame.stance/200

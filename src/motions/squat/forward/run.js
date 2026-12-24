@@ -1,3 +1,4 @@
+import {barSupport} from '../../../biomechanics/human/bar-support.js'
 import {simulate} from '../../../../packages/backend-mujoco/index.js'
 import {scene} from '../../../biomechanics/human/stance-scene.js'
 import {postureControl} from '../../../biomechanics/human/posture-control.js'
@@ -6,13 +7,14 @@ import {equilibrium} from '../../../../packages/engine/equilibrium.js'
 const vec=(a,i)=>Array.from(a.subarray(3*i,3*i+3))
 export function run(mj,g,{dt=.001,tc=.01,active=true,duration=4}={}){
  if(![.0005,.001,.002].includes(dt)||!(tc>=.006&&tc<=.02))throw RangeError('无效的步长或接触参数')
- return simulate(mj,scene(g,dt,tc),{
+ const support=g.support?barSupport(g,g.support):null,extra=support?1:0
+ return simulate(mj,scene(g,dt,tc,support),{
   period:.02,settle:2.5,duration,
   bind(m,d,step){
    const {apply,output}=postureControl(m,d,step,g,{active})
    function sample(data,time,acceleration){
     const origin=vec(data.subtree_com,1)
-    const contacts=[8,12].map((id,i)=>{
+    const contacts=[8+extra,12+extra].map((id,i)=>{
      const [mx,my,mz,x,y,z]=data.cfrc_ext.subarray(6*id,6*id+6)
      if(y<1)throw Error('足底离地，停止对称支撑分析')
      // cfrc_ext uses the whole tree COM as its moment reference.
@@ -30,11 +32,14 @@ export function run(mj,g,{dt=.001,tc=.01,active=true,duration=4}={}){
     }
     const residual=equilibrium([...contacts,...inertia])
     const x=data.xpos,R=data.xmat
+    const angle=Math.atan2(R[25],R[22])
+    const bar=vec(x,4)
+    const rack=support?.measure(data,origin,bar,angle,inertia)
     return {ms:Math.round(time*1000),...output(),contacts,inertia,residual,
-     hip:vec(x,1),bar:vec(x,4),legs:[5,9].map(i=>[vec(x,i),vec(x,i+1),vec(x,i+3)]),
-     pitch:g.pitch+Math.atan2(R[25],R[22]),lumbar:data.qpos[7],patches:data.ncon}
+     hip:vec(x,1),bar,rack,legs:[5+extra,9+extra].map(i=>[vec(x,i),vec(x,i+1),vec(x,i+3)]),
+     pitch:g.pitch+angle,lumbar:data.qpos[7],patches:data.ncon}
    }
-   return {apply,sample}
+   return {apply(data,i){apply(data,i);support?.apply(data,i*step)},sample}
   }
  })
 }

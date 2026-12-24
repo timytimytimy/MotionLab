@@ -1,3 +1,4 @@
+import {contactControls} from './forward/contact-panel.js'
 import {forwardClient} from './forward/client.js'
 import {comparison} from './forward/comparison.js'
 
@@ -15,11 +16,12 @@ export function mountFree(ctx,model,startView,endView){
  const client=url?forwardClient(url,model,signal):null
  const engine=document.createElement('select')
  engine.setAttribute('aria-label','髋膝踝物理后端')
- engine.innerHTML='<option value="mj">MuJoCo 正向</option><option value="light">轻量版</option>'
+ engine.innerHTML='<option value="contact">MuJoCo 杠背接触</option><option value="mj">V63 刚性随背</option><option value="light">轻量版</option>'
  if(client){
   box.querySelector('strong').after(engine)
   box.firstElementChild.style.flexWrap='wrap'
  }
+ const controls=client?contactControls(box):null
  const chart=client?comparison(box,jump,ctx.playing):null
  $('.refRow').before(box)
  const select=box.querySelector('select.loss'),btn=box.querySelector('button'),status=box.querySelector('[role=status]'),read=box.querySelector('.read')
@@ -32,14 +34,15 @@ export function mountFree(ctx,model,startView,endView){
  const [early,peak,late,exit]=strip.querySelectorAll('button')
  const output=strip.querySelector('output')
  let latest,signature,rows,peakIndex,ticket=0,working=false,oldSpeed,oldDisplay,version=0
- const usingMJ=()=>!!client&&engine.value==='mj'
- const hint=()=>{status.textContent=(usingMJ()?'MuJoCo 实验 · ':'')+'当前底部 · 固定 1× · 100–350 ms 背伸下降 '+Math.round(+select.value*100)+'%，腹部下降 '+Math.round(+select.value*250)+'%'}
+ const usingMJ=()=>!!client&&engine.value!=='light'
+ const contact=()=>!!client&&engine.value==='contact'
+ const hint=()=>{controls?.show(contact());status.textContent=(usingMJ()?'MuJoCo 实验 · ':'')+'当前底部 · 固定 1× · 100–350 ms 背伸下降 '+Math.round(+select.value*100)+'%，腹部下降 '+Math.round(+select.value*250)+'%'}
  hint()
  const times=()=>[0,.06,peakIndex/200,.5,1].sort((a,b)=>a-b)
  const reset=()=>{
   if(working&&usingMJ())client.dispose()
   chart?.hide()
-  ticket++;working=false;btn.disabled=select.disabled=engine.disabled=false
+  ticket++;working=false;btn.disabled=select.disabled=engine.disabled=false;controls?.lock(false)
   if(rows){
    rows=null
    $('#speed').value=oldSpeed
@@ -59,12 +62,12 @@ export function mountFree(ctx,model,startView,endView){
   pause()
   const id=++ticket
   const mj=usingMJ()
-  working=true;btn.disabled=select.disabled=engine.disabled=true
+  working=true;btn.disabled=select.disabled=engine.disabled=true;controls?.lock(true)
   try{
    let samples=[],timing
    if(mj){
-    status.textContent='MuJoCo · 本机计算 201 帧及下肢反馈对照…'
-    const response=await client.solve(latest,+select.value)
+    status.textContent=contact()?'正在计算杠背接触、双手反力和 V63 对照…':'MuJoCo · 本机计算 201 帧及下肢反馈对照…'
+    const response=await client.solve(latest,+select.value,contact()?controls.values():null)
     if(id!==ticket||signal.aborted)return
     samples=response.frames
     timing=response.timing
@@ -78,7 +81,7 @@ export function mountFree(ctx,model,startView,endView){
      do{samples.push(solve.next().value);j++}while(j<=200&&performance.now()-before<18)
     }
    }
-   peakIndex=+select.value?samples.reduce((best,a,i)=>a.bar>samples[best].bar?i:best,0):0
+   peakIndex=+select.value||contact()?samples.reduce((best,a,i)=>a.bar>samples[best].bar?i:best,0):0
    if(mj)chart.show(samples,peakIndex,timing)
    rows=samples;version++;working=false
    btn.disabled=false;btn.textContent='退出代偿'
@@ -108,6 +111,7 @@ export function mountFree(ctx,model,startView,endView){
   output.style.whiteSpace='pre-line'
   output.textContent+='\nΔ 屈髋 '+delta('hipAngle')+'° · 屈膝 '+delta('kneeAngle')+'° · 踝背屈 '+delta('shinAngle')+'°'
   read.textContent='躯干前倾 '+f(r.metrics.pitch)+'°　腹压 '+f(r.pressure)+' kPa\n人杠重心位移 '+f(1000*r.com)+' mm　足压位移 '+f(1000*(r.z-a.z))+' mm'
+  if(r.rack)output.textContent+='\n沿背 '+f(1000*(r.rack.travel-a.rack.travel))+' mm · 滚转 '+f((r.rack.roll-a.rack.roll)*180/Math.PI)+'°'
   if(r.reference){
    chart.update(i,r,a)
    const torque=r.feedback.slice(1).map((x,j)=>f(x-a.feedback[j+1]))

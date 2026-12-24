@@ -13,7 +13,7 @@ export function createTrial(mj,bytes){
   const physics=performance.now()-begin
   const frames=estimate(g,rows,lower.solve,query)
   const muscles=performance.now()-begin-physics
-  const held=g.loss?run(mj,g,{active:false,duration:1}):null
+  const held=!g.support&&g.loss?run(mj,g,{active:false,duration:1}):null
   const frozen=held?.every(x=>x.residual.balanced&&x.patches===8)
    ?1000*(held.at(-1).bar[2]-held[0].bar[2]):null
   return {frames,physics,muscles,frozen}

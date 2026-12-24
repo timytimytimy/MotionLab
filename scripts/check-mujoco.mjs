@@ -3,6 +3,8 @@ import {readFileSync as read} from 'node:fs'
 import assert from 'node:assert/strict'
 import {Worker} from 'node:worker_threads'
 import {once} from 'node:events'
+import {Quaternion,Vector3} from 'three'
+import {bodyProfile} from '../src/human/body.js'
 import squat from '../src/motions/squat/index.js'
 import {initialState} from '../src/motions/squat/forward/spec.js'
 import {poseOf} from '../src/motions/squat/forward/frames.js'
@@ -20,7 +22,7 @@ const worker=new Worker(`
  parentPort.on('message',data=>self.onmessage({data}))
  ;`+code,{eval:true})
 try{
- const model=squat.createModel()
+ const body=bodyProfile(),model=squat.createModel()
  model.local.connect(()=>{},gunzipSync(read('vendor/clarabel/clarabel.wasm.gz')))
  for(const name of ['high','low','wide']){
   const p=squat.makePreset(name)
@@ -52,5 +54,28 @@ try{
    }
   }
   assert.ok(frames.some(f=>f.bar>3))
+  for(const support of [{},{mu:.01,grip:.45}]){
+   worker.postMessage({...g,support})
+   const [trial]=await once(worker,'message',{signal:AbortSignal.timeout(60000)})
+   if(trial.error)throw Error(trial.error)
+   assert.equal(trial.frames.length,201)
+   for(const [i,row] of trial.frames.entries()){
+    assert.equal(trial.reference[i].bar,frames[i].bar)
+    assert.ok(row.support.residual.balanced&&row.support.barResidual.balanced)
+    row.pose=poseOf(g,row.raw)
+    const f=model.solve(p,i/200,{dynamic:row})
+    assert.equal(f.simulation.recruitment.method,'mujoco-contact')
+    assert.equal(f.equipment.bar.plateAngle,row.rack.plate)
+    assert.equal(f.simulation.recruitment.l.sums.length,47)
+    for(const [index,side] of ['l','r'].entries()){
+     const hand=f.joints['hand_'+side]
+     const world=new Quaternion()
+     for(let j=hand;j;j=f.joints[j.parent])world.premultiply(new Quaternion().fromArray(j.rotation))
+     const palm=new Vector3(...body.palms[side]).applyQuaternion(world).add(new Vector3(...hand.world))
+     assert.ok(palm.distanceTo(new Vector3(...row.rack.hands[index].point))<1e-6)
+    }
+   }
+   console.log(name,support,'contact and grip verified')
+  }
  }
 }finally{await worker.terminate()}

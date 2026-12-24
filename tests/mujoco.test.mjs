@@ -53,3 +53,24 @@ test('MuJoCo perturbation, equilibrium and lower feedback ablation',{
   assert.ok(frozen.slice(6).every(r=>r.feedback[j]===frozen[6].feedback[j]))
  }
 })
+
+test('E2.2 rolling, traction limit, hand moment and independent sleeves',{
+ skip:!existsSync('node_modules/@mujoco/mujoco/mujoco.wasm')
+},async()=>{
+ const mj=await (await import('@mujoco/mujoco')).default()
+ const seed=initialState(p,g,.2)
+ const experiment=support=>run(mj,{...seed,support},{duration:1})
+ const dry=experiment({}),sliding=experiment({mu:.01,grip:.45})
+ const peak=(rows,key)=>Math.max(...rows.map(r=>Math.abs(r.rack[key]-rows[0].rack[key])))
+ assert.ok(peak(dry,'slip')<.00001&&peak(dry,'roll')>.02)
+ assert.ok(peak(sliding,'slip')>.001&&sliding.some(r=>r.rack.ratio>.99))
+ assert.ok(dry.some(r=>Math.abs(r.rack.plate-r.rack.shaft)>.01))
+ for(const r of [...dry,...sliding]){
+  const b=r.rack
+  assert.ok(r.residual.balanced&&b.barResidual.balanced&&b.normal>0&&b.ratio<=1.00000001)
+  assert.ok(Math.abs(b.net+r.inertia[3].coupleNm[0])<1e-6)
+  assert.equal(b.hands[0].point[0],-b.hands[1].point[0])
+ }
+ assert.throws(()=>experiment({mu:-1}),/接触条件/)
+ assert.throws(()=>experiment({grip:0}),/移出上背/)
+})

@@ -48,19 +48,27 @@ export function assemble(core,shoulder,compiled){
  }
  const scaled=new WeakMap()
  const memo=new Map(Object.entries(compiled?.arms??{}))
- function arms({rack,pitch,hand=0,scapula=0,patch=0,power=1,armGravity,barGravity},direct=false){
+ function arms({rack,pitch,hand=0,scapula=0,patch=0,power=1,armGravity,barGravity,wrench},direct=false){
   if(Math.abs(scapula)>4)return {error:'girdle-range'}
   const {q,bar,gravity}=scapula?interpolatePose(girdle[rack],-scapula):poses[rack],v=armGravity??down(pitch),wBar=barGravity??v
   const patchPoint=[bar[0],bar[1],.11]
   const loads=(a,b,w=neutral)=>[...weight(gravity,a),{point:bar,forceN:b},{point:patchPoint,forceN:w}]
+  if(wrench&&(direct||scapula))throw Error('手部力矩仅适用于标定姿态')
   if(direct||scapula)return shoulder.solve(q,loads(v,mul(wBar,hand),mul(wBar,patch)),Array(shoulderSpec.muscles.length).fill(power))
   if(!memo.has(rack)){
    const state=shoulder.system(q,loads(neutral,neutral))
    const delta=(a,b,w)=>shoulder.system(q,loads(a,b,w)).zero.map((z,i)=>z-state.zero[i])
-   memo.set(rack,{state,X:delta(x,neutral),Y:delta(y,neutral),H:delta(neutral,mul(x,25)),V:delta(neutral,mul(y,25)),P:delta(neutral,neutral,mul(x,25)),Q:delta(neutral,neutral,mul(y,25))})
+   // Move 25 N by -4 cm in local Y. The difference is a +1 Nm hand
+   // couple about OpenSim Z, with exactly zero net force.
+   const shifted=loads(neutral,mul(x,25)),H=delta(neutral,mul(x,25))
+   shifted[gravity.length].point=add(bar,[0,-.04,0])
+   const M=shoulder.system(q,shifted).zero.map((z,i)=>z-state.zero[i]-H[i])
+   memo.set(rack,{state,M,X:delta(x,neutral),Y:delta(y,neutral),H,V:delta(neutral,mul(y,25)),P:delta(neutral,neutral,mul(x,25)),Q:delta(neutral,neutral,mul(y,25))})
   }
-  const {state,X,Y,H,V,P,Q}=memo.get(rack)
-  const zero=state.zero.map((z,i)=>z+v[0]*X[i]-v[1]*Y[i]+(wBar[0]*(hand*H[i]+patch*P[i])-wBar[1]*(hand*V[i]+patch*Q[i]))/25)
+  const {state,X,Y,H,V,P,Q,M}=memo.get(rack)
+  const zero=state.zero.map((z,i)=>z+v[0]*X[i]-v[1]*Y[i]+(wrench?
+   (wrench.hand[0]*H[i]-wrench.hand[1]*V[i]+wrench.patch[0]*P[i]-wrench.patch[1]*Q[i])/25+wrench.moment*M[i]:
+   (wBar[0]*(hand*H[i]+patch*P[i])-wBar[1]*(hand*V[i]+patch*Q[i]))/25))
   if(power===1)return shoulder.equilibrate({...state,zero})
   // Scale only active muscle columns, never external loads or auxiliary controls.
   if(!scaled.has(state))scaled.set(state,new Map())

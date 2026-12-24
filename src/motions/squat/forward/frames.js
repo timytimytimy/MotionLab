@@ -10,14 +10,14 @@ export function poseOf(g,row){
   const [H,K,A]=row.legs[i].map(p=>V(...p))
   joints[s]={H,K,A}
  }
- const pose={hip,bar,pitch,toe,...supports(hip,toe,pitch,bar,joints)}
+ const pose={hip,bar,pitch,toe,rackContact:row.rack,...supports(hip,toe,pitch,bar,joints)}
  let weight=0,moment=0
  for(const [i,side] of ['l','r'].entries()){
   const c=pose.loads[side].contacts,foot=row.contacts[i]
   Object.assign(c[0],foot)
   // Distal free bodies use the measured ground wrench and signed Newton–Euler
   // loads. Map foot, shank, patella and thigh without re-adding body weight.
-  for(const [j,id] of [8,6,7,5].entries())Object.assign(c[j+1],row.inertia[id+4*i-1])
+  for(const [j,id] of [8,6,7,5].entries())Object.assign(c[j+1],row.inertia[id+4*i-1+(row.rack?1:0)])
   pose.legs[side].cop.fromArray(foot.point)
   weight+=foot.forceN[1]
   moment+=foot.point[2]*foot.forceN[1]
@@ -41,15 +41,15 @@ export function estimate(g,rows,optimizer,query){
   const motion=(i,kg)=>({az:-inertia[i-1].forceN[2]/kg,ay:-inertia[i-1].forceN[1]/kg-9.81})
   const drive=g.control.drive*(1-r)-feedback[0]/strength
   if(drive<0||drive>1)fail('背伸能力超限')
-  const rack=motion(4,g.kg),arm=motion(3,g.body[2][0])
-  const {result,load}=dynamicUpper({query,leg,neutral,gas,r,drive,rack,arm,pitch:row.pitch,fail,source:'MuJoCo · 募集估计'})
-  const barResidual=equilibrium([inertia[3],...[load.hand,load.hand,load.back].map(f=>({
+  const rack=motion(4,row.rack?12:g.kg),arm=motion(3,g.body[2][0])
+  const {result,load}=dynamicUpper({contactState:row.rack,query,leg,neutral,gas,r,drive,rack,arm,pitch:row.pitch,fail,source:'MuJoCo · 募集估计'})
+  const barResidual=row.rack?.barResidual??equilibrium([inertia[3],...[load.hand,load.hand,load.back].map(f=>({
    point:row.bar,forceN:[0,f,f*rack.az/(9.81+rack.ay)]})),{
    point:row.bar,forceN:[0,0,0],coupleNm:inertia[3].coupleNm.map(x=>-x)}])
   if(!barResidual.balanced||!result.sums.every(Number.isFinite))fail('杠体或募集数值异常')
   const F=pose.contact.weight,z=pose.contact.along*Math.cos(g.toe)
   return {ms,result,metrics,bar:1000*(row.bar[2]-initial.bar[2]),pressure:gas.pressure,
    angles:[0,0,lumbar],lumbar,com:row.com-initial.com,F,z,feedback,lossNm:row.lossNm,
-   method:'mujoco-forward',support:{contacts,residual,barResidual},raw:row}
+   rack:row.rack,method:row.rack?'mujoco-contact':'mujoco-forward',support:{contacts,residual,barResidual},raw:row}
  })
 }

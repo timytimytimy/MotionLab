@@ -12,10 +12,11 @@ export function forwardClient(path,model,signal){
   rejectPending=null
  }
  signal.addEventListener('abort',dispose,{once:true})
- async function solve(p,loss){
+ async function solve(p,loss,support){
   if(signal.aborted||rejectPending)throw Error('请先结束当前求解')
   const begin=performance.now(),cold=!worker
   const g=initialState(p,model.geometry(p,.5),loss)
+  if(support)g.support=support
   let pending,timer
   try{
    const {frames,reference,physics,muscles,frozen}=await new Promise((resolve,reject)=>{

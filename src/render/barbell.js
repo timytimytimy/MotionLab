@@ -20,7 +20,7 @@ export function gymMaterials(){
 // Hide only the plates and sleeves that obstruct the side view.
 export function orientBar(bar,yaw,pitch){
   const profile=Math.abs(Math.cos(yaw*Math.PI/180))<.035&&Math.abs(pitch)<2
-  for(const part of bar.children)part.visible=!profile||Math.abs(part.position.x)<.61
+  for(const part of bar.children)part.visible=part.userData.shaftMark?!!bar.userData.contact:!profile||Math.abs(part.position.x)<.61
 }
 export function buildBar(bar,map) {
   const {dark,metal,rubber,edge,orange}=gymMaterials(),
@@ -32,6 +32,10 @@ export function buildBar(bar,map) {
   }
   const {length,collars,rings,shaft,sleeve,plate}=barSize
   const face=collars/2,end=length/2,disc=face+.030
+  // A narrow witness mark on the shaft follows its own rotation.
+  const mark=add(bar,new T.BoxGeometry(.12,.001,.002),orange,0,shaft/2,0)
+  mark.userData.shaftMark=true
+  mark.visible=false
   cylinder(shaft/2,collars,0,steel)
   const ringMat=standard(0xffba60,.18,.39)
   for (const s of [-1, 1]) {

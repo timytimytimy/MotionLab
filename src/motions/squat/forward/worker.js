@@ -1,3 +1,4 @@
+import {run} from './run.js'
 import init from '@mujoco/mujoco'
 import {createTrial} from './solve.js'
 import {freeSquat} from '../free.js'
@@ -11,7 +12,7 @@ async function unpack(data){
 async function boot(){
  const [wasmBinary,bytes]=await Promise.all([unpack(MUJOCO_GZ),unpack(CLARABEL_GZ)])
  const mj=await init({wasmBinary})
- return createTrial(mj,bytes)
+ return {mj,solve:createTrial(mj,bytes)}
 }
 
 // Re-run the light model with the identical seed, without a second muscle solve.
@@ -26,9 +27,12 @@ let ready
 self.onmessage=async({data})=>{
  try{
   ready??=boot()
-  const solve=await ready
+  const {mj,solve}=await ready
   const result=solve(data)
-  result.reference=reference(data)
+  if(data.support){
+   const rigid=run(mj,{...data,support:null})
+   result.reference=rigid.map(r=>({ms:r.ms,bar:(r.bar[2]-rigid[0].bar[2])*1000}))
+  }else result.reference=reference(data)
   self.postMessage(result)
  }catch(e){self.postMessage({error:e.message??String(e)})}
 }

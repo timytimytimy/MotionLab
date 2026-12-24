@@ -19,7 +19,7 @@ import {sides,lateral,position as V,geometry,measures,rad,rack,duration,massKg} 
 const q=()=>new Quaternion()
 const Z=V(0,0,1)
 // Arm IK in torso space. Cache the result while only the leg strategy changes.
-function grip(rig,p,center){
+function grip(rig,p,center,moving){
  const {bones,body}=rig
  for(const [name,rot] of Object.entries(body.fingers))bones[name].quaternion.fromArray(rot).normalize()
  for(const side of sides){
@@ -27,10 +27,14 @@ function grip(rig,p,center){
   const arm=get('upper_arm'),fore=get('forearm'),hand=get('hand'),radius=get('radius')
   const lower=radius.position.clone().add(hand.position)
   const S=arm.getWorldPosition(V())
-  const G=rack(p.rack).add(center);G.x=s*p.grip/200
+  const G=moving?moving.bar.clone():rack(p.rack).add(center);G.x=s*p.grip/200
   const palm=q().setFromAxisAngle(Z,(180-s*12)*rad)
+  const axis=V(1,0,0)
+  if(moving)palm.premultiply(q().setFromAxisAngle(axis,moving.pitch))
   const W=G.clone().sub(V(...body.palms[side]).applyQuaternion(palm))
-  const E=bend(S,W,fore.position.length(),lower.length(),S.clone().add(V(s*.62,-1,-.82)))
+  const pole=V(s*.62,-1,-.82)
+  if(moving)pole.applyAxisAngle(axis,moving.pitch)
+  const E=bend(S,W,fore.position.length(),lower.length(),S.clone().add(pole))
   poseArm(rig,side,S,E,W,palm)
  }
 }
@@ -48,16 +52,26 @@ export function createModel(source){
  function pose(p,t,opts){
   const g=opts.dynamic?.pose??project(p,t)
   const key=p.grip+'/'+p.rack
-  if(lastGrip!==key){
+  if(!g.rackContact&&lastGrip!==key){
    root.position.set(0,0,0);root.quaternion.identity()
    for(let i=1;i<=5;i++)bones['spine_0'+i].quaternion.identity()
    grip(rig,p,center)
    lastGrip=key
   }
   const stack=poseLowerBody(rig,center,g,false,opts)
+  if(g.rackContact){
+   grip(rig,p,center,g)
+   root.updateMatrixWorld(true)
+   lastGrip=null
+  }
   const frame=captureFrame(rig,'squat',t)
   frame.stack=stack
   frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg}
+  if(g.rackContact){
+   const {plate,shaft}=g.rackContact
+   frame.equipment.bar.rotation=q().setFromAxisAngle(V(1,0,0),shaft).toArray()
+   frame.equipment.bar.plateAngle=plate
+  }
   frame.support=g.loads
   frame.contact=g.contact
   frame.metrics=measures(g)

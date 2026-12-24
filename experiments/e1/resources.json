@@ -51,9 +51,9 @@
     },
     {
       "path": "src/motions/squat/wasm/basis.json",
-      "source": "V61 OpenSim coefficients · experiments/squat",
+      "source": "V61 OpenSim coefficients + E2.2 hand moment response · experiments/squat/compile.mjs",
       "optional": false,
-      "sha256": "db9cef2ce67561834738626e00a6746b652c91a12fdd98075344025d3bdf2e47"
+      "sha256": "e82f5322bc0314d0bfa0a84e69429fa7263151648def64c83235918d398e4652"
     },
     {
       "path": "src/motions/squat/wasm/girdle.json",

@@ -14,6 +14,7 @@
     "body:extract": "node scripts/extract-body.mjs",
     "build:base": "node scripts/build-static.mjs --without-opensim --without-mujoco",
     "build:full": "node scripts/build-static.mjs --with-opensim --with-mujoco",
+    "test:e22": "node experiments/e22/check.mjs",
     "test:e2": "node experiments/e2/check.mjs",
     "test:worker:mujoco": "node scripts/check-mujoco.mjs",
     "test:engine": "node scripts/verify-engine.mjs",
