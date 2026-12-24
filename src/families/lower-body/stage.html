@@ -1,22 +1,3 @@
-<div id="cameras" class="views segmented"></div>
-<div class="tools segmented">
-  <button class="icon" data-i="plus" id="plus" title="放大"></button>
-  <button class="icon" data-i="minus" id="minus" title="缩小"></button>
-  <button class="icon" data-i="fit" id="fit" title="恢复当前机位"></button>
-</div>
-<div class="stagefoot">
- <div class="segmented" aria-label="显示模式">
-  <button data-layer="muscles">完整</button><button data-layer="focus">局部</button><button data-layer="bones">骨骼</button>
- </div>
- <div class="grow"></div>
- <button class="float" id="legLayers" data-i="layers" aria-expanded="false">图层</button>
- <button class="float" id="plumb">杠心垂线</button>
- <button class="float" id="gear">杠铃</button>
-</div>
-<div id="legLayerBox" hidden>
- <div data-anatomy-layers></div>
-</div>
-<div id="sqLegend"><span>主动张力</span><i></i><span>低 → 高</span></div>
 <div id="sqAnalysis" hidden>
  <svg width="100%" height="100%" aria-hidden="true">
   <path id="legAxis" stroke="var(--cool-label)" stroke-width="2" fill="none" opacity=".8"/>
@@ -26,4 +7,3 @@
  </svg>
  <button id="sq-hip"></button><button id="sq-knee"></button><button id="sq-ankle"></button>
 </div>
-<div id="legPin" aria-hidden="true" hidden></div>

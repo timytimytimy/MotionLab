@@ -1,0 +1,38 @@
+<section id="loadsPanel" aria-label="负荷对比" hidden>
+<span id="fixedLoad" title="所有姿势按相同杠铃总重计算"></span>
+ <div class="inspectTitle row"><h2>负荷对比</h2><span class="grow"></span><button id="examplePose" hidden></button><button id="foldPanel" class="icon" title="收起负荷对比" aria-label="收起负荷对比"><svg viewBox="0 0 20 20" width="20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M12 3V17"/></svg></button></div>
+ <div class="refRow row"><label for="refPose">基准</label><select id="refPose" aria-label="对比基准"></select><button id="capturePose" title="保存当前姿势为本次对比基准">设为基准</button></div>
+ <div class="row strengthLine">
+ <label for="strength" title="1× 对应 100 kg 参考力量，基准与当前姿势同步调整">模型力量</label>
+ <select id="strength" aria-label="模型力量"></select>
+ </div>
+ <details id="effortLab">
+  <summary>发力实验<span id="effortSummary"></span></summary>
+  {{experiment}}
+ </details>
+ <div id="axisBox">
+ <div class="row"><select id="quickAxis" aria-label="选择对比参数"></select><span id="axisKind"></span><span class="grow"></span><output for="axisRange" id="axisValue"></output></div>
+ <select id="axisChoice" hidden></select>
+ <input id="axisRange" type="range" >
+ <div class="row ticks"><span></span><span></span><span></span></div>
+ </div>
+ <div id="muscleCompare">
+ <div class="row inspectHeading"><h3>肌肉张力</h3><small id="tensionUnit">N</small><span class="grow"></span><span id="heatActions"><button id="heatOnly" aria-pressed="false">单看</button><button id="heatDetails">详情</button></span></div>
+ <div id="muscleKey" hidden><i></i>张力由低到高 <b></b>原色未估算</div>
+ <div id="quality" hidden></div>
+ <div id="muscleDetails" hidden></div>
+ <div class="compareRows" id="muscleRows"></div>
+ <button id="allMuscles" aria-expanded="false" aria-controls="muscleRows">全部肌群</button>
+ </div>
+ <div class="row inspectHeading" id="torqueHeading"><h3>关节外力矩</h3><small>N·m</small><span class="grow"></span><div
+              class="segmented"
+              id="armChoice"
+              aria-label="显示哪一侧的张力与外力矩"
+            >
+              <button data-arm="l">左侧</button
+              ><button data-arm="r">右侧</button>
+            </div></div>
+ <div class="compareRows" id="jointRows"></div>
+ <div id="loadSupplement"></div>
+ <div id="basisNote">模型估算 · 单侧 · 外力矩不代表关节压力</div>
+</section>

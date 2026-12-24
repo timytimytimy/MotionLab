@@ -30,7 +30,8 @@ export function standardView(canvas,onCamera,avatarFactory=createAvatar,{display
   const zoomBounds=display.fit==='width'?[.36,4.2]:[.12,6]
   const cameras=display.cameras??[]
   const home=cameras[0]?.pose??[50,5,2.1,.92,0]
-  let [yaw,pitch,span,y,z]=home,dx=0,dy=0,w=1,h=1,latest,projectPins,projectNotes
+  let [yaw,pitch,span,y,z]=home,dx=0,dy=0,w=1,h=1,latest,projectNotes
+  const projections=new Set()
   const project=point=>{
     const v=new Vector3().copy(point).project(cam)
     return {x:(1+v.x)*w/2,y:canvas.offsetTop+(1-v.y)*h/2}
@@ -47,7 +48,7 @@ export function standardView(canvas,onCamera,avatarFactory=createAvatar,{display
     renderer.render(scene,cam)
     if(!latest)return
     overlay?.project?.(latest,project,yaw,pitch)
-    projectPins?.(latest,project,w,h)
+    for(const projectPins of projections)projectPins(latest,project,w,h)
     projectNotes?.(project,w,h,avatar.layers.anchor)
   }
   function resize(){
@@ -69,7 +70,7 @@ export function standardView(canvas,onCamera,avatarFactory=createAvatar,{display
   })
   const release=observeStage(canvas,resize,scene,renderer)
   return {layers:avatar.layers,setView,resize,zoom,project,
-    onProjection(fn){projectPins=fn},
+    onProjection(fn){projections.add(fn);return ()=>projections.delete(fn)},
     onNotes(fn){projectNotes=fn},
     update(frame,visible,...args){
       latest=frame

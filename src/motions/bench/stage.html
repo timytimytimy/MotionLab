@@ -16,51 +16,12 @@
           </div>
           <span class="mark" id="mark-l" hidden>左</span
           ><span class="mark" id="mark-r" hidden>右</span>
-          <div class="views segmented" id="cameras"></div>
-          <div class="tools segmented">
-            <button class="icon" id="plus" title="放大" data-i="plus"></button>
-            <button
-              class="icon"
-              id="minus"
-              title="缩小"
-              data-i="minus"
-            ></button>
-            <button
-              class="icon"
-              id="fit"
-              title="恢复当前机位"
-              data-i="fit"
-            ></button>
-          </div>
-          <div class="stagefoot">
-            <div class="segmented" id="modes">
-              <button data-mode="muscles" class="active" title="显示完整肌肉与骨骼">完整</button
-              ><button data-mode="bones">骨骼</button
-              ><button data-mode="focus" title="只显示所选肌群和骨骼">
-                局部
-              </button>
-            </div>
-            <button id="layers" class="float" data-i="layers">图层</button>
-            <div class="grow"></div>
-            <div id="hint">
-              <i data-i="drag"></i>拖动圆点调姿势<span></span>拖空白旋转
-            </div>
-            <div class="popup" id="layerPanel" hidden>
-              <div data-anatomy-layers></div>
-              <div id="studyTabs" hidden></div>
-              <h4>局部肌群 <small>可多选</small></h4>
-              <div id="groups"></div>
-              <h4>场景</h4>
-              <div id="objects"></div>
-            </div>
-          </div>
           <div id="legend"></div>
           <div id="heatPanel" hidden>
             <div class="heatLine">
               <select id="heatRegion" aria-label="查看肌肉主动张力"></select>
               <output id="heatForce"></output>
-              <button id="heatOnly" aria-pressed="false">单看</button>
-              <button id="heatDetails">详情</button>
+              <span data-edit-actions></span>
             </div>
             <div id="focusRead" hidden>
               <div id="heatDelta"></div>
@@ -69,9 +30,3 @@
             <div id="heatSource"></div>
             <div id="heatScale"><i></i> 低 → 高 · 暖棕为原色 <span id="triLegend"> · 三头内外侧为伸肘示意</span></div>
           </div>
-<div id="deltaTools">
- <button id="deltaToggle" class="float" aria-pressed="false">差异着色</button>
- <div id="atlasKey" hidden>解剖原色</div>
- <div id="deltaKey" hidden><span>减少</span><span>持平</span><span>增加</span></div>
-</div>
-<div id="annotations" aria-hidden="true"></div>

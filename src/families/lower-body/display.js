@@ -3,8 +3,23 @@ const metrics=[['knee','膝外力矩'],['hip','髋外力矩'],['ankle','踝外�
  const get=(m,s)=>m[id]??m[s][id]
  return {id,label,unit,read:(frame,side='l')=>get(frame.metrics,side),curve:(p,t,model,side='l')=>get(model.measure(p,t),side)}
 })
-export function lowerBodyDisplay(strategyNote){
+// Fast geometry is used while dragging. Display frames carry the same
+// contact points under support, without requiring the render skeleton.
+export function lowerAnchor(frame,name,side){
+  const [x,y,z]=name==='bar'?(frame.equipment?.bar.position??frame.bar.toArray()):
+    (frame.support??frame.loads)[side].points[name]
+  return {x,y,z}
+}
+export function lowerBodyDisplay(strategyNote,parts){
  return {
+  inspector:{regions:[
+    {label:'髋关节 · 臀部',keys:['glute','med','minimus','flexors','tfl','piri'],preview:2},
+    {label:'大腿 · 膝关节',keys:['quad','ham','add','adductors','grac','sart'],preview:2},
+    {label:'小腿 · 踝足',keys:['calf','sole','anterior','post','fib','ext','toeFlex'],preview:1},
+    {label:'背部',keys:[],note:'张力未建模'}
+  ]},
+  parts,anchor:lowerAnchor,
+  instant:frame=>['hip','knee','ankle'].map((key,i)=>['髋','膝','踝'][i]+' '+frame.metrics.l[key].toFixed(1)).join('　')+' N·m · 左侧',
   forcePerBundle:1100,
   layout:'lower-body',strategyNote,
   groups:[{id:'pose',label:'动作策略'},{id:'feet',label:'双脚位置'},{id:'load',label:'杠铃与平衡'}],

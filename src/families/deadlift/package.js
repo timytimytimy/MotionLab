@@ -17,7 +17,7 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
   field('load','grip','握距',' cm','两手握点间距，双正握'),
   field('load','shift','起拉横移',' cm','杠铃和骨盆的横移量，锁定时回到中心')
  ]
- const choices={...presets,custom:{name:'自定义方案',hint:'拖动滑块查看联动，按 B 对比本动作的默认姿势。'}}
+ const choices={...presets,custom:{name:'自定义方案',hint:'拖动滑块查看联动，可保存当前姿势为对比基准。'}}
  function validate({parameters:p}){
   const clean={}
   for(const {key,label,min,max} of fields){
@@ -27,7 +27,10 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
   }
   return clean
  }
- const display=lowerBodyDisplay('杠心从 22.5 cm 起拉。仅模拟离地后的静载，未计地面对杠铃片的支撑。')
+ const display=lowerBodyDisplay('杠心从 22.5 cm 起拉。仅模拟离地后的静载，未计地面对杠铃片的支撑。',{
+   hip:{name:'髋部',keys:['hip','shift']},ankle:{name:'脚位',keys:['stance','toe']},
+   bar:{name:'杠铃',single:true,hidden:v=>!v.bar,keys:['distance','grip']}
+ })
  display.metrics=[...display.metrics].sort((a,b)=>Number(b.id==='hip')-Number(a.id==='hip'))
  return defineMotion({
   apiVersion:1,readExtra,id,name,version:'motionlab.'+id+'/1',duration,start:0,

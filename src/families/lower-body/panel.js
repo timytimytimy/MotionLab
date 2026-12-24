@@ -1,3 +1,5 @@
+import {mountInspector,mountMuscles,comparisonHeader,comparisonRow,drawRow} from '../../presentation/inspector.js'
+import {massKg} from './support.js'
 import {mountAnnotations} from '../../presentation/annotations.js'
 import {neutral,forceTint,deltaTint} from '../../render/palette.js'
 import {mountLayers} from '../../presentation/layers.js'
@@ -7,14 +9,20 @@ import {groups,bundles,readExtra,matchStrength} from './recruit.js'
 const fmt=v=>Number.isFinite(v)?v.toFixed(1):'—'
 const allMuscles=new Set(groups.flatMap(g=>g.meshes))
 const axes={hip_flexion:'屈髋',hip_adduction:'髋内收外展',knee_angle:'屈膝',ankle_angle:'踝角'}
-export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,paint){
- const {$,all,draw,active,base}=ctx
- let settings=readExtra({}),chosen=0,expanded=false,solo=false,diff=false,frozen,current
- const anatomy=mountLayers(ctx,$('#legLayers'),$('#legLayerBox'),()=>{paint();draw()})
- anatomy.onAtlasChange(()=>{diff=false})
+export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,paint,getMetric){
+ const {$,all,draw,active,motion}=ctx
+ let settings=readExtra({}),chosen=0,solo=false
+ const anatomy=mountLayers(ctx,$('#layers'),$('#layerPanel'),()=>{paint();draw()})
+ const inspector=mountInspector(ctx,anatomy,{extra:()=>settings,onLayout(on){
+   const balance=$('#balanceBlock')
+   if(on)$('#loadSupplement').append(balance)
+   else $('#presetHint').after(balance)
+ }})
+ $('#fixedLoad').textContent='杠铃 '+massKg+' kg'
+ $('#basisNote').textContent='单侧静载估算，外力矩不代表关节压力'
  const scale=ctx.motion.display.forcePerBundle
- const strength=$('#legStrength'),region=$('#legLimitRegion'),limb=$('#legLimitSide'),limit=$('#legLimit')
- const ref=$('#legRef'),details=$('#legBundles')
+ const strength=$('#strength'),region=$('#legLimitRegion'),limb=$('#legLimitSide'),limit=$('#legLimit')
+ const details=$('#muscleDetails')
  for(let n=8;n<=20;n++)strength.add(new Option(n/10+'× · 参考 '+n*10+' kg',String(n/10)))
  for(const g of groups)region.add(new Option(g.label,g.id))
  function restore(extra){
@@ -29,50 +37,43 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   draw()
  }
  const metrics=groups.map((g,index)=>({id:'force-'+g.id,label:g.label,unit:' N',index}))
+ const byId=new Map(groups.map((g,i)=>[g.id,metrics[i]]))
+ const list=mountMuscles($,motion.display.inspector.regions,
+   id=>({title:byId.get(id).label}),id=>select(byId.get(id)))
  function choose(index){
   chosen=index
+  list.reveal(groups[index].id)
   if(getMode()==='bones')setMode('muscles')
   paint()
  }
- const cells=groups.map((g,i)=>{
-  const btn=document.createElement('button')
-  btn.className='legRow'
-  btn.innerHTML='<span>'+g.label+'</span><span></span><span></span><span></span>'
-  btn.onclick=()=>select(metrics[i])
-  $('#legRows').append(btn)
-  return btn
- })
- for(const b of all('[data-limb]'))b.onclick=()=>{setSide(b.dataset.limb);draw()}
- $('#showAll').onclick=()=>{expanded=!expanded;draw()}
- $('#legDetails').onclick=()=>{details.hidden=!details.hidden;draw()}
- $('#isolate').onclick=()=>{
+ comparisonHeader($('#jointRows'))
+ const joints=motion.display.metrics.filter(m=>m.unit.trim()==='N·m').map(m=>({
+   metric:m,row:comparisonRow($('#jointRows'),m.id,m.label,()=>select(m))
+ }))
+ for(const b of all('[data-arm]'))b.onclick=()=>{setSide(b.dataset.arm);draw()}
+ $('#heatDetails').onclick=()=>{details.hidden=!details.hidden;draw()}
+ $('#heatOnly').onclick=()=>{
   solo=!solo
   if(getMode()==='bones')setMode('muscles')
-  paint();draw()
+  if(solo)select(metrics[chosen])
+  else {paint();draw()}
  }
- $('#differences').onclick=()=>{diff=!diff;if(diff)anatomy.clearAtlas();draw()}
- $('#freeze').onclick=()=>{
-  frozen={p:structuredClone(current),options:{...settings}}
-  if(ref.options.length<3)ref.add(new Option('已存基准','snapshot'))
-  ref.value='snapshot';draw()
- }
- ref.onchange=()=>draw()
  function baseline(p){
-  if(ref.value==='snapshot')return {p:frozen.p,options:{...frozen.options,power:settings.power}}
-  return {p:ref.value==='free'?p:base,options:{...settings,limit:100}}
+  const ref=inspector.baseline
+  if(ref.id==='snapshot')return {p:ref.p,options:{...ref.extra,power:settings.power}}
+  return {p:ref.id==='unlimited'?p:ref.p,options:{...settings,limit:100}}
  }
- let showLegend=false
  function layers(view,mode){
   const target=groups[chosen].meshes
-  const {only}=anatomy.apply(view,{mode,targets:target,solo,visible:solo?new Set(target):mode==='focus'?allMuscles:null})
-  showLegend=mode!=='bones'&&!only
+  anatomy.apply(view,{mode,targets:target,solo,visible:solo?new Set(target):mode==='focus'?allMuscles:null})
  }
  function update(frame,p,t){
-  current=p
+  const diff=inspector.diff
   const side=getSide(),baselineData=baseline(p)
   const now=frame.simulation.recruitment
   const refs={}
   frame.muscleView=anatomy.colorMode(diff)
+  inspector.update(p,frame,getMode()!=='bones')
   frame.tensionColorsBySide={}
   for(const s of ['l','r']){
    const a=now[s],b=refs[s]=model.muscleAt(baselineData.p,t,s,baselineData.options)
@@ -90,32 +91,21 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   const gain=matchStrength(now.l,now.r,refs.l,refs.r)
   const a=now[side],b=refs[side]
   const affected=[...new Set([...a.limited,...b.limited])].map(k=>axes[k])
-  const state=$('#legState')
-  state.classList.toggle('warn',!!(affected.length||a.error||b.error))
+  const state=$('#quality')
+  state.hidden=!(affected.length||a.error||b.error||gain>1)
   const reason=r=>r.error==='capacity'?'手动降力后无可行解':'求解未收敛'
   state.textContent=(a.error?'当前 · '+reason(a):b.error?'基准 · '+reason(b):'主动张力估算 · '+settings.power+'×'+(gain>1?' · 已适配负重':''))+
     (affected.length?' · '+affected.join('、')+'边界近似':'')
-  active('[data-limb]',button=>button.dataset.limb===side)
-  $('#differences').setAttribute('aria-pressed',String(diff))
-  $('#isolate').setAttribute('aria-pressed',String(solo))
-  $('#isolate').textContent=solo?'返回':'单看'
-  $('#showAll').textContent=expanded?'收起肌群':'全部肌群'
-  const legend=$('#sqLegend')
-  legend.hidden=!showLegend||frame.muscleView==='atlas'
-  legend.classList.toggle('delta',diff)
-  legend.firstElementChild.textContent=diff?'对比基准':'主动张力'
-  legend.lastElementChild.textContent=diff?'下降 → 上升':'低 → 高'
-  cells.forEach((btn,i)=>{
-   btn.hidden=i>=5&&!expanded&&chosen!==i
-   btn.classList.toggle('active',chosen===i)
-   const x=a.sums?.[i],y=b.sums?.[i],delta=x-y
-   const [,before,after,change]=btn.children
-   before.textContent=fmt(y);after.textContent=fmt(x)
-   const {ratio,text}=compareValues(x,y,'N')
-   change.textContent=text
-   change.title=Number.isFinite(delta)?fmt(delta)+' N':'无可比结果'
-   change.className=!ratio?'':ratio>0?'pos':'neg'
-  })
+  active('[data-arm]',button=>button.dataset.arm===side)
+  $('#heatOnly').setAttribute('aria-pressed',String(solo))
+  $('#heatOnly').textContent=solo?'返回':'单看'
+  $('#tensionUnit').textContent=(side==='l'?'左':'右')+' · N · 本机估算'
+  $('#effortSummary').textContent=settings.limit===100?'无限制':groups.find(g=>g.id===settings.region)?.label+' '+settings.limit+'%'
+  const selected=getMetric()
+  groups.forEach((g,i)=>drawRow(list.rows[g.id],a.sums?.[i],b.sums?.[i],'N',selected===metrics[i]))
+  const baseMetrics={metrics:model.measure(baselineData.p,t)}
+  for(const {metric,row} of joints)
+    drawRow(row,metric.read(frame,side),metric.read(baseMetrics,side),'N·m',selected===metric)
   if(!details.hidden){
    const g=groups[chosen]
    details.innerHTML='<strong>'+g.label+' · 各束主动张力</strong>'+g.indices.map(i=>
@@ -123,7 +113,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
     (a.x?'<div>单侧最高激活<span>'+fmt(100*Math.max(...a.x))+'%</span></div>':'')+
     '<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。仅估算杠铃静载，忽略体重与惯性。</small>'
   }
-  return {a,b,baselineData}
+  return {a,b,baselineData,baseMetrics}
  }
  // Compute only half the cycle for these reversible motions. Cache by input,
  // never by progress; chart scrubbing always uses a fresh equilibrium.
@@ -137,7 +127,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   }
   return cache.get(key).map(s=>s?.[index]??null)
  }
- const annotate=mountAnnotations($('#legPin'))
+ const annotate=mountAnnotations($('#annotations'))
  function projectLabel(view,frame,project,w,h,hidden){
   const side=getSide(),g=groups[chosen],result=frame.simulation.recruitment[side]
   const marks=hidden||getMode()==='bones'?[]:[{
@@ -146,10 +136,12 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   annotate(marks,[side],project,w,h,view.layers.anchor)
  }
  return {metrics,update,choose,layers,restore,trajectory,projectLabel,
+  get open(){return inspector.open},
+  ready(){inspector.layout(true);draw()},
   options:()=>settings,extras:()=>({recruitment:{...settings}}),
   unSolo(){solo=false},
   reset(){
-   anatomy.reset();restore(readExtra({}));ref.value='default';chosen=0;expanded=solo=diff=false
-   details.hidden=true;$('#legExperiments').open=false
+   anatomy.reset();inspector.reset();restore(readExtra({}));chosen=0;solo=false;list.expand(false)
+   details.hidden=true;$('#effortLab').open=false
   }}
 }

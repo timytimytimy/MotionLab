@@ -6,6 +6,7 @@ export const display={
     {id:'arm',label:'肩胛控制'}, {id:'wrist',label:'腕角'},
     {id:'bar',label:'杠铃设置'}, {id:'more',label:'手臂姿态与底部高度'}
   ],
+  inspector:{example:{label:'肩胛示例',hint:'100 kg · 固定肩胛 0° · 推起 82%'}},
   fit:'width',
   cameras:[
     {id:'iso',minSpan:1.06,label:'立体',icon:'box',pose:[-155,40,2.13,.204,.21]},

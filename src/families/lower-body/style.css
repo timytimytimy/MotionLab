@@ -1,4 +1,3 @@
-body[data-motion] aside{width:clamp(332px,27vw,402px)}
 #presetHint{font-size:12px;line-height:1.55;color:var(--secondary);margin:8px 0}
 #balanceBlock{padding:14px;background:var(--sheet);border:1px solid var(--divider);border-radius:12px;margin:14px 0}
 aside small{color:var(--secondary);font-size:12px}
@@ -14,72 +13,15 @@ aside small{color:var(--secondary);font-size:12px}
 .live th{color:var(--secondary);font-size:12px;font-weight:450;padding-bottom:6px}
 .live button{height:27px;color:var(--label);padding:0 6px;margin-right:-5px;font-size:14px}
 .live button.active{background:var(--selected);color:var(--warm-light)}
-#sqLegend{position:absolute;top:72px;left:22px;color:var(--caption);font-size:12px}
-.stagefoot .float.active{color:var(--warm-light);border-color:var(--selected-border);background:var(--selected-end)}
-.graphTitle{gap:12px}
-.graphTitle select{height:30px;font-size:13px}
-#graphBody{height:clamp(80px,11.5dvh,136px)}
-#graphValue{white-space:nowrap}
-#compare{background:var(--glass)}
-#compare.active{color:var(--warm)}
+
+
 #poseFields .field:has(.fieldChoice){display:flex;align-items:center;justify-content:space-between}
 #rack{width:56%}
 #poseFields .field:has(.fieldChoice) label{margin:0}
-@media(min-width:781px) and (max-width:1120px){
- .graphTitle{gap:6px}.graphTitle .seriesKey{display:none}
- #foldGraph b{display:none}.stagefoot{gap:5px}.stagefoot button{padding-inline:7px}
-}
-@media(max-width:780px){
- body[data-motion] aside{width:100%}
- .stagefoot{bottom:7px;gap:4px;inset-inline:7px}
- .stagefoot button,#plumb,#gear{font-size:12px;padding-inline:5px;height:27px}
- .graphTitle{gap:6px;flex-wrap:nowrap}
- .graphTitle .seriesKey,#foldGraph b{display:none}
- #graphValue{font-size:13px}
- #graphBody{height:66px}
- #sqLegend{top:48px;left:10px;font-size:11px}
- #compare{padding-inline:5px;font-size:12px;right:7px}
-}
+
 #sqAnalysis{position:absolute;inset:0;pointer-events:none}
 #sqAnalysis button{position:absolute;top:0;left:0;pointer-events:auto;font-size:12px;width:100px;padding:0 4px;height:28px;background:var(--glass);border:1px solid var(--dim);color:var(--text)}
 #sqAnalysis button.chosen{color:var(--warm-light);border-color:var(--warm-edge);background:var(--selected)}
 @media(max-width:500px){
  #sqAnalysis button{font-size:11px;width:96px}
- #cameras button svg{display:none}
 }
-#legForces{font-variant-numeric:tabular-nums;margin:12px 0 0;padding-top:14px;border-top:1px solid var(--line)}
-#legForces h3{margin:0;font-size:16px}
-#legForces button,#legForces select{padding:0 8px;height:29px;font-size:12px}
-#legForces button:is(:hover,.active),#legForces button[aria-pressed=true]{color:var(--warm-light);background:var(--selected)}
-.compareOptions,.legActions{gap:6px;margin:9px 0}
-#legRef{flex:1;min-width:0}
-.compareOptions button,.legActions button{background:var(--track)}
-.legState{color:var(--secondary);font-size:12px;line-height:1.55}
-.legState.warn{color:var(--warm-label)}
-#legForces .legRow{display:grid;grid-template-columns:30% 23% 23% 24%;width:100%;text-align:right;color:var(--secondary);align-items:center;font-size:12px;padding:0 5px;height:28px}
-#legForces button.legRow{color:var(--label);font-size:13px;border-radius:5px;height:31px}
-#legForces .legRow :first-child{text-align:left}
-#legForces button.legRow.active{color:var(--warm-light);background:var(--selected)}
-#legForces .pos{color:var(--up)}
-#legForces .neg{color:var(--down)}
-#legExperiments,#legBundles{font-size:13px;padding:8px 10px;background:var(--control);border-radius:8px;margin:6px 0}
-#legExperiments summary{cursor:pointer}
-#legExperiments label,#legBundles div{display:flex;align-items:center;justify-content:space-between;margin:9px 0;gap:8px}
-#legExperiments select{max-width:70%}
-#legLayerBox{position:absolute;bottom:62px;right:20px;z-index:10;background:var(--glass-panel);box-shadow:0 10px 24px var(--popup-shadow);padding:14px 18px;font-size:13px;border-radius:12px;border:1px solid var(--stroke);width:min(270px,90%);max-height:70%;overflow:auto}
-#sqLegend{pointer-events:none;display:flex;align-items:center;gap:8px;background:var(--glass-dim);padding:5px 8px;border-radius:6px}
-#sqLegend i{width:50px;height:6px;border-radius:4px;background:var(--heat-scale)}
-#sqLegend.delta i{background:var(--delta-scale)}
-@media(max-width:600px){
- #legLayers svg{display:none}
- #legLayers,#gear,#plumb,.stagefoot .segmented button{padding-inline:4px;font-size:11px}
- #legLayerBox{bottom:42px}
- #sqLegend{top:46px;font-size:10px}
- .stagefoot{gap:2px}
- .graphTitle select{min-width:0;max-width:95px}
-}
-
-#legForces button.legRow[hidden],#sqLegend[hidden]{display:none}
-#legForces button.legRow{padding-inline:6px;justify-content:normal;gap:0}
-#legForces .legRow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#legForces button.legRow span:first-child{font-size:12px}

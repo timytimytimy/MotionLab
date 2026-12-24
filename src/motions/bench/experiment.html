@@ -1,0 +1,10 @@
+  <label class="row" for="effort-spread">沿杠施力<output id="effortDirection"></output></label>
+  <input id="effort-spread" type="range" min="-20" max="20" value="0" aria-label="沿杠施力，负为内夹，正为外掰">
+  <label class="row" for="effort-left">竖向分担<output id="effortShare"></output></label>
+  <input id="effort-left" type="range" min="40" max="60" value="50" aria-label="左手竖向分担百分比">
+  <div class="row"><select id="effortView" aria-label="查看单侧结果"><option value="l">看左侧</option><option value="r">看右侧</option></select><span id="effortNote"></span></div>
+  <div class="row capacityRow"><select id="effort-muscle" aria-label="限制肌群"></select><select id="effort-side" aria-label="限制侧别"><option value="both">双侧</option><option value="l">仅左侧</option><option value="r">仅右侧</option></select></div>
+  <label class="row" for="effort-capacity">保留发力能力<output id="effortLimit"></output></label>
+  <input id="effort-capacity" type="range" min="40" max="100" value="100" aria-label="保留发力能力百分比">
+  <div class="row"><button id="isolateEffort">对照同姿态无限制</button><button id="clearEffort">重置实验</button></div>
+  <small>横向力按每手 490.5 N 的比例设定。左右差异模拟杠铃偏载。保持轨迹不变，重新求解肌肉张力。</small>

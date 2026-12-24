@@ -3,16 +3,9 @@
             <button id="fold" aria-expanded="false" title="展开或收起力矩面板">
               杠铃外力矩 <small>N·m</small>
             </button>
-            <div
-              class="segmented"
-              id="armChoice"
-              aria-label="显示哪一侧的张力与外力矩"
-            >
-              <button data-arm="l">左侧</button
-              ><button data-arm="r">右侧</button>
-            </div>
+            <span data-edit-side></span>
             <span class="grow"></span>
-            <span id="fixedLoad" title="所有姿势按相同杠铃总重计算"></span>
+            <span data-edit-load></span>
             <button id="info" title="查看计算方法" data-i="help"></button>
           </div>
           <div id="forceBody" hidden>
@@ -68,40 +61,3 @@
             </div>
           </div>
         </section>
-<section id="loadsPanel" aria-label="负荷对比">
- <div class="inspectTitle row"><h2>负荷对比</h2><span class="grow"></span><button id="examplePose" title="100 kg · 固定肩胛 0° · 推起 82%">肩胛示例</button><button id="foldPanel" class="icon" title="收起负荷对比" aria-label="收起负荷对比"><svg viewBox="0 0 20 20" width="20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M12 3V17"/></svg></button></div>
- <div class="refRow row"><label for="refPose">基准</label><select id="refPose" aria-label="对比基准"></select><button id="capturePose" title="保存当前姿势为本次对比基准">设为基准</button></div>
- <div class="row strengthLine">
- <label for="strength" title="1× 对应 100 kg 参考力量，基准与当前姿势同步调整">模型力量</label>
- <select id="strength" aria-label="模型力量"></select>
- </div>
- <details id="effortLab">
-  <summary>发力实验<span id="effortSummary"></span></summary>
-  <label class="row" for="effort-spread">沿杠施力<output id="effortDirection"></output></label>
-  <input id="effort-spread" type="range" min="-20" max="20" value="0" aria-label="沿杠施力，负为内夹，正为外掰">
-  <label class="row" for="effort-left">竖向分担<output id="effortShare"></output></label>
-  <input id="effort-left" type="range" min="40" max="60" value="50" aria-label="左手竖向分担百分比">
-  <div class="row"><select id="effortView" aria-label="查看单侧结果"><option value="l">看左侧</option><option value="r">看右侧</option></select><span id="effortNote"></span></div>
-  <div class="row capacityRow"><select id="effort-muscle" aria-label="限制肌群"></select><select id="effort-side" aria-label="限制侧别"><option value="both">双侧</option><option value="l">仅左侧</option><option value="r">仅右侧</option></select></div>
-  <label class="row" for="effort-capacity">保留发力能力<output id="effortLimit"></output></label>
-  <input id="effort-capacity" type="range" min="40" max="100" value="100" aria-label="保留发力能力百分比">
-  <div class="row"><button id="isolateEffort">对照同姿态无限制</button><button id="clearEffort">重置实验</button></div>
-  <small>横向力按每手 490.5 N 的比例设定。左右差异模拟杠铃偏载。保持轨迹不变，重新求解肌肉张力。</small>
- </details>
- <div id="scapBox">
- <div class="row"><select id="quickAxis" aria-label="选择对比参数"></select><span id="scapKind"></span><span class="grow"></span><output for="scapRange" id="scapValue"></output></div>
- <input id="scapRange" type="range" min="-10" max="10" step="1" aria-label="双侧固定后缩角度">
- <div class="row ticks"><span>−10°</span><span>0°</span><span>10°</span></div>
- </div>
- <div id="muscleCompare">
- <div class="row inspectHeading"><h3>肌肉张力</h3><small id="tensionUnit">N</small><span class="grow"></span><span id="heatActions"></span></div>
- <div id="muscleKey" hidden><i></i>张力由低到高 <b></b>原色未估算</div>
- <div id="quality" hidden></div>
- <div class="compareRows" id="muscleRows"></div>
- <button id="allMuscles" aria-expanded="false" aria-controls="otherRows">全部肌群</button>
- <div class="compareRows" id="otherRows" hidden></div>
- </div>
- <div class="row inspectHeading" id="torqueHeading"><h3>关节外力矩</h3><small>N·m</small><span class="grow"></span></div>
- <div class="compareRows" id="jointRows"></div>
- <div id="basisNote">模型估算 · 单侧 · 外力矩不代表关节压力</div>
-</section>

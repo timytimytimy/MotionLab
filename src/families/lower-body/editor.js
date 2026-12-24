@@ -1,3 +1,4 @@
+import {directEdit} from '../../presentation/direct.js'
 import {zoomStep} from '../../render/view.js'
 import {standardView} from '../../render/view.js'
 import {makeChart} from '../../presentation/chart.js'
@@ -10,12 +11,14 @@ export function mount(ctx){
  const model=motion.createModel(body),d=motion.display,metrics=d.metrics
  const view=createView($('canvas'),()=>{cam=null;active('[data-cam]',()=>false)},avatarFactory,{display:d,equipment})
  const vis={line:true,bar:true}
+ const direct=directEdit({...ctx,model,scene:view,vis})
  let mode='muscles',cam='iso',side='l',metric=metrics[0]
- const panel=musclePanel(ctx,model,select,()=>side,s=>{side=s},()=>mode,m=>{mode=m},paint)
+ const panel=musclePanel(ctx,model,select,()=>side,s=>{side=s},()=>mode,m=>{mode=m},paint,()=>metric)
  metric=panel.metrics[0]
  function select(m){
   metric=m
   if(m.index!==undefined)panel.choose(m.index)
+  else {panel.unSolo();paint()}
   chart.expand(true);draw()
  }
  const switchView=id=>{
@@ -27,15 +30,14 @@ export function mount(ctx){
  $('#fit').onclick=()=>switchView(cam??'iso')
  function paint(){
   panel.layers(view,mode)
-  active('[data-layer]',b=>b.dataset.layer===mode)
+  active('[data-mode]',b=>b.dataset.mode===mode)
   for(const [id,k] of [['#plumb','line'],['#gear','bar']]){
    const btn=$(id)
-   btn.setAttribute('aria-pressed',String(vis[k]))
-   btn.classList.toggle('active',vis[k])
-   btn.onclick=()=>{vis[k]=!vis[k];paint();draw()}
+   btn.checked=vis[k]
+   btn.onchange=()=>{vis[k]=btn.checked;paint();draw()}
   }
  }
- for(const b of all('[data-layer]'))b.onclick=()=>{mode=b.dataset.layer;panel.unSolo();paint();draw()}
+ for(const b of all('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;panel.unSolo();paint();draw()}
  paint()
  const chart=makeChart($,jump,{
    unit:()=>metric.unit.trim(),digits:()=>1,seriesTitle:()=> '动作曲线',
@@ -67,7 +69,7 @@ export function mount(ctx){
    const b=document.createElement('button')
    b.setAttribute('aria-label',(single?'':s==='l'?'左侧':'右侧')+m.label+'曲线')
    cell.append(b)
-   b.onclick=()=>{metric=m;if(!single)side=s;chart.expand(true);draw()}
+   b.onclick=()=>{if(!single)side=s;select(m);if(!panel.open)$('#showPanel').click()}
    rows.push(frame=>{
     b.textContent=m.read(frame,s).toFixed(1)+(moment?'':m.unit)
     b.classList.toggle('active',metric===m&&(single||side===s))
@@ -83,19 +85,20 @@ export function mount(ctx){
   for(const row of rows)row(frame)
   picker.value=metric.id;choice.value=side
   choice.hidden=['height','pitch','left'].includes(metric.id)
-  const {a,b,baselineData}=panel.update(frame,p,t)
+  const {a,b,baselineData,baseMetrics}=panel.update(frame,p,t)
   const i=metric.index
+  if(!panel.open)return
   const ref={...baselineData.p}
   chart.update(metric.id,p,ref,t,{ref,now:panel.options(),before:baselineData.options},
     i===undefined?metric.read(frame,side):a.sums?.[i]??null,
-    i===undefined?metric.curve(ref,t,model,side):b.sums?.[i]??null)
+    i===undefined?metric.read(baseMetrics,side):b.sums?.[i]??null)
  }
  const layer=$('#sqAnalysis')
  const labels=['hip','knee','ankle']
  const selectedKey=()=>({kneeAngle:'knee',hipAngle:'hip',shinAngle:'ankle'})[metric.id]??metric.id
  view.onProjection((frame,project,w,h)=>{
-   layer.hidden=cam!=='side'||!vis.line
-   panel.projectLabel(view,frame,project,w,h,!layer.hidden||metric.index===undefined)
+   layer.hidden=!panel.open||cam!=='side'||!vis.line
+   panel.projectLabel(view,frame,project,w,h,!panel.open||!layer.hidden||metric.index===undefined)
    if(layer.hidden)return
    const c=frame.support[side],m=frame.metrics[side]
    const at=a=>project(new Vector3(...a))
@@ -123,14 +126,14 @@ export function mount(ctx){
    $('#legLabels').setAttribute('d',lines.join(' '))
    $('#legLever').setAttribute('d',ix<0?'':path([pts[ix],{x:bar.x,y:pts[ix].y}]))
  })
- for(const id of labels)$('#sq-'+id).onclick=()=>{metric=metrics.find(m=>m.id===id);chart.expand(true);draw()}
+ for(const id of labels)$('#sq-'+id).onclick=()=>select(metrics.find(m=>m.id===id))
  return {
-  resize:view.resize,dispose:view.dispose,
+  sync:direct.sync,ready:panel.ready,resize:view.resize,dispose:view.dispose,
   extras:panel.extras,restore:panel.restore,
-  reset(){panel.reset();mode='muscles';vis.bar=vis.line=true;metric=panel.metrics[0];side='l';paint();switchView('iso')},
+  reset(){direct.close();panel.reset();mode='muscles';vis.bar=vis.line=true;metric=panel.metrics[0];side='l';paint();switchView('iso')},
   render(p,t){
     const frame=model.solve(p,t,panel.options())
-    show(frame,p,t);view.update(frame,vis)
+    direct.frame(frame);show(frame,p,t);view.update(frame,vis)
     return frame
   }
  }
