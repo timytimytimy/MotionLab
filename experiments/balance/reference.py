@@ -6,7 +6,7 @@ from reference import solve,atlas,vec,np,sin,cos,atan2,hypot,model,state
 
 
 assert abs(model.getTotalMass(state)-75.337)<.01
-def trial(row,scale,data,restriction=None,dynamic=None):
+def trial(row,scale,data,restriction=None,dynamic=None,distal_acc=None):
     a,toe=row['pitch'],row['toe']
     hip,bar=map(vec,[row['hip'],row['bar']])
     axis=np.array([0,cos(a),sin(a)])
@@ -36,7 +36,8 @@ def trial(row,scale,data,restriction=None,dynamic=None):
         ground=[0,F,shear/2]
         M+=np.cross(cop,ground)
         def moment(J,n):
-            return np.cross(cop-J,ground)+sum(np.cross(P-J,[0,-9.81*m*scale,0]) for m,P in parts[:n])
+            acc=distal_acc if distal_acc is not None else np.zeros((4,3))
+            return np.cross(cop-J,ground)+sum(np.cross(P-J,m*scale*([0,-9.81,0]-acc[i])) for i,(m,P) in enumerate(parts[:n]))
         u,v=K-H,A-K
         tilt=atan2(u[2],-u[1])
         axis=np.array([cos(toe),0,-s*sin(toe)])

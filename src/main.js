@@ -90,8 +90,9 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     pendingEdit=false
     const frame=view.render(compare?base:p,t,side)
     if(frame)updateMetrics(frame)
-    slider($('#seek'),Math.round(t*1000))
-    $('#time').textContent=(t*duration).toFixed(2)
+    const shown=frame?.replayTime??t
+    slider($('#seek'),Math.round(shown*1000))
+    $('#time').textContent=(shown*duration).toFixed(2)
     const index=phaseIndex(motion,t)
     active('.phases button',el=>Number(el.dataset.to)===phases[index].target)
   }
@@ -241,8 +242,8 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   $('#seek').oninput = (e) => jump(Number(e.target.value) / 1000)
   for (const el of all('[data-to]'))
     el.onclick = () => jump(Number(el.dataset.to))
-  $('#prev').onclick=()=>jump(stepTime(motion,t,-1))
-  $('#next').onclick=()=>jump(stepTime(motion,t,1))
+  $('#prev').onclick=()=>jump(view.keyTime?.(t,-1)??stepTime(motion,t,-1))
+  $('#next').onclick=()=>jump(view.keyTime?.(t,1)??stepTime(motion,t,1))
   $('#about').onclick = () => {
     play(false)
     $('#guide').showModal()

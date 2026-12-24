@@ -1,3 +1,4 @@
+import {mountFree} from './free-panel.js'
 import {mountCoupling,validateCoupling} from './coupled-panel.js'
 import {perturb} from './perturb.js'
 import {upper,regions} from './upper.js'
@@ -54,7 +55,7 @@ export default defineMotion({
      hip:{name:'髋部',keys:['depth','shift']},knee:{name:'膝部',keys:['shin']},
      ankle:{name:'脚位',keys:['stance','toe']},bar:{name:'杠铃',single:true,hidden:v=>!v.bar,keys:['balance','grip']}
    }),
-   mountCoupling,defaultCoupling:validateCoupling({}),perturb,upper,muscles:[...lowerBodyDisplay('',{}).muscles,...upper],inspector:{regions:squatRegions},
+   mountFree,mountCoupling,defaultCoupling:validateCoupling({}),perturb,upper,muscles:[...lowerBodyDisplay('',{}).muscles,...upper],inspector:{regions:squatRegions},
    quick:['depth','shin','stance','toe','shift','balance','rack','grip'].map(key=>({key}))},
  fields,initial:'high',menu:[{ids:Object.keys(presets)}],presets,
  makePreset(key,custom){

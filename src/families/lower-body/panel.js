@@ -46,6 +46,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  let coupled
  if(upper.length){
   const el=document.createElement('section')
+  if(!pull)el.className='regular-upper'
   el.style.cssText='padding:8px 0;border-bottom:1px solid currentColor;font-size:12px;line-height:1.55'
   if(!pull)el.innerHTML='<div class="row"><strong>上身实验</strong><span class="grow"></span><select id="abP" aria-label="起始腹压"><option value="12">腹压 12 kPa</option><option value="6">腹压 6 kPa</option></select><select id="handF" aria-label="每手对杠的竖向力"><option value="0">稳杠 0 N</option><option value="-24.525">下拉 24.5 N</option><option value="5">上托 5 N</option><option value="24.525">上托 24.5 N</option></select></div><div id="trunkNote"></div>'
   $('#muscleCompare').before(el)
@@ -127,7 +128,17 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   const target=groups[chosen].meshes
   anatomy.apply(view,{mode,targets:target,solo,visible:solo?new Set(target):mode==='focus'?allMuscles:null})
  }
- function update(frame,p,t){
+ let saved
+ const replay=motion.display.mountFree?.(ctx,model,()=>{
+  saved={diff:inspector.diff,atlas:anatomy.atlas,mode:getMode(),solo}
+  solo=false;setMode('muscles');inspector.setDiff(true);paint()
+ },()=>{
+  if(!saved)return
+  solo=saved.solo;setMode(saved.mode);inspector.setDiff(saved.diff)
+  if(saved.atlas)$('#atlasColor').click()
+  saved=null;paint()
+ })
+ function update(frame,p,t,trial){
   const diff=inspector.diff
   const side=getSide(),baselineData=baseline(p)
   planView(p,settings,settings.fixedCapacity)
@@ -137,7 +148,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   inspector.update(p,frame,getMode()!=='bones')
   frame.tensionColorsBySide={}
   for(const s of ['l','r']){
-   const a=now[s],b=refs[s]=model.muscleAt(baselineData.p,t,s,baselineData.options)
+   const a=now[s],b=refs[s]=trial?.initial.result??model.muscleAt(baselineData.p,t,s,baselineData.options)
    const colors=frame.tensionColorsBySide[s]={}
    for(const g of groups){
     g.meshes.forEach((mesh,j)=>{
@@ -193,12 +204,13 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   if(settings.fixedCapacity)$('#trunkNote').textContent+=' · 固定力量'+(settings.backLimit<100?' · 背伸上限 '+settings.backLimit+'%':'')
   if(report.coverage==='partial')$('#trunkNote').textContent+=' · 部分数据缺失'
   if(report.feasibility==='infeasible')$('#trunkNote').textContent+=' · 当前约束不可行'
-  if(coupled)coupled.render(p,a)
+  if(coupled&&!trial)coupled.render(p,a)
+  if(trial)$('#basisNote').textContent+=' · 含惯性 · 与底部初始帧对比'
   const affected=[...new Set([...a.limited,...b.limited])].map(k=>axes[k])
   const state=$('#quality')
   state.hidden=!(affected.length||a.error||b.error||gain>1)
   const reason=r=>r.error==='capacity'?'手动降力后无可行解':'求解未收敛'
-  state.textContent=(a.error?'当前 · '+reason(a):b.error?'基准 · '+reason(b):'主动张力估算 · '+settings.power+'×'+(gain>1?' · 已适配负重':''))+
+  state.textContent=(a.error?'当前 · '+reason(a):b.error?'基准 · '+reason(b):'主动张力估算 · '+(trial?1:settings.power)+'×'+(gain>1?' · 已适配负重':''))+
     (affected.length?' · '+affected.join('、')+'边界近似':'')
   active('[data-arm]',button=>button.dataset.arm===side)
   $('#heatOnly').setAttribute('aria-pressed',String(solo))
@@ -207,7 +219,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   $('#effortSummary').textContent=settings.limit===100?'无限制':groups.find(g=>g.id===settings.region)?.label+' '+settings.limit+'%'
   const selected=getMetric()
   groups.forEach((g,i)=>drawRow(list.rows[g.id],a.sums?.[i],b.sums?.[i],'N',selected===metrics[i]))
-  const baseMetrics={metrics:model.measure(baselineData.p,t)}
+  const baseMetrics={metrics:trial?.initial.metrics??model.measure(baselineData.p,t)}
   for(const {metric,row} of joints)
     drawRow(row,metric.read(frame,side),metric.read(baseMetrics,side),'N·m',selected===metric)
   if(!details.hidden){
@@ -216,7 +228,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
     '<div>'+bundles[i]+'<span>'+fmt(i<legNames.length?a.y?.[i]:a.upperForces?.[i-legNames.length])+' N</span></div>').join('')+
     (chosen<legs.length&&a.x?'<div>单侧最高激活<span>'+fmt(100*Math.max(...a.x))+'%</span></div>':'')+
     (chosen<legs.length&&a.passive?'<div>被动张力合计<span>'+fmt(g.indices.reduce((sum,i)=>sum+a.passive[i],0))+' N</span></div>':'')+
-    (pull&&chosen>=legs.length?'<small>双正握，左右镜像。按每组 1100 N 着色。上身仅估算主动张力，腹横肌为半侧环向等效力。局部降力只影响下肢。握力超限时不预测滑杠。</small>':chosen>=legs.length?'<small>对称模型，按每组 1100 N 着色。固定力量时同步约束背伸与肩臂，局部降力只影响下肢。腰腹含自重，联合模式计入杠背接触。</small>':'<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。含分段自重和足底反力，不含惯性。</small>')
+    (pull&&chosen>=legs.length?'<small>双正握，左右镜像。按每组 1100 N 着色。上身仅估算主动张力，腹横肌为半侧环向等效力。局部降力只影响下肢。握力超限时不预测滑杠。</small>':chosen>=legs.length?'<small>对称模型，按每组 1100 N 着色。固定力量时同步约束背伸与肩臂，局部降力只影响下肢。腰腹含自重，联合模式计入杠背接触。</small>':'<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。含分段自重和足底反力，'+(trial?'计入惯性':'不含惯性')+'。</small>')
   }
   return {a,b,baselineData,baseMetrics}
  }
@@ -241,13 +253,13 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   }]
   annotate(marks,[side],project,w,h,view.layers.anchor)
  }
- return {metrics,update,choose,layers,restore,trajectory,projectLabel,
+ return {metrics,replay,update,choose,layers,restore,trajectory,projectLabel,
   get open(){return inspector.open},
   ready(){inspector.layout(true);draw()},
   options:()=>settings,extras:()=>({recruitment:{...settings}}),
   unSolo(){solo=false},
   reset(){
-   anatomy.reset();inspector.reset();restore(initial());chosen=0;solo=false;list.reset()
+   replay?.reset();anatomy.reset();inspector.reset();restore(initial());chosen=0;solo=false;list.reset()
    details.hidden=true;$('#effortLab').open=false
   }}
 }

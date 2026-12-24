@@ -40,10 +40,14 @@ export function mount(ctx){
  }
  for(const b of all('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;panel.unSolo();paint();draw()}
  paint()
+ let trial
  const chart=makeChart($,jump,{
-   unit:()=>metric.unit.trim(),digits:()=>1,seriesTitle:()=> '动作曲线',
-   signatureFor:opts=>[side,opts,model.local?.revision],
-   trajectory:(p,k,opts)=>metric.index!==undefined?
+   zoom:()=>!!trial,unit:()=>metric.unit.trim(),digits:()=>1,seriesTitle:()=>trial?'代偿曲线':'动作曲线',
+   signatureFor:opts=>[side,opts,model.local?.revision,trial?.version],
+   trajectory:(p,k,opts)=>trial?trial.rows.map(row=>{
+    const f=p===opts.ref?trial.initial:row
+    return metric.index===undefined?metric.read(f,side):f.result.sums[metric.index]
+   }):metric.index!==undefined?
     panel.trajectory(p,side,p===opts?.ref?opts.before:opts.now,metric.index):Array.from({length:201},(_,i)=>metric.curve(p,i/200,model,side))
  })
  const picker=document.createElement('select')
@@ -86,7 +90,7 @@ export function mount(ctx){
   for(const row of rows)row(frame)
   picker.value=metric.id;choice.value=side
   choice.hidden=['height','pitch','left','barZ','systemZ'].includes(metric.id)
-  const {a,b,baselineData,baseMetrics}=panel.update(frame,p,t)
+  const {a,b,baselineData,baseMetrics}=panel.update(frame,p,t,trial)
   const i=metric.index
   if(!panel.open)return
   const ref={...baselineData.p}
@@ -129,11 +133,19 @@ export function mount(ctx){
  })
  for(const id of labels)$('#sq-'+id).onclick=()=>select(metrics.find(m=>m.id===id))
  return {
+  keyTime:(t,dir)=>panel.replay?.keyTime(t,dir),
   sync:direct.sync,ready:panel.ready,resize:view.resize,dispose(){model.local?.dispose();view.dispose()},
   extras:panel.extras,restore:panel.restore,
   reset(){direct.close();panel.reset();mode='muscles';vis.bar=vis.line=true;metric=panel.metrics[0];side='l';paint();switchView('iso')},
   render(p,t){
-    const frame=model.solve(p,t,panel.options())
+    trial=panel.replay?.update(p,t,panel.open)
+    if(trial)t=trial.index/200
+    const frame=model.solve(p,t,trial?{dynamic:trial.current}:panel.options())
+    if(trial){
+     frame.simulation.method='planar-forward-inverse'
+     frame.simulation.report.scope='dynamic-fixed-feet'
+     frame.replayTime=t
+    }
     direct.frame(frame);show(frame,p,t);view.update(frame,vis)
     return frame
   }

@@ -1,3 +1,4 @@
+import {freeSquat} from './free.js'
 import {releaseTrial} from './release.js'
 import {stanceReport} from '../../simulation/reactions.js'
 import {staticSolver} from '../../simulation/wasm/static.js'
@@ -44,8 +45,8 @@ export function createModel(source){
  const dimensions={...body.dimensions,halfHip:bones.thigh_l.getWorldPosition(V()).x}
  const project=(p,t)=>geometry(p,t,dimensions)
  let lastGrip
- function pose(p,t){
-  const g=project(p,t)
+ function pose(p,t,opts){
+  const g=opts.dynamic?.pose??project(p,t)
   const key=p.grip+'/'+p.rack
   if(lastGrip!==key){
    root.position.set(0,0,0);root.quaternion.identity()
@@ -62,7 +63,8 @@ export function createModel(source){
   frame.toe=g.toe
   return frame
  }
- const simulation=createSimulation({duration,pose,support:stanceReport,loads:frame=>frame.support,recruit:(frame,p,opts)=>{
+ const simulation=createSimulation({duration,pose,support:(f,c,p,o)=>o.dynamic?.support??stanceReport(f,c,p,o),loads:frame=>frame.support,recruit:(frame,p,opts)=>{
+  if(opts.dynamic)return {l:opts.dynamic.result,r:opts.dynamic.result,method:"planar-forward-inverse"}
   const result=recruitLegs(frame,p,{...opts,optimizer:legs.solve})
   for(const s of sides)result[s]=attach(result[s],p,frame.metrics.pitch,opts,local)
   return result
@@ -81,5 +83,5 @@ export function createModel(source){
   Object.assign(g,supports(g.hip,g.toe,g.pitch,moved,g.legs,{hand:g.bar}))
   return atGeometry(g,measures(g),'l',{optimizer:legs.solve}).sums
  }
- return {...simulation,release:(p,loss,dt)=>releaseTrial(p,project(p,.5),local,legs.solve,loss,dt),supportAt,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
+ return {...simulation,free:(p,loss,dt)=>freeSquat(p,project(p,.5),local,legs.solve,dt,loss),release:(p,loss,dt)=>releaseTrial(p,project(p,.5),local,legs.solve,loss,dt),supportAt,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
 }

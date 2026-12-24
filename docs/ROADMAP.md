@@ -2,7 +2,7 @@
 
 ## 全身联动与代偿模拟
 
-- [ ] **在[运动模拟层](SIMULATION.md)实现通用的双向耦合求解。** [P0–P2 准静态基础](STATIC-BALANCE.md)已接入。[P3 固定力量与 P4 单帧代偿](COMPENSATION.md)已覆盖四个动作。[P5 深蹲动态实验](../experiments/dynamics/README.md)已接入。后续推进多关节自由运动和其他动作的动态适配。
+- [ ] **在[运动模拟层](SIMULATION.md)实现通用的双向耦合求解。** [P0–P2 准静态基础](STATIC-BALANCE.md)已接入。[P3 固定力量与 P4 单帧代偿](COMPENSATION.md)已覆盖四个动作。[P5 深蹲动态实验](../experiments/dynamics/README.md)已接入。[深蹲三关节代偿](../experiments/free-squat/README.md)已接入主三维模型。后续推进非对称控制、足底接触变化和其他动作的动态适配。
 
 当某处力量、稳定性或接触条件发生变化时，在保持动作目标的前提下，求出身体其他部位怎样调整姿态、分担负荷，以及变化如何反过来影响最初受限的部位。允许出现多种可行策略，也允许动作无法完成。
 
