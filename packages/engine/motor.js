@@ -24,13 +24,13 @@ export function activationBounds(p,dt){
  return [lower,(a+b)/2]
 }
 
-export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,cost,region,tissues},prev,dt,options={}){
+export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,cost,region,tissues,minDrive},prev,dt,options={}){
  if(!Number.isFinite(dt)||dt<=0)throw RangeError("dt")
  const fatigue=caps.map((_,i)=>prev?.fatigue[i]??options.initialFatigue?.[i]??0)
  const available=caps.map((c,i)=>c*(1-fatigue[i]))
  const previous=prev?.a??caps.map(()=>0)
  const bounds=prev&&options.activationDynamics?previous.map(p=>activationBounds(p,dt)):null
- const lower=previous.map((p,i)=>Math.min(1,Math.max(bounds?bounds[i][0]:prev?p*Math.exp(-dt/.06):0,(floor?.[i]??0)/Math.max(1e-8,available[i]))))
+ const lower=previous.map((p,i)=>Math.min(1,Math.max(minDrive?.[i]??0,bounds?bounds[i][0]:prev?p*Math.exp(-dt/.06):0,(floor?.[i]??0)/Math.max(1e-8,available[i]))))
  const upper=previous.map((p,i)=>bounds?bounds[i][1]:prev?1-(1-p)*Math.exp(-dt/.025):1)
  const base=lower.map((x,i)=>Math.min(x,upper[i]))
  const range=upper.map((x,i)=>x-base[i])
@@ -60,10 +60,16 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
  const gradient=span.map((v,i)=>2*v*penalty[i]*(baseline[i]+h*(baseline[i]-previous[i])))
  function solve(reserve){
   // Free signed auxiliary variables in Nm, not counted as muscle work.
-  const mat=reserve?E.map((row,j)=>row.concat(b.map((_,k)=>+(j===k)*.01))):E
+  // Protect prescribed virtual work separately from torque slack. If
+  // outside its force box, keep a visible shortfall, never invent a force.
+  const protect=j=>options.project&&options.protectedRows?.[j]
+  const mat=reserve?E.map((row,j)=>row.concat(b.map((_,k)=>+(j===k&&!protect(j))*.01))):E
+  const rhs=reserve?b.map((v,j)=>protect(j)?
+   Math.max(E[j].reduce((s,x)=>s+Math.min(0,x),0),
+   Math.min(v,E[j].reduce((s,x)=>s+Math.max(0,x),0))):v):b
   const w=reserve?(options.project?weights.map(()=>0):weights).concat(b.map(()=>options.project?1:2)):weights
   const g=reserve?(options.project?gradient.map(()=>0):gradient).concat(b.map(()=>0)):gradient
-  return recruit({E:mat,b,capacity,weights:w,gradient:g,R:[],bias:[]})
+  return recruit({E:mat,b:rhs,capacity,weights:w,gradient:g,R:[],bias:[]})
  }
  let result=solve(false)
  const reserve=!result.y
@@ -90,7 +96,7 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
   const [F,R]=rates[Array.isArray(region)?region[i]:region??'other']
   if(options.exactRates){
    const k=F*a[i]+R
-   return k?f+(F*a[i]/k-f)*(-Math.expm1(-dt*k)):f
+   return k?f+(F*a[i]/k-f)*(-Math.expm1(-(options.exposureDt??dt)*k)):f
   }
   return Math.max(0,Math.min(1,f+dt*(F*a[i]*(1-f)-R*f)))
  })

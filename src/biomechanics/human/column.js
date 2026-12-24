@@ -21,7 +21,8 @@ export function tissue(j,L,T){
  const passive=ligament+fascia+muscle+disc
  const tension=ligament/.035+fascia/.065+muscle/.05
  const tangent=k*(96*toe**2+66*f+8)/((j<5?8:2.5)*rad)
- return {ligament,fascia,muscle,disc,passive,tension,tangent}
+ const energyJ=k*(j<5?8:2.5)*rad*(4.5*toe**4+11*f**3+4*f*f)
+ return {ligament,fascia,muscle,disc,passive,tension,tangent,energyJ}
 }
 
 export const stress=discSection

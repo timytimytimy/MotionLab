@@ -25,7 +25,7 @@ for(const [key,p] of Object.entries(profiles))for(const name of Object.keys(m.pr
  const t=recordTrial(m,m.makePreset(name),p,id==='elbow-demo'?5:100,61)
  let rows
  if(mode==='level2')rows=[...analyzeTrial(m,t,{level:2})]
- else if(mode==='baseline')rows=[...analyzeTrial(m,t)]
+ else if(mode==='baseline'||mode==='v87cold')rows=[...analyzeTrial(m,t)]
  else{
   const session=createTrialSession()
   const run=(level,joint=true)=>[...session.analyze(m,t,{level,joint})]
@@ -48,6 +48,6 @@ for(const [key,p] of Object.entries(profiles))for(const name of Object.keys(m.pr
  }
  for(const f of rows){
   const b=f.simulation.motor
-  console.log([id,key,name,f.index,+!!f.error,+(b?.unmet>.1),hash(pose(f)),hash(net(f)),hash(b??null),hash([f.issues,f.feasible,f.validity,f.outputs])].join(' '))
+  console.log([id,key,name,f.index,+!!f.error,+(b?.unmet>.1),hash(pose(f)),hash(net(f)),hash(mode.startsWith("v87")?[b??null,f.simulation.physiology,f.simulation.tissues]:b??null),hash([f.issues,f.feasible,f.validity,f.outputs])].join(' '))
  }
 }

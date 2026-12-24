@@ -191,6 +191,7 @@ export function prepareLimb(f,s,o){
    names.push(group(id,paths[0].label,[id],paths.map(c=>c.index),arm))
   }
   joints.upper_arm=contact(row('upper_arm'),lines.flatMap((v,i)=>v?[[v,arm.forces[i]]]:[]))
+  if(scale)joints.upper_arm.cuffN=cuffs.reduce((v,c)=>add(v,lines[c.index],arm.forces[c.index]),[0,0,0])
   joints.forearm=contact(row('forearm'),arms.flatMap((a,i)=>a[3]?[[mul(fore,-1),arm.forces[i]]]:[]))
   joints.hand=contact(row('hand'),wrist.forces.map(v=>[mul(fore,-1),v]))
   names.push(group('wristFlex','腕屈肌',['flexor_carpi_radialis','flexor_carpi_ulnaris','flexor_digitorum_profundus'],[0,1,4],wrist),

@@ -46,3 +46,17 @@ export function compareTraces(a,b,radiusMM){
  const radius=radiusMM/1000
  return Object.entries(b.series).map(([id,y])=>({id,...(a?compareDemand(a.series[id],y,radius):{after:peakDemand(y,radius)})}))
 }
+
+// A later equilibrium cannot validate fatigue and activation inherited
+// from an earlier best-effort solution. Never mutate cached frames.
+export function historyQuality(frames){
+ let uncertain=false
+ return frames.map(f=>{
+  if((f.provenance?.solve?.level??4)<3)return 'skipped'
+  if(f.error||f.validity==='partial'){
+   uncertain=true
+   return f.error?'invalid':'partial'
+  }
+  return uncertain?'conditional':'continuous'
+ })
+}

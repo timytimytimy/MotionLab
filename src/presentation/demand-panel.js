@@ -37,7 +37,7 @@ export function demandPanel(){
   node.querySelector('summary').textContent='全程负荷对比'+(reference?' · 已有基准':' · 可设基准')
   node.open=!!reference
   render()
-  return Object.entries(current.reports).map(([k,r])=>(k==='hip'?'伸髋':'背伸')+'折算参考值 '+fmt(r.value)+' N·m，拟合 RMSE '+fmt(r.rmse)+' N·m').join(' · ')
+  return Object.entries(current.reports).map(([k,r])=>(k==='hip'?'伸髋':k==='knee'?'伸膝':'背伸')+'折算参考值 '+fmt(r.value)+' N·m，拟合 RMSE '+fmt(r.rmse)+' N·m'+(r.heldOutRmse!=null?'，留一角度 RMSE '+fmt(r.heldOutRmse)+' N·m':'')+(r.orderConflicts?'，角度趋势冲突 '+r.orderConflicts+' 对':'')).join(' · ')
  }}
 }
 

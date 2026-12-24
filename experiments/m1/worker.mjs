@@ -41,7 +41,7 @@ try{
    const w=rows[i]
    for(const k of ['run','issues','validity','feasible','outputs','observations','personal','equipment','joints'])
     assert.deepEqual(w[k],f[k],id+' '+i+' '+k)
-   for(const kind of ['motor','inverse'])for(const [k,v] of Object.entries(w.simulation[kind]??{}))
+   for(const kind of ['physiology','tissues','motor','inverse'])for(const [k,v] of Object.entries(w.simulation[kind]??{}))
     assert.deepEqual(v,f.simulation[kind][k],id+' '+i+' '+kind+'.'+k)
   }
  }

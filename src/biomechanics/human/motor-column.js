@@ -77,7 +77,7 @@ export function prepareTrunk(f,o,limbs=[]){
  const g=f.columnPose??{pitch:f.stack?.chest??-Math.PI/2,pelvis:f.stack?.pelvis??-Math.PI/2}
  const {pelvis,flex,event}=g
  const size=f.personal?.scale.torso??1
- const air=o.task?.pressureCoupling&&o.coupling?cavity(o.coupling):pressureTarget(event?.pressure??o.pressure??o.task?.pressure??12)
+ const air=o.task?.pressureCoupling&&o.coupling?cavity(o.coupling):pressureTarget(event?.pressure??o.pressure??o.task?.pressure??12,o.breathing)
  const get=sample({...g,spine:{pelvis}})
  const L=flex?.lumbar??0,T=flex?.thoracic??0
  const {centres,cutAt}=sections(f,get,size,pelvis)
@@ -101,7 +101,7 @@ export function prepareTrunk(f,o,limbs=[]){
  const floor=paths.caps.map((v,j)=>!wall&&[2,3,4].includes(paths.groups[j]) ? .2*v*air.active[0]/4800 : 0)
  const arms=rows[0].arms.map((_,j)=>rows.map(r=>r.arms[j]))
  if(wall)arms.forEach((v,j)=>v.push(wall.arms[j]??0))
- const block={structural:mul(paths.caps,area),ids:caps.map((_,j)=>'spine.'+paths.groups[j]+'.'+j),axes:wall?[...levels,'abdominalWall']:levels,
+ const block={protectedAxes:wall?['abdominalWall']:[],structural:mul(paths.caps,area),ids:caps.map((_,j)=>'spine.'+paths.groups[j]+'.'+j),axes:wall?[...levels,'abdominalWall']:levels,
   initial:o.fatigue===false?0:o.initialTrunk??0,caps,arms,region:'trunk',floor,cost:paths.caps.map(c=>Math.sqrt(1000*c)),target:rows.map(r=>r.active).concat(wall?[wall.target]:[])}
  if(shared.length){
   block.region=caps.map(()=>'trunk')
@@ -125,9 +125,10 @@ export function prepareTrunk(f,o,limbs=[]){
   })
   const work=wall&&{target:wall.target,actual:dot(arms.map(a=>a[levels.length]),forces),error:solved.error[levels.length],
    shortfallN:Math.max(0,wall.target-dot(arms.map(a=>a[levels.length]),block.caps))/(.1*size)}
-  const spine={wall:work,names:grouped,air:air.pressure,gas:air,extra:event?.extra??0,unmet:solved.unmet,state:solved.state}
+  if(work)work.supportedPa=work.actual/(2*Math.PI*.1**2*.3303*size**3)
+  const spine={wall:work,names:grouped,air:air.pressure,gas:air,extra:event?.extra??0,unmet:Math.max(...solved.error.slice(0,levels.length).map(Math.abs)),state:solved.state}
 
-  const report=discReport(rows,centres,solved,L,T,f.personal&&f.simulation.inverse,f.equipment?.bar?.massKg)
+  const report=discReport(rows,centres,solved,L,T,f.personal&&f.simulation.inverse,f.equipment?.bar?.massKg,size)
   if(o.deferred)o.deferred.set(spine,report)
   else Object.assign(spine,report())
   return spine
@@ -136,14 +137,14 @@ export function prepareTrunk(f,o,limbs=[]){
 
 // The passive moments and pressure constraints already entered recruitment.
 // Only the reaction/stress projection can be deferred without changing forces.
-function discReport(rows,centres,solved,L,T,inverse,kg){
+function discReport(rows,centres,solved,L,T,inverse,kg,size){
  return ()=>{
   const {forces}=solved
   const discs=rows.map(({cut,parts,name,angle,ant,sup,lift,pressure,arms},i)=>{
    const compression=cut.fy*Math.cos(angle)+cut.fz*Math.sin(angle)+parts.tension-lift-dot(sup,forces)
    const shear=cut.fy*Math.sin(angle)-cut.fz*Math.cos(angle)+dot(ant,forces)
-   return {name,...cut,compression,shear,passive:parts.passive,pressure,muscle:dot(arms,forces),
-    error:solved.error[i],stress:compression>0?stress(i,compression,parts.disc,(i<5?L/5:T/12)*rad):null}
+   return {name,...cut,compression,shear,tissues:parts,passive:parts.passive,pressure,muscle:dot(arms,forces),
+    error:solved.error[i],stress:compression>0?stress(i,compression,parts.disc,(i<5?L/5:T/12)*rad,size):null}
   })
   const transfer=inverse?transferReport(inverse,kg,centres,discs):undefined
   return {discs,transfer}

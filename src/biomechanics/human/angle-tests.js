@@ -4,7 +4,7 @@ import {sample} from './column.js'
 import column from './column.json' with {type:'json'}
 
 // Independent dynamometry only. No target trajectory, load or motion name.
-const protocols={hip:[[0,120],[0,140]],back:[[-4,36],[0,18]]}
+const protocols={knee:[[0,120],[0,140]],hip:[[0,120],[0,140]],back:[[-4,36],[0,18]]}
 export function checkTests(data,controls){
  if(!data||typeof data!=='object'||Array.isArray(data)||!Object.keys(data).length)throw Error('缺少测力记录')
  return Object.fromEntries(Object.entries(data).map(([name,rows])=>{
@@ -29,29 +29,40 @@ export function backTest(L,T,size){
 export function fitTests(person,controls){
  const values={},reports={}
  for(const [name,rows] of Object.entries(controls.tests??{})){
-  const hip=name==='hip'?calibration(person,controls.capacityMode).hipMVC:null
+  const leg=name==='back'?null:calibration(person,controls.capacityMode)[name+'MVC']
   const size=person.scale.torso
   const functions=rows.map(([x,y])=>{
-   if(hip)return hip.posture(x,y)
+   if(leg)return leg.posture(x,y)
    const Nm=backTest(x,y,size)
    return u=>u*Nm
   })
   const errors=u=>functions.map((fn,i)=>fn(u)-rows[i][2])
-  const loss=u=>errors(u).reduce((a,v)=>a+v*v,0)
-  let lo=0,hi=1
-  while(hi<16&&functions.some((fn,i)=>fn(hi)<rows[i][2]))hi*=2
-  if(functions.some((fn,i)=>fn(hi)<rows[i][2]))throw RangeError('测力值超出可辨识范围')
-  for(let i=0;i<48;i++){
-   const a=(2*lo+hi)/3,b=(lo+2*hi)/3
-   if(loss(a)<loss(b))hi=b
-   else lo=a
+  function estimate(omit=-1){
+   const subset=functions.flatMap((fn,i)=>i===omit?[]:[u=>fn(u)-rows[i][2]])
+   const loss=u=>subset.reduce((a,fn)=>a+fn(u)**2,0)
+   let lo=0,hi=1
+   while(hi<16&&subset.some(fn=>fn(hi)<0))hi*=2
+   if(subset.some(fn=>fn(hi)<0))throw RangeError('测力值超出可辨识范围')
+   for(let i=0;i<48;i++){
+    const a=(2*lo+hi)/3,b=(lo+2*hi)/3
+    if(loss(a)<loss(b))hi=b
+    else lo=a
+   }
+   return (lo+hi)/2
   }
-  const u=(lo+hi)/2
-  const value=hip?hip.torque(u):u*backReference*size
+  const u=estimate()
+  const value=leg?leg.torque(u):u*backReference*size
   if(!(value>0&&value<=2500))throw RangeError('标定超出参考范围')
-  if(hip)hip.fit(value)
+  if(leg)leg.fit(value)
   values[name+'MVC']=value
-  reports[name]={value,errors:errors(u),rmse:Math.sqrt(loss(u)/rows.length)}
+  const rmse=v=>Math.sqrt(v.reduce((a,x)=>a+x*x,0)/v.length)
+  const report=reports[name]={value,errors:errors(u),rmse:rmse(errors(u)),orderConflicts:0}
+  for(let i=1;i<rows.length;i++)for(let j=0;j<i;j++)
+   if((rows[i][2]-rows[j][2])*(functions[i](u)-functions[j](u))<0)report.orderConflicts++
+  if(rows.length>=3){
+   report.heldOutErrors=functions.map((fn,i)=>fn(estimate(i))-rows[i][2])
+   report.heldOutRmse=rmse(report.heldOutErrors)
+  }
  }
  return {values,reports}
 }

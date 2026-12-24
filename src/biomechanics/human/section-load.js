@@ -47,8 +47,9 @@ export function girdle(cuts,shoulder,load,moment,spread=.105){
 // Composite cross-section: constant nucleus pressure and nonlinear
 // annulus in axial strain, plus tension-only axial fiber projections.
 // Solve the two resultants with Newton iterations on strain and curvature.
-export function discSection(j,N,M,flex=0){
- const a=24-10*j/16,b=17-7*j/16,A=Math.PI*a*b
+export function discSection(j,N,M,flex=0,size=1){
+ if(!(Number.isFinite(size)&&size>0))throw RangeError("disc scale")
+ const a=(24-10*j/16)*size,b=(17-7*j/16)*size,A=Math.PI*a*b
  const slices=32,core=.6,parts=[]
  // Equal area radial midpoint quadrature of the annulus.
  for(let i=0;i<slices;i++){
@@ -80,7 +81,7 @@ export function discSection(j,N,M,flex=0){
  }
  if(!(err<1e-6))throw Error('椎间盘截面未收敛')
  // Distinct fiber direction. Kinematic extension proxy, not axial traction.
- const stretch=Math.max(0,flex*b/(10-4*j/16))
+ const stretch=Math.max(0,flex*b/((10-4*j/16)*size))
  return {area:A,mean:N/A,front,rear,nucleus,peakTension,posteriorStretch:stretch,error:err}
 }
 

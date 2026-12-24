@@ -39,7 +39,15 @@ export function solveSystem(blocks,motor,prev,dt,options={}){
  })
  if(prev&&prev.ids.join('|')!==ids.join('|'))throw RangeError('history topology')
  if(tissues.some(Boolean))problem.tissues=tissues
- const res=motor(problem,prev,dt,{...options,initialFatigue:initial,exactRates:true})
+ // One lower activation bound per path, even if it crosses several axes.
+ const axes=blocks.flatMap(b=>b.axes)
+ const protectedRows=blocks.flatMap(b=>b.axes.map(k=>!!b.protectedAxes?.includes(k)))
+ const drive=options.drive
+ if(drive?.minimum){
+  const selected=axes.map(k=>k===drive.axis||k.endsWith('.'+drive.axis))
+  problem.minDrive=problem.arms.map(a=>a.some((r,j)=>selected[j]&&r!==0)?drive.minimum:0)
+ }
+ const res=motor(problem,prev,dt,{...options,protectedRows,initialFatigue:initial,exactRates:true})
  const ledger=[],extensions=[],parts=blocks.map((b,k)=>{
   const {rows,start}=maps[k]
   const project=a=>rows.map(i=>a[i])
@@ -58,7 +66,8 @@ export function solveSystem(blocks,motor,prev,dt,options={}){
    state:{a:project(res.state.a),fatigue:project(res.state.fatigue)}}
  })
  const floorGap=Math.max(0,...problem.floor.map((v,i)=>v+problem.passive[i]-res.forces[i]))
- return {actuators:{caps:problem.caps,passive:problem.passive,range:res.range},parts,ledger,extensions,floorGap,forces:res.forces,state:{ids,regions:problem.region,...res.state}}
+ const driveGap=problem.minDrive?Math.max(0,...problem.minDrive.map((v,i)=>v-res.a[i])):0
+ return {driveGap,actuators:{caps:problem.caps,passive:problem.passive,range:res.range},parts,ledger,extensions,floorGap,forces:res.forces,state:{ids,regions:problem.region,...res.state}}
 }
 
 // An explicit unloaded interval between trials. Keep recovery separate

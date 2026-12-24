@@ -59,6 +59,9 @@ export function conclude(f){
   if(f.personal.extrapolated)issue(f,'scaling-range','model',null,null,'','approximate','prior')
   if(motor.unmet>P.supportToleranceNm)issue(f,'moment-gap','muscle',motor.unmet,P.supportToleranceNm,'N·m','partial')
   for(const s of ['l','r'])for(const axis of motor[s]?.limited??[])issue(f,'path-domain',s+'.'+axis,null,null,'','partial')
+  if(Math.abs(motor.spine?.wall?.error??0)>.1)issue(f,'wall-work','wall',motor.spine.wall.error,.1,'J','partial')
+  if(motor.driveGap>1e-6)issue(f,'drive-gap','motor',motor.driveGap,0,'','partial')
+  if(motor.spine?.gas?.limited)issue(f,'pressure-limited','cavity',motor.spine.gas.pressurePa,motor.spine.gas.targetPa,'Pa','partial')
   if(motor.floorGap>P.forceToleranceN)issue(f,'activation-floor','muscle',motor.floorGap,0,'N','partial')
   const flex=f.columnPose?.flex
   if(flex?.thoracic>18)issue(f,'path-domain','thoracic',flex.thoracic,18,'deg','partial')

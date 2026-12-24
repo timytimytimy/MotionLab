@@ -1,0 +1,32 @@
+import {axialInterval} from '../biomechanics/human/observables.js'
+const n=(x,d=1)=>Number.isFinite(x)?x.toFixed(d):'—'
+export const boundaries=['wall','diaphragm','floor']
+export function limits(full){
+ const axes={elbow:'肘屈伸',...(full?{hip:'髋屈伸',knee:'膝屈伸',ankle:'踝',shoulderX:'肩 X 轴','L5/S1':'腰骶'}:{})}
+ const field=(k,label,v)=>'<label>'+label+' %<input type="number" step="any" min="0" max="100" name="'+k+'" value="'+v+'"></label>'
+ return '<details class="mvc"><summary>共收缩'+(full?'与腹压边界':'')+' · 可选</summary>'+
+  '<p>为跨该轴的正反方向肌束设置激活下限，观察相互抵消的力矩与疲劳。数值用于假设实验。</p>'+
+  '<div class="bodyGrid"><label>目标轴<select name="driveAxis">'+Object.entries(axes).map(([v,k])=>'<option value="'+v+'">'+k+'</option>').join('')+
+  '</select></label>'+field('driveMin','激活下限',0)+(full?boundaries.map((k,i)=>field(k,['腹壁上限','膈肌上限','盆底上限'][i],100)).join(''):'')+'</div></details>'
+}
+export function activity(p){
+ return p?'<p>主动正向 '+n(p.positive)+' / 反向 '+n(p.negative)+' N·m，双向抵消 '+n(p.cancelled)+' N·m（占总绝对力矩 '+n(p.fraction*100)+'%）。本帧动态单轴范围 '+n(p.min)+' 至 '+n(p.max)+' N·m，不保证能同时满足其他轴。</p>':''
+}
+export function detail(f,s,open){
+ const {physiology:p,tissues,motor:b}=f.simulation
+ if(!p)return ''
+ const g=b.spine?.gas,w=b.spine?.wall
+ const line='<p>当前侧最高疲劳 '+n(p.fatigue[s]*100,2)+'%'+(g?' · 躯干 '+n(p.fatigue.spine*100,2)+'%':'')+'（模型状态）</p>'+
+  (g?'<p>腹压目标 / 边界可达 / 腹壁虚功折算 '+[g.targetPa,g.pressurePa,w.supportedPa].map(x=>n(x/1000,2)).join(' / ')+' kPa。膈肌驱动 '+n(100*g.diaphragm)+'%，盆底 '+n(100*g.floor)+'%。</p>':'')
+ if(!tissues)return line
+ if(f.outputs.reaction!=='experimental')return line+'<p>本帧受力未充分确定，暂不展示组织负荷。肌肉表保留部分解。</p>'
+ const labels={shoulder:'肩',hip:'髋',knee:'膝',elbow:'肘'},j=tissues[s]
+ return line+'<details class="tissueRead" '+(open?'open':'')+'><summary>关节分力'+(g?'与脊柱组织':'')+' · 估算</summary>'+
+ '<table><tr><th>部位</th><th>轴向 N</th><th>剪切 N</th><th>轴偏 5° 范围</th></tr>'+
+ Object.entries(j).filter(([,v])=>v).map(([k,v])=>'<tr><td>'+labels[k]+'</td><td>'+n(v.axial,0)+'</td><td>'+n(v.shear,0)+'</td><td>'+axialInterval(v,5).map(x=>n(x,0)).join(' 至 ')+'</td></tr>').join('')+
+ '</table><p>沿远端骨长轴，正为压缩。肩采用肩胛外侧轴近似。5° 仅用于敏感性测试。'+(j.shoulder?'肩袖向内分力 '+n(j.shoulder.cuffAxial)+' N，已计入肩反力。肩胛后缩时肩部合力的变化方向仍待验证。':'')+'</p>'+
+ (g?'<table><tr><th>节段</th><th>压缩 N</th><th>剪切 N</th><th>前 / 后 MPa</th></tr>'+
+ b.spine.discs.map(d=>'<tr><td>'+d.name+'</td><td>'+n(d.compression,0)+'</td><td>'+n(d.shear,0)+'</td><td>'+n(d.stress?.front,2)+' / '+n(d.stress?.rear,2)+'</td></tr>').join('')+
+ '</table><p>椎间盘截面假设值。以下为韧带、筋膜、肌肉、椎间盘的被动力矩（N·m）与局部切线刚度（N·m/rad）。</p><table>'+
+ b.spine.discs.map(({name,tissues:t})=>'<tr><td>'+name+'</td><td>'+[t.ligament,t.fascia,t.muscle,t.disc].map(x=>n(x)).join(' / ')+'</td><td>'+n(t.tangent,0)+'</td></tr>').join('')+'</table>':'')+'</details>'
+}

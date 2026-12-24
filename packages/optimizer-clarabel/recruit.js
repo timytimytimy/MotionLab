@@ -1,23 +1,20 @@
 import {solve} from '../../vendor/clarabel/clarabel.mjs'
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
-function csc(M){
+// Keep Clarabel row ordering without allocating a dense identity per frame.
+function sparse(n,emit){
  const p=[0],idx=[],v=[]
- for(let j=0;j<M[0].length;j++){
-  for(let i=0;i<M.length;i++)if(M[i][j]!==0){idx.push(i);v.push(M[i][j])}
-  p.push(v.length)
- }
+ const put=(i,x)=>{if(x!==0){idx.push(i);v.push(x)}}
+ for(let j=0;j<n;j++){emit(j,put);p.push(v.length)}
  return [new Uint32Array(p),new Uint32Array(idx),new Float64Array(v)]
 }
 export function recruit({capacity:C,E,b,R,bias,axis,cos,weights,peakFloor,gradient,cones=[]},coneUnit=1000){
  const m=C.length,n=E[0].length
- const I=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>+(i===j)))
- const diag=I.slice(0,m)
- const P=csc(I.map((row,i)=>row.map(x=>2*x*(weights?.[i]??+(i<m)))))
- const eq=E.map(r=>r.slice()),rhs=b.slice()
- const M=[...eq,...diag,...diag.map(r=>r.map(x=>-x))]
+ const P=sparse(n,(j,put)=>put(j,2*(weights?.[j]??+(j<m))))
+ const rhs=b.slice(),M=[],offset=E.length+2*m
  rhs.push(...Array(m).fill(1),...Array(m).fill(0))
  if(peakFloor)for(let i=0;i<m;i++){
-  const row=diag[i].slice()
+  const row=Array(n).fill(0)
+  row[i]=1
   row[n-1]=-1
   M.push(row)
   rhs.push(-peakFloor[i])
@@ -34,7 +31,12 @@ export function recruit({capacity:C,E,b,R,bias,axis,cos,weights,peakFloor,gradie
   M.push(L?L.map(v=>-v):Array(n).fill(0),...A.map(t=>t.map(v=>-v)))
   rhs.push(bound,...B)
  }
- const r=solve(...P,linear,...csc(M),new Float64Array(rhs),n,M.length,
+ const A=sparse(n,(j,put)=>{
+  for(let i=0;i<E.length;i++)put(i,E[i][j])
+  if(j<m){put(E.length+j,1);put(E.length+m+j,-1)}
+  for(let i=0;i<M.length;i++)put(offset+i,M[i][j])
+ })
+ const r=solve(...P,linear,...A,new Float64Array(rhs),n,offset+M.length,
  JSON.stringify({zero:E.length,nonneg:peakFloor?3*m:2*m,soc:[...(axis?[4]:[]),...cones.map(c=>1+c.bias.length)],exp:0,power:[]}),
  JSON.stringify({verbose:false,max_iter:200,time_limit:1e10,tol_gap_abs:1e-8,tol_gap_rel:1e-8}))
  if(r.status!=='optimal')return {status:r.status}

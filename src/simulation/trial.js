@@ -1,3 +1,5 @@
+import {preferContact} from '../../packages/engine/contact-choice.js'
+import {physiology,tissueLoads} from '../biomechanics/human/observables.js'
 import {explainCapacity} from '../../packages/engine/feasibility.js'
 import {recruit} from '../../packages/optimizer-clarabel/recruit.js'
 import {patchHistory} from '../../packages/engine/contact-state.js'
@@ -204,7 +206,10 @@ function netFrame(rows,i,task,grip){
    }
   }
  }
- return {f,dt,baseIssueCount}
+ // dt is the incoming interval for velocity/activation. Fatigue is
+ // integrated forward over the NEXT interval; the terminal sample has none.
+ const exposureDt=i+1<rows.length?rows[i+1].seconds-seconds:0
+ return {f,dt,baseIssueCount,exposureDt}
 }
 
 function checkWrenches(f,prev){
@@ -234,7 +239,7 @@ function recruitFrame(f,dt,history,task,policy,grip,joint){
    if(!next)continue
    f.simulation.inverse=next
    const test=step(f,{task,...policy},history,dt)
-   if(test.unmet<b.unmet)b=f.simulation.motor=test
+   if(preferContact(b,test,physics.supportToleranceNm))b=f.simulation.motor=test
    else f.simulation.inverse=saved
   }
  }
@@ -245,8 +250,9 @@ function advance(net,previous,task,policy,grip,joint){
  const f=fork(net.f)
  if(previous?.lost)f.issues.splice(net.baseIssueCount,0,
   {code:'history-interrupted',entity:'state',frame:f.index,value:null,bound:null,unit:'',impact:'partial',source:'simulated'})
- if(!f.error&&policy)recruitFrame(f,net.dt,previous?.state,task,policy,grip,joint)
+ if(!f.error&&policy)recruitFrame(f,net.dt,previous?.state,task,{...policy,exposureDt:net.exposureDt},grip,joint)
  const patches=!f.error&&f.equipment.bar?checkWrenches(f,previous?.patches):undefined
+ if(f.simulation.motor)f.simulation.physiology=physiology(f.simulation.motor)
  return {f:conclude(f),state:f.simulation.motor?.state,patches,lost:!!(previous?.lost||f.error)}
 }
 
@@ -257,7 +263,7 @@ function project(f,deferred){
  const b={...motor,series:deferred.get(motor)()}
  if(motor.spine)b.spine={...motor.spine,...deferred.get(motor.spine)()}
  if(b.spine&&b.unmet>physics.supportToleranceNm)b.diagnosis=explainCapacity(b,recruit,k=>k.includes('/')||k==='abdominalWall',physics.supportToleranceNm,sections)
- return {...f,simulation:{...f.simulation,motor:b}}
+ return {...f,simulation:{...f.simulation,motor:b,tissues:tissueLoads(f,b)}}
 }
 
 function preview(f,level){
