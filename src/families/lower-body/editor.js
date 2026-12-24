@@ -155,8 +155,8 @@ export function mount(ctx){
     if(trial)t=trial.index/200
     const frame=model.solve(p,t,trial?{dynamic:trial.current,curve:panel.options().curve}:{...panel.options(),inverse:true})
     if(trial){
-     frame.simulation.method='planar-forward-inverse'
-     frame.simulation.report.scope='dynamic-fixed-feet'
+     frame.simulation.method=trial.current.method??'planar-forward-inverse'
+     frame.simulation.report.scope=trial.current.method?'dynamic-contact':'dynamic-fixed-feet'
      frame.replayTime=t
     }
     inverseRead(frame);loadsPanel(frame);direct.frame(frame);show(frame,p,t);view.update(frame,vis)

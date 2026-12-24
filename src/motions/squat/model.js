@@ -66,7 +66,7 @@ export function createModel(source){
   return frame
  }
  const simulation=createSimulation({id:'squat',duration,pose,support:(f,c,p,o)=>o.dynamic?.support??stanceReport(f,c,p,o),loads:frame=>frame.support,recruit:(frame,p,opts)=>{
-  if(opts.dynamic)return {l:opts.dynamic.result,r:opts.dynamic.result,method:"planar-forward-inverse"}
+  if(opts.dynamic)return {l:opts.dynamic.result,r:opts.dynamic.result,method:opts.dynamic.method??"planar-forward-inverse"}
   const result=recruitLegs(frame,p,{...opts,optimizer:legs.solve})
   for(const s of sides)result[s]=attach(result[s],p,frame.metrics.pitch,opts,local)
   return result

@@ -22,6 +22,11 @@ if(!base&&(full||existsSync('vendor/opensim/osim.mjs'))){
  const squat=await buildOpenSim({entry:'src/motions/squat/wasm/worker.js',model:'spine.osim.gz'})
  workers='{bench:"'+workerPath+'",squat:"'+squat+'"}'
 }
+if(!process.argv.includes('--without-mujoco')&&(process.argv.includes('--with-mujoco')||existsSync('node_modules/@mujoco/mujoco/mujoco.wasm'))){
+ const {buildMuJoCo}=await import('./build-mujoco.mjs')
+ const path=await buildMuJoCo()
+ workers=workers.slice(0,-1)+(workers==='{}'?'':',')+'mujoco:"'+path+'"}'
+}
 console.log('Local workers',workers)
 const shell=html.slice(0,pos-8)+'<script>window.motionLabSolvers='+workers+'</script><script src="/studio-'+hash+'.js">'+html.slice(end)
 write('dist/client/index.html',shell)

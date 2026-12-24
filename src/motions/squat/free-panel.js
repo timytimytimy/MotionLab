@@ -1,3 +1,6 @@
+import {forwardClient} from './forward/client.js'
+import {comparison} from './forward/comparison.js'
+
 // Display the solved samples on the existing editor clock, not a second loop.
 export function mountFree(ctx,model,startView,endView){
  const {$,all,signal,jump,pause}=ctx
@@ -5,11 +8,21 @@ export function mountFree(ctx,model,startView,endView){
  box.id='freeSquat'
  box.style.cssText='padding:8px 0;font-size:12px;line-height:1.55;border-bottom:1px solid var(--divider)'
  box.innerHTML=`<div class="row"><strong>髋膝踝联动</strong><span class="grow"></span>
- <select aria-label="三关节核心松弛程度"><option value=".2">明显松弛</option><option value=".1">轻微松弛</option><option value="0">持续预紧</option></select>
+ <select class="loss" aria-label="三关节核心松弛程度"><option value=".2">明显松弛</option><option value=".1">轻微松弛</option><option value="0">持续预紧</option></select>
  <button type="button" class="run" style="color:var(--warm-light)">三维代偿</button></div>
  <div role="status"></div><div class="read" style="white-space:pre-line;font-variant-numeric:tabular-nums"></div>`
+ const url=globalThis.motionLabSolvers?.mujoco
+ const client=url?forwardClient(url,model,signal):null
+ const engine=document.createElement('select')
+ engine.setAttribute('aria-label','髋膝踝物理后端')
+ engine.innerHTML='<option value="mj">MuJoCo 正向</option><option value="light">轻量版</option>'
+ if(client){
+  box.querySelector('strong').after(engine)
+  box.firstElementChild.style.flexWrap='wrap'
+ }
+ const chart=client?comparison(box,jump,ctx.playing):null
  $('.refRow').before(box)
- const select=box.querySelector('select'),btn=box.querySelector('button'),status=box.querySelector('[role=status]'),read=box.querySelector('.read')
+ const select=box.querySelector('select.loss'),btn=box.querySelector('button'),status=box.querySelector('[role=status]'),read=box.querySelector('.read')
  const strip=document.createElement('div')
  strip.id='freeClock'
  strip.style.cssText='font-size:12px;line-height:1.5;text-align:center;font-variant-numeric:tabular-nums'
@@ -19,11 +32,14 @@ export function mountFree(ctx,model,startView,endView){
  const [early,peak,late,exit]=strip.querySelectorAll('button')
  const output=strip.querySelector('output')
  let latest,signature,rows,peakIndex,ticket=0,working=false,oldSpeed,oldDisplay,version=0
- const hint=()=>{status.textContent='当前底部 · 固定 1× · 100–350 ms 背伸下降 '+Math.round(+select.value*100)+'%，腹部下降 '+Math.round(+select.value*250)+'%'}
+ const usingMJ=()=>!!client&&engine.value==='mj'
+ const hint=()=>{status.textContent=(usingMJ()?'MuJoCo 实验 · ':'')+'当前底部 · 固定 1× · 100–350 ms 背伸下降 '+Math.round(+select.value*100)+'%，腹部下降 '+Math.round(+select.value*250)+'%'}
  hint()
  const times=()=>[0,.06,peakIndex/200,.5,1].sort((a,b)=>a-b)
  const reset=()=>{
-  ticket++;working=false;btn.disabled=false;select.disabled=false
+  if(working&&usingMJ())client.dispose()
+  chart?.hide()
+  ticket++;working=false;btn.disabled=select.disabled=engine.disabled=false
   if(rows){
    rows=null
    $('#speed').value=oldSpeed
@@ -37,23 +53,33 @@ export function mountFree(ctx,model,startView,endView){
  early.onclick=()=>jump(.06)
  peak.onclick=()=>jump(peakIndex/200)
  late.onclick=()=>jump(.5)
- select.onchange=hint
+ select.onchange=engine.onchange=hint
  btn.onclick=async()=>{
   if(rows)return leave()
   pause()
   const id=++ticket
-  working=true;btn.disabled=select.disabled=true
+  const mj=usingMJ()
+  working=true;btn.disabled=select.disabled=engine.disabled=true
   try{
-   const samples=[]
-   const solve=model.free({...latest},+select.value)
-   for(let j=0;j<=200;){
-    status.textContent='正在求解 '+j+' / 201 帧'
-    await new Promise(resolve=>setTimeout(resolve,0))
+   let samples=[],timing
+   if(mj){
+    status.textContent='MuJoCo · 本机计算 201 帧及下肢反馈对照…'
+    const response=await client.solve(latest,+select.value)
     if(id!==ticket||signal.aborted)return
-    const before=performance.now()
-    do{samples.push(solve.next().value);j++}while(j<=200&&performance.now()-before<18)
+    samples=response.frames
+    timing=response.timing
+   }else{
+    const solve=model.free({...latest},+select.value)
+    for(let j=0;j<=200;){
+     status.textContent='正在求解 '+j+' / 201 帧'
+     await new Promise(resolve=>setTimeout(resolve,0))
+     if(id!==ticket||signal.aborted)return
+     const before=performance.now()
+     do{samples.push(solve.next().value);j++}while(j<=200&&performance.now()-before<18)
+    }
    }
    peakIndex=+select.value?samples.reduce((best,a,i)=>a.bar>samples[best].bar?i:best,0):0
+   if(mj)chart.show(samples,peakIndex,timing)
    rows=samples;version++;working=false
    btn.disabled=false;btn.textContent='退出代偿'
    oldSpeed=$('#speed').value;$('#speed').value='.5'
@@ -61,11 +87,14 @@ export function mountFree(ctx,model,startView,endView){
    for(const [el] of oldDisplay)el.style.display='none'
    strip.hidden=false
    startView()
-   hint();status.textContent+=' · 基准为初始帧，足底固定'
+   hint();status.textContent+=mj?' · 足底接触求解':' · 基准为初始帧，足底固定'
    jump(0)
    $('.stage').scrollIntoView({block:'nearest'})
    $('#play').click()
-  }catch(e){reset();status.textContent=e.message}
+  }catch(e){
+   if(id!==ticket||signal.aborted)return
+   reset();status.textContent=e.message+(mj?' · 可切换轻量版':'')
+  }
  }
  function update(p,t,open){
   latest=p
@@ -79,6 +108,11 @@ export function mountFree(ctx,model,startView,endView){
   output.style.whiteSpace='pre-line'
   output.textContent+='\nΔ 屈髋 '+delta('hipAngle')+'° · 屈膝 '+delta('kneeAngle')+'° · 踝背屈 '+delta('shinAngle')+'°'
   read.textContent='躯干前倾 '+f(r.metrics.pitch)+'°　腹压 '+f(r.pressure)+' kPa\n人杠重心位移 '+f(1000*r.com)+' mm　足压位移 '+f(1000*(r.z-a.z))+' mm'
+  if(r.reference){
+   chart.update(i,r,a)
+   const torque=r.feedback.slice(1).map((x,j)=>f(x-a.feedback[j+1]))
+   read.textContent+='\n腰椎屈曲变化 '+f((r.lumbar-a.lumbar)*180/Math.PI)+'° · 单侧反馈力矩变化 N·m\n髋 '+torque[0]+'　膝 '+torque[1]+'　踝 '+torque[2]
+  }
   return {rows,index:i,current:r,initial:a,version}
  }
  return {update,reset,get active(){return !!rows},

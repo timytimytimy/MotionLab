@@ -4,6 +4,10 @@
 
 **决定把 `src/simulation` 逐步抽成可独立调用的 MotionLab Engine，OpenSim 作为可选依赖。** 用户给定人体、能力、器械、目标和环境，引擎解释指定动作的受力，也能在驱动或接触变化后推演可行策略和失败。浏览器单机运行、旧方案可重放、同一帧可追溯是兼容目标。以下是迁移设计，已完成项仅限标明的基线与实验。
 
+## E2.1 深蹲实验
+
+[正向积分、反馈消融和 V62 逐帧对照](../experiments/e2/README.md)。可选 MuJoCo 后端在浏览器 Worker 内运行，主引擎保持无原生依赖。当前只开放对称深蹲底部小扰动。
+
 ## E1 已交付
 
 [独立包与会话接口](../packages/engine/README.md) · [回归结果](../experiments/e1/README.md) · [数据来源](../experiments/e1/resources.json)

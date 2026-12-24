@@ -86,7 +86,7 @@ const bundle=await build({
 })
 // A Worker import must never pull an optional runtime into the main bundle.
 for(const path of Object.keys(bundle.metafile.inputs)){
-  if(/^(vendor\/opensim|packages\/adapter-opensim)\//.test(path))throw Error('Optional backend leaked into Studio: '+path)
+  if(/^(node_modules\/@mujoco|packages\/backend-mujoco|vendor\/opensim|packages\/adapter-opensim)\//.test(path))throw Error('Optional backend leaked into Studio: '+path)
 }
 const script=bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
 const index=head.replace('{{name}}',()=>escape(home.m.name)).replace('/*STYLE*/',()=>paletteCSS()+read('src/style.css')+read('src/presentation/theme.css'))+

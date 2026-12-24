@@ -3,7 +3,7 @@ import {step,inverseSagittal} from '../../../packages/engine/dynamics.js'
 import {equilibrium} from '../../biomechanics/human/reactions.js'
 import {bodyProfile as m} from '../../biomechanics/human/body.js'
 import {cavity} from '../../biomechanics/human/spine.js'
-import {contact} from '../../biomechanics/human/contacts.js'
+import {dynamicUpper} from './dynamic-upper.js'
 import {atGeometry} from '../../families/lower-body/recruit.js'
 import {supports,measures,rad,massKg,position} from '../../families/lower-body/support.js'
 import {prepared} from './wasm/prepared.js'
@@ -18,7 +18,7 @@ function air(r,q){
  return cavity({wall:u,diaphragm:u,floor:u,shortening:.04251*q})
 }
 
-export function* freeSquat(p,g,local,optimizer,dt=.002,loss=.2){
+export function* freeSquat(p,g,local,optimizer,dt=.002,loss=.2,kinematicsOnly=false){
  if(!local.canCouple)throw Error('需要站点版 WASM')
  if(p.shift||p.grip!==(p.rack==='high'?76:82))throw Error('需要对称站姿和标准握距（高杠 76、低杠 82 cm）')
  if(![0,.1,.2].includes(loss)||![.001,.002].includes(dt))throw RangeError('动态参数无效')
@@ -52,8 +52,9 @@ export function* freeSquat(p,g,local,optimizer,dt=.002,loss=.2){
   const target=i>=5*stride&&i<17.5*stride?loss:0
   if(i%stride===0){
    const ms=20*i/stride
-   const frame=sample(g,local,optimizer,neutral,evaluate(state,target,true),ms)
-   yield frame
+   const data=evaluate(state,target,true)
+   if(kinematicsOnly)yield {ms,bar:(data.parts[4].z-g.bar.z)*1000,pitch:data.q[2]/rad}
+   else yield sample(g,local,optimizer,neutral,data,ms)
   }
   if(i<200*stride)state=step(evaluate,state,target,dt)
  }
@@ -88,21 +89,7 @@ function sample(g,local,optimizer,neutral,{parts,angles,q,gas,drive,r,com},ms){
  const metrics=measures(pose)
  const leg=atGeometry(pose,metrics,'l',{fixedCapacity:true,optimizer})
  if(leg.error||leg.engine!=='Clarabel WASM')fail('下肢固定容量求解失败')
- const load=contact({weight:massKg*(9.81+rack.ay)})
- if(!load.closed)fail('杠背失去接触')
- const direction=({az,ay},scale)=>{
-  const c=Math.cos(pitch),s=Math.sin(pitch)
-  return [(s*(9.81+ay)-c*az)/scale,(-c*(9.81+ay)-s*az)/scale,0]
- }
- const upper=local.queryState({...neutral,pitch:pitch/rad,pressure:gas.pressure,ab:.15-.25*r,
-  shoulder:true,hand:load.hand,patch:load.back*.01,
-  armGravity:direction(arm,9.81),barGravity:direction(rack,9.81+rack.ay)})
- if(!upper?.core||!upper.arm||!(upper.drive>0))fail('肩臂或躯干无解')
- const core=upper.core.slice()
- for(const j of [0,5])core[j]*=drive/upper.drive
- const upperForces=[...core.slice(0,5),...upper.arm]
- const result={...leg,upperForces,sums:[...leg.sums,...upperForces],mf:core[5],backDrive:drive,backCap:1,
-  link:{load,air:gas},hasArm:true,upperSource:'三关节动态 · WASM'}
+ const {result,load}=dynamicUpper({query:local.queryState,neutral,leg,pitch,gas,drive,r,rack,arm,fail,source:'三关节动态 · WASM'})
  const barResidual=equilibrium([{point:bar.toArray(),forceN:weight(rack)},...[load.hand,load.hand,load.back].map(f=>({
   point:bar.toArray(),forceN:[0,f,f*rack.az/(9.81+rack.ay)]}))])
  if(!residual.balanced||!barResidual.balanced)fail('动力学残差超限')
