@@ -1,3 +1,4 @@
+import {girdle,inertialWrench,discSection} from './section-load.js'
 // SI, sagittal. Compression positive, anterior shear positive on the lower segment.
 import atlas from './column.json' with {type:'json'}
 import {jointSolve} from './vertebral.js'
@@ -22,13 +23,30 @@ export function tissue(j,L,T){
  return {ligament,fascia,muscle,disc,passive,tension,tangent}
 }
 
-// Homogeneous elliptical section. MPa = N/mm². Regional means use the
-// centroid of each half ellipse. A negative value denotes tensile stress.
-export function stress(j,compression,couple){
- const a=24-10*j/16,b=17-7*j/16,area=Math.PI*a*b
- const mean=compression/area,edge=couple*1000*4/(area*b)
- const slope=edge*4/(3*Math.PI)
- return {mean,front:mean+slope,rear:mean-slope,area,edge}
+export const stress=discSection
+
+// Recover individual segment COMs from successive superior first moments.
+export function sectionMasses(g){
+ const get=sample(g),c=Math.cos(g.spine.pelvis),s=Math.sin(g.spine.pelvis)
+ return levels.map((_,i)=>{
+  const diff=k=>get(i*6+k)-(i===16?0:get(i*6+6+k))
+  const m=diff(3),x=diff(4)/m,y=diff(5)/m
+  return {m,now:[g.hip.z+c*x+s*y,g.hip.y+c*y-s*x]}
+ })
+}
+
+function minimum(rows,floor,solver){
+ if(!solver?.joint)return null
+ // Epigraph LP. A large envelope bounds numerical scale only.
+ const capacity=caps.map(c=>c*32)
+ const E=rows.map(r=>r.arms.map((a,j)=>a*capacity[j]/100).concat(0))
+ const b=rows.map(r=>(r.active-dot(r.arms,floor))/100)
+ const result=solver.joint({E,b,capacity,weights:Array(caps.length+1).fill(0),
+  R:[],bias:[],peakFloor:floor.map((v,i)=>v/capacity[i])})
+ if(!result?.x)return null
+ const forces=result.y.map((x,i)=>x+floor[i])
+ if(rows.some(r=>Math.abs(dot(r.arms,forces)-r.active)>1e-4))return null
+ return result.x.at(-1)*32/2.5
 }
 
 function sample(g){
@@ -44,16 +62,22 @@ export function columnProblem(g,air){
  const horizontal=i=>Math.cos(p)*get(i)+Math.sin(p)*get(i+1)
  const vertical=i=>Math.cos(p)*get(i+1)-Math.sin(p)*get(i)
  const arm=g.contact.body[2][1].z-g.hip.z,bar=g.bar.z-g.hip.z,load=g.contact.carried
+ const shoulder=[(arm-.45*bar)/.55,(g.contact.body[2][1].y-.45*g.bar.y)/.55-g.hip.y]
+ const cuts=levels.map((_,i)=>[horizontal(6*i),vertical(6*i)])
+ const transfer=girdle(cuts,shoulder,(load+7.41)*9.81,
+   9.81*(load*(bar-shoulder[0])+7.41*(arm-shoulder[0])),g.spread)
  const rows=levels.map((name,i)=>{
   const k=6*i,local=get(k+2),angle=p+local,x=horizontal(k),cos=Math.cos(local),sin=Math.sin(local)
   const parts=tissue(i,L,T)
   // Distributed shoulder girdle transfer across the upper thorax.
-  const tap=clamp((16-i)/9),kg=get(k+3)+tap*(load+7.41)
-  const gravityMoment=9.81*(horizontal(k+4)-get(k+3)*x+tap*(load*(bar-x)+7.41*(arm-x)))
+  const {force,couple,share:tap}=transfer[i],kg=get(k+3)+force/9.81
+  const gravityMoment=9.81*(horizontal(k+4)-get(k+3)*x)+force*(shoulder[0]-x)+couple
   // Local rotation test with a rigid superior free body carrying vertical loads.
   const y=vertical(k)
   const gravityK=9.81*(vertical(k+4)-get(k+3)*y+tap*(load*(g.bar.y-g.hip.y-y)+7.41*(g.contact.body[2][1].y-g.hip.y-y)))
-  const inertia=(g.event?.inertia??0)*tap
+  const dynamic=g.particles?inertialWrench([g.hip.z+x,g.hip.y+y],g.particles.slice(i),g.dt):null
+  const inertia=dynamic?.moment??0
+  const down=kg*9.81+(dynamic?.down??0),back=dynamic?.back??0
   const moment=gravityMoment+inertia
   const lift=air.pressure*10*Math.PI*clamp(1-i/9),pressure=lift*.04251
   const arms=[],anterior=[],superior=[]
@@ -62,12 +86,13 @@ export function columnProblem(g,air){
    arms.push(get(z));anterior.push(cos*a-sin*b);superior.push(sin*a+cos*b)
   }
   return {name,angle,arms,anterior,superior,moment,gravityMoment,gravityK,inertia,pressure,lift,...parts,
-   active:moment-pressure-parts.passive,gravityShear:kg*9.81*Math.sin(angle),gravityCompression:kg*9.81*Math.cos(angle)}
+   active:moment-pressure-parts.passive,transferN:force,transferNm:couple,gravityShear:down*Math.sin(angle)-back*Math.cos(angle),gravityCompression:down*Math.cos(angle)+back*Math.sin(angle)}
  })
- const floor=caps.map((c,i)=>groups[i]>=2&&groups[i]<=4?c*.2*air.wall:0)
+ const wall=g.event?.wall??air.wall
+ const floor=caps.map((c,i)=>groups[i]>=2&&groups[i]<=4?c*.2*wall:0)
  for(const r of rows.slice(0,5)){
   const ext=r.arms.map((a,i)=>(groups[i]===0||groups[i]===5)&&a>0?a:0)
-  const base=(.25+.35*air.wall)*Math.max(0,r.active)/dot(ext,caps)
+  const base=(.25+.35*wall)*Math.max(0,r.active)/dot(ext,caps)
   ext.forEach((a,i)=>{if(a)floor[i]=Math.max(floor[i],base*caps[i])})
  }
  return {rows,floor}
@@ -86,8 +111,10 @@ function incomplete(rows,floor){
 
 export function solveColumn(g,pressure,solver,bound=1,match=true){
  const air=pressureTarget(pressure),{rows,floor}=columnProblem(g,air)
- const result=jointSolve(rows,floor,solver,bound,profile)
- const attempt=result??jointSolve(rows,floor,solver,Infinity,profile)
+ const minPower=minimum(rows,floor,solver)
+ const limited=minPower!=null&&minPower>bound+1e-6
+ const result=limited?null:jointSolve(rows,floor,solver,bound,profile)
+ const attempt=result??(minPower!=null?jointSolve(rows,floor,solver,minPower*1.002+.00001,profile):null)??jointSolve(rows,floor,solver,Infinity,profile)
  const {forces,loads,engine}=attempt??incomplete(rows,floor)
  const grouped=coeff=>forces.reduce((v,f,j)=>{v[groups[j]]+=f*(coeff?.[j]??.5);return v},Array(8).fill(0))
  const all=rows.map(({arms,anterior,superior,...r},i)=>{
@@ -101,12 +128,14 @@ export function solveColumn(g,pressure,solver,bound=1,match=true){
   const stiffness=r.tangent+activeK+pressureK
   return {...r,compression,shear,muscleCompression,muscleShear,muscleMoments:grouped(arms),
    shearByGroup:grouped(anterior),residualNm,residualN:Math.hypot(total-compression,shear-r.gravityShear-muscleShear),
-   stress:stress(i,compression,r.disc),activeK,pressureK,stiffness,
+   stress:stress(i,compression,r.disc,(i<5?(g.flex?.lumbar??0)/5:(g.flex?.thoracic??0)/12)*rad),activeK,pressureK,stiffness,
    margin:stiffness-r.gravityK,
    fraction:r.moment>1?r.passive/r.moment:null}
  })
  const residual=Math.max(...all.map(r=>Math.abs(r.residualNm)))
- return {all,discs:[0,1,5,9].map(i=>all[i]),forces:grouped(),bundleForces:forces,air,engine,
+ const ratios=forces.map((f,i)=>f/(2.5*caps[i]))
+ const peakBundle=ratios.indexOf(Math.max(...ratios))
+ return {all,minPower,peakBundle,peakGroup:groups[peakBundle],discs:[0,1,5,9].map(i=>all[i]),forces:grouped(),bundleForces:forces,air,engine,
   exceeded:!attempt||(!result&&!match),scaled:!!attempt&&!result&&match,unbalanced:!attempt,residual,
   drive:Math.max(...forces.map((f,i)=>f/(2.5*caps[i]))),lumbar:all[0].moment,thoracic:all[9].moment,
   limitedBack:g.spine.limited,lumbarDeg:g.flex?.lumbar??0,thoracicDeg:g.flex?.thoracic??0,event:g.event}

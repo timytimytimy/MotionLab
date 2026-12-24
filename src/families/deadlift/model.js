@@ -1,3 +1,4 @@
+import {sectionMasses} from '../../simulation/column.js'
 import {eventHistory} from '../../simulation/flexion-event.js'
 import {stanceReport} from '../../simulation/reactions.js'
 import {attachUpper,torso} from './upper.js'
@@ -47,7 +48,7 @@ export function createPullModel(id,source){
   return recent.get(key)
  }
  const histories=new Map()
- function resolve(p,t,o={}){
+ function samplePose(p,t,o={}){
   if(!o.column)return project(p,t,o.curve)
   const kg=o.kg??100,base={...p,kg}
   if(!o.collapse)return project(base,t,o.curve)
@@ -64,8 +65,19 @@ export function createPullModel(id,source){
   const pose={...base,lumbar:p.lumbar+extra,thoracic:Math.min(18,p.thoracic+.46*extra),
    hip:Math.min(id==='deadlift'?64:57,p.hip+3*adjust),kneeStart:Math.max(40,p.kneeStart-12*adjust)}
   const g=project(pose,t,o.curve)
-  return {...g,event:{...state,extra:extra*(1-g.f),inertia:state.inertia*(1-g.f)*(extra<state.extra?0:1),
+  return {...g,event:{...state,extra:extra*(1-g.f),
    hipDelta:(pose.hip-p.hip)*(1-g.f)}}
+ }
+ function resolve(p,t,o={}){
+  const g=samplePose(p,t,o)
+  if(!g.event)return g
+  // Symmetric window on final constrained poses. The arms and bar are
+  // prescribed external loads in this reduced trunk experiment.
+  const dt=.08
+  const at=u=>sectionMasses(samplePose(p,Math.max(0,Math.min(1,u)),o))
+  const before=at(t-dt/duration),after=at(t+dt/duration)
+  const particles=sectionMasses(g).map((r,i)=>({...r,prev:before[i].now,next:after[i].now}))
+  return {...g,particles,dt}
  }
  function pose(p,t,opts){
   const g=resolve(p,t,opts)
@@ -105,5 +117,5 @@ export function createPullModel(id,source){
   if(options?.onlyUpper)return attach({},g,p,side,options)
   return attach(atGeometry(g,measures(g),side,{...options,optimizer:local.solve}),g,p,side,options)
  }
- return {...simulation,local,dimensions,muscleAt,discsAt:(p,t,o={})=>torso(resolve(p,t,o),o,local).discs,measure:(p,t,o)=>measures(resolve(p,t,o)),geometry:(p,t)=>geometry(p,t,dimensions)}
+ return {...simulation,local,dimensions,resolve,muscleAt,discsAt:(p,t,o={})=>torso(resolve(p,t,o),o,local).discs,measure:(p,t,o)=>measures(resolve(p,t,o)),geometry:(p,t)=>geometry(p,t,dimensions)}
 }

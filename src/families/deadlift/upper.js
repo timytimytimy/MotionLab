@@ -43,7 +43,7 @@ export function handLoads(g,p){
 export function torso(g,options,solver){
  const pressure=g.event?.pressure??options.pressure??12
  const match=canMatch(options),bound=(options.power??1)*(options.backLimit??100)/100*(1-(g.event?.fatigue??0))
- return solver.arm(['spine',!!options.column,g.event,g.pitch,g.spine.pelvis,g.flex?.lumbar,g.flex?.thoracic,
+ return solver.arm(['spine',!!options.column,g.event,g.particles,g.spread,g.pitch,g.spine.pelvis,g.flex?.lumbar,g.flex?.thoracic,
   g.bar.z-g.hip.z,g.contact.body[2][1].z-g.hip.z,g.contact.carried,pressure,bound,match],
   ()=>(options.column?solveColumn:solveSections)(g,pressure,solver,bound,match))
 }

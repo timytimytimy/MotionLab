@@ -17,7 +17,7 @@ export function discPanel({$,pause,jump,motion},select){
  <div class="note" style="color:var(--warm-light)"></div>
  <details><summary>受力分解 · 四节段联合求解</summary>
  <div class="terms" style="white-space:pre-line;padding:5px 0"></div>
- <small>1× 为 100 kg 参考任务标定，非个人实测。伸展力矩为正。髋部按单侧合计主动与被动力矩。重力含器械。压缩分量相加后扣除腹压支撑。模型按左右对称估算，小幅剪切变化可能随募集准则反转。</small></details>
+ <small>1× 为 100 kg 参考任务标定，非个人实测。伸展力矩为正。髋部按单侧合计主动与被动力矩。外载含器械，扰动实验还计入躯干惯性。压缩分量相加后扣除腹压支撑。模型按左右对称估算，小幅剪切变化可能随募集准则反转。</small></details>
  <small>力用 N，力矩用 N·m。下行是相对基准的差值，点数值看曲线。剪切正值向前、负值向后，绝对值表示大小。被动张力为相对中立位的等效增量。四个截面均为准静态估算，不能判断损伤风险。</small>`
  $('#stackLab').after(box)
  box.querySelector('button').onclick=()=>{pause();jump(motion.start)}
@@ -62,16 +62,16 @@ export function discPanel({$,pause,jump,motion},select){
   const direction=r.shear<0?'向后':'向前'
   box.querySelector('.terms').textContent=[
    r.name+' · 局部轴前倾 '+(r.angle*180/Math.PI).toFixed(1)+'°',
-   '剪切 '+direction+' '+round(Math.abs(r.shear))+' N · 重力 '+round(r.gravityShear)+' / 肌肉 '+round(r.muscleShear),
+   '剪切 '+direction+' '+round(Math.abs(r.shear))+' N · 外载 '+round(r.gravityShear)+' / 肌肉 '+round(r.muscleShear),
    '剪切分量 N · 竖脊肌 '+round(r.shearByGroup[0])+' / 内斜肌 '+round(r.shearByGroup[3])+' / 多裂肌 '+round(r.shearByGroup[5]),
-   '压缩 '+round(r.compression)+' N · 重力 '+round(r.gravityCompression)+' / 肌肉 '+round(r.muscleCompression),
+   '压缩 '+round(r.compression)+' N · 外载 '+round(r.gravityCompression)+' / 肌肉 '+round(r.muscleCompression),
    '被动 '+round(r.tension)+' N · 腹压支撑 '+round(r.lift)+' N',
    '力矩 N·m · 主动 '+round(r.active+r.residualNm)+' / 被动 '+round(r.passive)+' / 腹压 '+round(r.pressure),
    '伸展力矩 N·m · 竖脊肌 '+round(r.muscleMoments[0])+' / 多裂肌 '+round(r.muscleMoments[5])+' / 腰方肌 '+round(r.muscleMoments[1]),
    '腹直肌 '+round(r.muscleMoments[2])+' / 内斜肌 '+round(r.muscleMoments[3])+' / 外斜肌 '+round(r.muscleMoments[4]),
    ...(leg.hipMoments?['单髋 N·m · 臀大肌 '+round(leg.hipMoments[0])+' / 腘绳肌 '+round(leg.hipMoments[2]),
      '大收肌 '+round(leg.hipMoments[3])+' / 长短收肌 '+round(leg.hipMoments[7])]:[]),
-   '躯干峰值需求 '+(100*a.drive/a.backCap).toFixed(0)+'% · '+a.engine
+   '当前募集峰值 / 可用力量 '+(100*a.drive/a.backCap).toFixed(0)+'% · '+a.engine
   ].join('\n')
   box.querySelector('.note').textContent=[a.unbalanced?'力矩不闭合，仅诊断':a.exceeded?'固定力量无解，表中为完成动作所需载荷':a.scaled?'躯干需求超过设定力量，已按需适配':'',
    leg.hipExtrapolated?'屈髋超过 120°，肌力参数取 120° 边界':ref.hipExtrapolated?'基准屈髋超过 120°，肌力参数取 120° 边界':'',

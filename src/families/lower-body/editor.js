@@ -1,3 +1,4 @@
+import {loadPanel} from '../../presentation/load-path.js'
 import {directEdit} from '../../presentation/direct.js'
 import {zoomStep} from '../../render/view.js'
 import {standardView} from '../../render/view.js'
@@ -9,6 +10,7 @@ export function mount(ctx){
  const {$,all,motion,body,avatarFactory,equipment,base,active,draw,jump,createView=standardView}=ctx
  $('#strategyNote').textContent=motion.display.strategyNote
  const model=motion.createModel(body),d=motion.display,metrics=d.metrics
+ const loadsPanel=loadPanel($('#muscleCompare'))
  model.local?.connect(draw)
  const view=createView($('canvas'),()=>{cam=null;active('[data-cam]',()=>false)},avatarFactory,{display:d,equipment})
  const vis={line:true,bar:true}
@@ -147,7 +149,7 @@ export function mount(ctx){
      frame.simulation.report.scope='dynamic-fixed-feet'
      frame.replayTime=t
     }
-    direct.frame(frame);show(frame,p,t);view.update(frame,vis)
+    loadsPanel(frame);direct.frame(frame);show(frame,p,t);view.update(frame,vis)
     return frame
   }
  }

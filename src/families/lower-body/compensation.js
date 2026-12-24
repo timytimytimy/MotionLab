@@ -5,7 +5,7 @@ export function evaluateLift(model,p,t,options){
  const {support,recruitment:r,report}=frame.simulation
  const rows=[r.l,r.r]
  const pressure=r.l.link?.air.pressure??r.l.pull?.air.pressure
- const back=(r.l.backDrive??r.l.pull?.drive)/(r.l.backCap??r.l.pull?.backCap)
+ const back=(r.l.backDrive??r.l.pull?.minPower??r.l.pull?.drive)/(r.l.backCap??r.l.pull?.backCap)
  const values=[frame.metrics.pitch,frame.equipment.bar.position[2]*100,
   support.contacts[0].point[2]*100,pressure,100*back,r.l.upperForces?.[0],r.l.sums?.[1],r.l.sums?.[0]]
  const approximate=rows.some(a=>a.hipExtrapolated||a.limited?.length)

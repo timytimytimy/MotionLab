@@ -63,7 +63,14 @@ export function geometry(p,t,d,curve=0){
   for(let i=0;i<5;i++){
    bar.y=shoulders.y-remaining(reach,shoulders.z-bar.z+palm.z)+palm.y
    if(i===4)break
-   bar.z=target
+   // Near lockout the shaft contacts the anterior thigh envelope.
+   // Approach the hanging hand line subject to nonpenetration.
+   const u=Math.max(0,Math.min(1,(f-.44)/.56))
+   const alpha=u*u*(3-2*u)
+   const leg=joints.l
+   const h=Math.min(1,Math.max(0,(bar.y-leg.K.y)/(hip.y-leg.K.y||1)))
+   const surface=interpolate(leg.K.z,hip.z,h)+.052+.042*h
+   bar.z=steady?interpolate(target,Math.max(surface,shoulders.z+palm.z),alpha):target
    for(const {K,A} of Object.values(joints)){
     const u=Math.min(1,(bar.y-A.y)/(K.y-A.y))
     const fade=Math.min(1,Math.max(0,(bar.y-K.y)/.18))
@@ -78,18 +85,18 @@ export function geometry(p,t,d,curve=0){
  if(!f)return at(hz,z0)
  // Hold the loaded system COM at its own lift-off projection. The arm
  // triangle determines bar height. Return the shaft toward the legs late
- // in the pull, aiming 42 mm anterior to the system COM at lockout.
+ // in the pull, using a free approach target before thigh contact.
  const aim=geometry(p,liftoff,d,curve).legs.l.cop.z
  const target=interpolate(z0,aim+.042,f**5)
- let z=hz*(1-drive),prev,best,err=Infinity
+ let z=hz*(1-drive)+drive*(aim-.06),prev,best,err=Infinity
  for(let i=0;i<12;i++){
   const g=at(z,target),delta=aim-g.legs.l.cop.z
   if(Math.abs(delta)<err){best=g;err=Math.abs(delta)}
   if(err<1e-8)break
   const slope=prev?(prev.delta-delta)/(z-prev.z):.4
   prev={z,delta}
-  const next=z+delta/(slope>.2&&slope<1.5?slope:.4)
-  z=Math.max(-.45,Math.min(.03,next))
+  const next=z+delta/(slope>.2&&slope<1.6?slope:.4)
+  z=Math.max(-.45,Math.min(.045,next))
   if(z===prev.z)break
  }
  best.contact.drift=best.legs.l.cop.z-aim

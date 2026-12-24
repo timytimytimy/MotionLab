@@ -8,7 +8,7 @@ function csc(M){
  }
  return [new Uint32Array(p),new Uint32Array(idx),new Float64Array(v)]
 }
-export function recruit({capacity:C,E,b,R,bias,axis,cos,weights},coneUnit=1000){
+export function recruit({capacity:C,E,b,R,bias,axis,cos,weights,peakFloor},coneUnit=1000){
  const m=C.length,n=E[0].length
  const I=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>+(i===j)))
  const diag=I.slice(0,m)
@@ -16,12 +16,20 @@ export function recruit({capacity:C,E,b,R,bias,axis,cos,weights},coneUnit=1000){
  const eq=E.map(r=>r.slice()),rhs=b.slice()
  const M=[...eq,...diag,...diag.map(r=>r.map(x=>-x))]
  rhs.push(...Array(m).fill(1),...Array(m).fill(0))
+ if(peakFloor)for(let i=0;i<m;i++){
+  const row=diag[i].slice()
+  row[n-1]=-1
+  M.push(row)
+  rhs.push(-peakFloor[i])
+ }
+ const linear=new Float64Array(n)
+ if(peakFloor)linear[n-1]=1
  if(axis)for(const w of [axis,[cos,0,0],[0,cos,0],[0,0,cos]]){
   M.push(R[0].map((_,j)=>-(R[0][j]*w[0]+R[1][j]*w[1]+R[2][j]*w[2])/coneUnit))
   rhs.push(dot(w,bias)/coneUnit)
  }
- const r=solve(...P,new Float64Array(n),...csc(M),new Float64Array(rhs),n,M.length,
- JSON.stringify({zero:E.length,nonneg:2*m,soc:axis?[4]:[],exp:0,power:[]}),
+ const r=solve(...P,linear,...csc(M),new Float64Array(rhs),n,M.length,
+ JSON.stringify({zero:E.length,nonneg:peakFloor?3*m:2*m,soc:axis?[4]:[],exp:0,power:[]}),
  JSON.stringify({verbose:false,max_iter:200,time_limit:1e10,tol_gap_abs:1e-8,tol_gap_rel:1e-8}))
  if(r.status!=='optimal')return {status:r.status}
  const x=Array.from(r.x)

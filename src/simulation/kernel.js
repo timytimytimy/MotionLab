@@ -1,3 +1,4 @@
+import {loadPath} from './load-path.js'
 import {report} from './report.js'
 // Plain SI values in one right-handed world frame. Inputs are supplied by
 // motion adapters. No assumptions about joint names, laterality or equipment.
@@ -54,6 +55,7 @@ export function createSimulation({duration, pose, loads, recruit, support}) {
       state.recruitment={...result,status:result.pending?'pending':result.error?'unavailable':'ok'}
     }
     if(support)state.support=support(frame,chains,parameters,options)
+    if(!options.dynamic)state.loadPath=loadPath(frame,state.support)
     state.report=report(state.recruitment,state.support)
     return frame
   }

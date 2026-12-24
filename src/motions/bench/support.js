@@ -27,5 +27,5 @@ export function benchSupport(frame,chains){
   const c=chains[s].contacts[0]
   return {id:"hand-"+s,point:c.point,forceN:c.forceN.map(v=>-v)}
  })
- return {...verticalSupports(loads,sites),...barSupport(bar,hands),assumed:true}
+ return {body:body.map(([kg,p])=>[kg,p.toArray()]),...verticalSupports(loads,sites),...barSupport(bar,hands),assumed:true}
 }
