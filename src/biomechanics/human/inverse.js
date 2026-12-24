@@ -33,19 +33,20 @@ function grips(support,p,bar,need,plate,frame){
  // bar wrench. Minimize the squared shoulder, elbow and wrist moments of the
  // hand forces, with a regularizer on the axial force. This split is
  // a modelling assumption, never inferred from the vertical GRF.
- if(frame&&!p.effort?.spread&&Math.abs(u[1])+Math.abs(u[2])<1e-7){
+ if(frame&&!p.effort?.spread&&(p.response?.roll||Math.abs(u[1])+Math.abs(u[2])<1e-7)){
+  const axis=p.response?.roll?u.map(v=>v/Math.hypot(...u)):[1,0,0]
   let slope=0,curvature=.25**2
   for(const [i,h] of hands.entries())for(const k of ['upper_arm','forearm','hand']){
    const r=sum(h.point,frame.joints[k+'_'+h.id.at(-1)].world,-1)
-   const m=cross(r,h.forceN),a=cross(r,[i?-1:1,0,0])
+   const m=cross(r,h.forceN),a=cross(r,i?neg(axis):axis)
    const weight=k==='hand'?16:1
    slope+=weight*a.reduce((s,v,j)=>s+v*m[j],0)
    curvature+=weight*a.reduce((s,v)=>s+v*v,0)
   }
   const limit=.25*Math.min(...hands.map(h=>Math.abs(h.forceN[1])))
   const axial=Math.max(-limit,Math.min(limit,-slope/curvature))
-  hands[0].forceN[0]+=axial
-  hands[1].forceN[0]-=axial
+  hands[0].forceN=sum(hands[0].forceN,axis,axial)
+  hands[1].forceN=sum(hands[1].forceN,axis,-axial)
  }
  const torque=neg(residual().momentNm).map(v=>v/2)
  for(const h of hands)h.coupleNm=torque

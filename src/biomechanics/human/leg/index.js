@@ -1,3 +1,4 @@
+import lengths from './lengths.json' with {type:'json'}
 import rectus from './rectus.json' with {type:'json'}
 import knee from './knee.json' with {type:'json'}
 import atlas from './physiology.json' with {type:'json'}
@@ -29,7 +30,7 @@ export const groups=[
 // OpenSim changes the rectus path branch at hip 120°, knee 140°.
 // Interpolating through that endpoint reverses its knee leverage well
 // before 140°. Substitute the last continuous native sample at 139°.
-if(rectus.sha256!==atlas.sha256||knee.sha256!==atlas.sha256)throw Error('下肢模型版本不一致')
+if(lengths.source!==atlas.sha256||rectus.sha256!==atlas.sha256||knee.sha256!==atlas.sha256)throw Error('下肢模型版本不一致')
 const blocks=atlas.blocks.map(block=>{
  const j=block.names.indexOf('recfem')
  if(j<0)return block
@@ -44,7 +45,7 @@ const blocks=atlas.blocks.map(block=>{
 
 // Interpolate anatomical properties, not tension results. The table stores
 // only the coordinates a path crosses, in itertools.product order.
-export function properties(q){
+export function properties(q,withLengths=false){
  const limited=[]
  const axis=([lo,hi,step],i)=>{
   const v=Math.min(hi,Math.max(lo,q[i]))
@@ -61,27 +62,31 @@ export function properties(q){
  const normal=atlas.grids.map(axis)
  if(q[0]>110&&q[2]>139&&!limited.includes(atlas.axes[2]))limited.push(atlas.axes[2])
  const arms=[],capacity=[],passive=[]
- for(const block of blocks){
+ const pathLengths=[]
+ for(const [blockId,block] of blocks.entries()){
   const dense=block.indices.length===1&&block.indices[0]===2
   const {indices,names,data}=dense?knee.blocks[0]:block
   const axes=dense?[null,null,axis(knee.grids[2],2)]:normal
   const k=indices.length,stride=(k+2)*names.length
   const values=new Float64Array(stride)
+  const L=withLengths?new Float64Array(names.length):null
   for(let mask=0;mask<1<<(2*k);mask++){
    let start=0,weight=1
    for(let j=0;j<k;j++){
     const {a,n,weights}=axes[indices[j]],bit=(mask>>(2*j))&3
     start=start*n+a+bit-1;weight*=weights[bit]
    }
+   if(L&&weight)for(let i=0;i<L.length;i++)L[i]+=weight*lengths.blocks[blockId][start*L.length+i]
    if(weight)for(let i=0;i<stride;i++)values[i]+=weight*data[start*stride+i]
   }
+  if(L)for(const l of L)pathLengths.push(l*1e-5)
   for(let i=0;i<stride;i+=k+2){
    const lever=[0,0,0,0]
    for(let j=0;j<k;j++)lever[indices[j]]=values[i+j]*1e-6
    arms.push(lever);capacity.push(Math.max(0,values[i+k]/10));passive.push(Math.max(0,values[i+k+1]/10))
   }
  }
- return {arms,capacity,passive,limited}
+ return {arms,capacity,passive,limited,...(withLengths?{pathLengths}:{})}
 }
 export function problem(chain,metrics,toe,side){
  if(metrics[side].demand){

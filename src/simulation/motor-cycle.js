@@ -1,8 +1,11 @@
+import {respond} from './response.js'
 import {taskFor} from '../tasks/lifts.js'
 import {replay} from '../../packages/engine/index.js'
-import {limb} from '../biomechanics/human/motor-limbs.js'
+import {motor,restBetweenSets} from '../biomechanics/human/motor.js'
+import {solveSystem} from '../../packages/engine/system.js'
+import {limb,prepareLimb} from '../biomechanics/human/motor-limbs.js'
 import {chamberState} from '../biomechanics/human/stack.js'
-import {trunk} from '../biomechanics/human/motor-column.js'
+import {trunk,prepareTrunk} from '../biomechanics/human/motor-column.js'
 
 export function phase(id,t,event){
  const task=taskFor(id)
@@ -12,6 +15,14 @@ export function step(frame,options,prev,dt=.04){
  const d=frame.simulation.inverse
  if(!d?.closure?.balanced)throw Error(d?.error??'缺少逆动力学')
  const o={task:taskFor(frame.motionId),...options,power:options.power??1}
+ if(o.unified){
+  const left=prepareLimb(frame,'l',o),right=prepareLimb(frame,'r',o),back=prepareTrunk(frame,o)
+  const {parts,state,ledger,extensions,forces}=solveSystem([...left.blocks,...right.blocks,back.block],motor,prev,dt,o)
+  const l=left.finish(...parts.slice(0,3)),r=right.finish(...parts.slice(3,6)),spine=back.finish(parts[6])
+  const names=[...l.names,...r.names,...spine.names]
+  return {l,r,spine,unmet:Math.max(l.unmet,r.unmet,spine.unmet),ledger,extensions,forces,state,
+   activation:Math.max(...state.a),fatigue:Math.max(...names.map(x=>x.fatigue))}
+ }
  const l=limb(frame,'l',o,prev?.l,dt),r=limb(frame,'r',o,prev?.r,dt)
  const spine=trunk(frame,o,prev?.spine,dt)
  const names=[...l.names,...r.names,...spine.names]
@@ -23,19 +34,23 @@ export function* sequence(model,id,p,o={},event=true){
  const task=taskFor(id)
  const clock=t=>phase(task,t,event)
  const options={...o,clock,effort:p.effort,motor:true,muscles:false,inverse:true,task,...task.trial?.(o,event)}
+ if(o.unified&&task.gripLimit!=null){
+  options.initialTrunk=(o.initial??15)/100
+  options.singleHistory=true
+ }
  function* poses(){
   for(let i=0;i<=100;i++)yield model.solve(p,i/100,options)
  }
  let i=0
  const advance=(f,prev,dt)=>step(f,options,prev,dt)
- for(const {frame,result} of replay(poses(),advance,.04)){
+ for(const {frame,result} of replay(poses(),advance,.04,o.unified&&o.previousSet?restBetweenSets(o.previousSet,o.restSeconds??0):undefined)){
   frame.simulation.motor=result
   if(frame.stack&&o.coreVisible)frame.core={...chamberState({link:{air:result.spine.gas}},{}),show:true}
   if(task.gripLimit!=null){
    const hands=frame.simulation.inverse.grip.contacts.filter(c=>c.id.startsWith('hand-'))
    result.gripMargin=(o.gripLimit??task.gripLimit)-Math.max(...hands.map(c=>Math.hypot(...c.forceN)))
   }
-  frame.simulation.method='dynamic-inverse-recruitment'
+  frame.simulation.method=o.unified?'shared-recruitment':'dynamic-inverse-recruitment'
   frame.simulation.recruitment={...result,status:result.unmet>.1?'partial':'ok'}
   frame.replayTime=i++/100
   yield frame
@@ -92,4 +107,28 @@ export async function runCycle(model,motion,p,o,event,search,cancelled,progress)
   if(!best||result.score<best.score&&result.worst<=base.worst+.01)best=result
  }
  return {...best,baseline:base.score,attempts:tasks.length,rejected}
+}
+
+// A comparison uses separate histories even when both runs start at the
+// same loaded equilibrium. Failed runs end at their last valid frame.
+export async function runResponse(model,motion,p,o,event,compare,cancelled,progress){
+ const modes=compare?['locked','track','free']:[o.control]
+ const trials={}
+ for(const [j,control] of modes.entries()){
+  const frames=[]
+  let last=performance.now()
+  for(const f of respond(model,motion.id,p,{...o,control},event,step)){
+   const result=f.simulation.motor
+   if(f.stack&&o.coreVisible)f.core={...chamberState({link:{air:result.spine.gas}},{}),show:true}
+   frames.push(f)
+   if(performance.now()-last>=24){
+    progress((j+frames.length/101)/modes.length)
+    await new Promise(resolve=>setTimeout(resolve,0))
+    if(cancelled())return
+    last=performance.now()
+   }
+  }
+  trials[control]=frames
+ }
+ return {trials,frames:trials[o.control],label:'E5 · 局部正向响应'}
 }

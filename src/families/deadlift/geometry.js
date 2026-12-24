@@ -38,7 +38,7 @@ export function geometry(p,t,d,curve=0){
  const pivot=bend(start,wrist,back.length(),reach,V(0,1.6,1)).sub(start)
  const angle=Math.atan2(pivot.z,pivot.y)-Math.atan2(back.z,back.y)
  const drive=f*f
- const pitch=interpolate(angle,2*rad,.44*f+.56*drive)
+ const pitch=p.response?.pitch??interpolate(angle,2*rad,.44*f+.56*drive)
  const q=stackAngles(d.links,.12+.72*(1-f)+(flex?0:curve))
  const pelvis=pitch+q[0]
  const spine=vertebralPose(pelvis,(flex?.lumbar??0)*rad-q[0],(flex?.thoracic??0)*rad)
@@ -47,7 +47,7 @@ export function geometry(p,t,d,curve=0){
  function at(z,target){
   // Recompute attainable extension as the pelvis moves in the sagittal plane.
   const ceiling=steady?ankle+remaining(thigh+shin,half-halfHip,z)-.001:lock
-  const hip=V(x,interpolate(hipY,ceiling,f),z)
+  const hip=V(x,p.response?.height??interpolate(hipY,ceiling,f),z)
   const shoulders=rotated.clone().add(hip)
   const joints={}
   for(const side of sides){
@@ -80,6 +80,7 @@ export function geometry(p,t,d,curve=0){
   }
   return {...balance(hip,bar,pitch,toe,joints,phase,flex,spine,p.kg),kg:p.kg??100,spine,flex,hip,bar,pitch,toe,f}
  }
+ if(p.response)return at(p.response.z,z0)
  // Preserve the original path for saved poses and A/B comparison.
  if(!steady)return at(hz*(1-drive*drive)-.05*Math.sin(Math.PI*f)**2,interpolate(z0,.112,f))
  if(!f)return at(hz,z0)

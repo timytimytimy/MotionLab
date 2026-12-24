@@ -102,3 +102,6 @@ export function* replay(frames,advance,dt,initial){
   yield {frame,result}
  }
 }
+export {span,pathAt,section,inertialPart} from './paths.js'
+export {series,solveSystem,recover} from './system.js'
+export {linearize,solveMass,advance} from './response.js'

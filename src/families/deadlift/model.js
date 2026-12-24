@@ -53,7 +53,7 @@ export function createPullModel(id,source){
   const kg=o.kg??100,base={...p,kg}
   if(!o.collapse)return project(base,t,o.curve)
   const input={kg,pressure:o.pressure??12,power:(o.power??1)*(o.backLimit??100)/100,
-   onset:o.onset??.48,loss:o.loss??65,initial:o.initial??15}
+   onset:o.onset??.48,loss:o.loss??65,initial:o.singleHistory?0:o.initial??15,...(o.singleHistory?{singleHistory:true}:{})}
   const key=JSON.stringify([base,input,o.curve])
   if(!histories.has(key)){
    if(histories.size>=4)histories.delete(histories.keys().next().value)

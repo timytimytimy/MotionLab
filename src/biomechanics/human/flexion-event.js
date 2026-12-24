@@ -31,7 +31,7 @@ export function eventHistory(input,geometry){
   acc=(drive-stiffness*angle-2*.73*Math.sqrt(stiffness*inertia)*speed-restoring)/inertia
   if(angle<=0&&acc<0)acc=0
   states.push({activation,wall:pressureTarget(pressure).wall*activation,seconds,fatigue,pressure:actual,extra:24*Math.tanh(angle/(24*rad)),speed,brace,stiffness,drive,limit})
-  fatigue=clamp(fatigue+dt*(.065*utilization**2*(1-fatigue)-.035*(1-utilization)*fatigue))
+  if(!input.singleHistory)fatigue=clamp(fatigue+dt*(.065*utilization**2*(1-fatigue)-.035*(1-utilization)*fatigue))
   speed+=dt*acc
   angle+=dt*speed
   if(angle<0){angle=0;speed=0}

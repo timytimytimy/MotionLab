@@ -18,3 +18,29 @@ export const pull=Object.freeze({
 // Compatibility lookup for recorded trials. New callers can supply a descriptor.
 const presets=new Map([['bench',bench],['squat',squat],['deadlift',pull],['sumo-deadlift',pull]])
 export const taskFor=id=>typeof id==='object'&&id?id:presets.get(id)??{}
+
+// Local coordinates are displacements about the initial loaded pose.
+// Each adapter specifies constraints, task axes and small-signal gains.
+export function responseSpec(task,p,f){
+ const start=f.equipment.bar.position,deg=Math.PI/180
+ if(task.supine)return {
+  K:[700,130],z:1,
+  pose:([y,a])=>({...p,response:{height:start[1]+y,roll:a}}),
+  disturbance:(loss,kg,side)=>[-kg*9.81*loss/2,(side==='r'?1:-1)*kg*9.81*loss*p.grip/400]
+ }
+ const pitch=f.metrics.pitch*deg
+ if(task.gripLimit!=null){
+  const [,y,z]=f.joints.thigh_l.world
+  return {
+   K:[900,3600,650,850],z:3,
+   pose:([dy,dz,angle,flex])=>({...p,lumbar:(p.lumbar??0)+flex/deg,
+    response:{height:y+dy,z:z+dz,pitch:pitch+angle}}),
+   disturbance:(loss,kg,side,moment)=>[0,0,0,loss*moment]
+  }
+ }
+ return {
+  K:[190,320,500],z:2,
+  pose:([a,b,c])=>({...p,response:{thigh:p.depth*deg+a,shin:p.shin*deg+b,pitch:pitch+c}}),
+  disturbance:(loss,kg,side,moment)=>[0,0,loss*moment]
+ }
+}

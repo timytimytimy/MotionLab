@@ -1,4 +1,6 @@
-import {bodyProfile as mass} from './mass.js'
+import {inertialPart} from '../../../packages/engine/paths.js'
+import {anatomy} from './body-spec.js'
+const {mass,radii}=anatomy
 
 const between=(a,b,t=.5)=>a.map((v,j)=>v+t*(b[j]-v))
 export function segments(f,p){
@@ -14,27 +16,29 @@ export function segments(f,p){
  const parts=[]
  // Segment-frame inertia ellipsoid approximations. Quaternions xyzw.
  function add(name,m,pos,radii){
-  parts.push({name,m,pos,q:rotation(name).slice(),I:radii.map(r=>m*r*r)})
+  parts.push(inertialPart(name,m,pos,rotation(name),radii))
  }
  const bar=f.equipment.bar
- add('pelvis',mass.pelvis,between(at('thigh_l'),at('thigh_r')),[.10,.12,.12])
+ add('pelvis',mass.pelvis,between(at('thigh_l'),at('thigh_r')),radii.pelvis)
  const spine=['spine_01','spine_02','spine_03','spine_04','spine_05','neck_01']
  for(let i=0;i<5;i++)add(spine[i],mass.trunk*[.14,.16,.18,.19,.15][i],
-   between(at(spine[i]),at(spine[i+1])),[.083,.106,.093])
- add('neck_01',mass.trunk*.18,at('head'),[.091,.08,.091])
+   between(at(spine[i]),at(spine[i+1])),radii.spine)
+ add('neck_01',mass.trunk*.18,at('head'),radii.neck)
  for(const s of ['l','r']){
   const joint=id=>at(id+'_'+s)
   const H=joint('thigh'),K=joint('shin'),A=joint('foot')
   const S=joint('upper_arm'),E=joint('forearm'),W=joint('hand')
   const G=bar.position.slice()
-  G[0]+=(s==='l'?1:-1)*p.grip/200
-  add('thigh_'+s,mass.thigh,between(H,K,.4),[.14,.06,.14])
-  add('knee_'+s,mass.patella,K,[.02,.02,.02])
-  add('shin_'+s,mass.shin,between(K,A,.45),[.125,.04,.125])
-  add('foot_'+s,mass.foot,between(A,joint('toes')),[.065,.065,.04])
-  add('upper_arm_'+s,mass.arms*.275,between(S,E),[.09,.04,.09])
-  add('forearm_'+s,mass.arms*.15,between(E,W),[.08,.03,.08])
-  add('hand_'+s,mass.arms*.075,between(W,G),[.035,.03,.035])
+  const dx=(s==='l'?1:-1)*p.grip/200
+  G[0]+=dx*Math.cos(p.response?.roll??0)
+  if(p.response?.roll)G[1]+=dx*Math.sin(p.response.roll)
+  add('thigh_'+s,mass.thigh,between(H,K,.4),radii.thigh)
+  add('knee_'+s,mass.patella,K,radii.knee)
+  add('shin_'+s,mass.shin,between(K,A,.45),radii.shin)
+  add('foot_'+s,mass.foot,between(A,joint('toes')),radii.foot)
+  add('upper_arm_'+s,mass.arms*.275,between(S,E),radii.upperArm)
+  add('forearm_'+s,mass.arms*.15,between(E,W),radii.forearm)
+  add('hand_'+s,mass.arms*.075,between(W,G),radii.hand)
  }
  const m=bar.massKg,shaft=Math.min(m,20),plates=m-shaft
  const lateral=shaft*2.2**2/12+plates*(.82**2+.225**2/4)

@@ -11,9 +11,9 @@ const remaining=(a,x,z=0)=>Math.sqrt(a*a-x*x-z*z)
 // The femur pitch refers to the sagittal projection, measured from vertical.
 export function geometry(p,t,{thigh,shin,halfHip},options){
  const f=fraction(t),toe=p.toe*rad,half=p.stance/200
- const beta=p.depth*rad*f
+ const beta=p.response?.thigh??p.depth*rad*f
  const sweep=Math.sin(f*Math.PI/2)
- const tilt=(4+(p.shin-4)*sweep)*rad
+ const tilt=p.response?.shin??(4+(p.shin-4)*sweep)*rad
  const travel=shin*Math.sin(tilt)
  const kneeZ=travel*Math.cos(toe)
  const kneeX=half-(half-halfHip)*shin/(shin+thigh)*(1-sweep)+travel*Math.sin(toe)
@@ -26,8 +26,8 @@ export function geometry(p,t,{thigh,shin,halfHip},options){
  // never stretch the spine or insert a second translation at the shoulders.
  const z=.03+(p.balance*.01-.03)*f
  const ratio=(z-hip.z)/back.length()
- if(!Number.isFinite(ratio)||Math.abs(ratio)>1)throw RangeError('杠位不可达')
- const pitch=Math.asin(ratio)-Math.atan2(back.z,back.y)
+ if(!p.response&&(!Number.isFinite(ratio)||Math.abs(ratio)>1))throw RangeError('杠位不可达')
+ const pitch=p.response?.pitch??Math.asin(ratio)-Math.atan2(back.z,back.y)
  const bar=back.applyAxisAngle(X,pitch).add(hip)
  const joints={}
  for(const side of sides){

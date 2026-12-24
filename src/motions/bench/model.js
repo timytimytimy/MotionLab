@@ -51,6 +51,14 @@ export function createModel(body,source) {
     frame.equipment.bar={position:[0,pose.y,pose.z],rotation:[0,0,0,1],
       massKg,dimensions:{...barSize},bottomY:.259+p.stop*.01}
     if(p.effort)frame.equipment.bar.centerOfMass=[p.grip*(p.effort.left-50)/10000,pose.y,pose.z]
+    if(p.response){
+      const a=p.response.roll,bar=frame.equipment.bar
+      bar.rotation=[0,0,Math.sin(a/2),Math.cos(a/2)]
+      if(bar.centerOfMass){
+        const x=bar.centerOfMass[0]
+        bar.centerOfMass=[x*Math.cos(a),pose.y+x*Math.sin(a),pose.z]
+      }
+    }
     for(const side of sides){
       frame.highlights[side]=muscleHighlights(pose[side],pose.k,t)
     }

@@ -192,7 +192,7 @@ export function createRig(source) {
   }
   function solve(p, t, geometryOnly = false) {
     const {contact,limited}=bottomPath(p)
-    const k = depth(t)
+    const k = p.response ? 1 : depth(t)
     let top = Infinity
     for (const a of arms) {
       const param=p[a.side]
@@ -205,20 +205,23 @@ export function createRig(source) {
       a.gripX=a.s*p.grip/200
       top=Math.min(top,a.S.y+maxHeight(a.a,a.b,a.gripX-a.wrist.dx-a.S.x,-a.S.z,a.wrist)-.001)
     }
-    const z=contact*k,target=top*(1-k)+(.259+p.stop/100)*k
+    const roll=p.response?.roll??0
+    const z=contact*k,target=p.response?.height??top*(1-k)+(.259+p.stop/100)*k
     let cap=Infinity
     for(const a of arms){
       shoulder(a,p[a.side],k,t)
-      cap=Math.min(cap,a.S.y+maxHeight(a.a,a.b,a.gripX-a.wrist.dx-a.S.x,z-a.S.z,a.wrist)-.0001)
+      if(p.response)a.gripX*=Math.cos(roll)
+      cap=Math.min(cap,a.S.y+maxHeight(a.a,a.b,a.gripX-a.wrist.dx-a.S.x,z-a.S.z,a.wrist)-.0001-a.s*p.grip/200*Math.sin(roll))
     }
     const y=Math.min(target,cap),result={y,z,top,k,contact,limited,clamp:target-y}
     for(const a of arms){
       const {side,s,S,fore,upper,lower,hinge,hand,handQ,wrist}=a
       const angle=p[side].flare*rad
-      const kinematics=linkage(a.work,a.a,a.b,a.gripX-wrist.dx-S.x,y-S.y,z-S.z,s*Math.sin(angle),Math.cos(angle),wrist)
+      const handY=y+s*p.grip/200*Math.sin(roll)
+      const kinematics=linkage(a.work,a.a,a.b,a.gripX-wrist.dx-S.x,handY-S.y,z-S.z,s*Math.sin(angle),Math.cos(angle),wrist)
       if(!kinematics.valid)throw Error('当前腕角和握距无法同时满足')
       const {ex,ey,ez,wx,wy,wz,cos,sin}=kinematics
-      const E=V(ex,ey,ez).add(S), W=V(wx,wy,wz).add(S), G=V(a.gripX,y,z)
+      const E=V(ex,ey,ez).add(S), W=V(wx,wy,wz).add(S), G=V(a.gripX,handY,z)
       a.gripOffset.copy(G).sub(W)
       if (geometryOnly) {
         result[side] = { S, E, W, G }

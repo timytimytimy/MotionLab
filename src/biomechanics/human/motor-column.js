@@ -41,6 +41,10 @@ function slice(f,t,at){
 }
 
 export function trunk(f,o,prev,dt){
+ const {block,finish}=prepareTrunk(f,o)
+ return finish(motor(block,prev,dt,o))
+}
+export function prepareTrunk(f,o){
  const g=f.columnPose??{pitch:f.stack?.chest??-Math.PI/2,pelvis:f.stack?.pelvis??-Math.PI/2}
  const {pelvis,flex,event}=g
  const air=o.task?.pressureCoupling&&o.coupling?cavity(o.coupling):pressureTarget(event?.pressure??o.pressure??o.task?.pressure??12)
@@ -72,18 +76,22 @@ export function trunk(f,o,prev,dt){
  const caps=mul(atlas.caps,2.5*o.power*(o.backLimit??100)/100)
  const floor=atlas.caps.map((v,j)=>[2,3,4].includes(atlas.groups[j]) ? .2*v*air.active[0]/4800 : 0)
  const arms=caps.map((_,j)=>rows.map(r=>r.arms[j]))
- const solved=motor({caps,arms,region:'trunk',floor,cost:atlas.caps.map(c=>Math.sqrt(1000*c)),target:rows.map(r=>r.active)},prev,dt,o)
- const {forces}=solved
- const discs=rows.map(({cut,parts,name,angle,ant,sup,lift,pressure,arms},i)=>{
-  const compression=cut.fy*Math.cos(angle)+cut.fz*Math.sin(angle)+parts.tension-lift-dot(sup,forces)
-  const shear=cut.fy*Math.sin(angle)-cut.fz*Math.cos(angle)+dot(ant,forces)
-  return {name,...cut,compression,shear,passive:parts.passive,pressure,muscle:dot(arms,forces),
-   error:solved.error[i],stress:compression>0?stress(i,compression,parts.disc,(i<5?L/5:T/12)*rad):null}
- })
- const grouped=names.map(([label,id],i)=>{
-  const idx=atlas.groups.flatMap((g,j)=>g===i?[j]:[])
-  const max=a=>Math.max(...idx.map(j=>a[j]))
-  return {id,label,meshes:id?[id]:[],sum:idx.reduce((s,j)=>s+forces[j],0)/2,activation:max(solved.a),fatigue:max(solved.fatigue)}
- })
- return {discs,names:grouped,air:air.pressure,gas:air,extra:event?.extra??0,unmet:solved.unmet,state:solved.state}
+ const block={ids:caps.map((_,j)=>'spine.'+atlas.groups[j]+'.'+j),axes:levels,
+  initial:o.fatigue===false?0:o.initialTrunk??0,caps,arms,region:'trunk',floor,cost:atlas.caps.map(c=>Math.sqrt(1000*c)),target:rows.map(r=>r.active)}
+ return {block,finish}
+ function finish(solved){
+  const {forces}=solved
+  const discs=rows.map(({cut,parts,name,angle,ant,sup,lift,pressure,arms},i)=>{
+   const compression=cut.fy*Math.cos(angle)+cut.fz*Math.sin(angle)+parts.tension-lift-dot(sup,forces)
+   const shear=cut.fy*Math.sin(angle)-cut.fz*Math.cos(angle)+dot(ant,forces)
+   return {name,...cut,compression,shear,passive:parts.passive,pressure,muscle:dot(arms,forces),
+    error:solved.error[i],stress:compression>0?stress(i,compression,parts.disc,(i<5?L/5:T/12)*rad):null}
+  })
+  const grouped=names.map(([label,id],i)=>{
+   const idx=atlas.groups.flatMap((g,j)=>g===i?[j]:[])
+   const max=a=>Math.max(...idx.map(j=>a[j]))
+   return {id,label,meshes:id?[id]:[],sum:idx.reduce((s,j)=>s+forces[j],0)/2,activation:max(solved.a),fatigue:max(solved.fatigue)}
+  })
+  return {discs,names:grouped,air:air.pressure,gas:air,extra:event?.extra??0,unmet:solved.unmet,state:solved.state}
+ }
 }

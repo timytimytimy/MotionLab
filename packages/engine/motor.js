@@ -11,7 +11,7 @@ export const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a]
 
 export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,cost,region},prev,dt,options={}){
  if(!Number.isFinite(dt)||dt<=0)throw RangeError("dt")
- const fatigue=caps.map((_,i)=>prev?.fatigue[i]??0)
+ const fatigue=caps.map((_,i)=>prev?.fatigue[i]??options.initialFatigue?.[i]??0)
  const available=caps.map((c,i)=>c*(1-fatigue[i]))
  const previous=prev?.a??caps.map(()=>0)
  const lower=previous.map((p,i)=>Math.min(1,Math.max(prev?p*Math.exp(-dt/.06):0,(floor?.[i]??0)/Math.max(1e-8,available[i]))))
@@ -45,6 +45,10 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
  const next=fatigue.map((f,i)=>{
   if(options.fatigue===false)return 0
   const [F,R]=rates[Array.isArray(region)?region[i]:region??'other']
+  if(options.exactRates){
+   const k=F*a[i]+R
+   return k?f+(F*a[i]/k-f)*(-Math.expm1(-dt*k)):f
+  }
   return Math.max(0,Math.min(1,f+dt*(F*a[i]*(1-f)-R*f)))
  })
  if(![...forces,...a,...error].every(Number.isFinite))throw Error('动态募集数值错误')
