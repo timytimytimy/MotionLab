@@ -26,7 +26,14 @@ for(const m of [dead,sumo])test(m.id+' · one force vector balances every cut an
     near(dot(r.anterior)+d.gravityShear,d.shear)
     near(d.gravityCompression-dot(r.superior)+d.tension-d.lift,d.compression)
    }
-   const weak=model.solve(p,.04,{fixedCapacity:true,power:1})
+   const fixed=model.solve(p,.04,{fixedCapacity:true,power:1}).simulation.recruitment.l
+   assert.equal(fixed.pull.exceeded,false)
+   assert.ok(fixed.pull.drive<=1.000001 && fixed.gain===1)
+   near(fixed.hipMoments.reduce((a,b)=>a+b),-f.metrics.l.demand[0])
+   const disc=k.discs[1]
+   near(disc.muscleMoments.reduce((a,b)=>a+b),disc.active)
+   assert.ok(disc.muscleMoments[5]>0 && disc.shear>0 && Math.abs(disc.shearByGroup[3])<300)
+   const weak=model.solve(p,.04,{fixedCapacity:true,backLimit:30})
    assert.equal(weak.simulation.recruitment.l.pull.exceeded,true)
   }
  }

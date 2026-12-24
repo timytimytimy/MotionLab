@@ -5,6 +5,10 @@ import {recruitStatic} from './static-recruit.js'
 
 const rad=Math.PI/180, names=['L5/S1','L4/L5','T12/L1','T8/T9']
 const {groups,caps,data}=atlas
+// 100 kg neutral conventional reference at <=80% minimax utilization.
+// Multipliers rounded up to half-steps, frozen across poses. See experiments/recruit.
+const backScale=2.5
+const costScale=caps.map(c=>Math.sqrt(1000*c))
 const dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0)
 // Interpolate geometry only. Each section stores local origin, frame angle,
 // superior trunk mass and its first moments, relative to the hip midpoint.
@@ -41,12 +45,21 @@ export function sectionProblem(g,air){
   return {name,angle,arms,anterior,superior,moment,pressure,passive,lift,tension:passive/.045,
    active:moment-pressure-passive,gravityShear:kg*gravity*Math.sin(angle),gravityCompression:kg*gravity*Math.cos(angle)}
  })
- const floor=caps.map((c,i)=>groups[i]>=2&&groups[i]<=4?c*(.05+.2*air.wall):0)
+ const floor=caps.map((c,i)=>groups[i]>=2?c*.2*air.wall:0)
+ // A positive lower bound for each lumbar extensor also imposes a
+ // lower bound on the sum of F*r²/length (active stiffness proxy).
+ // The gain is a sensitivity-tested assumption, not measured EMG.
+ for(const row of rows.slice(0,2)){
+  const crossing=row.arms.map((arm,j)=>(groups[j]===0||groups[j]===5)&&arm>0?arm:0)
+  const minimum=.5*Math.max(0,row.active)/dot(crossing,caps)
+  crossing.forEach((arm,j)=>{if(arm)floor[j]=Math.max(floor[j],minimum*caps[j])})
+ }
  return {rows,floor}
 }
 
 function jointSolve(rows,floor,solver,bound){
  const n=caps.length
+ bound*=backScale
  if(floor.some((x,i)=>x>caps[i]*bound))return null
  const capacity=caps.map((c,i)=>bound===Infinity?4*c:Math.max(0,c*bound-floor[i]))
  const matrix=rows.map(r=>r.arms).concat(rows.map(r=>r.superior),rows.map(r=>r.anterior))
@@ -57,7 +70,7 @@ function jointSolve(rows,floor,solver,bound){
    return a.concat(Array.from({length:8},(_,j)=>i===4+j?(i<8?1:-1):0))
   })
   const b=rhs.map((x,i)=>(x-dot(matrix[i],floor))/(i<4?100:1000))
-  const weights=capacity.map((c,i)=>(c/caps[i])**2).concat(Array(8).fill(0))
+  const weights=capacity.map((c,i)=>(c/costScale[i])**2).concat(Array(8).fill(0))
   const r=solver.joint({capacity,E,b,R:[],bias:[],weights})
   if(r?.x&&(bound!==Infinity||Math.max(...r.x.slice(0,n))<.99999)){
    const forces=r.y.map((v,i)=>v+floor[i]),loads=r.x.slice(n).map(v=>v*1000)
@@ -68,15 +81,15 @@ function jointSolve(rows,floor,solver,bound){
  // Schur elimination: reaction components have zero cost and no bounds.
  // For bounded cases the lower-bound shift must keep the same objective.
  const arms=caps.map((_,i)=>rows.map(r=>r.arms[i]))
- const r=recruitStatic(arms,caps,floor,rows.map(r=>r.active),bound===Infinity,undefined,
-  bound===Infinity?undefined:capacity.map((c,i)=>c/caps[i]))
+ const r=recruitStatic(arms,costScale,floor,rows.map(r=>r.active),bound===Infinity,undefined,
+  bound===Infinity?undefined:capacity.map((c,i)=>c/costScale[i]))
  if(!r.y)return null
  const forces=r.y.map((x,i)=>x+floor[i])
  const loads=matrix.slice(4).map((row,j)=>(rhs[j+4]-dot(row,forces))*(j<4?1:-1))
  return {forces,loads,engine:'JS'}
 }
 
-export function solveSections(g,pressure,solver,bound=Infinity){
+export function solveSections(g,pressure,solver,bound=1,match=true){
  const air=pressureTarget(pressure),{rows,floor}=sectionProblem(g,air)
  const result=jointSolve(rows,floor,solver,bound)
  // An infeasible fixed-strength experiment still reports the required load,
@@ -89,12 +102,16 @@ export function solveSections(g,pressure,solver,bound=Infinity){
  const discs=rows.map(({arms,anterior,superior,...r},i)=>{
   const compression=loads[i],shear=loads[4+i],muscleShear=dot(anterior,forces)
   const muscleCompression=-dot(superior,forces)
-  return {...r,compression,shear,muscleShear,muscleCompression,
+  const byGroup=coeff=>forces.reduce((out,f,j)=>{
+    out[groups[j]]+=f*coeff[j]
+    return out
+   },Array(6).fill(0))
+  return {...r,muscleMoments:byGroup(arms),shearByGroup:byGroup(anterior),compression,shear,muscleShear,muscleCompression,
    residualNm:dot(arms,forces)-r.active,
    residualN:Math.hypot(shear-r.gravityShear-muscleShear,compression-r.gravityCompression-muscleCompression-r.tension+r.lift)}
  })
- return {discs,air,engine,exceeded:!result,bundleForces:forces,forces:totals,
+ return {discs,air,engine,exceeded:!result&&!match,scaled:!result&&match,bundleForces:forces,forces:totals,
   lumbar:discs[0].moment,thoracic:discs[3].moment,limitedBack:g.spine.limited,
   lumbarDeg:g.flex?.lumbar??0,thoracicDeg:g.flex?.thoracic??0,
-  drive:Math.max(...forces.map((x,i)=>x/caps[i])),residual:Math.max(...discs.map(d=>Math.abs(d.residualNm)))}
+  drive:Math.max(...forces.map((x,i)=>x/(backScale*caps[i]))),residual:Math.max(...discs.map(d=>Math.abs(d.residualNm)))}
 }

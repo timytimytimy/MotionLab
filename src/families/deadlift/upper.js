@@ -36,10 +36,10 @@ export function handLoads(g,p){
 }
 export function torso(g,options,solver){
  const pressure=options.pressure??12
- const bound=canMatch(options)?Infinity:(options.power??1)*(options.backLimit??100)/100
+ const match=canMatch(options),bound=(options.power??1)*(options.backLimit??100)/100
  return solver.arm(['spine',g.pitch,g.spine.pelvis,g.flex?.lumbar,g.flex?.thoracic,
-  g.bar.z-g.hip.z,g.contact.body[2][1].z-g.hip.z,g.contact.carried,pressure,bound],
-  ()=>solveSections(g,pressure,solver,bound))
+  g.bar.z-g.hip.z,g.contact.body[2][1].z-g.hip.z,g.contact.carried,pressure,bound,match],
+  ()=>solveSections(g,pressure,solver,bound,match))
 }
 const dot=(a,v)=>a[0]*v.x+a[1]*v.y+a[2]*v.z
 function hanging(g,p,d,hand,solve,power,match){
@@ -92,5 +92,5 @@ export function attachUpper(leg,g,p,d,side,options,solver){
  const gripMargin=gripLimit-hand
  return {...leg,over:!coreOk,upperForces:values,sums:[...(leg.sums??Array(groups.length).fill(null)),...values],
   hasArm:!!raw,upperError:!coreOk?'躯干超限':r.error?'肩肘无解':wr.error?'腕部无解':null,
-  pull:{...core,backCap,...arm,hand,gripMargin,gripOk:gripMargin>=0,adapted:match&&(core.drive>backCap||Math.max(...(r.x??[]),...(wr.x??[]))>1)}}
+  pull:{...core,backCap,...arm,hand,gripMargin,gripOk:gripMargin>=0,adapted:match&&(core.scaled||Math.max(...(r.x??[]),...(wr.x??[]))>1)}}
 }
