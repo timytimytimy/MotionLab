@@ -8,7 +8,7 @@ assert.equal(rows.length,112)
 for(const m of [conv,sumo]){
  const model=m.createModel(),err=[],times=[],switches=[]
  const start=performance.now()
- model.local.connect(()=>{},gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz')))
+ model.local.connect(()=>{},gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')))
  model.solve(m.makePreset('standard'),.04)
  const first=performance.now()-start
  let worst={},fallback=0,miss=0,maxNm=0

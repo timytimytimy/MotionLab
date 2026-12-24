@@ -12,6 +12,10 @@
     "audit:tendons": "node scripts/tendon-audit.mjs",
     "audit:forearm": "node scripts/forearm-audit.mjs",
     "body:extract": "node scripts/extract-body.mjs",
+    "build:base": "node scripts/build-static.mjs --without-opensim",
+    "build:full": "node scripts/build-static.mjs --with-opensim",
+    "test:engine": "node scripts/verify-engine.mjs",
+    "test:replay": "node scripts/compare-engine.mjs . experiments/e1/v61.json",
     "build": "node scripts/build-static.mjs",
     "test": "node --test tests/*.test.mjs",
     "offline": "node build.mjs"

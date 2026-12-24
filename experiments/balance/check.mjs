@@ -8,7 +8,7 @@ import {resolveLoads} from '../../src/simulation/kernel.js'
 import {problem,solveLeg} from '../../src/families/lower-body/recruit.js'
 const {rows,groups}=JSON.parse(readFileSync(0))
 const model=squat.createModel(),solver=staticSolver()
-const bytes=gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))
+const bytes=gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz'))
 model.local.connect(()=>{},bytes)
 solver.connect(()=>{},bytes)
 assert.equal(rows.length,66)

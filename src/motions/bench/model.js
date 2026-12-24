@@ -56,7 +56,7 @@ export function createModel(body,source) {
     }
     return frame
   }
-  const engine=createSimulation({
+  const engine=createSimulation({id:'bench',
     duration,support:benchSupport,pose:poseFrame,recruit:(frame,p,opts)=>recruit(frame,p,opts,source?.read),
     loads:(frame,p)=>Object.fromEntries(sides.map(s=>[s,armLoads(frame[s],frame.equipment.bar.massKg,p,s)]))
   })

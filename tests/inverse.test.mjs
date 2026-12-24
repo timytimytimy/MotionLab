@@ -8,7 +8,7 @@ import bench from '../src/motions/bench/index.js'
 import squat from '../src/motions/squat/index.js'
 import pull from '../src/motions/deadlift/index.js'
 import sumo from '../src/motions/sumo-deadlift/index.js'
-const bytes=gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))
+const bytes=gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz'))
 connectInverse(bytes)
 const near=(a,b,e=1e-6)=>assert.ok(Math.abs(a-b)<e,a+' vs '+b)
 test('Newton Euler · translation, angular acceleration and quaternion sign',()=>{

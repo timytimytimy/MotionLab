@@ -10,7 +10,7 @@ const peak={group:0,hip:0,moment:0,load:0,core:0,leg:0,forceResidual:0,torqueRes
 const l1=(x,y)=>x.reduce((s,f,i)=>s+Math.abs(f-y[i]),0)/y.reduce((s,f)=>s+Math.abs(f),0)
 for(const m of [conv,sumo]){
  const model=m.createModel()
- model.local.connect(()=>{},gunzipSync(read('vendor/opensim/clarabel.wasm.gz')))
+ model.local.connect(()=>{},gunzipSync(read('vendor/clarabel/clarabel.wasm.gz')))
  poses.forEach(({id,L,T},j)=>{
   if(id!==m.id)return
   const p={...m.makePreset('standard'),lumbar:L,thoracic:T},f=model.solve(p,.04)

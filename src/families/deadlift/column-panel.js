@@ -1,4 +1,4 @@
-import {levels} from '../../simulation/column.js'
+import {levels} from '../../biomechanics/human/column.js'
 const fixed=(x,n=0)=>Number.isFinite(x)?x.toFixed(n):'—'
 const pct=x=>x==null?'—':fixed(100*x)+'%'
 export function columnPanel(ctx,apply){

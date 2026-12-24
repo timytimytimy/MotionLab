@@ -35,8 +35,11 @@ test('版本化存档可读旧卧推 JSON，校验时间、重量与动作身份
 test('新动作包自动进入同页注册表，删除后清理兼容入口',async()=>{
   const tmp=mkdtempSync(join(tmpdir(),'motionlab-'))
   try{
-    for(const name of ['scripts','templates','src','build.mjs','package.json'])cpSync(name,join(tmp,name),{recursive:true})
-    for(const name of ['node_modules','assets','vendor'])symlinkSync(resolve(name),join(tmp,name),'junction')
+    for(const name of ['scripts','templates','packages','src','build.mjs','package.json'])cpSync(name,join(tmp,name),{recursive:true})
+    // Require that an installation without native model files or the plugin can build.
+    rmSync(join(tmp,'packages/adapter-opensim'),{recursive:true,force:true})
+    cpSync('vendor/clarabel',join(tmp,'vendor/clarabel'),{recursive:true})
+    for(const name of ['node_modules','assets'])symlinkSync(resolve(name),join(tmp,name),'junction')
     const run=(...args)=>execFileSync(process.execPath,args,{cwd:tmp,stdio:'pipe'})
     run('scripts/new-motion.mjs','test-elbow','测试屈肘')
     assert.throws(()=>run('scripts/new-motion.mjs','test-elbow'))

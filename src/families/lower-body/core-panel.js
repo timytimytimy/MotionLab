@@ -1,5 +1,5 @@
 import {floorTint} from '../../render/palette.js'
-import {chamberState} from '../../simulation/stack.js'
+import {chamberState} from '../../biomechanics/human/stack.js'
 const deg=x=>(x*180/Math.PI).toFixed(1)+'°'
 export function stackPanel(ctx,view){
  const {$,draw,pause,signal}=ctx

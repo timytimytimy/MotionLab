@@ -1,8 +1,8 @@
-import {initSync} from '../../../../vendor/opensim/clarabel.mjs'
-import {prepared} from './solver.js'
+import {initSync} from '../../../../vendor/clarabel/clarabel.mjs'
+import {prepared} from './prepared.js'
 import basis from './basis.json' with {type:'json'}
 import spec from '../../bench/wasm/model.json' with {type:'json'}
-import groups from '../../../simulation/trunk-groups.json' with {type:'json'}
+import groups from '../../../biomechanics/human/trunk-groups.json' with {type:'json'}
 
 // Only the load-independent OpenSim matrices are baked. Solve for the
 // current load at full precision, including the shoulder reaction cone.

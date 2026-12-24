@@ -5,7 +5,7 @@ o.Logger.setLevelString('error')
 offset={n['name']:np.array(n['translation'][1:]) for n in json.load(open('assets/body.json'))['nodes']}
 links=np.array([offset['spine_0'+str(i)] for i in range(1,6)])
 links[0]-=offset['thigh_l']
-grid=np.array(json.load(open('src/simulation/stack-grid.json')))
+grid=np.array(json.load(open('src/biomechanics/human/stack-grid.json')))
 q=.6*grid[13]+.4*grid[14]
 def rotate(a,v):
     c,s=np.cos(a),np.sin(a)

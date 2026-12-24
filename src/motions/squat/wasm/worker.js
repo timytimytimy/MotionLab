@@ -1,4 +1,4 @@
-import init from '../../../../vendor/opensim/clarabel.mjs'
+import init from '../../../../vendor/clarabel/clarabel.mjs'
 import {create} from './solver.js'
 import basis from './basis.json' with {type:'json'}
 async function unpack(data){

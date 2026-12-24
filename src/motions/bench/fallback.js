@@ -1,4 +1,4 @@
-import {curve} from '../../simulation/pchip.js'
+import {curve} from '../../../packages/engine/pchip.js'
 import samples from './fallback-knots.json' with {type:'json'}
 
 const axes=['grip','touch','stop','palm','flare','travel','retract']

@@ -1,5 +1,5 @@
 import {runCycle} from '../simulation/motor-cycle.js'
-import {levels} from '../simulation/column.js'
+import {levels} from '../biomechanics/human/column.js'
 import {forceTint} from '../render/palette.js'
 const fmt=(x,n=0)=>Number.isFinite(x)?(Math.abs(x)<.5*10**-n?0:x).toFixed(n):'—'
 const keys={thigh:'髋',shin:'膝',foot:'踝',upper_arm:'肩',forearm:'肘',hand:'腕'}

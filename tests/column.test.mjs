@@ -6,7 +6,7 @@ import conv from '../src/motions/deadlift/index.js'
 import sumo from '../src/motions/sumo-deadlift/index.js'
 import {tissue,stress} from '../src/simulation/column.js'
 import {encode,decode} from '../src/core/motion.js'
-const bytes=gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))
+const bytes=gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz'))
 const near=(a,b,tol=.00001)=>assert.ok(Math.abs(a-b)<tol,a+' vs '+b)
 test('posterior tangent and regional stress integrate to applied loads',()=>{
  for(let i=0;i<17;i++){

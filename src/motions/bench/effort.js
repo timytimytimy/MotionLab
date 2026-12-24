@@ -1,4 +1,4 @@
-import {twoSupports,muscleScales} from '../../simulation/contacts.js'
+import {twoSupports,muscleScales} from '../../biomechanics/human/contacts.js'
 import spec from './wasm/model.json' with {type:'json'}
 import {defaultStrength} from './capacity.js'
 

@@ -1,0 +1,85 @@
+// SI. Sagittal x anterior, y upward, positive external flexion.
+// A cut sees all masses above it. Apply d'Alembert forces at their
+// actual COMs, not one angular acceleration copied down the column.
+export function inertialWrench(origin,particles,dt){
+ let moment=0,down=0,back=0
+ for(const {m,prev,now,next} of particles){
+  const [x,y]=now
+  const dx=m*((next[0]-x)+(prev[0]-x))/(dt*dt)
+  const dy=m*((next[1]-y)+(prev[1]-y))/(dt*dt)
+  moment+=(x-origin[0])*dy-(y-origin[1])*dx
+  down+=dy
+  back+=dx
+ }
+ return {moment,down,back}
+}
+
+// Equivalent rib supports. Rigid girdle on parallel elastic patches.
+// Solve common translation and pitch by complementary energy, carrying
+// both vertical load and the free shoulder couple. Signed reactions
+// include tension from the suspensory tissues. No additional bar load.
+export function girdle(cuts,shoulder,load,moment,spread=.105){
+ const ribs=cuts.slice(5)
+ let a=0,b=0,d=0
+ const contacts=ribs.map(([x,y])=>{
+  const u=x-shoulder[0],v=y-shoulder[1]
+  const k=Math.exp(-.5*(v/spread)**2)
+  // Rotational compliance represents a patch with a finite AP lever.
+  const h=u*u+.085**2
+  a+=k;b+=k*u;d+=k*h
+  return {u,k,h}
+ })
+ const det=a*d-b*b,shift=(load*d-b*moment)/det,tilt=(a*moment-load*b)/det
+ let force=0,couple=0,share=0
+ const rows=[]
+ for(let i=16;i>=0;i--){
+  if(i>=5){
+   const {u,k,h}=contacts[i-5]
+   force+=k*(shift+u*tilt)
+   couple+=k*(u*shift+h*tilt)
+   share+=k/a
+  }
+  rows[i]={force,couple,share}
+ }
+ return rows
+}
+
+// Composite cross-section: constant nucleus pressure and nonlinear
+// annulus in axial strain, plus tension-only axial fiber projections.
+// Solve the two resultants with Newton iterations on strain and curvature.
+export function discSection(j,N,M,flex=0){
+ const a=24-10*j/16,b=17-7*j/16,A=Math.PI*a*b
+ const slices=32,core=.6,parts=[]
+ // Equal area radial midpoint quadrature of the annulus.
+ for(let i=0;i<slices;i++){
+  const x=Math.sqrt(core**2+(1-core**2)*((i%4)+.5)/4)*Math.cos(2*Math.PI*Math.floor(i/4)/8)
+  parts.push(x)
+ }
+ const w=(1-core**2)/slices
+ let e=N/A/50,c=0,front,rear,nucleus,err,peakTension
+ for(let it=0;it<32;it++){
+  nucleus=60*Math.max(0,e)
+  let f=core**2*nucleus,t=0,k=e>0?60*core**2:0,h=0,d=0
+  front=rear=f;peakTension=0
+  for(const x of parts){
+   const z=e+c*x
+   const stress=35*z+240*z**3,mod=35+720*z*z
+   const fiber=80*Math.max(0,-z)**2
+   const s=stress-fiber,q=mod+160*Math.max(0,-z)
+   f+=w*s;t+=w*x*s;k+=w*q;h+=w*q*x;d+=w*q*x*x
+   if(x<0)peakTension=Math.max(peakTension,fiber)
+   if(Math.abs(x)<1e-8){front+=w*s;rear+=w*s}
+   else if(x>0)front+=2*w*s
+   else rear+=2*w*s
+  }
+  const r=N/A-f,s=M*1000/(b*A)-t
+  err=Math.max(Math.abs(r)*A,Math.abs(s)*A*b/1000)
+  if(err<1e-7)break
+  const det=k*d-h*h
+  e+=(r*d-s*h)/det;c+=(s*k-r*h)/det
+ }
+ if(!(err<1e-6))throw Error('椎间盘截面未收敛')
+ // Distinct fiber direction. Kinematic extension proxy, not axial traction.
+ const stretch=Math.max(0,flex*b/(10-4*j/16))
+ return {area:A,mean:N/A,front,rear,nucleus,peakTension,posteriorStretch:stretch,error:err}
+}

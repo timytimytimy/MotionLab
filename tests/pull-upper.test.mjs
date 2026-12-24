@@ -8,7 +8,7 @@ import sumo from '../src/motions/sumo-deadlift/index.js'
 const mesh=new Set(JSON.parse(readFileSync('assets/human-muscle-rig.json')).structures.map(x=>x.base))
 for(const motion of [conv,sumo]){
  const model=motion.createModel(),p=motion.makePreset('standard')
- model.local.connect(()=>{},gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz')))
+ model.local.connect(()=>{},gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')))
  test(motion.id+' • arms, neutral grip, abdominal pressure and heatmap coverage',()=>{
   for(const g of motion.display.upper)for(const m of g.meshes)assert.ok(mesh.has(m),m)
   for(const key of motion.menu[0].ids.filter(k=>k!=='custom')){

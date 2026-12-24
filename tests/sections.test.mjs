@@ -5,13 +5,13 @@ import {readFileSync} from 'node:fs'
 import dead from '../src/motions/deadlift/index.js'
 import sumo from '../src/motions/sumo-deadlift/index.js'
 import {sectionProblem} from '../src/simulation/vertebral.js'
-import atlas from '../src/simulation/vertebral.json' with {type:'json'}
+import atlas from '../src/biomechanics/human/vertebral.json' with {type:'json'}
 
 const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-5,x+' vs '+y)
 for(const m of [dead,sumo])test(m.id+' · one force vector balances every cut and drives the heatmap',()=>{
  const model=m.createModel()
  for(const wasm of [false,true]){
-  if(wasm)model.local.connect(()=>{},gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz')))
+  if(wasm)model.local.connect(()=>{},gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')))
   for(const lumbar of [0,24])for(const thoracic of [0,18]){
    const p={...m.makePreset('standard'),lumbar,thoracic},g=model.geometry(p,.04)
    const f=model.solve(p,.04),leg=f.simulation.recruitment.l,k=leg.pull

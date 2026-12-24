@@ -3,7 +3,7 @@ import {gunzipSync} from 'node:zlib'
 import assert from 'node:assert/strict'
 import conv from '../../src/motions/deadlift/index.js'
 import sumo from '../../src/motions/sumo-deadlift/index.js'
-const bytes=gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))
+const bytes=gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz'))
 console.log('动作,模式,秒,腹压kPa,疲劳比例,腰屈度,提髋cm,L4L5压缩N,剪切N,主动Nm,韧带Nm,筋膜Nm,被动肌Nm,盘Nm,腹压Nm,局部刚度Nm每弧度,前区MPa,后区MPa,左臀大肌N,左腘绳肌N,躯干适配,下肢适配,残差Nm')
 for(const m of [conv,sumo]){
  const model=m.createModel(),p=m.makePreset('standard')

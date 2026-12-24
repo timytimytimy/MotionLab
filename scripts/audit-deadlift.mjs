@@ -8,7 +8,7 @@ import sumo from '../src/motions/sumo-deadlift/index.js'
 import {pullMeasures} from '../src/families/deadlift/balance.js'
 import {resolveLoads} from '../src/simulation/kernel.js'
 import {problem,solveLeg} from '../src/families/lower-body/recruit.js'
-import atlas from '../src/families/lower-body/physiology.json' with {type:'json'}
+import atlas from '../src/biomechanics/human/leg/physiology.json' with {type:'json'}
 
 const direct=[],summary=[],probes=[],angles=[]
 for(const motion of [conventional,sumo]){

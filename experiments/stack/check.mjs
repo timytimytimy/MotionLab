@@ -10,7 +10,7 @@ const {poses,tests}=JSON.parse(read(0,'utf8'))
 assert.equal(poses.length,404)
 const models=[squat,dead,sumo].map(m=>{
  const model=m.createModel()
- model.local.connect(()=>{},gunzipSync(read('vendor/opensim/clarabel.wasm.gz')))
+ model.local.connect(()=>{},gunzipSync(read('vendor/clarabel/clarabel.wasm.gz')))
  return {model,m}
 })
 let err=0,shoulder=0,gas=0

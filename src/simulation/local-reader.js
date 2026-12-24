@@ -1,4 +1,4 @@
-import {adaptive} from './adaptive.js'
+import {adaptive} from '../../packages/engine/adaptive.js'
 
 // One persistent solver, shared between comparison roles. A job never owns
 // the display: reads always use the requested parameter key and frame.

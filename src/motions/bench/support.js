@@ -1,6 +1,6 @@
 import {Vector3} from 'three'
-import {distal,bodyProfile as m} from '../../simulation/body.js'
-import {verticalSupports,gravityLoads,barSupport} from '../../simulation/reactions.js'
+import {distal,bodyProfile as m} from '../../biomechanics/human/body.js'
+import {verticalSupports,gravityLoads,barSupport} from '../../biomechanics/human/reactions.js'
 
 // Diagnostic only. Surface positions use the bench and floor from equipment.
 // No leg drive, prescribed arch, pooled arms. No added load on either hand.

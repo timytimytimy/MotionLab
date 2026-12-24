@@ -1,4 +1,4 @@
-import {canMatch} from '../../simulation/recruitment.js'
+import {canMatch} from '../../biomechanics/human/recruitment.js'
 // Shared by the in-browser solver and the offline command-line adapter.
 import {createRig, version, validate, depth} from './solver.js'
 import {defaultStrength} from './capacity.js'

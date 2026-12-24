@@ -1,4 +1,4 @@
-import {groups,properties,problem} from '../families/lower-body/recruit.js'
+import {groups,properties,problem} from './leg/index.js'
 import {add,sub,mul,norm,dot,cross,unit,motor} from './motor.js'
 
 const rad=Math.PI/180
@@ -23,8 +23,8 @@ export function limb(f,s,o,history,dt){
  const tilt=Math.atan2(thigh[2],-thigh[1]),toe=f.toe??0
  const ankle=[Math.cos(toe),0,-side*Math.sin(toe)]
  const kneeAngle=Math.acos(Math.min(1,Math.max(-1,dot(thigh,shank))))/rad
- const bench=f.motionId==='bench'
- const q=bench?[tilt/rad-90,-Math.asin(side*thigh[0])/rad,kneeAngle,Math.atan2(-shank[2],-shank[1])/rad]:
+ const supine=o.task?.supine
+ const q=supine?[tilt/rad-90,-Math.asin(side*thigh[0])/rad,kneeAngle,Math.atan2(-shank[2],-shank[1])/rad]:
   problem(f.simulation.chains[s],f.metrics,toe,s).q
  const leg=properties(q)
  // Positive flexion at hip, negative extension at knee in the atlas.
@@ -48,7 +48,7 @@ export function limb(f,s,o,history,dt){
  const up=unit(sub(f.joints.neck_01.world,f.joints.spine_01.world))
  const front=unit(cross([1,0,0],up))
  const hinge=cross(hum,fore)
- const elbow=norm(hinge)>.025?unit(hinge):mul(out,bench?1:-1)
+ const elbow=norm(hinge)>.025?unit(hinge):mul(out,supine?1:-1)
  const arms=[],lines=[],muscles=[],strength=[]
  function line(id,label,c,x,y,z,t,lever=0){
   const origin=add(add(mul(out,x),up,y),front,z)

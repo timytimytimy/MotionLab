@@ -28,7 +28,7 @@ import {validateCoupling} from '../src/motions/squat/coupled-panel.js'
 import squat from '../src/motions/squat/index.js'
 const model=squat.createModel()
 let draws=0
-model.local.connect(()=>draws++,gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz')))
+model.local.connect(()=>draws++,gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')))
 const get=(rack,hand=0,pressure=12)=>model.solve(squat.makePreset(rack),.5,{hand,pressure}).simulation.recruitment.l
 try{
  assert.ok(get('high').hasArm)

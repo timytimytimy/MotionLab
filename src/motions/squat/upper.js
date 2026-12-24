@@ -1,4 +1,4 @@
-import spec from '../../simulation/trunk-groups.json' with {type:'json'}
+import spec from '../../biomechanics/human/trunk-groups.json' with {type:'json'}
 import table from './upper.json' with {type:'json'}
 import {bundles,groups} from '../../families/lower-body/recruit.js'
 export const upper=spec.map(([label,id,n],i)=>({label,id,meshes:[id],indices:[bundles.length+i],names:n}))

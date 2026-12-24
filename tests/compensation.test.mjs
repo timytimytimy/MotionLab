@@ -12,7 +12,7 @@ import sumo from '../src/motions/sumo-deadlift/index.js'
 import bench from '../src/motions/bench/index.js'
 import {queries} from '../src/motions/bench/solve-queries.js'
 import {neutral} from '../src/motions/bench/effort.js'
-const bytes=gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))
+const bytes=gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz'))
 test('P3 · signed passive moment, fixed capacity and explicit matching',()=>{
  const input={arms:[[-.1]],passive:[10],capacity:[100],demand:[-12]}
  assert.equal(recruitMuscles(input).error,'capacity')

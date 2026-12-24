@@ -2,7 +2,7 @@ import {connectInverse} from '../../src/simulation/inverse.js'
 import {sequence} from '../../src/simulation/motor-cycle.js'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-const bytes=gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))
+const bytes=gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz'))
 connectInverse(bytes)
 for(const id of ['bench','squat','deadlift','sumo-deadlift']){
  const m=(await import('../../src/motions/'+id+'/index.js')).default,a=m.createModel(),p=m.makePreset(m.initial)

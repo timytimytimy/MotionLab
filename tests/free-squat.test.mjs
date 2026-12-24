@@ -23,7 +23,7 @@ test('three-joint replay · dynamic loads, skeleton, grip and feet share the sam
  const model=squat.createModel()
  const p=squat.makePreset('high')
  assert.throws(()=>[...model.free(p,.2)])
- model.local.connect(()=>{},gunzipSync(read('vendor/opensim/clarabel.wasm.gz')))
+ model.local.connect(()=>{},gunzipSync(read('vendor/clarabel/clarabel.wasm.gz')))
  assert.throws(()=>[...model.free({...p,shift:1},.2)])
  assert.throws(()=>[...model.free({...p,grip:70},.2)])
  const a=[...model.free(p,.2)]

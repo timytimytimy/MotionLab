@@ -1,7 +1,7 @@
 import {rad,sides,lateral,massKg,measures} from '../lower-body/support.js'
 import {resolveLoads} from '../../simulation/kernel.js'
-import {bodyProfile} from '../../simulation/body.js'
-import {standing} from '../../simulation/balance.js'
+import {bodyProfile} from '../../biomechanics/human/body.js'
+import {standing} from '../../biomechanics/human/balance.js'
 export const bodyKg=bodyProfile.kg,liftoff=.04
 export function balance(hip,bar,pitch,toe,joints,phase,flex,spine,kg=massKg){
  const transfer=.5-.5*Math.cos(Math.PI*Math.min(1,phase/liftoff))

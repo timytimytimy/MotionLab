@@ -10,7 +10,7 @@ const errors=[0,0,0,0],names=['moment','passive','compression','shear']
 let shoulder=0,limited=0
 for(const m of [conv,sumo]){
  const b=m.createModel()
- b.local.connect(()=>{},gunzipSync(read('vendor/opensim/clarabel.wasm.gz')))
+ b.local.connect(()=>{},gunzipSync(read('vendor/clarabel/clarabel.wasm.gz')))
  const base=m.makePreset('standard')
  for(const r of ref.filter(x=>x.id===m.id)){
   const p={...base,lumbar:r.L,thoracic:r.T}

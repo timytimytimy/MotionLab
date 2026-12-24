@@ -1,5 +1,5 @@
-import {contact} from '../../../simulation/contacts.js'
-import {cavity} from '../../../simulation/spine.js'
+import {contact} from '../../../biomechanics/human/contacts.js'
+import {cavity} from '../../../biomechanics/human/spine.js'
 export {contact,cavity}
 const rad=Math.PI/180
 const shift=(x,v,t)=>x.map((s,i)=>s+t*v[i])

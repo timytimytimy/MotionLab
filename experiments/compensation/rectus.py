@@ -16,4 +16,4 @@ data=[sample(a,139) for a in range(-50,21,10)]
 assert all(row[2]<0 for row in data)
 for a in range(-50,21,10):
     print(a,[sample(a,k)[2] for k in (130,135,138,139,140)])
-Path('src/families/lower-body/rectus.json').write_text(json.dumps(dict(sha256=atlas['sha256'],data=data),separators=(',',':'))+'\n')
+Path('src/biomechanics/human/leg/rectus.json').write_text(json.dumps(dict(sha256=atlas['sha256'],data=data),separators=(',',':'))+'\n')

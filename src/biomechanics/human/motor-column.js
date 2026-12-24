@@ -43,7 +43,7 @@ function slice(f,t,at){
 export function trunk(f,o,prev,dt){
  const g=f.columnPose??{pitch:f.stack?.chest??-Math.PI/2,pelvis:f.stack?.pelvis??-Math.PI/2}
  const {pelvis,flex,event}=g
- const air=f.motionId==='squat'&&o.coupling?cavity(o.coupling):pressureTarget(event?.pressure??o.pressure??(f.motionId==='bench'?6:12))
+ const air=o.task?.pressureCoupling&&o.coupling?cavity(o.coupling):pressureTarget(event?.pressure??o.pressure??o.task?.pressure??12)
  const get=sample({...g,spine:{pelvis}})
  const L=flex?.lumbar??0,T=flex?.thoracic??0
  const centres=levels.map((_,i)=>{

@@ -1,7 +1,7 @@
 import {freeSquat} from './free.js'
 import {releaseTrial} from './release.js'
-import {stanceReport} from '../../simulation/reactions.js'
-import {staticSolver} from '../../simulation/wasm/static.js'
+import {stanceReport} from '../../biomechanics/human/reactions.js'
+import {staticSolver} from '../../../packages/optimizer-clarabel/static.js'
 import {supports} from '../../families/lower-body/support.js'
 import {localUpper} from './wasm/client.js'
 import {attach} from './upper.js'
@@ -65,7 +65,7 @@ export function createModel(source){
   frame.toe=g.toe
   return frame
  }
- const simulation=createSimulation({duration,pose,support:(f,c,p,o)=>o.dynamic?.support??stanceReport(f,c,p,o),loads:frame=>frame.support,recruit:(frame,p,opts)=>{
+ const simulation=createSimulation({id:'squat',duration,pose,support:(f,c,p,o)=>o.dynamic?.support??stanceReport(f,c,p,o),loads:frame=>frame.support,recruit:(frame,p,opts)=>{
   if(opts.dynamic)return {l:opts.dynamic.result,r:opts.dynamic.result,method:"planar-forward-inverse"}
   const result=recruitLegs(frame,p,{...opts,optimizer:legs.solve})
   for(const s of sides)result[s]=attach(result[s],p,frame.metrics.pitch,opts,local)

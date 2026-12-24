@@ -1,4 +1,4 @@
-import {buildOpenSim} from './build-opensim.mjs'
+import {existsSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {readFileSync as read, writeFileSync as write, mkdirSync, readdirSync, renameSync, rmSync} from 'node:fs'
 // build.mjs owns the existing editor and its content-addressed tables.
@@ -13,8 +13,16 @@ const hash=createHash('sha256').update(bundle).digest('hex').slice(0,16)
 rmSync('dist/client',{recursive:true,force:true})
 mkdirSync('dist/client',{recursive:true})
 for(const name of readdirSync('dist'))if(/\.(json|html)$/.test(name))renameSync('dist/'+name,'dist/client/'+name)
-const workerPath=await buildOpenSim()
-const squat=await buildOpenSim({entry:'src/motions/squat/wasm/worker.js',model:'spine.osim.gz'})
-const shell=html.slice(0,pos-8)+'<script>window.motionLabSolvers={bench:"'+workerPath+'",squat:"'+squat+'"}</script><script src="/studio-'+hash+'.js">'+html.slice(end)
+const base=process.argv.includes('--without-opensim')
+const full=process.argv.includes('--with-opensim')
+let workers='{}'
+if(!base&&(full||existsSync('vendor/opensim/osim.mjs'))){
+ const {buildOpenSim}=await import('./build-opensim.mjs')
+ const workerPath=await buildOpenSim()
+ const squat=await buildOpenSim({entry:'src/motions/squat/wasm/worker.js',model:'spine.osim.gz'})
+ workers='{bench:"'+workerPath+'",squat:"'+squat+'"}'
+}
+console.log('Local workers',workers)
+const shell=html.slice(0,pos-8)+'<script>window.motionLabSolvers='+workers+'</script><script src="/studio-'+hash+'.js">'+html.slice(end)
 write('dist/client/index.html',shell)
 write('dist/client/studio-'+hash+'.js',bundle)

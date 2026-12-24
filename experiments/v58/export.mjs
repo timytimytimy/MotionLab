@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-const bytes=gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))
+const bytes=gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz'))
 for(const id of ['deadlift','sumo-deadlift']){
  const m=(await import('../../src/motions/'+id+'/index.js')).default
  const model=m.createModel(),p=m.makePreset('standard')

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import {initSync} from '../vendor/opensim/clarabel.mjs'
+import {initSync} from '../vendor/clarabel/clarabel.mjs'
 import {recruit} from '../src/simulation/wasm/recruit.js'
 import {groups,bundles,problem,solveLeg,matchStrength} from '../src/families/lower-body/recruit.js'
 import {surfaceLayer} from '../src/render/surface.js'
@@ -11,7 +11,7 @@ import squat from '../src/motions/squat/index.js'
 import pull from '../src/motions/deadlift/index.js'
 import sumo from '../src/motions/sumo-deadlift/index.js'
 
-initSync({module:gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))})
+initSync({module:gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz'))})
 test('Lower-body mappings cover every path once and use existing mesh names',()=>{
  const ids=groups.flatMap(g=>g.indices)
  assert.equal(ids.length,40)

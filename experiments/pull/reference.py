@@ -5,7 +5,7 @@ from math import sin,cos,tan,atan2,hypot
 from pathlib import Path
 from scipy.optimize import minimize
 import opensim as osim
-atlas=json.loads(Path('src/families/lower-body/physiology.json').read_text())
+atlas=json.loads(Path('src/biomechanics/human/leg/physiology.json').read_text())
 source=Path(sys.argv[1])
 assert hashlib.sha256(source.read_bytes()).hexdigest()==atlas['sha256']
 osim.Logger.setLevelString('error')

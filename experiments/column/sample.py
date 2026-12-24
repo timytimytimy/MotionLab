@@ -77,4 +77,4 @@ if __name__=='__main__':
             groups,caps=g,c
             data.append(np.round(np.r_[f.flatten(),w.flatten()],9).tolist())
     print(groups,caps.round(),len(data))
-    Path('src/simulation/column.json').write_text(json.dumps(dict(groups=g,caps=c.tolist(),data=data),separators=(',',':'))+'\n')
+    Path('src/biomechanics/human/column.json').write_text(json.dumps(dict(groups=g,caps=c.tolist(),data=data),separators=(',',':'))+'\n')

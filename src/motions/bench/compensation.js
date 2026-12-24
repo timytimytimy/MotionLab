@@ -1,4 +1,4 @@
-import {plan} from '../../simulation/compensation.js'
+import {plan} from '../../../packages/engine/compensation.js'
 import {neutral,asym} from './effort.js'
 import {ranges} from './solver.js'
 

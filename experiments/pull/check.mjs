@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const rows=JSON.parse(readFileSync(process.argv[2]))
 assert.equal(rows.length,154)
-const bytes=gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))
+const bytes=gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz'))
 for(const motion of [conv,sumo]){
  const model=motion.createModel()
  model.local.connect(()=>{},bytes)

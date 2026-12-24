@@ -1,12 +1,12 @@
-import {chainState} from '../../simulation/planar-chain.js'
-import {step,inverseSagittal} from '../../simulation/dynamics.js'
-import {equilibrium} from '../../simulation/reactions.js'
-import {bodyProfile as m} from '../../simulation/body.js'
-import {cavity} from '../../simulation/spine.js'
-import {contact} from '../../simulation/contacts.js'
+import {chainState} from '../../../packages/engine/planar-chain.js'
+import {step,inverseSagittal} from '../../../packages/engine/dynamics.js'
+import {equilibrium} from '../../biomechanics/human/reactions.js'
+import {bodyProfile as m} from '../../biomechanics/human/body.js'
+import {cavity} from '../../biomechanics/human/spine.js'
+import {contact} from '../../biomechanics/human/contacts.js'
 import {atGeometry} from '../../families/lower-body/recruit.js'
 import {supports,measures,rad,massKg,position} from '../../families/lower-body/support.js'
-import {prepared} from './wasm/solver.js'
+import {prepared} from './wasm/prepared.js'
 import basis from './wasm/basis.json' with {type:'json'}
 
 const relative=([a,b,c])=>[a,b-a,c-b]

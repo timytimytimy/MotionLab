@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 
-const bytes=gunzipSync(readFileSync(new URL('../vendor/opensim/clarabel.wasm.gz',import.meta.url)))
+const bytes=gunzipSync(readFileSync(new URL('../vendor/clarabel/clarabel.wasm.gz',import.meta.url)))
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`)
 const sides=['l','r']
 for(const id of ['bench','squat','deadlift','sumo-deadlift']){

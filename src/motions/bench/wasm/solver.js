@@ -1,4 +1,4 @@
-import {openModel} from '../../../simulation/wasm/runtime.js'
+import {openModel} from '../../../../packages/adapter-opensim/runtime.js'
 import spec from './model.json' with {type:'json'}
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), norm=v=>Math.hypot(...v),unit=v=>mul(v,1/norm(v))
 const mul=(a,s)=>a.map(v=>v*s),sub=(a,b)=>a.map((v,i)=>v-b[i]),add=(a,b)=>a.map((v,i)=>v+b[i])

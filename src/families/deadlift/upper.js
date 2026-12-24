@@ -1,13 +1,13 @@
-import {solveColumn} from '../../simulation/column.js'
-import {canMatch,recruitMuscles} from '../../simulation/recruitment.js'
-import {solveSections} from '../../simulation/vertebral.js'
+import {solveColumn} from '../../biomechanics/human/column.js'
+import {canMatch,recruitMuscles} from '../../biomechanics/human/recruitment.js'
+import {solveSections} from '../../biomechanics/human/vertebral.js'
 import atlas from './pull-atlas.json' with {type:'json'}
 import high from './shoulder-high.json' with {type:'json'}
-import spec from '../../simulation/trunk-groups.json' with {type:'json'}
+import spec from '../../biomechanics/human/trunk-groups.json' with {type:'json'}
 import {bundles,groups,readExtra as readLegs} from '../lower-body/recruit.js'
 import {bend} from '../../kinematics/two-link.js'
 import {position as V,rad} from '../lower-body/support.js'
-import {twoSupports} from '../../simulation/contacts.js'
+import {twoSupports} from '../../biomechanics/human/contacts.js'
 
 const table=[...atlas.table,...high]
 const more=[

@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs'
 const rows=[]
 for(const motion of [conv,sumo]){
  const model=motion.createModel()
- model.local.connect(()=>{},gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz')))
+ model.local.connect(()=>{},gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')))
  for(const mode of ['core','quad']){
   const plan=await liftPlan(motion,model,motion.makePreset('standard'),motion.readExtra({}),mode)
   for(const candidate of plan.candidates.slice(0,3)){

@@ -6,7 +6,7 @@ import {liftPlan} from '../../src/families/lower-body/compensation.js'
 const rows=readFileSync(0,'utf8').trim().split('\n').map(s=>JSON.parse(s))
 assert.equal(rows.length,80)
 const model=squat.createModel()
-model.local.connect(()=>{},gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz')))
+model.local.connect(()=>{},gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')))
 for(const rack of ['high','low'])for(const mode of ['core','quad']){
  const p=squat.makePreset(rack)
  const result=await liftPlan(squat,model,p,{...squat.readExtra({}),coupling:squat.display.defaultCoupling},mode)

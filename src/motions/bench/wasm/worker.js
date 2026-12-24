@@ -1,4 +1,4 @@
-import {boot} from '../../../simulation/wasm/worker.js'
+import {boot} from '../../../../packages/adapter-opensim/worker.js'
 import {makeOpenSim} from './solver.js'
 import {queries} from '../solve-queries.js'
 

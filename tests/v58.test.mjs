@@ -8,7 +8,7 @@ import pull from '../src/motions/deadlift/index.js'
 import sumo from '../src/motions/sumo-deadlift/index.js'
 import bench from '../src/motions/bench/index.js'
 import squat from '../src/motions/squat/index.js'
-const bytes=gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))
+const bytes=gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz'))
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' vs '+b)
 test('accelerating forward subtracts moment, braking adds it',()=>{
  for(const sign of [1,-1]){

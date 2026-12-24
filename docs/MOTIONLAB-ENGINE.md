@@ -4,6 +4,16 @@
 
 **决定把 `src/simulation` 逐步抽成可独立调用的 MotionLab Engine，OpenSim 作为可选依赖。** 用户给定人体、能力、器械、目标和环境，引擎解释指定动作的受力，也能在驱动或接触变化后推演可行策略和失败。浏览器单机运行、旧方案可重放、同一帧可追溯是兼容目标。以下是迁移设计，已完成项仅限标明的基线与实验。
 
+## E1 已交付
+
+[独立包与会话接口](../packages/engine/README.md) · [回归结果](../experiments/e1/README.md) · [数据来源](../experiments/e1/resources.json)
+
+- packages/engine 只导入包内模块。负责会话、时序、力矩、三维惯性、接触矩阵、静动态募集与候选比较。优化器由调用方注入。
+- src/biomechanics/human 解释人体参数、骨架映射、支撑区域、解剖表和肌群。人体数据不再反向依赖动作族。src/tasks 声明节奏、扰动和候选范围。
+- packages/optimizer-clarabel 提供优化器。packages/adapter-opensim 和 vendor/opensim 仅供可选原生路径使用。预计算系数独立于原生加载器。
+- src/simulation 的 kernel 与 motor-cycle 负责旧接口装配，其余兼容转发文件只用于保留旧导入路径。新数值算法放进独立包，人体规则放进人体层。渲染与图表只消费结果。
+- 使用 npm run build:base 构建基础版，npm run build:full 构建带两个本地 Worker 的完整版。以下各节保留 V61 的分析与后续设计，已实现范围以 E1 接口为准。
+
 ## 1. 先确定边界
 
 | 选择 | 结论与原因 |
@@ -25,10 +35,10 @@
 | V61 位置 | 实际问题 | 迁移动作 |
 |---|---|---|
 | [kernel.js](../src/simulation/kernel.js)、[motor-cycle.js](../src/simulation/motor-cycle.js) | 常规 solve 先做旧募集再做可选逆解。动态 sequence 另走一次流程，时钟、动作名与候选姿势写在公共层 | 保留旧接口适配器。将时钟、事件和可调参数移到动作声明，公共层只编排阶段 |
-| [motor-limbs.js](../src/simulation/motor-limbs.js)、[下肢募集](../src/families/lower-body/recruit.js) | 公共层反向导入动作族，混合模型、显示网格、姿势测量和求解 | 将下肢表、插值和束索引移到人体包。动作适配器提供关节坐标，网格与中文名留在显示映射表。拆掉回到 kernel 的依赖环 |
+| [motor-limbs.js](../src/biomechanics/human/motor-limbs.js)、[下肢募集](../src/families/lower-body/recruit.js) | 公共层反向导入动作族，混合模型、显示网格、姿势测量和求解 | 将下肢表、插值和束索引移到人体包。动作适配器提供关节坐标，网格与中文名留在显示映射表。拆掉回到 kernel 的依赖环 |
 | [segments.js](../src/simulation/segments.js)、[body.js](../src/simulation/body.js)、[balance.js](../src/simulation/balance.js)、[flexion.js](../src/simulation/flexion.js) | 读取渲染骨名或 Three.js 的向量、四元数 | 在资产编译期建立骨骼、物理体、解剖中心和渲染节点映射。运行时只传数值数组，渲染骨不决定质量或力臂 |
 | [inverse.js](../src/simulation/inverse.js)、[reactions.js](../src/simulation/reactions.js) | 手力、背部、头垫、杠片的特殊逻辑与平衡混合，轴向手力和头部支撑共用开关。部分支撑先验从旧募集读取 | 将先验、观测、优化变量和接触状态分开。头垫、杠背、左右手各自声明。保留分段切面守恒测试 |
-| [motor.js](../src/simulation/motor.js)、[motor-column.js](../src/simulation/motor-column.js) | 下肢按四个坐标，肩肘腕有等效力臂。脊柱 17 个截面共用 89 组肌束，矢状面求解，躯干肌力按双侧均分 | 保留现有近似及残差说明。引入共享肌束 ID 和跨关节矩阵，分清真实左右解与均分值，按可用轴逐步扩充 |
+| [motor.js](../src/simulation/motor.js)、[motor-column.js](../src/biomechanics/human/motor-column.js) | 下肢按四个坐标，肩肘腕有等效力臂。脊柱 17 个截面共用 89 组肌束，矢状面求解，躯干肌力按双侧均分 | 保留现有近似及残差说明。引入共享肌束 ID 和跨关节矩阵，分清真实左右解与均分值，按可用轴逐步扩充 |
 | [flexion-event.js](../src/simulation/flexion-event.js)、[硬拉模型](../src/families/deadlift/model.js) | 预生成的腹压事件和肌束疲劳有独立历史，姿态可含预设髋膝响应 | 保留历史情景作对照，预测模式只输入驱动下降或扰动，不同时指定腰屈角、髋升和杠轨结果 |
 | [构建入口](../scripts/build-static.mjs)、[离线构建](../build.mjs)、[wasm](../src/simulation/wasm) | 站点构建固定生成两个 OpenSim Worker，Clarabel 也放在 vendor/opensim，目录名掩盖真实依赖 | 物理拆分求解库、OpenSim 运行时、模型资产与 Worker 清单。先保留许可证与相同二进制，再改单独加载 |
 | [架构测试](../tests/architecture.test.mjs) | 已防止公共层导入 motions，未拦住 families、特定动作名和传递依赖 | 对新包检查实际依赖图和打包清单。用匿名双连杆、新增一个无注册动作和无 DOM 测试验证独立性 |

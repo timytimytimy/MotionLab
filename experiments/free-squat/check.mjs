@@ -3,7 +3,7 @@ import {readFileSync as read} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import squat from '../../src/motions/squat/index.js'
 const model=squat.createModel()
-model.local.connect(()=>{},gunzipSync(read('vendor/opensim/clarabel.wasm.gz')))
+model.local.connect(()=>{},gunzipSync(read('vendor/clarabel/clarabel.wasm.gz')))
 const trials=read(0,'utf8').trim().split('\n').map(s=>JSON.parse(s))
 const arms=read(process.argv[2],'utf8').trim().split('\n').map(s=>JSON.parse(s))
 assert.equal(trials.length,6)

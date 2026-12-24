@@ -42,7 +42,7 @@ test('C8.1 · never assign trend to an unverified fallback or a provisional curv
 
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import init from '../vendor/opensim/clarabel.mjs'
+import init from '../vendor/clarabel/clarabel.mjs'
 import {recruit} from '../src/simulation/wasm/recruit.js'
 import {twoSupports,muscleScales} from '../src/simulation/contacts.js'
 import {handLoad,readEffort,demandFor,groups} from '../src/motions/bench/effort.js'
@@ -53,7 +53,7 @@ import {sampleCycle} from '../src/motions/bench/moments.js'
 
 const near=(x,y,e=1e-8)=>assert.ok(Math.abs(x-y)<e,[x,y])
 test('C8.2 · two muscles, one equality, no cone, no helper actuator',async()=>{
- await init({module_or_path:gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))})
+ await init({module_or_path:gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz'))})
  const solve=capacity=>recruit({capacity,E:[capacity],b:[10],R:[],bias:[]})
  const full=solve([10,20]),limited=solve([10,10])
  near(full.y[0],2,1e-5);near(full.y[1],8,1e-5)

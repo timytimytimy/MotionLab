@@ -33,7 +33,7 @@ test('P5 · inverse at identical posture includes centripetal acceleration and m
 test('P5 · static limit and loss, transient reaction reversal and convergence',()=>{
  const m=squat.createModel(),p=squat.makePreset('high')
  assert.throws(()=>m.release(p,.2))
- m.local.connect(()=>{},gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz')))
+ m.local.connect(()=>{},gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')))
  assert.throws(()=>m.release({...p,shift:1},.2))
  const base=m.muscleAt(p,.5,'l',{fixedCapacity:true,coupling:squat.display.defaultCoupling})
  const zero=m.release(p,0)

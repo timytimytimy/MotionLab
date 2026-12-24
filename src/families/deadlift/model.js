@@ -1,6 +1,6 @@
-import {sectionMasses} from '../../simulation/column.js'
-import {eventHistory} from '../../simulation/flexion-event.js'
-import {stanceReport} from '../../simulation/reactions.js'
+import {sectionMasses} from '../../biomechanics/human/column.js'
+import {eventHistory} from '../../biomechanics/human/flexion-event.js'
+import {stanceReport} from '../../biomechanics/human/reactions.js'
 import {attachUpper,torso} from './upper.js'
 import {recruitLegs,atGeometry} from '../../families/lower-body/recruit.js'
 import {Quaternion} from 'three'
@@ -13,7 +13,7 @@ import {bend} from '../../kinematics/two-link.js'
 import {sides,lateral,position as V,massKg} from '../lower-body/support.js'
 import {poseLowerBody,poseArm} from '../lower-body/rig.js'
 import {pullMeasures as measures} from './balance.js'
-import {staticSolver} from '../../simulation/wasm/static.js'
+import {staticSolver} from '../../../packages/optimizer-clarabel/static.js'
 import {geometry,duration} from './geometry.js'
 
 export function createPullModel(id,source){
@@ -106,7 +106,7 @@ export function createPullModel(id,source){
   return frame
  }
  const attach=(leg,g,p,s,opts={})=>attachUpper(leg,g,p,dimensions,s,opts,local)
- const simulation=createSimulation({duration,pose,support:stanceReport,loads:frame=>frame.support,recruit:(frame,p,opts)=>{
+ const simulation=createSimulation({id,duration,pose,support:stanceReport,loads:frame=>frame.support,recruit:(frame,p,opts)=>{
   const results=recruitLegs(frame,p,{...opts,optimizer:local.solve})
   const g=resolve(p,frame.t,opts)
   for(const s of sides)results[s]=attach(results[s],g,p,s,opts)

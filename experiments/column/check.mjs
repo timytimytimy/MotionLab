@@ -8,7 +8,7 @@ let force=0,moment=0
 for(const [j,{id,L,T}] of poses.entries()){
  const m=(await import('../../src/motions/'+id+'/index.js')).default
  const model=m.createModel(),p={...m.makePreset('standard'),lumbar:L,thoracic:T}
- model.local.connect(()=>{},gunzipSync(read('vendor/opensim/clarabel.wasm.gz')))
+ model.local.connect(()=>{},gunzipSync(read('vendor/clarabel/clarabel.wasm.gz')))
  const g=model.geometry(p,.04)
  const r=solveColumn(g,12,model.local)
  console.log(id,L,T,r.engine,r.residual,r.all[1].compression,r.all[1].shear)

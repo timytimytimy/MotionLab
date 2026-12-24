@@ -5,7 +5,7 @@ import {gunzipSync} from 'node:zlib'
 import {connectInverse} from '../src/simulation/inverse.js'
 import {motor} from '../src/simulation/motor.js'
 import {phase,sequence,assess,variants} from '../src/simulation/motor-cycle.js'
-connectInverse(gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz')))
+connectInverse(gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')))
 test('capacity loss transfers load between synergists and reports overload',()=>{
  const q={arms:[[.05],[.05]],caps:[1000,1000],target:[60]}
  const a=motor(q,null,.04)

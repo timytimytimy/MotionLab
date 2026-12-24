@@ -3,7 +3,7 @@ import {gunzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import {validateCoupling} from '../src/motions/squat/coupled-panel.js'
 import squat from '../src/motions/squat/index.js'
-const bytes=gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz'))
+const bytes=gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz'))
 const model=squat.createModel()
 const start=performance.now()
 model.local.connect(()=>{},bytes)

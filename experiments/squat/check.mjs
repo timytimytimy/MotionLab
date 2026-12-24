@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {create} from '../../src/motions/squat/wasm/solver.js'
-import init from '../../vendor/opensim/clarabel.mjs'
+import init from '../../vendor/clarabel/clarabel.mjs'
 import spec from '../../src/motions/bench/wasm/model.json' with {type:'json'}
 const get=n=>gunzipSync(read('vendor/opensim/'+n+'.gz'))
-await init({module_or_path:get('clarabel.wasm')})
+await init({module_or_path:gunzipSync(read('vendor/clarabel/clarabel.wasm.gz'))})
 const solver=await create(get('spine.osim').toString(),get('bench.osim').toString(),get('opensim.wasm'))
 function rows(name){
  const [h,...lines]=read(new URL(name+'.csv',import.meta.url),'utf8').trim().split(/\r?\n/)

@@ -1,4 +1,4 @@
-import {plan,parameter} from '../../simulation/compensation.js'
+import {plan,parameter} from '../../../packages/engine/compensation.js'
 
 export function evaluateLift(model,p,t,options){
  const frame=model.solve(p,t,options)

@@ -1,4 +1,4 @@
-import {standing} from '../../simulation/balance.js'
+import {standing} from '../../biomechanics/human/balance.js'
 import {resolveLoads} from '../../simulation/kernel.js'
 import {Vector3} from 'three'
 

@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {stackAngles} from '../simulation/stack.js'
+import {stackAngles} from '../biomechanics/human/stack.js'
 const X=new Vector3(1,0,0),rad=Math.PI/180
 export function alignStack(rig,center,g,pull,opts){
  const {root,bones}=rig

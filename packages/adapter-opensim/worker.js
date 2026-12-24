@@ -1,4 +1,4 @@
-import init from '../../../vendor/opensim/clarabel.mjs'
+import init from '../../vendor/clarabel/clarabel.mjs'
 // Binary payloads are packed into the content-addressed worker, never the main UI.
 async function unpack(data){
   const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0))

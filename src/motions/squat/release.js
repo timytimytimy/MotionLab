@@ -1,9 +1,9 @@
-import {step,rotateCluster,inverseSagittal} from '../../simulation/dynamics.js'
-import {contact} from '../../simulation/contacts.js'
-import {cavity} from '../../simulation/spine.js'
+import {step,rotateCluster,inverseSagittal} from '../../../packages/engine/dynamics.js'
+import {contact} from '../../biomechanics/human/contacts.js'
+import {cavity} from '../../biomechanics/human/spine.js'
 import {atGeometry,groups} from '../../families/lower-body/recruit.js'
 import {rad,measures,massKg} from './geometry.js'
-import {prepared} from './wasm/solver.js'
+import {prepared} from './wasm/prepared.js'
 import basis from './wasm/basis.json' with {type:'json'}
 
 // Independent bottom trial. Hip pivot held, bar fixed to upper cluster.

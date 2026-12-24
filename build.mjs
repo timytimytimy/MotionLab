@@ -78,12 +78,16 @@ const externalTables={name:'motion-tables',setup(builder){
   })
 }}
 const bundle=await build({
-  define:{STATIC_WASM:JSON.stringify(gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz')).toString('base64')),'import.meta.url':'self.location.href'},
+  define:{STATIC_WASM:JSON.stringify(gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')).toString('base64')),'import.meta.url':'self.location.href'},
   external:['node:*','module','fs','path','url'],
-  plugins:hosted?[externalTables]:[],
+  metafile:true,plugins:hosted?[externalTables]:[],
   stdin:{contents,resolveDir:process.cwd()},loader:{'.glb':'binary'},bundle:true,
   minify:true,write:false,format:'iife',target:'es2020',charset:'utf8',legalComments:'none'
 })
+// A Worker import must never pull an optional runtime into the main bundle.
+for(const path of Object.keys(bundle.metafile.inputs)){
+  if(/^(vendor\/opensim|packages\/adapter-opensim)\//.test(path))throw Error('Optional backend leaked into Studio: '+path)
+}
 const script=bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
 const index=head.replace('{{name}}',()=>escape(home.m.name)).replace('/*STYLE*/',()=>paletteCSS()+read('src/style.css')+read('src/presentation/theme.css'))+
   '<body><script>'+script.replace(/[ \t]+$/gm,'')+'</script></body></html>'

@@ -6,7 +6,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'squat'))
 from arm import solve
 poses=json.load(open('src/motions/squat/wasm/setup.json'))['poses']
 spec=json.load(open('src/motions/bench/wasm/model.json'))['muscles']
-names=json.load(open('src/simulation/trunk-groups.json'))[5:]
+names=json.load(open('src/biomechanics/human/trunk-groups.json'))[5:]
 for line in sys.stdin:
     data=json.loads(line)
     if data['loss']!=.2: continue
