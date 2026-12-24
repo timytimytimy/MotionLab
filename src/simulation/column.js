@@ -49,7 +49,7 @@ function minimum(rows,floor,solver){
  return result.x.at(-1)*32/2.5
 }
 
-function sample(g){
+export function sample(g){
  const p=g.spine.pelvis,L=g.flex?.lumbar??0,T=g.flex?.thoracic??0
  const l=Math.min(10,Math.max(0,((g.pitch-p)/rad+L+4)/4)),t=Math.min(3,Math.max(0,T/6))
  const i=Math.min(9,Math.floor(l)),j=Math.min(2,Math.floor(t)),u=l-i,v=t-j

@@ -1,3 +1,4 @@
+import {motorPanel} from '../../presentation/motor-panel.js'
 import {inversePanel} from '../../presentation/inverse-panel.js'
 import {loadPanel} from '../../presentation/load-path.js'
 import {directEdit} from '../../presentation/direct.js'
@@ -13,6 +14,7 @@ export function mount(ctx){
  const model=motion.createModel(body),d=motion.display,metrics=d.metrics
  const loadsPanel=loadPanel($('#muscleCompare'))
  const inverseRead=inversePanel($('#muscleCompare'))
+ const motor=motorPanel({...ctx,model})
  model.local?.connect(draw)
  const view=createView($('canvas'),()=>{cam=null;active('[data-cam]',()=>false)},avatarFactory,{display:d,equipment})
  const vis={line:true,bar:true}
@@ -141,8 +143,14 @@ export function mount(ctx){
   keyTime:(t,dir)=>panel.replay?.keyTime(t,dir),
   sync:direct.sync,ready:panel.ready,resize:view.resize,dispose(){model.local?.dispose();view.dispose()},
   extras:panel.extras,restore:panel.restore,
-  reset(){direct.close();panel.reset();mode='muscles';vis.bar=vis.line=true;metric=panel.metrics[0];side='l';paint();switchView('iso')},
+  reset(){motor.clear();direct.close();panel.reset();mode='muscles';vis.bar=vis.line=true;metric=panel.metrics[0];side='l';paint();switchView('iso')},
   render(p,t){
+    const opts=panel.options()
+    const replay=motor.read(p,t,{...opts,coreVisible:opts.curve!=null})
+    if(replay){
+     inverseRead(replay);view.update(replay,vis)
+     return replay
+    }
     trial=panel.replay?.update(p,t,panel.open)
     if(trial)t=trial.index/200
     const frame=model.solve(p,t,trial?{dynamic:trial.current,curve:panel.options().curve}:{...panel.options(),inverse:true})

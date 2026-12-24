@@ -70,7 +70,7 @@ export function createPullModel(id,source){
  }
  function resolve(p,t,o={}){
   const g=samplePose(p,t,o)
-  if(!g.event)return g
+  if(!g.event||o.motor)return g
   // Symmetric window on final constrained poses. The arms and bar are
   // prescribed external loads in this reduced trunk experiment.
   const dt=.08
@@ -95,6 +95,7 @@ export function createPullModel(id,source){
   const frame=captureFrame(rig,id,t)
   frame.stack=stack
   frame.bending=!!g.flex
+  if(opts.motor)frame.columnPose={flex:g.flex,event:g.event,pitch:g.pitch,pelvis:g.spine.pelvis}
   frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg:g.kg}
   frame.support=structuredClone(g.loads)
   frame.contact={...g.contact,body:g.contact.body.map(([mass,pos])=>[mass,pos.clone()])}

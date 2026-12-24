@@ -66,7 +66,7 @@ export function stanceReport(frame,chains,p,options){
  if(plateN>0)contacts.push({id:'plates',point:[bar.position[0],0,bar.position[2]],forceN:[0,plateN,0]})
  const {l,r}=frame.simulation.recruitment
  const load=l?.link?.load
- const hand=l?.pull?.hand??load?.hand??(l?.hasArm?(options.hand??0):undefined)
+ const hand=l?.pull?.hand??load?.hand??(l?.hasArm||options.motor&&frame.motionId==="squat"?(options.hand??0):undefined)
  const report={contacts,residual:equilibrium([...gravityLoads(body,bar),...contacts])}
  if(Number.isFinite(hand)&&Number.isFinite(p.grip)){
   const [x,y,z]=bar.position

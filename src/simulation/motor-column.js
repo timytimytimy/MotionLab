@@ -1,0 +1,89 @@
+import atlas from './column.json' with {type:'json'}
+import labels from './trunk-groups.json' with {type:'json'}
+import {sample,levels,stress,tissue} from './column.js'
+import {girdle} from './section-load.js'
+import {equilibrium} from './reactions.js'
+import {cavity,pressureTarget} from './spine.js'
+import {add,sub,cross,mul,dot,motor} from './motor.js'
+
+const rad=Math.PI/180
+const names=labels.slice(0,5).concat([['多裂肌','deep_spinal_muscles'],['肋间肌群',''],['颈胸深层肌群','']])
+// Transfer adjacent cut wrenches to the SAME point before interpolation.
+// A distributed transition, not seventeen independent motion measurements.
+function transfer(f,centres){
+ const d=f.simulation.inverse
+ const shoulder=mul(add(f.joints.upper_arm_l.world,f.joints.upper_arm_r.world),.5)
+ const loads=[...d.needs.filter(x=>/^(upper_arm|forearm|hand)_/.test(x.id)),...d.grip.contacts,
+  ...d.contacts.filter(x=>x.id.startsWith('back-')).map(x=>({...x,forceN:mul(x.forceN,-1)}))]
+ const net=equilibrium(loads.map(x=>({...x,point:sub(x.point,shoulder)})))
+ const [,down,back]=net.forceN
+ const moment=-net.momentNm[0]
+ const patches=girdle(centres.map(x=>[x[2],x[1]]),[shoulder[2],shoulder[1]],down,moment)
+ return (i,t,at)=>{
+  // Remove exactly the part included by the coarse shoulder cut,
+  // then add the equivalent distributed rib load. At L5 both cancel.
+  const {force,couple,share}=patches[i], fraction=Math.min(1,5-t)
+  const fy=force-fraction*down,fz=(share-fraction)*back
+  return {fy,fz,moment:couple-fraction*moment+(shoulder[2]-at[2])*fy-(shoulder[1]-at[1])*fz}
+ }
+}
+function slice(f,t,at){
+ const keys=['spine_01','spine_02','spine_03','spine_04','spine_05','neck_01']
+ const i=Math.min(4,Math.floor(t)),u=t-i
+ const pos=j=>f.joints[keys[j]].world
+
+ const get=j=>{
+  const r=f.simulation.inverse.rows[keys[j]]
+  return [...r.forceN,...add(r.momentNm,cross(sub(pos(j),at),r.forceN))]
+ }
+ const [fx,fy,fz,mx,my,mz]=add(mul(get(i),1-u),get(i+1),u)
+ return {fy,fz,moment:-mx,lateralN:fx,offAxisNm:[my,mz]}
+}
+
+export function trunk(f,o,prev,dt){
+ const g=f.columnPose??{pitch:f.stack?.chest??-Math.PI/2,pelvis:f.stack?.pelvis??-Math.PI/2}
+ const {pelvis,flex,event}=g
+ const air=f.motionId==='squat'&&o.coupling?cavity(o.coupling):pressureTarget(event?.pressure??o.pressure??(f.motionId==='bench'?6:12))
+ const get=sample({...g,spine:{pelvis}})
+ const L=flex?.lumbar??0,T=flex?.thoracic??0
+ const centres=levels.map((_,i)=>{
+  // The rendered links are not the OpenSim disc origins. Transport to
+  // each anatomical centre in the pelvis frame, including a supine pelvis.
+  const hip=mul(add(f.joints.thigh_l.world,f.joints.thigh_r.world),.5)
+  const z=get(6*i),y=get(6*i+1),c=Math.cos(pelvis),s=Math.sin(pelvis)
+  return add(hip,[0,c*y-s*z,c*z+s*y])
+ })
+ const shift=transfer(f,centres)
+ const rows=levels.map((name,i)=>{
+  const local=get(6*i+2),angle=pelvis+local
+  const t=4.8*(get(6*i+1)-get(1))/(get(97)-get(1))
+  const at=centres[i],cut=slice(f,t,at),parts=tissue(i,L,T)
+  const delta=shift(i,t,at)
+  for(const key of ['fy','fz','moment'])cut[key]+=delta[key]
+  const lift=air.pressure*10*Math.PI*Math.max(0,1-i/9)
+  const pressure=lift*.04251
+  const arms=[],ant=[],sup=[]
+  atlas.caps.forEach((_,j)=>{
+   const k=102+51*j+3*i,a=get(k+1),b=get(k+2)
+   arms.push(get(k));ant.push(Math.cos(local)*a-Math.sin(local)*b);sup.push(Math.sin(local)*a+Math.cos(local)*b)
+  })
+  return {name,angle,cut,parts,lift,pressure,arms,ant,sup,active:cut.moment-pressure-parts.passive}
+ })
+ const caps=mul(atlas.caps,2.5*o.power*(o.backLimit??100)/100)
+ const floor=atlas.caps.map((v,j)=>[2,3,4].includes(atlas.groups[j]) ? .2*v*air.active[0]/4800 : 0)
+ const arms=caps.map((_,j)=>rows.map(r=>r.arms[j]))
+ const solved=motor({caps,arms,region:'trunk',floor,cost:atlas.caps.map(c=>Math.sqrt(1000*c)),target:rows.map(r=>r.active)},prev,dt,o)
+ const {forces}=solved
+ const discs=rows.map(({cut,parts,name,angle,ant,sup,lift,pressure,arms},i)=>{
+  const compression=cut.fy*Math.cos(angle)+cut.fz*Math.sin(angle)+parts.tension-lift-dot(sup,forces)
+  const shear=cut.fy*Math.sin(angle)-cut.fz*Math.cos(angle)+dot(ant,forces)
+  return {name,...cut,compression,shear,passive:parts.passive,pressure,muscle:dot(arms,forces),
+   error:solved.error[i],stress:compression>0?stress(i,compression,parts.disc,(i<5?L/5:T/12)*rad):null}
+ })
+ const grouped=names.map(([label,id],i)=>{
+  const idx=atlas.groups.flatMap((g,j)=>g===i?[j]:[])
+  const max=a=>Math.max(...idx.map(j=>a[j]))
+  return {id,label,meshes:id?[id]:[],sum:idx.reduce((s,j)=>s+forces[j],0)/2,activation:max(solved.a),fatigue:max(solved.fatigue)}
+ })
+ return {discs,names:grouped,air:air.pressure,gas:air,extra:event?.extra??0,unmet:solved.unmet,state:solved.state}
+}

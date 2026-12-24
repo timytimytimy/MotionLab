@@ -1,3 +1,4 @@
+import {motorPanel} from '../../presentation/motor-panel.js'
 import {inversePanel} from '../../presentation/inverse-panel.js'
 import {loadPanel} from '../../presentation/load-path.js'
 import {compensationPanel} from '../../presentation/compensation.js'
@@ -34,6 +35,7 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
   const analysis=makeAnalysis(model,vis,base,draw,jump)
   const loadsPanel=loadPanel($('#muscleCompare'))
  const inverseRead=inversePanel($('#muscleCompare'))
+ const motor=motorPanel({$,motion,model,signal,pause,draw,jump})
   const heat=makeHeat({$,draw,pause,paint,analysis,jump,reader:source.read})
   const direct=directEdit({signal,$,motion,model,scene,vis,pause,draw})
   const comparison=makeComparison({$,layers,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,
@@ -142,6 +144,11 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
         startKey=key
       }
     }
+    const replay=motor.read(p,t,{massKg:analysis.kg,power:ratioForStrength(heat.settings().strength)})
+    if(replay){
+      inverseRead(replay);scene.update(replay,{...vis,elbow:false,joint:null},elbows)
+      return replay
+    }
     const pose = model.solve(p,t,{inverse:true,massKg:analysis.kg,...heat.settings(),side:vis.arm,muscles:mode!=='bones'})
     inverseRead(pose);loadsPanel(pose)
     const support=pose.simulation.support
@@ -244,7 +251,7 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
     sync,render,resize:scene.resize,dispose:scene.dispose,
     onSide(side){if(side!=='both')vis.arm=side},
     ready:comparison.ready,
-    reset(){layers.reset();comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;priorMode=null;mode='muscles';chooseCamera('iso')},
+    reset(){motor.clear();layers.reset();comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;priorMode=null;mode='muscles';chooseCamera('iso')},
     extras(){
       const {strength,...options}=heat.settings()
       return {massKg:analysis.kg,strengthRatio:ratioForStrength(strength),...options}

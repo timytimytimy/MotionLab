@@ -21,7 +21,7 @@ export function connectInverse(bytes){
 // Correct the vertical and tangential grip resultants together. A line of
 // point contacts cannot transmit torque around its axis. Return that couple
 // explicitly rather than silently discarding the unmatched component.
-function grips(support,p,bar,need,plate){
+function grips(support,p,bar,need,plate,frame){
  const contacts=support.onBar?.map(c=>({...c,forceN:c.forceN.slice()}))??
   sides.map((s,i)=>({id:'hand-'+s,point:sum(bar.position,[(i?-1:1)*p.grip/200,0,0]),forceN:zero}))
  const hands=contacts.filter(c=>c.id.startsWith('hand-'))
@@ -35,6 +35,24 @@ function grips(support,p,bar,need,plate){
  const correction=cross(u,residual().momentNm).map(v=>v/Math.hypot(...u)**2)
  hands[0].forceN=sum(hands[0].forceN,correction)
  hands[1].forceN=sum(hands[1].forceN,correction,-1)
+ // A pair of equal and opposite axial grip forces does not alter the
+ // bar wrench. Minimize the squared shoulder, elbow and wrist moments of the
+ // hand forces, with a regularizer on the axial force. This split is
+ // a modelling assumption, never inferred from the vertical GRF.
+ if(frame&&!p.effort?.spread&&Math.abs(u[1])+Math.abs(u[2])<1e-7){
+  let slope=0,curvature=.25**2
+  for(const [i,h] of hands.entries())for(const k of ['upper_arm','forearm','hand']){
+   const r=sum(h.point,frame.joints[k+'_'+h.id.at(-1)].world,-1)
+   const m=cross(r,h.forceN),a=cross(r,[i?-1:1,0,0])
+   const weight=k==='hand'?16:1
+   slope+=weight*a.reduce((s,v,j)=>s+v*m[j],0)
+   curvature+=weight*a.reduce((s,v)=>s+v*v,0)
+  }
+  const limit=.25*Math.min(...hands.map(h=>Math.abs(h.forceN[1])))
+  const axial=Math.max(-limit,Math.min(limit,-slope/curvature))
+  hands[0].forceN[0]+=axial
+  hands[1].forceN[0]-=axial
+ }
  const torque=neg(residual().momentNm).map(v=>v/2)
  for(const h of hands)h.coupleNm=torque
  return {contacts,residual:residual()}
@@ -76,7 +94,7 @@ function supportSolve(f,support,target){
  return {contacts}
 }
 
-export function inverse(f,p,prev,next,dt){
+export function inverse(f,p,prev,next,dt,axial=false){
  const support=f.simulation.support
  if(!support?.contacts||!f.joints.neck_01)return {error:'缺少全身支撑数据'}
  const parts=segments(f,p)
@@ -95,9 +113,15 @@ export function inverse(f,p,prev,next,dt){
    plate.forceN[1]=Math.max(0,Math.min(plate.forceN[1],maxPlate))
   }
  }
- const grip=grips(support,p,bar,needs.at(-1),plate)
+ const grip=grips(support,p,bar,needs.at(-1),plate,axial?f:null)
  const aggregate=equilibrium([...needs,opposite(plate)])
- const feet=supportSolve(f,support,aggregate)
+ // Supine replay assumes the head rests on the pad. Subtract its
+ // vertical support once, keeping the head in the neck cut and closure.
+ const head=needs.find(c=>c.id==='neck_01')
+ const pad=axial&&f.motionId==='bench'?{id:'head',point:[head.point[0],-.001,head.point[2]],
+  forceN:[0,Math.max(0,head.forceN[1]),0]}:null
+ const feet=supportSolve(f,support,pad?equilibrium([...needs,opposite(plate),opposite(pad)]):aggregate)
+ if(pad)feet.contacts?.push(pad)
  const result={engine:'Newton–Euler WASM',dt,needs,aggregate,plate,grip,contacts:feet.contacts}
  if(feet.error)return {...result,error:feet.error}
  const residual=equilibrium([...Object.values(loads),plate,...feet.contacts])
@@ -133,12 +157,14 @@ export function inverse(f,p,prev,next,dt){
   }
   arms.push(...arm);legs.push(...leg)
  }
- const trunk=[loads.neck_01]
+ const trunk=[loads.neck_01,...(pad?[pad]:[])]
  cut('neck_01',trunk)
  trunk.push(...arms,...grip.contacts.filter(c=>c.id==='back').map(opposite))
  for(let j=5;j>0;j--){
   const k='spine_0'+j
-  if(j===4)trunk.push(...feet.contacts.filter(c=>c.id.startsWith('back-')))
+  // The bench back support acts under the shoulder, on the same side
+  // of the upper thoracic cut as the arm loads.
+  if(j===5)trunk.push(...feet.contacts.filter(c=>c.id.startsWith('back-')))
   trunk.push(loads[k])
   cut(k,trunk)
  }
