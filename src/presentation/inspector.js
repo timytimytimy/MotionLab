@@ -170,7 +170,7 @@ export function drawRow(row,a,b,unit,selected,suppress=false){
 export function mountMuscles($,regions,describe,select){
   const host=$('#muscleRows'),more=$('#allMuscles'),rows={},sections=[]
   comparisonHeader(host)
-  for(const {label,keys,preview=keys.length,note} of regions){
+  for(const {label,keys,preview=keys.length,note,expanded=false} of regions){
     const header=document.createElement('button')
     header.className='regionHeading'
     header.disabled=keys.length<=preview
@@ -183,7 +183,7 @@ export function mountMuscles($,regions,describe,select){
       const {title,child}=describe(key)
       return rows[key]=comparisonRow(host,key,title,select,child)
     })
-    const section={header,hint,items,preview,note,expanded:false}
+    const section={header,hint,items,preview,note,expanded,initial:expanded}
     sections.push(section)
     header.onclick=()=>{section.expanded=!section.expanded;sync()}
   }
@@ -193,7 +193,7 @@ export function mountMuscles($,regions,describe,select){
     for(const s of sections){
       const size=s.items.length
       if(size>s.preview)s.header.setAttribute('aria-expanded',String(s.expanded))
-      s.hint.textContent=s.note??(s.expanded?'收起':s.preview+' / '+size)
+      s.hint.textContent=s.note??(s.expanded?'收起':s.preview?s.preview+' / '+size:size+' 项')
       s.items.forEach((row,i)=>{row.hidden=!s.expanded&&i>=s.preview})
     }
     more.hidden=!expandable.length
@@ -203,7 +203,7 @@ export function mountMuscles($,regions,describe,select){
   function expand(on){for(const s of expandable)s.expanded=on;sync()}
   more.onclick=()=>expand(!full())
   sync()
-  return {rows,expand,reveal(key){
+  return {rows,expand,reset(){for(const s of sections)s.expanded=s.initial;sync()},reveal(key){
     const s=sections.find(s=>s.items.includes(rows[key]))
     if(s&&rows[key].hidden){s.expanded=true;sync()}
   }}

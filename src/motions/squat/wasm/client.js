@@ -64,7 +64,7 @@ export function localUpper(){
   }
   return {source:ready?'正在求解':'正在加载 OpenSim',pending:true}
  }
- return {read,queryState,connect,get revision(){return revision},dispose(){
+ return {read,queryState,connect,get canCouple(){return !!solve},get revision(){return revision},dispose(){
   refresh=null;clearTimeout(timer);worker?.terminate();pending.clear();cache.clear()
  }}
 }

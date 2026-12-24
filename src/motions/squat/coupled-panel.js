@@ -16,9 +16,9 @@ const fmt=(x,n=1)=>Number.isFinite(x)?x.toFixed(n):'—'
 export function mountCoupling(host,model,motion,onchange){
  const area=document.createElement('section')
  area.innerHTML=`<label class="row"><input type="checkbox" id="coupleSquat"> 联合求解 · 杠背接触与主动腹压</label>
- <div hidden><details open><summary>接触与腹部驱动</summary>
+ <div hidden><div class="supportRead"></div><details><summary>接触与腹部驱动</summary>
  ${fields.map(([k,label,v,min,max,step])=>`<label style="display:grid;grid-template-columns:1.6fr 1fr 4em;align-items:center">${label}<input type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-var="${k}"><output style="text-align:right"></output></label>`).join('')}
- <div class="supportRead"></div><small>负值为下拉。左右对称，肩胛载荷比例为背部总载荷中传至双侧肩胛的假设份额。预设基准仍为手动 12 kPa。</small></details>
+ <small>负值为下拉。左右对称，肩胛载荷比例为背部总载荷中传至双侧肩胛的假设份额。预设基准采用默认联合参数。</small></details>
  <details class="linkedTrial"><summary>底部联合扰动 · 实时计算</summary>
  <div>当前杠位的标准底部 · 独立于主时间轴</div>
  <div class="row"><select aria-label="联合实验背肌降幅"><option value=".2">背肌降 20%</option><option value=".1">背肌降 10%</option><option value="0">持续预紧</option></select><span class="grow"></span><output></output></div>
@@ -39,7 +39,7 @@ export function mountCoupling(host,model,motion,onchange){
  for(const e of vars)e.oninput=()=>{e.nextElementSibling.value=e.value;clearTimeout(timer);timer=setTimeout(read,110)}
  function restore(c){
   clearTimeout(timer);config=c;toggle.checked=!!c;body.hidden= !c
-  for(const el of host.querySelectorAll('#abP,#handF'))el.disabled=!!c
+  for(const el of host.querySelectorAll('#abP,#handF'))el.hidden=el.disabled=!!c
   if(c)for(const v of vars){v.value=c[v.dataset.var];v.nextElementSibling.value=v.value}
  }
  function plot(){

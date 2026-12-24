@@ -49,3 +49,14 @@ test('paired chain is stationary without a perturbation or drive loss',()=>{
  const r=advance({...config,loss:.2},base)[40]
  assert.ok(r.lumbar>0&&r.thoracic>0&&r.scapula>0&&r.barMm>0)
 })
+
+test('深蹲默认联合参数和肌群顺序，保留手动导入',()=>{
+ const {defaultCoupling,inspector:{regions}}=motion.display
+ assert.deepEqual(defaultCoupling,validateCoupling({}))
+ assert.deepEqual(regions.filter(r=>r.expanded).map(r=>r.keys[0]),['glute','quad','erector_spinae'])
+ assert.ok(regions.slice(3).every(r=>!r.expanded&&r.preview===0))
+ const manual={pressure:6,hand:5}
+ const restored=decode(motion,encode(motion,motion.makePreset('high'),.5,{recruitment:manual})).extra
+ assert.equal(restored.coupling,undefined)
+ assert.equal(restored.pressure,6)
+})

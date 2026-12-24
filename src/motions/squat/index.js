@@ -43,6 +43,9 @@ function validate({parameters:p}){
  }
  return result
 }
+const [hip,thigh,calf]=lowerBodyDisplay('',{}).inspector.regions
+const [trunk,...shoulders]=regions
+const squatRegions=[hip,thigh,trunk,calf,...shoulders].map((r,i)=>({...r,preview:0,expanded:i<3}))
 export default defineMotion({
   navigation:{icon:'squat',order:2},
  apiVersion:1,readExtra,id:'squat',name:'杠铃深蹲',version:'motionlab.squat/1',duration,start:.5,
@@ -51,7 +54,7 @@ export default defineMotion({
      hip:{name:'髋部',keys:['depth','shift']},knee:{name:'膝部',keys:['shin']},
      ankle:{name:'脚位',keys:['stance','toe']},bar:{name:'杠铃',single:true,hidden:v=>!v.bar,keys:['balance','grip']}
    }),
-   mountCoupling,perturb,upper,muscles:[...lowerBodyDisplay('',{}).muscles,...upper],inspector:{regions:[...regions,...lowerBodyDisplay('',{}).inspector.regions.slice(0,3)]},
+   mountCoupling,defaultCoupling:validateCoupling({}),perturb,upper,muscles:[...lowerBodyDisplay('',{}).muscles,...upper],inspector:{regions:squatRegions},
    quick:['depth','shin','stance','toe','shift','balance','rack','grip'].map(key=>({key}))},
  fields,initial:'high',menu:[{ids:Object.keys(presets)}],presets,
  makePreset(key,custom){

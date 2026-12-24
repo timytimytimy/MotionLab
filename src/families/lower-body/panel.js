@@ -14,7 +14,9 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  const upper=motion.display.upper??[],groups=[...legs,...upper],bundles=[...legNames,...upper.map(g=>g.names)]
  const allMuscles=new Set(groups.flatMap(g=>g.meshes))
  const readExtra=upper.length?motion.readExtra:readLegs
- let settings=readExtra({}),chosen=0,solo=false
+ const initial=()=>model.local?.canCouple&&motion.display.defaultCoupling?
+  {...readExtra({}),coupling:motion.display.defaultCoupling}:readExtra({})
+ let settings=initial(),chosen=0,solo=false
  const anatomy=mountLayers(ctx,$('#layers'),$('#layerPanel'),()=>{paint();draw()})
  const inspector=mountInspector(ctx,anatomy,{extra:()=>settings,onLayout(on){
    const balance=$('#balanceBlock')
@@ -58,7 +60,6 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  const list=mountMuscles($,regions,
    id=>({title:id==='multifidus'?'多裂肌':byId.get(id).label}),id=>select(byId.get(id)))
  if(upper.length){
-  list.expand(true)
   list.rows.multifidus.disabled=true
  }
  function choose(index){
@@ -82,7 +83,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  function baseline(p){
   const ref=inspector.baseline
   if(ref.id==='snapshot')return {p:ref.p,options:{...ref.extra,power:settings.power}}
-  if(upper.length&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,pressure:12,hand:0,coupling:undefined,limit:100}}
+  if(upper.length&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,pressure:12,hand:0,coupling:settings.coupling?motion.display.defaultCoupling:undefined,limit:100}}
   return {p:ref.id==='unlimited'?p:ref.p,options:{...settings,limit:100}}
  }
  function layers(view,mode){
@@ -120,7 +121,9 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
     a.upperError==='capacity'?'躯干力量不足':
     a.hasArm?(a.link?'对称接触平衡':'左右对称'):
     a.upperError||settings.hand===24.525?'肩臂无可行解':'肩臂超出握距或姿态范围'
-   $('#trunkNote').textContent=[a.upperSource||'当前姿态无解',status,'预设基准 12 kPa / 稳杠'].join(' · ')
+   const basis=inspector.baseline.id==='snapshot'?'已保存基准':inspector.baseline.id==='unlimited'?'同姿态基准':
+    settings.coupling?'基准采用默认联合参数':'基准 12 kPa / 稳杠'
+   $('#trunkNote').textContent=[a.upperSource||'当前姿态无解',status,basis].join(' · ')
   }
   if(coupled)coupled.render(p,a)
   const affected=[...new Set([...a.limited,...b.limited])].map(k=>axes[k])
@@ -175,7 +178,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   options:()=>settings,extras:()=>({recruitment:{...settings}}),
   unSolo(){solo=false},
   reset(){
-   anatomy.reset();inspector.reset();restore(readExtra({}));chosen=0;solo=false;list.expand(!!upper.length)
+   anatomy.reset();inspector.reset();restore(initial());chosen=0;solo=false;list.reset()
    details.hidden=true;$('#effortLab').open=false
   }}
 }
