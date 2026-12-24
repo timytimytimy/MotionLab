@@ -9,12 +9,21 @@ export function add(group, geo, mat, x, y, z) {
 export function standard(c, metalness = 0.18, roughness = 0.52) {
   return new T.MeshStandardMaterial({ color: c, metalness, roughness })
 }
-export function buildBar(bar,map) {
+export function gymMaterials(){
   const dark = standard(0x323943),
     metal = standard(0x98a3af, 0.54, 0.33),
     rubber = standard(0x191d24, 0.07),
     edge = standard(0x474e57),
-    orange = standard(0xff681d),
+    orange = standard(0xff681d)
+  return {dark,metal,rubber,edge,orange}
+}
+// Hide only the plates and sleeves that obstruct the side view.
+export function orientBar(bar,yaw,pitch){
+  const profile=Math.abs(Math.cos(yaw*Math.PI/180))<.035&&Math.abs(pitch)<2
+  for(const part of bar.children)part.visible=!profile||Math.abs(part.position.x)<.61
+}
+export function buildBar(bar,map) {
+  const {dark,metal,rubber,edge,orange}=gymMaterials(),
     steel = standard(0xe1e6ed, 0.58, 0.25)
   const cylinder = (r, w, x, m) => {
     const obj = add(bar, new T.CylinderGeometry(r, r, w, 64), m, x, 0, 0)

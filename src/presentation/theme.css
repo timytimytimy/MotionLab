@@ -1,0 +1,26 @@
+/* Shared UI tokens complement the computed tissue and joint scales. */
+:root{
+ --up:#ff7176;--down:#65b6ff;--guide:#58e7da;--guide-tip:#c6f4f1;
+ --guide-accent:#ff974f;--guide-light:#fafafa;--white:#fff;
+ --ink-dark:#101216;--shadow:#000;--soft-shadow:#0004;--popup-shadow:#0006;
+ --sheet:#1e2127;--inset:#15171d;--control:#24272e;--track:#292e36;
+ --divider:#383b43;--stroke:#464b54;--strong-stroke:#535963;
+ --dim:#737b87;--secondary:#adb3bf;--caption:#c3c9d4;--label:#e1e5ec;
+ --glass:#171b21eb;--glass-dim:#171a20c9;--glass-dark:#101216e6;--glass-panel:#202329fa;
+ --glow:#ffffff30;--hairline:#ffffff1a;--veil:#ffffff0d;--plot-fill:#ffffff09;
+ --selected:#482f23;--selected-end:#342820;--selected-border:#754832;
+ --warm:var(--joint-0);--warm-light:#ffad7a;--warm-label:#ffc395;--warm-edge:#df783b;
+ --cool:#65d7cb;--cool-label:#8edccc;--alert:#ff523d;
+}
+[data-anatomy-layers] label{display:flex;align-items:center;justify-content:space-between;gap:7px;min-height:32px;cursor:pointer}
+[data-anatomy-layers] [hidden],.motionNotes[hidden],.motionNotes [hidden]{display:none!important}
+[data-anatomy-layers] #bridges{font-size:13px;max-width:115px;height:30px;padding-left:9px}
+.motionNotes .up{color:var(--up)}
+.motionNotes .down{color:var(--down)}
+.motionNotes{position:absolute;inset:0;pointer-events:none}
+.motionNotes :is(i,span){position:absolute;left:0;top:0}
+.motionNotes i{height:1px;background:var(--text);box-shadow:0 0 2px var(--inset);transform-origin:left}
+.motionNotes i:before{content:'';position:absolute;left:-4px;top:-4px;background:var(--white);box-shadow:0 0 0 3px var(--glow),0 1px 6px var(--ink);border-radius:50%;width:8px;height:8px}
+.motionNotes span{background:var(--glass-dark);box-shadow:0 5px 16px var(--soft-shadow);padding:5px 10px;white-space:nowrap;border-radius:7px;border:1px solid var(--muted);color:var(--white);font-size:14px;font-weight:550}
+.motionNotes b{margin-left:6px}
+@media(max-width:540px){.motionNotes span{font-size:12px;padding:4px 6px}}

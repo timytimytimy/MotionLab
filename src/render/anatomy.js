@@ -7,7 +7,7 @@ import {fiberUV, fiberSurface} from './fibers.js'
 import { canvasRenderer } from './canvas.js'
 import * as T from 'three'
 import meta from '../../assets/human-muscle-rig.json' with { type: 'json' }
-const muscleBase=0xd47b65, neutral=0xa4a7af
+import {muscleBase,neutral,roles} from './palette.js'
 const color = (x) => new T.Color(x)
 function applyFibers(geo, material, cells) {
   const {position,palette}=geo.attributes
@@ -215,7 +215,7 @@ export function anatomy(scene, asset, rig, {
         const tint = bone
           ? heat && targeted ? '#808894' : (boneTint(base,mode) ?? '#efe7d9')
           : active
-            ? categories[group].color
+            ? roles[categories[group].role]??categories[group].color
             : shell
               ? '#b8bbc1'
               : muscle
@@ -223,7 +223,7 @@ export function anatomy(scene, asset, rig, {
                 : '#e3d8cc'
         // Fixed ivory, independent of active tension and comparison colours.
         const selected = name === 'connective' && heat ? '#f4eee6' : muscle && heat
-          ? ((targeted ? study.includes(base) : !visible || visible.has(base)) ? '#a4a7af' : null)
+          ? ((targeted ? study.includes(base) : !visible || visible.has(base)) ? neutral : null)
           : muscle && targeted ? studyColor(study, base) : tint
         table[i] = selected ? color(selected) : null
         if (muscle && selected && (heat || targeted || active)) {

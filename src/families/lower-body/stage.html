@@ -14,19 +14,16 @@
  <button class="float" id="gear">杠铃</button>
 </div>
 <div id="legLayerBox" hidden>
- <div data-surface></div>
- <label>显示肌腱<input type="checkbox" id="legTendons" checked></label>
- <label>原生结缔组织<input type="checkbox" id="legConnective" checked></label>
- <label>头部覆盖<input type="checkbox" id="legHead" checked></label>
+ <div data-anatomy-layers></div>
 </div>
 <div id="sqLegend"><span>主动张力</span><i></i><span>低 → 高</span></div>
 <div id="sqAnalysis" hidden>
  <svg width="100%" height="100%" aria-hidden="true">
-  <path id="legAxis" stroke="#88e3db" stroke-width="2" fill="none" opacity=".8"/>
-  <path id="legLabels" stroke="#c0cbd9" stroke-width="1" fill="none"/>
-  <path id="legLever" stroke="#ff864b" stroke-width="3" fill="none"/>
-  <g stroke="#19212d" stroke-width="1.5"><circle id="sq-dot-hip" r="5"/><circle id="sq-dot-knee" r="5"/><circle id="sq-dot-ankle" r="5"/></g>
+  <path id="legAxis" stroke="var(--cool-label)" stroke-width="2" fill="none" opacity=".8"/>
+  <path id="legLabels" stroke="var(--caption)" stroke-width="1" fill="none"/>
+  <path id="legLever" stroke="var(--guide-accent)" stroke-width="3" fill="none"/>
+  <g stroke="var(--plate)" stroke-width="1.5"><circle id="sq-dot-hip" r="5"/><circle id="sq-dot-knee" r="5"/><circle id="sq-dot-ankle" r="5"/></g>
  </svg>
  <button id="sq-hip"></button><button id="sq-knee"></button><button id="sq-ankle"></button>
 </div>
-<div id="legPin" hidden><svg width="100%" height="100%"><path stroke="#e1e6e9" stroke-width="1.25" fill="none"/><circle r="3" fill="#ff9052" stroke="#fff"/></svg><span></span></div>
+<div id="legPin" aria-hidden="true" hidden></div>

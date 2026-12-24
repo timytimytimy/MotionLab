@@ -1,3 +1,6 @@
+import {zoomStep} from '../../render/view.js'
+import {mountLayers} from '../../presentation/layers.js'
+import {boneTints} from '../../render/palette.js'
 import {benchSource} from './clip-source.js'
 import {jointData} from './joint-atlas.js'
 import { makeComparison } from './compare-panel.js'
@@ -17,10 +20,7 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
   $('#localGuide').hidden=!globalThis.motionLabSolvers?.bench
   const vis=Object.fromEntries(motion.display.objects.map(o=>[o.id,!!o.visible]))
   const groups=new Set([0,1,2])
-  const headCover=$('#headCover')
-  const bridges=$('#bridges')
-  const tendons=$('#tendons')
-  const connective=$('#connective')
+  const layers=mountLayers({$,signal},$('#layers'),$('#layerPanel'),()=>{paint();draw()})
   let mode='muscles', cam='iso', study=null, previous=null
   const source=benchSource({draw,signal,playing})
   const model=motion.createModel(body,source)
@@ -29,7 +29,7 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
   const analysis=makeAnalysis(model,vis,base,draw,jump)
   const heat=makeHeat({$,draw,pause,paint,analysis,jump,reader:source.read})
   const direct=directEdit({signal,$,motion,model,scene,vis,pause,draw})
-  const comparison=makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,
+  const comparison=makeComparison({$,layers,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,
     choose(key){
       if(mode==='bones')mode='muscles'
       heat.select(key)
@@ -70,20 +70,9 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
       box.checked=groups.has(i)
       box.disabled=mode==='focus'&&!study&&!only&&groups.size===1&&box.checked
     })
-    $('#tendonOptions').hidden=!muscular
-    $('#linkOptions').hidden=!muscular||!tendons.checked
-    $('#connectiveOptions').hidden=mode!=='muscles'||vis.isolate
-    const linkState=scene.layers(muscular?'tension':'bones',[...groups],muscular?only:null,heat.surface(),visible,
-      {head:headCover.checked,connective:connective.checked,tendons:tendons.checked,bridges:bridges.value})
-    $('#atlasOptions').hidden=!muscular||!!linkState?.only
-    if(linkState){
-      $('#linkOptions').hidden=!linkState.available
-      if(!linkState.available)bridges.value='on'
-      $('#linkHint').hidden=!linkState.only
-      if(linkState.only)$('#connectiveOptions').hidden=true
-    }
+    layers.apply(scene,{mode,groups:[...groups],study:muscular?only:null,targets:heat.targets(),solo:vis.isolate,visible})
     $('#legend').hidden=muscular
-    $('#legend').innerHTML='<span><i style="--dot:#29cec1"></i>锁骨</span><span><i style="--dot:#ff762d"></i>肩胛骨</span>'
+    $('#legend').innerHTML=`<span><i style="--dot:${boneTints.clavicle}"></i>锁骨</span><span><i style="--dot:${boneTints.scapula}"></i>肩胛骨</span>`
     if(cam==='girdle')$('#legend').insertAdjacentHTML('beforeend','<span id="acTravel"></span>')
     active('[data-mode]', (b) => b.dataset.mode === mode)
     active('[data-study]', (b) => mode==='focus' && b.dataset.study===study)
@@ -186,12 +175,6 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
       draw()
     }
   }
-  headCover.onchange = bridges.onchange = tendons.onchange = connective.onchange = () => { paint(); draw() }
-  $('#layers').onclick = () =>
-    ($('#layerPanel').hidden = !$('#layerPanel').hidden)
-  document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('#layerPanel,#layers')) $('#layerPanel').hidden = true
-  },{signal})
   function chooseCamera(id) {
     if(id==='girdle'){
       if(cam!=='girdle')priorMode=mode
@@ -219,8 +202,8 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
   }
   for (const el of all('[data-cam]'))
     el.onclick = () => chooseCamera(el.dataset.cam)
-  $('#plus').onclick = () => scene.zoom(0.82)
-  $('#minus').onclick = () => scene.zoom(1 / 0.82)
+  $('#plus').onclick = () => scene.zoom(zoomStep)
+  $('#minus').onclick = () => scene.zoom(1 / zoomStep)
   $('#fit').onclick = () => {
     scene.setView(cam)
     active('[data-cam]', (b) => b.dataset.cam === cam)
@@ -231,7 +214,7 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
     sync,render,resize:scene.resize,dispose:scene.dispose,
     onSide(side){if(side!=='both')vis.arm=side},
     ready:comparison.ready,
-    reset(){headCover.checked=headCover.defaultChecked;bridges.value="on";tendons.checked=tendons.defaultChecked;connective.checked=connective.defaultChecked;comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;priorMode=null;mode='muscles';chooseCamera('iso')},
+    reset(){layers.reset();comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;priorMode=null;mode='muscles';chooseCamera('iso')},
     extras(){
       const {strength,...options}=heat.settings()
       return {massKg:analysis.kg,strengthRatio:ratioForStrength(strength),...options}

@@ -1,8 +1,8 @@
+import {jointColor} from '../../render/palette.js'
 import {
   sampleCycle,
   moments,
   handForce,
-  colors,
   joints,
   jointNames,
   defaultMassKg as kg,
@@ -22,7 +22,7 @@ export function makeAnalysis(model, vis, base, draw, jump) {
     chart = $('#chart')
   const elements = {}
   for (const k of joints) {
-    const color = colors[k],
+    const color = jointColor(joints,k),
       name = jointNames[k]
     $('#moments').insertAdjacentHTML(
       'beforeend',

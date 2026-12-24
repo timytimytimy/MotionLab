@@ -3,7 +3,6 @@ import {verticalMomentArm,verticalForce,samplePeaks} from '../../biomechanics/lo
 import {handLoad} from './effort.js'
 export const joints = ['S', 'E', 'W']
 export const jointNames = { S: '肩', E: '肘', W: '腕' }
-export const colors = { S: '#ff894e', E: '#57d4c5', W: '#9caaff' }
 export const defaultMassKg = 100
 export function readMass(kg = defaultMassKg) {
   if (

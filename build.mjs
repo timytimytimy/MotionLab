@@ -1,3 +1,4 @@
+import {paletteCSS} from './src/render/palette.js'
 import {build} from 'esbuild'
 import {createHash} from 'node:crypto'
 import {readFileSync,writeFileSync,existsSync,readdirSync,mkdirSync,rmSync} from 'node:fs'
@@ -74,7 +75,7 @@ const bundle=await build({
   minify:true,write:false,format:'iife',target:'es2020',charset:'utf8',legalComments:'none'
 })
 const script=bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
-const index=head.replace('{{name}}',()=>escape(home.m.name)).replace('/*STYLE*/',()=>read('src/style.css'))+
+const index=head.replace('{{name}}',()=>escape(home.m.name)).replace('/*STYLE*/',()=>paletteCSS()+read('src/style.css')+read('src/presentation/theme.css'))+
   '<body><script>'+script.replace(/[ \t]+$/gm,'')+'</script></body></html>'
 const outputs=new Map([['index.html',index]])
 // Preserve previous filenames as small offline links, keeping the model in index.html once.

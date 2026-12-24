@@ -1,18 +1,17 @@
 import {ratios,ratioForStrength,strengthForRatio} from './capacity.js'
 import {comparable,targets as muscleTargets} from './comparison.js'
-import {mountSurface} from '../../presentation/surface.js'
 import {regions,cellRegion,maxima,maxExtension,sample,bundleNames} from './tension.js'
 
-import {heatTint} from '../../render/palette.js'
+import {heatTint,forceTint,forceLevel} from '../../render/palette.js'
 export {heatTint}
 export function colorsFor(result){
   const colors={}
   if(!result.ratios)return colors
   for(const [base,id] of Object.entries(cellRegion))
-    colors[base]=heatTint(Math.sqrt(result.ratios[id]))
+    colors[base]=forceTint(result.ratios[id])
   // There are no independent medial/lateral bundle forces in this model.
   // Display the shared residual EXTENSION torque, never the flexion magnitude.
-  const tint=heatTint(Math.sqrt(result.extensionNm/maxExtension))
+  const tint=forceTint(result.extensionNm/maxExtension)
   colors.triceps_medial=colors.triceps_lateral=tint
   return colors
 }
@@ -35,8 +34,6 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
   setPower(1)
   let solo=false,latest=null
   const targets=()=>region.value==='group'?triMeshes:muscleTargets(region.value)
-  const surfaceUI=mountSurface($('[data-surface]'),()=>{paint();draw()})
-  let surface=null
   const rows=regions.map(([label,ids],i)=>{
     region.add(new Option(label,String(i)))
     const row=document.createElement('div')
@@ -106,7 +103,7 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
       region.value=key
       paint()
     },
-    defaults,surface:()=>surface,targets,
+    defaults,targets,
     endSolo(){solo=false},
     selectMesh(base){region.value=String(cellRegion[base])},
     resetStrength(){setPower(1)},
@@ -120,7 +117,6 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
       $('#heatPanel').hidden=!enabled
       $('#heatOnly').textContent=solo?'返回':'单看'
       $('#heatOnly').setAttribute('aria-pressed',String(solo))
-      surface=surfaceUI(targets(),enabled&&!solo)
       $('#triLegend').hidden=solo
       return solo?targets():null
     },
@@ -144,7 +140,7 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
             '较同帧后缩 10°  '+(Math.abs(delta)<.005?'持平':(delta>0?'↑ +':'↓ −')+fmt(Math.abs(delta)))
           ratio=result.ratios[2]
         }
-        $('#heatTrack i').style.width=(Math.sqrt(ratio)*100)+'%'
+        $('#heatTrack i').style.width=(forceLevel(ratio)*100)+'%'
       }
       const source=$('#heatSource')
       source.classList.toggle('empty',!!result.error)

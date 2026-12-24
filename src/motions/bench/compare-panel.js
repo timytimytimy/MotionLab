@@ -1,16 +1,17 @@
+import {mountAnnotations} from '../../presentation/annotations.js'
 import {effortPanel} from './effort-panel.js'
 import {supportsTension} from './tension.js'
 import {quickFields} from '../../core/descriptors.js'
 import {comparable,sourceLabel,mainKeys,extraKeys,jointKeys,label,unit,value,difference,differenceColors,estimate,targets} from './comparison.js'
 import {makeChart} from './compare-chart.js'
 
-export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,choose}){
+export function makeComparison({$,layers,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,choose}){
   const panel=$('#loadsPanel'),graph=$('#compareGraph'),plot=makeChart($,jump)
   const ref=$('#refPose'),range=$('#scapRange'),delta=$('#deltaToggle'),toggle=$('#foldPanel')
   const rows={},header='<div class="cmpHeader"><span>部位</span><span>基准</span><span>当前</span><span>变化</span></div>'
   const region=$('#heatRegion'),actions=$('#heatActions'),arm=$('#armChoice'),load=$('#fixedLoad')
   const quick=$('#quickPreset'),bar=$('header'),tools=$('#deltaTools')
-  const notes=$('#annotations'),axis=$('#quickAxis')
+  const notes=$('#annotations'),annotate=mountAnnotations(notes),axis=$('#quickAxis')
   const syncEffort=effortPanel($,edit,vis,draw)
   const axes=quickFields(motion)
   for(const field of axes)axis.add(new Option(field.label,field.key))
@@ -68,14 +69,9 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     }
     updateDelta()
   }
-  const atlas=$('#atlasColor')
-  atlas.onchange=()=>{
-    diff=false
-    updateDelta()
-    draw()
-  }
+  layers.onAtlasChange(()=>{diff=false;updateDelta()})
   function updateDelta(){
-    if(diff)atlas.checked=false
+    if(diff)layers.clearAtlas()
     delta.setAttribute('aria-pressed',String(diff))
     $('#deltaKey').hidden=!diff
   }
@@ -151,7 +147,7 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     ref.value=motion.initial
     reference=base
     selected=vis.joint=null
-    atlas.checked=false
+    layers.clearAtlas()
     diff=false
     updateDelta()
   }
@@ -180,9 +176,9 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     marks=[]
     notes.hidden=true
     if(result){
-      pose.muscleView=atlas.checked?'atlas':open&&diff?'difference':result.error?'missing':'heat'
-      if(atlas.checked||open&&diff)$('#heatScale').hidden=true
-      if(atlas.checked)$('#heatSource').textContent='解剖原色 · '+$('#heatSource').textContent
+      pose.muscleView=layers.colorMode(open&&diff,result.error)
+      if(layers.atlas||open&&diff)$('#heatScale').hidden=true
+      if(layers.atlas)$('#heatSource').textContent='解剖原色 · '+$('#heatSource').textContent
     }
     if(!open)return
     syncEffort(p,analysis.kg)
@@ -192,7 +188,7 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     const now={heat:result||{},torque:pose.moments[vis.arm]}
     const baseline=estimate(reference,pose.t,opts)
     const muscles=!!result
-    $('#atlasKey').hidden=!atlas.checked
+    $('#atlasKey').hidden=!layers.atlas
     $('#muscleKey').hidden=pose.muscleView!=='heat'||!muscles
     $('#muscleCompare').hidden=tools.hidden=!muscles
     if(previous!==region.value){

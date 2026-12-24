@@ -5,6 +5,7 @@ const metrics=[['knee','膝外力矩'],['hip','髋外力矩'],['ankle','踝外�
 })
 export function lowerBodyDisplay(strategyNote){
  return {
+  forcePerBundle:1100,
   layout:'lower-body',strategyNote,
   groups:[{id:'pose',label:'动作策略'},{id:'feet',label:'双脚位置'},{id:'load',label:'杠铃与平衡'}],
   cameras:[{id:'iso',label:'立体',icon:'box',pose:[37,8,2.08,.82,.02]},

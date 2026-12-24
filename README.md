@@ -2,6 +2,8 @@
 
 人体模型 v1.1.0 · 2026-12-24 · Web 站点
 
+[C12 公共渲染组件与新动作接入](docs/C12.md)
+
 [C11 下肢主动张力、表层透明度和验证记录](docs/C11.md)
 
 [传统硬拉](https://motionlab-bench-studio.haoduofan.chatgpt.site/#motion=deadlift) · [相扑硬拉](https://motionlab-bench-studio.haoduofan.chatgpt.site/#motion=sumo-deadlift) · [C10 硬拉动作包与共用下肢模型](docs/C10.md)

@@ -1,5 +1,6 @@
 import {asym} from './effort.js'
-import {change} from '../../simulation/kernel.js'
+import {compareValues} from '../../presentation/difference.js'
+import {deltaTint} from '../../render/palette.js'
 import {sample,regions,cellRegion} from './tension.js'
 import {depth} from './solver.js'
 import {moments,jointNames} from './moments.js'
@@ -16,17 +17,7 @@ export function value(state,k){
   const a=state.heat.sums
   return !a?null:k==='major'?a[0]+a[1]:a[k]
 }
-// A vanishing denominator has no meaningful percent. Keep the absolute delta.
-export function difference(a,b,k){
-  if(!Number.isFinite(a)||!Number.isFinite(b))return {text:'—',ratio:null}
-  const {delta}=change(a,b),n=unit(k)==='N'?1:2
-  if(Math.abs(delta)<.5*10**(-n))return {text:'持平',ratio:0}
-  const absolute=b<(n===1?1:.1)
-  const ratio=absolute?Math.sign(delta)*Math.min(1,Math.abs(delta)/(n===1?10:1)):delta/b
-  const num=absolute?Math.abs(delta).toFixed(n)+' '+unit(k):
-    Math.abs(ratio)<.0005?'<0.1%':(Math.abs(ratio)*100).toFixed(1)+'%'
-  return {text:(delta>0?'↑ ':'↓ ')+num,ratio}
-}
+export const difference=(a,b,k)=>compareValues(a,b,unit(k))
 export function sourceLabel(r){
   if(r?.error)return r.pending?'求解中':'无解'
   if(r?.unverified)return '跨姿态估算'
@@ -40,10 +31,7 @@ export function differenceColors(current,reference){
   const palette={}
   function tint(k){
     const {ratio:r}=difference(value(current,k),value(reference,k),k)
-    if(r==null||r===0)return 0xa4a7af
-    const dest=r>0?[255,49,63]:[39,141,255]
-    const mix=Math.min(1,Math.sqrt(Math.abs(r)/.12))
-    return [179,182,189].reduce((c,x,i)=>256*c+Math.round(x+(dest[i]-x)*mix),0)
+    return deltaTint(r)
   }
   for(const [mesh,i] of Object.entries(cellRegion))palette[mesh]=tint(i)
   palette.triceps_medial=palette.triceps_lateral=tint('group')

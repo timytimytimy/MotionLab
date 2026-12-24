@@ -1,3 +1,4 @@
+import {zoomStep} from '../../render/view.js'
 import {standardView} from '../../render/view.js'
 import {makeChart} from '../../presentation/chart.js'
 import {musclePanel} from './panel.js'
@@ -21,8 +22,8 @@ export function mount(ctx){
   cam=id;view.setView(id);active('[data-cam]',b=>b.dataset.cam===id)
  }
  for(const btn of all('[data-cam]'))btn.onclick=()=>switchView(btn.dataset.cam)
- $('#plus').onclick=()=>view.zoom(.85)
- $('#minus').onclick=()=>view.zoom(1/.85)
+ $('#plus').onclick=()=>view.zoom(zoomStep)
+ $('#minus').onclick=()=>view.zoom(1/zoomStep)
  $('#fit').onclick=()=>switchView(cam??'iso')
  function paint(){
   panel.layers(view,mode)
@@ -117,7 +118,7 @@ export function mount(ctx){
      lines.push(path([pts[i],{x:px+(dir===1?0:100),y:py+14}]))
      const dot=$('#sq-dot-'+k)
      dot.setAttribute('cx',x);dot.setAttribute('cy',y)
-     dot.setAttribute('fill',sel?'#ff8b4e':'#c6f4f1')
+     dot.setAttribute('fill',sel?'var(--warm)':'var(--guide-tip)')
    })
    $('#legLabels').setAttribute('d',lines.join(' '))
    $('#legLever').setAttribute('d',ix<0?'':path([pts[ix],{x:bar.x,y:pts[ix].y}]))
