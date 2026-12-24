@@ -261,6 +261,10 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  }
  const annotate=mountAnnotations($('#annotations'))
  function projectLabel(view,frame,project,w,h,hidden){
+  if(frame.simulation.motor){
+   const mark=frame.motorMark
+   return annotate(!mark||hidden||getMode()==='bones'?[]:[mark],[mark?.side],project,w,h,view.layers.anchor)
+  }
   const side=getSide(),g=groups[chosen],result=frame.simulation.recruitment[side]
   const marks=hidden||getMode()==='bones'?[]:[{
     name:(side==='l'?'左':'右')+' · '+g.label,meshes:g.meshes,text:fmt(result.sums?.[chosen])+' N'

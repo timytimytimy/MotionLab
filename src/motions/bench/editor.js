@@ -146,6 +146,7 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
     }
     const replay=motor.read(p,t,{massKg:analysis.kg,power:ratioForStrength(heat.settings().strength)})
     if(replay){
+      comparison.motorMark(mode==='bones'?null:replay.motorMark)
       inverseRead(replay);scene.update(replay,{...vis,elbow:false,joint:null},elbows)
       return replay
     }

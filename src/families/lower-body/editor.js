@@ -108,8 +108,8 @@ export function mount(ctx){
  const labels=['hip','knee','ankle']
  const selectedKey=()=>({kneeAngle:'knee',hipAngle:'hip',shinAngle:'ankle'})[metric.id]??metric.id
  view.onProjection((frame,project,w,h)=>{
-   layer.hidden=!panel.open||cam!=='side'||!vis.line
-   panel.projectLabel(view,frame,project,w,h,!panel.open||!layer.hidden||metric.index===undefined)
+   layer.hidden=!!frame.simulation.motor||!panel.open||cam!=='side'||!vis.line
+   panel.projectLabel(view,frame,project,w,h,!panel.open||!layer.hidden||(!frame.simulation.motor&&metric.index===undefined))
    if(layer.hidden)return
    const c=frame.support[side],m=frame.metrics[side]
    const at=a=>project(new Vector3(...a))

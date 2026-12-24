@@ -124,7 +124,7 @@ export function makeComparison({$,layers,motion,base,model,scene,vis,draw,pause,
       item.hidden=true
       const m=marks[i]
       if(!m||w<470&&i===1)return
-      const positions=m.joint?[project(m.joint)]:(latest?.effort||reference.effort?[vis.arm]:['l','r']).map(s=>anchor(m.mesh,s)).filter(Boolean).map(project).sort((a,b)=>a.x-b.x)
+      const positions=m.joint?[project(m.joint)]:(m.side?[m.side]:latest?.effort||reference.effort?[vis.arm]:['l','r']).map(s=>anchor(m.mesh,s)).filter(Boolean).map(project).sort((a,b)=>a.x-b.x)
       if(!positions.length)return
       const point=i?positions.at(-1):positions[0]
       const {x,y}=point
@@ -144,5 +144,5 @@ export function makeComparison({$,layers,motion,base,model,scene,vis,draw,pause,
       line.style.transform='translate('+x+'px,'+y+'px) rotate('+Math.atan2(dy,dx)+'rad)'
     })
   })
-  return {ready,update,reset}
+  return {ready,update,reset,motorMark(mark){marks=mark?[mark]:[]}}
 }
