@@ -1,3 +1,4 @@
+import {inversePanel} from '../../presentation/inverse-panel.js'
 import {loadPanel} from '../../presentation/load-path.js'
 import {compensationPanel} from '../../presentation/compensation.js'
 import {benchPlan} from './compensation.js'
@@ -32,6 +33,7 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
   let pathKey,elbows,priorMode,startKey,startPose
   const analysis=makeAnalysis(model,vis,base,draw,jump)
   const loadsPanel=loadPanel($('#muscleCompare'))
+ const inverseRead=inversePanel($('#muscleCompare'))
   const heat=makeHeat({$,draw,pause,paint,analysis,jump,reader:source.read})
   const direct=directEdit({signal,$,motion,model,scene,vis,pause,draw})
   const comparison=makeComparison({$,layers,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,
@@ -140,8 +142,8 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
         startKey=key
       }
     }
-    const pose = model.solve(p,t,{massKg:analysis.kg,...heat.settings(),side:vis.arm,muscles:mode!=='bones'})
-    loadsPanel(pose)
+    const pose = model.solve(p,t,{inverse:true,massKg:analysis.kg,...heat.settings(),side:vis.arm,muscles:mode!=='bones'})
+    inverseRead(pose);loadsPanel(pose)
     const support=pose.simulation.support
     const force=id=>support.contacts.filter(c=>c.id.startsWith(id)).reduce((n,c)=>n+c.forceN[1],0).toFixed(0)
     $('#benchSupport').textContent=support.error??('竖向支撑估算 · 背 '+force('back')+' N · 臀 '+force('pelvis')+' N · 双脚 '+force('foot')+' N。未计蹬腿，支撑分配非唯一。'+(support.barResidual.balanced?'':'杠铃力矩未闭合。'))

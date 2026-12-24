@@ -1,3 +1,4 @@
+import {inverse} from './inverse.js'
 import {loadPath} from './load-path.js'
 import {report} from './report.js'
 // Plain SI values in one right-handed world frame. Inputs are supplied by
@@ -40,6 +41,10 @@ export function createSimulation({duration, pose, loads, recruit, support}) {
   if (!(Number.isFinite(duration) && duration>0)) throw new RangeError('动作时长无效')
   function solve(parameters,t,options={}) {
     if (!Number.isFinite(t) || t<0 || t>1) throw new RangeError('动作进度无效')
+    const dt=.08
+    const sample=u=>pose(parameters,Math.max(0,Math.min(1,u)),options)
+    const useID=options.inverse&&!options.dynamic
+    const prev=useID&&sample(t-dt/duration),next=useID&&sample(t+dt/duration)
     const frame=pose(parameters,t,options)
     const chains=Object.fromEntries(Object.entries(loads(frame,parameters,options))
       .map(([name,spec])=>[name,resolveLoads(spec)]))
@@ -56,6 +61,7 @@ export function createSimulation({duration, pose, loads, recruit, support}) {
     }
     if(support)state.support=support(frame,chains,parameters,options)
     if(!options.dynamic)state.loadPath=loadPath(frame,state.support)
+    if(useID)state.inverse=inverse(frame,parameters,prev,next,dt)
     state.report=report(state.recruitment,state.support)
     return frame
   }

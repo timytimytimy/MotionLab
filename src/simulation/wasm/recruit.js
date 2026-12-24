@@ -8,7 +8,7 @@ function csc(M){
  }
  return [new Uint32Array(p),new Uint32Array(idx),new Float64Array(v)]
 }
-export function recruit({capacity:C,E,b,R,bias,axis,cos,weights,peakFloor},coneUnit=1000){
+export function recruit({capacity:C,E,b,R,bias,axis,cos,weights,peakFloor,gradient},coneUnit=1000){
  const m=C.length,n=E[0].length
  const I=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>+(i===j)))
  const diag=I.slice(0,m)
@@ -22,7 +22,7 @@ export function recruit({capacity:C,E,b,R,bias,axis,cos,weights,peakFloor},coneU
   M.push(row)
   rhs.push(-peakFloor[i])
  }
- const linear=new Float64Array(n)
+ const linear=new Float64Array(gradient??n)
  if(peakFloor)linear[n-1]=1
  if(axis)for(const w of [axis,[cos,0,0],[0,cos,0],[0,0,cos]]){
   M.push(R[0].map((_,j)=>-(R[0][j]*w[0]+R[1][j]*w[1]+R[2][j]*w[2])/coneUnit))
