@@ -1,3 +1,4 @@
+import {bench as taskDefinition} from '../../tasks/lifts.js'
 import {display} from './display.js'
 import {readStrength,strengthForRatio} from './capacity.js'
 import { defineMotion } from '../../core/motion.js'
@@ -35,6 +36,7 @@ const fields = [
   return {group,key,label,hint,min,max,step:1,unit:global?' cm':'°',scope:global?'global':'side'}
 })
 export default defineMotion({
+  task:taskDefinition,
   navigation:{icon:'bench',order:1},
   apiVersion:1,id:'bench',name:'杠铃卧推',version,
   duration,start:.215,

@@ -7,7 +7,7 @@ const rad=Math.PI/180, names=['L5/S1','L4/L5','T12/L1','T8/T9']
 const {groups,caps,data}=atlas
 // 100 kg neutral conventional reference at <=80% minimax utilization.
 // Multipliers rounded up to half-steps, frozen across poses. See experiments/recruit.
-const backScale=2.5
+import {archivedCapacity as backScale} from '../../legacy/v71.js'
 const defaultCost=caps.map(c=>Math.sqrt(1000*c))
 const dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0)
 // Interpolate geometry only. Each section stores local origin, frame angle,

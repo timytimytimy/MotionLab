@@ -22,6 +22,11 @@ export function tag(data){
 export function compileHuman(profile){
  return freeze(personalBody(profile))
 }
+// Never transfer functions or trust a declaration embedded in an uploaded trajectory.
+export function workerMotion(motion){
+ const {kind,supine,backContact,plateSupport}=motion.task??taskFor(motion.id)
+ return {motionId:motion.id,task:{kind,supine,backContact,plateSupport}}
+}
 export function descriptor(motion){
  const task=motion.task??taskFor(motion.id)
  if(!task.kind)throw Error('缺少任务声明')
@@ -37,17 +42,18 @@ export function descriptor(motion){
 export function manifest(motion,body){
  return freeze({task:descriptor(motion),mode:'inverse',model:physics.revision,
   body:tag(body.personal),environment:physics,units:'SI',coordinates:'world.Y-up.xyzw',
-  controller:'prescribed/1',solver:'NE-Clarabel/4',preprocess:'quadratic/1',
+  controller:'prescribed/1',solver:'NE-Clarabel/5',preprocess:'quadratic/1',
   capability:{contact:'geometry-proxies',capacity:'fixed',reaction:'estimated',prediction:false},
   sources:{mass:'profile',inertia:'prior',strength:'prior',pressure:'assumed',contact:'inferred',pose:'input'}})
 }
+export const regionalKeys=['backMVC','elbowMVC','tricepsMVC','wristMVC','shoulderMVC']
 export function controls(raw={}){
- if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!['capacityMode','weighting','kneeMVC','ankleMVC','hipMVC','pressurePa','effort','region','limb','limit','backLimit'].includes(k)))
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>![...regionalKeys,'capacityMode','weighting','kneeMVC','ankleMVC','hipMVC','pressurePa','effort','region','limb','limit','backLimit'].includes(k)))
   throw Error('不支持的干预')
  const {pressurePa=physics.pressurePa,effort,region,limb='both',limit=100,backLimit=100}=raw
- const {capacityMode='v70',weighting='volume',hipMVC=0,kneeMVC=0,ankleMVC=0}=raw
- if(!['size','v70'].includes(capacityMode)||!['activation','volume'].includes(weighting)||
-  ![hipMVC,kneeMVC,ankleMVC].every(x=>Number.isFinite(x)&&x>=0&&x<=2500))throw Error('力量标定或募集准则无效')
+ const {capacityMode='size',weighting='volume',hipMVC=0,kneeMVC=0,ankleMVC=0}=raw
+ if(!['size','reference'].includes(capacityMode)||!['activation','volume'].includes(weighting)||
+  ![hipMVC,kneeMVC,ankleMVC,...regionalKeys.map(k=>raw[k]??0)].every(x=>Number.isFinite(x)&&x>=0&&x<=2500))throw Error('力量标定或募集准则无效')
  const valid=x=>Number.isFinite(x)&&x>=0&&x<=100
  if(!Number.isFinite(pressurePa)||pressurePa<0||pressurePa>20000||!valid(limit)||!valid(backLimit)||
     !['l','r','both'].includes(limb))throw Error('干预参数无效')
@@ -56,24 +62,28 @@ export function controls(raw={}){
   if(!valid(effort.capacity)||!['both','l','r'].includes(effort.side)||
     (effort.capacity<100&&!['major','front','long'].includes(effort.muscle)))throw Error('该肌群暂无独立动态力臂或限制无效')
  }
- return {capacityMode,weighting,hipMVC,kneeMVC,ankleMVC,pressurePa,limit,limb,backLimit,...(region?{region}:{}),...(effort?{effort:{side:effort.side,capacity:effort.capacity,muscle:effort.muscle}}:{})}
+ return {...Object.fromEntries(regionalKeys.map(k=>[k,raw[k]??0])),capacityMode,weighting,hipMVC,kneeMVC,ankleMVC,pressurePa,limit,limb,backLimit,...(region?{region}:{}),...(effort?{effort:{side:effort.side,capacity:effort.capacity,muscle:effort.muscle}}:{})}
 }
 export function compileTrial(motion,trial){
  const body=compileHuman(trial.profile),spec=manifest(motion,body),legacy=trial.schema==='motionlab.trial/1'
- // Accept exact V69 and V70 manifests as inputs, never as a
- // saved solution. Recompute the run tag and every output.
- const migrated=!legacy&&['studio-si/2','studio-si/3'].includes(trial.spec?.model)
+ // The former environment field is checked only when importing historical input.
+ const oldVersion=Number(trial.spec?.model?.match(/^studio-si\/([234])$/)?.[1])
+ const migrated=!legacy&&!!oldVersion
  let expected=spec
- if(migrated&&trial.spec.model==='studio-si/3'){
-  expected={...spec,model:'studio-si/3',solver:'NE-Clarabel/3',environment:{...physics,revision:'studio-si/3'}}
- }else if(migrated){
-  const {handWidth,...old}=physics
-  expected={...spec,model:'studio-si/2',solver:'NE-Clarabel/2',environment:{...old,revision:'studio-si/2'}}
+ if(migrated){
+  const revision=trial.spec.model
+  const environment={...physics,revision}
+  if(oldVersion===2)delete environment.handWidth
+  if('pathScale' in trial.spec.environment){
+   if(trial.spec.environment.pathScale!==2.5)throw Error('旧版人体参数不匹配')
+   environment.pathScale=trial.spec.environment.pathScale
+  }
+  expected={...spec,model:revision,solver:'NE-Clarabel/'+oldVersion,environment}
  }
  if(!legacy&&JSON.stringify(canonical(expected))!==JSON.stringify(canonical(trial.spec)))throw Error('人体、物理版本或接触声明不匹配')
  if(!legacy&&!trial.controls)throw Error('缺少干预声明')
- const c=controls(legacy?{}:migrated?{...trial.controls,capacityMode:'v70'}:trial.controls)
- if(spec.task.scope!=='body-bar'&&(c.hipMVC||c.kneeMVC||c.ankleMVC||c.effort||c.limit<100||c.backLimit<100))throw Error('所选限制超出局部模型范围')
+ const c=controls(legacy?{}:migrated?{...trial.controls,capacityMode:'size'}:trial.controls)
+ if(spec.task.scope!=='body-bar'&&(c.backMVC||c.wristMVC||c.shoulderMVC||c.hipMVC||c.kneeMVC||c.ankleMVC||c.effort||c.limit<100||c.backLimit<100))throw Error('所选限制超出局部模型范围')
  const task=spec.task,has=k=>task.allowed.includes(k)
  const run=tag([legacy,spec,c,trial.loadKg,trial.gripM,trial.toeRad,trial.frames])
  return {body,legacy,migrated,run,spec,task:{...task,supine:has('thorax-pad'),headPad:has('head-pad'),

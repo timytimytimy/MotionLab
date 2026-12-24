@@ -1,3 +1,5 @@
+import {attachSeries} from '../biomechanics/human/series-report.js'
+import {capacityReport} from '../../packages/engine/capacity.js'
 import {physics} from '../biomechanics/human/physical.js'
 import {respond} from './response.js'
 import {taskFor} from '../tasks/lifts.js'
@@ -17,11 +19,13 @@ export function step(frame,options,prev,dt=.04){
  if(!d?.closure?.balanced)throw Error(d?.error??'缺少逆动力学')
  const o={task:taskFor(frame.motionId),...options,power:options.power??1}
  if(o.unified){
-  const left=prepareLimb(frame,'l',o),right=prepareLimb(frame,'r',o),back=prepareTrunk(frame,o)
-  const {parts,state,ledger,extensions,floorGap,forces}=solveSystem([...left.blocks,...right.blocks,back.block],motor,prev,dt,o)
+  const left=prepareLimb(frame,'l',o),right=prepareLimb(frame,'r',o),back=prepareTrunk(frame,o,[left.blocks,right.blocks])
+  const {parts,state,actuators,ledger,extensions,floorGap,forces}=solveSystem([...left.blocks,...right.blocks,back.block],motor,prev,dt,{...o,project:!!frame.personal})
   const l=left.finish(...parts.slice(0,3)),r=right.finish(...parts.slice(3,6)),spine=back.finish(parts[6])
   const names=[...l.names,...r.names,...spine.names]
-  return {l,r,spine,unmet:Math.max(l.unmet,r.unmet,spine.unmet),ledger,extensions,floorGap,forces,state,
+  const bounds=[...left.blocks,...right.blocks,back.block].flatMap((b,i)=>capacityReport(b,parts[i]))
+  const series=frame.personal?attachSeries([...left.blocks,...right.blocks,back.block],state,forces,frame.personal.scale):undefined
+  return {l,r,spine,bounds,actuators,series,unmet:Math.max(l.unmet,r.unmet,spine.unmet),ledger,extensions,floorGap,forces,state,
    activation:Math.max(...state.a),fatigue:Math.max(...names.map(x=>x.fatigue))}
  }
  const l=limb(frame,'l',o,prev?.l,dt),r=limb(frame,'r',o,prev?.r,dt)

@@ -1,9 +1,11 @@
+import {perturbPanel} from './perturb-panel.js'
+import {backReference} from '../biomechanics/human/axial.js'
 import {collectTrial} from './trial-runner.js'
 import {recordTrial,analyzeTrial} from '../simulation/trial.js'
 import {defaults,personalBody} from '../human/personal.js'
-import {calibration,legStrength} from '../biomechanics/human/strength.js'
+import {calibration,legStrength,upperStrength,areaScale} from '../biomechanics/human/strength.js'
 import {physics} from '../biomechanics/human/physical.js'
-import {descriptor} from '../simulation/contract.js'
+import {descriptor,regionalKeys} from '../simulation/contract.js'
 import {groups} from '../biomechanics/human/leg/index.js'
 import {forceTint} from '../render/palette.js'
 
@@ -27,10 +29,13 @@ const paint=frame=>{
 }
 export function mountTrial({$,motion,draw,signal,params,pause}){
  const full=descriptor(motion).scope==='body-bar'
+ const regional=regionalKeys.filter(k=>full||['elbowMVC','tricepsMVC'].includes(k))
+ const mvc={backMVC:'背伸',elbowMVC:'屈肘',tricepsMVC:'伸肘',wristMVC:'屈腕',shoulderMVC:'肩屈'}
+ const probe=perturbPanel(motion,full,signal,pause)
  const host=document.createElement('details')
  host.id='personal'
- host.innerHTML=`<summary>个体与轨迹 <small>M3 · 肌腱与募集</small></summary>
- <p>五个动作共用人体档案。按本面板负重与能力求解，力量固定。外部旧版面板仅供示范对照。</p>
+ host.innerHTML=`<summary>个体与轨迹 <small>V78 · 统一人体</small></summary>
+ <p>五个动作共用人体档案。当前估算按体型或测力标定，未测参数使用模型先验。</p>
  <div class="bodyGrid">${Object.entries(labels).map(([k,label])=>`<label>${label}<input type="number" step="any" name="${k}"></label>`).join('')}</div>
  <p data-measure></p><div class="trialActions"><button class="solid" data-run>按当前动作计算</button><button data-default>参考体型</button>
  <button data-export>导出轨迹</button><button data-import>导入轨迹</button></div>
@@ -38,11 +43,14 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  <p data-status role="status">JSON · 本机计算。使用此处的负重与力量。</p>
  <button hidden data-exit>退出回放</button>`
  host.querySelector('.bodyGrid').insertAdjacentHTML('beforeend',`
- <label>容量来源<select name="capacityMode"><option value="v70">V70 参考容量</option><option value="size">按体型估计</option></select></label>
+ <label>容量来源<select name="capacityMode"><option value="size">按体型估计</option><option value="reference">原始模型容量</option></select></label>
  <label>募集代价<select name="weighting"><option value="volume">体积 / 容量加权</option><option value="activation">等权对照</option></select></label>`)
- if(full)host.querySelector('[data-measure]').insertAdjacentHTML('afterend',
-  '<p>V70 采用下肢与躯干 2.5 倍主动容量先验。体型估计按体重与身高的相对比例缩放。下肢按体积代理加权，上肢按容量加权。</p>'+
-  '<p>可选标定 · 髋屈 90°、膝屈 60°、踝中立时的单侧最大等长力矩，扣除被动力矩后填写。左右对称，已填肌群覆盖力量倍率。留空使用估计值。</p>')
+ host.querySelector('[data-measure]').insertAdjacentHTML('beforebegin',
+  '<details class="mvc"><summary>等长力量标定 · 可选</summary><p>填写扣除被动组织后的最大力矩。肘屈 90°。'+
+  (full?'髋屈 90°、膝屈 60°、踝与腕中立，肩屈从手臂下垂位测量。背伸采用中立位 L5/S1 双侧合计，其余为单侧，左右对称。':'')+
+  '已填项覆盖力量倍率，留空按模型估算。</p><div class="bodyGrid"></div></details>')
+ const tests=host.querySelector('.mvc .bodyGrid')
+ for(const k of regional)tests.insertAdjacentHTML('beforeend','<label>'+mvc[k]+' N·m<input name="'+k+'" type="number" min="0" max="2500" step="any"></label>')
  if(full)host.querySelector('.bodyGrid').insertAdjacentHTML('beforeend',`
  <label>伸髋 N·m<input name="hipMVC" type="number" min="0" step="any"></label>
  <label>伸膝 N·m<input name="kneeMVC" type="number" min="0" step="any"></label>
@@ -52,12 +60,26 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  <label>局部限制<select name="region">${groups.map(g=>'<option value="'+g.id+'">'+g.label+'</option>').join('')}</select></label>
  <label>保留能力 %<input name="limit" type="number" min="0" max="100"></label>`)
  else host.querySelector('[name=gripN]').parentNode.hidden=true
+ if(full)for(const k of ['hipMVC','kneeMVC','ankleMVC'])tests.append(host.querySelector('[name="'+k+'"]').parentNode)
  const panel=$('#loadsPanel')
  if(panel)panel.querySelector('.inspectTitle').after(host)
  else $('aside .scroll').prepend(host)
+ host.open=true
+ host.querySelector('.bodyGrid').before(host.querySelector('.trialActions'))
  const result=document.createElement('section')
  host.after(result)
  result.id='trialResult'
+ if(panel){
+  const legacy=document.createElement('button')
+  legacy.className='archiveToggle'
+  legacy.onclick=()=>{
+   const open=panel.classList.toggle('showArchive')
+   legacy.textContent=open?'收起 V71 演示 · 旧倍率仅供对照':'展开 V71 演示 · 含历史倍率'
+  }
+  legacy.textContent='展开 V71 演示 · 含历史倍率'
+  result.after(legacy)
+  signal?.addEventListener('abort',()=>{panel.classList.remove('showArchive');legacy.remove()},{once:true})
+ }
  const get=s=>host.querySelector(s)
  const status=get('[data-status]'),exit=get('[data-exit]'),run=get('[data-run]')
  const input=k=>get('[name="'+k+'"]')
@@ -67,8 +89,12 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   try{
    const {dimensions:d,personal:b}=personalBody(readProfile())
    get('[data-measure]').textContent='大腿 / 小腿 '+fmt(d.thigh*100)+' / '+fmt(d.shin*100)+' cm · 上臂 / 前臂 '+fmt(d.upper*100)+' / '+fmt(d.lower*100)+' cm'+(b.extrapolated?' · 超出缩放验证范围':'')
+   const mode=input('capacityMode').value
+   const fit=upperStrength(b,{capacityMode:mode})
+   const base=areaScale(b,mode)*b.profile.power
+   const estimates={elbowMVC:fit.flex,tricepsMVC:fit.ext,wristMVC:fit.hand,shoulderMVC:fit.shoulder.Nm,backMVC:backReference*b.scale.torso}
+   for(const k of regional)input(k).placeholder='先验 '+fmt(estimates[k]*base,0)
    if(full){
-    const mode=input('capacityMode').value
     const probes=calibration(b,mode)
     const factors=legStrength(b,{capacityMode:mode,power:b.profile.power})
     const values=Object.entries(probes).map(([k,c])=>{
@@ -80,7 +106,8 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   }catch(e){get('[data-measure]').textContent=e.message}
  }
  function write(profile,load,c={}){
-  input('capacityMode').value=c.capacityMode??'v70'
+  input('capacityMode').value=c.capacityMode==='reference'?'reference':'size'
+  for(const k of regional)input(k).value=c[k]||''
   input('weighting').value=c.weighting??'volume'
   if(full){
    for(const k of ['hipMVC','kneeMVC','ankleMVC'])input(k).value=c[k]||''
@@ -94,14 +121,17 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  }
  let initial=defaults
  try{initial=personalBody(JSON.parse(localStorage.getItem(store)??'{}')).personal.profile}catch{}
- write(initial,full?100:5)
+ const mvcKeys=[...regional,...(full?['hipMVC','kneeMVC','ankleMVC']:[])]
+ let saved={}
+ try{saved=JSON.parse(localStorage.getItem(store+'.mvc')??'{}')??{}}catch{}
+ write(initial,full?100:5,saved)
  let job
  signal?.addEventListener('abort',()=>job?.abort(),{once:true})
  let rows,trial,token=0,selected='l',last
  const main=$('main')
  const end=$('#endTime')
  function clear(){
-  token++;job?.abort();job=null;run.disabled=false
+  probe.reset();token++;job?.abort();job=null;run.disabled=false
   if(rows){
    rows=trial=last=null
    result.innerHTML=''
@@ -116,8 +146,9 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  function reset(){pause();clear();draw()}
  exit.onclick=reset
  get('[data-default]').onclick=()=>{reset();write(defaults,field('load'))}
- host.querySelector('.bodyGrid').oninput=()=>{if(rows||run.disabled)reset();measure()}
+ host.oninput=()=>{if(rows||run.disabled)reset();measure()}
  const create=()=>recordTrial(motion,structuredClone(params()),readProfile(),field('load'),61,{
+  ...Object.fromEntries(regional.map(k=>[k,Number(input(k).value)])),
   capacityMode:input('capacityMode').value,weighting:input('weighting').value,...(full?{
   hipMVC:Number(input('hipMVC').value),kneeMVC:Number(input('kneeMVC').value),ankleMVC:Number(input('ankleMVC').value),
   pressurePa:input('pressure').valueAsNumber*1000,limit:input('limit').valueAsNumber,
@@ -140,7 +171,9 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
    data.forEach(paint)
    const profile=data[0].personal.profile
    write(profile,source.loadKg,source.controls)
-   try{localStorage.setItem(store,JSON.stringify(profile))}catch{}
+   try{localStorage.setItem(store,JSON.stringify(profile))
+    const stored=Object.fromEntries(mvcKeys.map(k=>[k,Number(input(k).value)]))
+    localStorage.setItem(store+'.mvc',JSON.stringify({...saved,...stored}))}catch{}
    rows=data;trial=source
    main.classList.add('inTrial')
    end.textContent=fmt(rows.at(-1).seconds,2)
@@ -186,6 +219,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   return i<0?rows.length-1:i>0&&t-rows[i-1].t<rows[i].t-t?i-1:i
  }
  function show(f,i){
+  probe.bind(trial,i)
   const b=f.simulation.motor
   const title='<h3>个体回放 · '+(i+1)+' / '+rows.length+'　'+fmt(f.seconds,3)+' s</h3>'
   if(!b){
@@ -210,18 +244,24 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
    pair?.preload>.01?'双手增载 '+fmt(pair.preload)+' N，杠片支撑 '+fmt(inv.plate.forceN[1])+' N':'',
    f.gripGap>.05?'手杠偏差 '+fmt(f.gripGap*100)+' cm，检查接触':'',f.edge?'端点单侧差分':'',a.limited.length?'路径超界或绕行分支不确定':'',
    peak?peak.axis+' 力矩缺口 '+fmt(b.unmet,2)+' N·m，张力仅为部分解':''].filter(Boolean).join(' · ')
+  const bound=b.bounds?.find(x=>x.axis===peak?.axis)
+  const diagnosis=bound?'<p>'+bound.axis+' 需求 '+fmt(bound.target)+' N·m，静态单轴范围 '+fmt(bound.min)+' 到 '+fmt(bound.max)+' N·m。'+
+   (bound.gap>.1?'该姿态静态单轴容量不足。':'还需考虑多轴协同、激活动力学和疲劳。')+'</p>':''
+  const patches=Object.entries(inv.patches??{}).filter(([,p])=>p.loaded||p.change).map(([id,p])=>id+' · '+fmt(p.forceN[1])+' N'+(p.cop?' · 压心 z '+fmt(p.cop[2]*100)+' cm':'')+(p.marginN==null?'':' · 摩擦余量 '+fmt(p.marginN)+' N')+(p.change==='load'?' · 加载':p.change==='unload'?' · 卸载':'')).join('<br>')
   const vl=a.fibers?.vaslat,pt=a.patella
   const tissue=vl?'<p>股外侧肌 '+fmt(vl.forceN)+' N · 主动 '+fmt(vl.activeN)+' / 被动 '+fmt(vl.passiveN)+' N · 等长容量 '+fmt(vl.f0)+' N · 肌腱应变 '+fmt(100*vl.strain,2)+'%</p>'+
    (pt?.valid?'<p>股四头肌各束张力之和 '+fmt(pt.quadricepsN)+' N · 等效髌腱 '+fmt(pt.patellarN)+' N · 传力比 '+fmt(pt.ratio,3)+
     (f.outputs.reaction==='experimental'?' · 髌股合反力估算 '+fmt(pt.patellofemoralN)+' N':'')+'</p>':'<p>髌腱传力无法确定</p>'):''
   const open=result.querySelector('details')?.open
-  const axis=result.querySelector('select')?.value??(motion.id==='squat'?'l.knee':motion.id==='bench'?'l.shoulderX':'l.hip')
+  const axis=result.querySelector('select')?.value??peak?.axis??b.ledger[0].axis
   result.innerHTML=title+(b.r?'<button data-switch>切换到'+(selected==='l'?'右':'左')+'侧</button>':'')+
-   '<p>'+warn+'</p><table><tr><th>'+(selected==='l'?'左':'右')+'侧</th><th>净力 N</th><th>反力估算 N</th><th>力矩 N·m</th></tr>'+
+   '<p>'+warn+'</p>'+diagnosis+'<table><tr><th>'+(selected==='l'?'左':'右')+'侧</th><th>净力 N</th><th>反力估算 N</th><th>力矩 N·m</th></tr>'+
    Object.entries(a.joints).map(([k,j])=>'<tr><td>'+keys[k]+'</td><td>'+fmt(Math.hypot(...j.net))+'</td><td>'+fmt(f.outputs.reaction==='experimental'?j.total:null)+'</td><td>'+fmt(Math.hypot(...inv.rows[k+'_'+selected].momentNm))+'</td></tr>').join('')+
    '</table><p>力矩取三维模长。反力含等效肌拉力，接触分配为模型假设。</p>'+tissue+'<details '+(open?'open':'')+'><summary>肌肉路径与力臂</summary><select aria-label="力矩轴"></select><div></div></details>'+
    '<table><tr><th>肌群</th><th>张力 N</th><th>激活</th></tr>'+
    [...a.names,...(b.spine?.names??[])].map(g=>'<tr><td>'+g.label+'</td><td>'+fmt(g.sum)+'</td><td>'+fmt(100*g.activation,0)+'%</td></tr>').join('')+'</table>'
+  if(patches)result.insertAdjacentHTML('beforeend','<details><summary>接触与支撑</summary><p>'+patches+'</p></details>')
+  result.querySelector('h3').after(probe.node)
   const swap=result.querySelector('[data-switch]')
   if(swap)swap.onclick=()=>{selected=selected==='l'?'r':'l';show(f,i)}
   const select=result.querySelector('select')
@@ -232,9 +272,10 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
    select.nextElementSibling.innerHTML='<p>轴力矩 '+fmt(ledger.target)+' N·m · 残差 '+fmt(ledger.error,3)+' N·m · 附着点为参考骨局部坐标或肩中心相对坐标，单位 mm。— 表示无独立路径。</p>'+
     ledger.terms.map(x=>{
      const id=x.id.replace(/^[lr]\./,''),pair=a.attachments?.[id],route=a.routing?.[id]
-     const fiber=a.fibers?.[id]
+     const fiber=a.fibers?.[id],series=b.series?.[x.id]
      return '<div class="pathRead"><b>'+id+'</b>　力臂 '+fmt(x.arm*1000,2)+' · 长 '+fmt(x.length*1000)+
       (fiber?'<br>主动 '+fmt(fiber.activeN)+' / 被动 '+fmt(fiber.passiveN)+' N · 纤维速度 '+fmt(fiber.velocity,3)+' m/s · 肌腱应变 '+fmt(fiber.strain*100,2)+'%':'')+
+      (series?'<br>等效肌腱应变 '+fmt(series.strain*100,2)+'% · 储能 '+fmt(series.joules,3)+' J（估算）':'')+
       (route?'<br>绕行面合力 '+route.wraps.map(w=>w.id+' '+fmt(Math.hypot(...w.forceN),1)+' N').join(' · '):'')+
       (pair?'<br>'+pair.map(([bone,...xyz])=>bone+' ('+xyz.map(v=>fmt(v*1000)).join(', ')+')').join(' → '):'')+'</div>'
     }).join('')

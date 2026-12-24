@@ -16,7 +16,8 @@ export const pull=Object.freeze({
 })
 
 // Compatibility lookup for recorded trials. New callers can supply a descriptor.
-const presets=new Map([['elbow-demo',{kind:'hinge'}],['bench',bench],['squat',squat],['deadlift',pull],['sumo-deadlift',pull]])
+export const hinge=Object.freeze({kind:'hinge'})
+const presets=new Map([['elbow-demo',hinge],['bench',bench],['squat',squat],['deadlift',pull],['sumo-deadlift',pull]])
 export const taskFor=id=>typeof id==='object'&&id?id:presets.get(id)??{}
 
 // Local coordinates are displacements about the initial loaded pose.

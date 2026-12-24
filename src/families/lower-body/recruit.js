@@ -1,3 +1,4 @@
+import {archivedCapacity} from '../../legacy/v71.js'
 import {physics} from '../../biomechanics/human/physical.js'
 import {canMatch,capacityOptions,recruitMuscles} from '../../biomechanics/human/recruitment.js'
 import {resolveLoads} from '../../simulation/kernel.js'
@@ -8,7 +9,7 @@ export function solveLeg(input,options={},side='l'){
  const {arms,capacity,passive,demand,limited}=input
  const {power=1,region='glute',limit=100,limb='both'}=options
  const affected=limit<100&&(limb==='both'||limb===side)?groups.find(g=>g.id===region).indices:[]
- const caps=capacity.map((v,i)=>v*physics.pathScale*power*(affected.includes(i)?limit/100:1))
+ const caps=capacity.map((v,i)=>v*archivedCapacity*power*(affected.includes(i)?limit/100:1))
  // Exhaust the calibrated feasible set before permitting load matching.
  const run=match=>recruitMuscles({arms,capacity:caps,passive,demand,match,q:input.q,optimizer:options.optimizer})
  let result=run(false)

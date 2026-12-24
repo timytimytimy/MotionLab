@@ -61,13 +61,23 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
  function solve(reserve){
   // Free signed auxiliary variables in Nm, not counted as muscle work.
   const mat=reserve?E.map((row,j)=>row.concat(b.map((_,k)=>+(j===k)*.01))):E
-  const w=reserve?weights.concat(b.map(()=>2)):weights
-  const g=reserve?gradient.concat(b.map(()=>0)):gradient
+  const w=reserve?(options.project?weights.map(()=>0):weights).concat(b.map(()=>options.project?1:2)):weights
+  const g=reserve?(options.project?gradient.map(()=>0):gradient).concat(b.map(()=>0)):gradient
   return recruit({E:mat,b,capacity,weights:w,gradient:g,R:[],bias:[]})
  }
  let result=solve(false)
  const reserve=!result.y
- if(reserve)result=solve(true)
+ if(reserve){
+  // First project the requested moment onto the attainable set.
+  // Then optimize sharing at that moment. Augmented contact solvers
+  // have extra decision variables and keep their own regularization.
+  result=solve(true)
+  if(result.y&&options.project){
+   const feasible=E.map(row=>dot(row,result.x.slice(0,capacity.length)))
+   const chosen=recruit({E,b:feasible,capacity,weights,gradient,R:[],bias:[]})
+   if(chosen.y)result=chosen
+  }
+ }
  if(!result.y)throw Error('动态募集无解 '+result.status)
  const forces=add(fixed,result.y)
  options.audit?.({E,b,weights,gradient,capacity,forces,fixed,reserve})

@@ -1,4 +1,6 @@
-import {physics} from './physical.js'
+import {elbowCapacity} from './physical.js'
+import {elbowGeometry,wristPaths} from './upper-paths.js'
+import {Quaternion} from 'three'
 import {bodyProfile} from './mass.js'
 import {scaledLeg} from './leg/scaled.js'
 import {unit} from './leg/contractile.js'
@@ -8,13 +10,13 @@ import tendons from './leg/tendons.json' with {type:'json'}
 
 // Constant lean fraction and similar fascicle proportions are priors.
 export const sizeFactor=person=>person.mass.kg/(bodyProfile.kg*person.scale.h)
+export const areaScale=(person,mode)=>mode==='reference'?1:sizeFactor(person)
 const cache=new WeakMap()
 const probes={kneeMVC:[2,-1,extensorIds],hipMVC:[0,-1,null],ankleMVC:[3,-1,null]}
 // Isolated maximal extension/plantar-flexion with passive torque removed.
 // One scalar per disjoint family. No per-actuator fit to the requested lift.
 export function calibration(person,mode='size'){
- const area=sizeFactor(person),v70=mode==='v70'
- const tendon=v70?physics.pathScale:area,passive=v70?1:area
+ const tendon=areaScale(person,mode),passive=tendon
  const s=person.scale
  const leg={arms:[],capacity:[],passive:[],pathLengths:[]}
  const g=scaledLeg(leg,[90,0,60,0],s)
@@ -49,7 +51,7 @@ export function calibration(person,mode='size'){
  return out
 }
 export function legStrength(person,o){
- const base=(o.capacityMode==='v70'?physics.pathScale:sizeFactor(person))*o.power
+ const base=areaScale(person,o.capacityMode)*o.power
  const key=[base,o.capacityMode,o.kneeMVC,o.hipMVC,o.ankleMVC].join(',')
  if(cache.get(person)?.key===key)return cache.get(person).factors
  const factors=bundles.map(()=>base)
@@ -61,4 +63,47 @@ export function legStrength(person,o){
  }
  cache.set(person,{key,factors})
  return factors
+}
+
+// Elbow at 90 degrees, wrist neutral. Isolated flexors and extensors are
+// disjoint. Biarticular paths retain the same gain at the shoulder.
+const upperCache=new WeakMap()
+export function upperStrength(person,o){
+ const area=areaScale(person,o.capacityMode),base=area*(o.power??person.profile.power)
+ const key=[base,o.elbowMVC,o.tricepsMVC,o.wristMVC,o.shoulderMVC].join(',')
+ if(upperCache.get(person)?.key===key)return upperCache.get(person)
+ const arm=elbowGeometry(90,person.scale)
+ const wrist=wristPaths(new Quaternion(),[0,-1,0],[0,0,1],1,person.scale)
+ const sum=(sign)=>Object.entries(arm).reduce((s,[id,p])=>s+Math.max(0,sign*p.arm)*elbowCapacity[id],0)
+ const flex=sum(1),ext=sum(-1),hand=wrist.reduce((s,p)=>s+Math.max(0,p.arms[0])*p.cap,0)
+ const intended=(value,ref)=>value?value/ref:base
+ const shoulder=flexionTest(person.scale)
+ const result={key,flex,ext,hand,shoulder,
+  arm(id){
+   if(!arm[id])return shoulder.contributors[id]?intended(o.shoulderMVC,shoulder.Nm):base
+   return arm[id].arm>0?intended(o.elbowMVC,flex):intended(o.tricepsMVC,ext)
+  },
+  wrist(id){return wrist.find(p=>p.name===id).arms[0]>0?intended(o.wristMVC,hand):base}
+ }
+ upperCache.set(person,result)
+ return result
+}
+
+// Passive-corrected single shoulder flexion test with the arm hanging,
+// elbow flexors excluded. Same attachment offsets and spherical routing.
+import {anatomy} from './body-spec.js'
+import offsets from './offsets.json' with {type:'json'}
+import {span} from '../../../packages/engine/paths.js'
+import {norm,cross} from '../../../packages/engine/motor.js'
+export function flexionTest(s){
+ const contributors={}
+ for(const [id,,force,x,y,z,t,lever] of anatomy.shoulder){
+  if(lever||id==='supraspinatus')continue
+  const origin=[x*s.shoulder,y*s.torso,z*s.shoulder], [a,b]=offsets[id]??[0,0]
+  const insert=[b*s.upper,-t*s.upper,a*s.upper]
+  const radius=Math.min(.032*s.shoulder,-insert[1]*.8,norm(origin))
+  const arm=-cross(insert,span(origin,insert,{center:[0,0,0],radius}).pull)[0]
+  if(arm>0)contributors[id]=arm*force
+ }
+ return {contributors,Nm:Object.values(contributors).reduce((a,b)=>a+b,0)}
 }

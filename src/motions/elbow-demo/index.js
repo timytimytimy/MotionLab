@@ -1,3 +1,4 @@
+import {hinge as taskDefinition} from '../../tasks/lifts.js'
 import {defineMotion} from '../../core/motion.js'
 import {createSkeleton} from '../../human/skeleton.js'
 import {bodyProfile} from '../../human/body.js'
@@ -49,6 +50,7 @@ function createModel(source){
   return {dimensions:{...body.dimensions},...simulation}
 }
 export default defineMotion({
+  task:taskDefinition,
   navigation:{icon:'arm',order:100},
   apiVersion:1,id,name:'屈肘示例',version,duration,start:.25,
   phases:[{name:'屈曲',end:.5,target:.25},{name:'伸展',end:1,target:.75}],

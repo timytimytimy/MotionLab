@@ -1,3 +1,4 @@
+import {workerMotion} from '../simulation/contract.js'
 import {analyzeTrial} from '../simulation/trial.js'
 
 // Keep the existing single-file build and hosts without Workers usable.
@@ -17,7 +18,7 @@ export async function collectTrial(motion,trial,signal,progress){
      if(data.done)resolve(rows)
     }
     worker.onerror=()=>resolve(undefined)
-    worker.postMessage({motionId:motion.id,trial})
+    worker.postMessage({...workerMotion(motion),trial})
    })
    if(result!==undefined)return result
   }catch(e){

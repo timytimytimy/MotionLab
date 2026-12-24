@@ -1,3 +1,4 @@
+import {patchHistory} from '../../packages/engine/contact-state.js'
 import {Quaternion,Vector3} from 'three'
 import {schema,compileHuman,compileTrial,controls,manifest} from './contract.js'
 import {issue,geometryCheck,wrenchCheck,conclude,stickingCheck} from './legality.js'
@@ -169,7 +170,7 @@ export function* analyzeTrial(motion,trial){
    return {seconds,f,parts}
   }catch(e){throw Error('第 '+(i+1)+' 帧 · '+e.message)}
  })
- let history,lost=false
+ let history,previousPatches,lost=false
  for(const [i,{f,seconds}] of rows.entries()){
   const dt=i?seconds-rows[i-1].seconds:rows[1].seconds-seconds
   f.edge=i===0||i===rows.length-1
@@ -192,7 +193,7 @@ export function* analyzeTrial(motion,trial){
      coupleContact(f,solve,task,history,dt,policy)
     }
    }
-   if(f.error){lost=true;history=undefined;yield conclude(f);continue}
+   if(f.error){lost=true;history=previousPatches=undefined;yield conclude(f);continue}
   }
   let b=f.simulation.motor=f.equipment.bar?
    step(f,{task,...policy},history,dt):hinge(f,needs,history,dt,policy)
@@ -209,11 +210,13 @@ export function* analyzeTrial(motion,trial){
    }
   }
   if(f.equipment.bar){
+   const d=f.simulation.inverse
+   previousPatches=d.patches=patchHistory([...d.contacts,d.plate],previousPatches,physics.friction)
    wrenchCheck(f)
    if(f.issues.some(x=>x.impact==='invalid')){
     f.error='接触反力无效'
     delete f.simulation.motor
-    lost=true;history=undefined
+    lost=true;history=previousPatches=undefined
     yield conclude(f);continue
    }
   }

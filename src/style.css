@@ -1126,3 +1126,10 @@ select {
 #personal .bodyGrid select{display:block;width:100%;margin:0;min-width:0;font:inherit}
 #personal,#trialResult,#personal button,#trialResult button,#trialResult table{font-size:.875rem}
 #personal input{box-sizing:border-box}
+#loadsPanel:has(>.archiveToggle):not(.showArchive)>:not(.inspectTitle,.archiveToggle,#personal,#trialResult,[data-exit],[data-status]){display:none!important}
+#loadsPanel .archiveToggle{width:100%;margin:8px 0;color:#b6c1cc;font-size:13px}
+#trialResult .probe{padding:10px 0;border-block:1px solid #39424b;margin-bottom:9px}
+#trialResult .probe button{color:#ffb280}
+#personal .mvc{margin:12px 0}
+#personal .mvc summary{color:#ffb280}
+#personal .trialActions{margin:10px 0}

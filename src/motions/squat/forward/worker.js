@@ -1,3 +1,5 @@
+import {forwardExperiment} from '../../../simulation/forward.js'
+import {connectInverse} from '../../../biomechanics/human/inverse.js'
 import {run} from './run.js'
 import init from '@mujoco/mujoco'
 import {createTrial} from './solve.js'
@@ -12,6 +14,7 @@ async function unpack(data){
 async function boot(){
  const [wasmBinary,bytes]=await Promise.all([unpack(MUJOCO_GZ),unpack(CLARABEL_GZ)])
  const mj=await init({wasmBinary})
+ connectInverse(bytes)
  return {mj,solve:createTrial(mj,bytes)}
 }
 
@@ -28,6 +31,7 @@ self.onmessage=async({data})=>{
  try{
   ready??=boot()
   const {mj,solve}=await ready
+  if(data.forward){self.postMessage(forwardExperiment(mj,data.forward));return}
   const result=solve(data)
   if(data.support){
    const rigid=run(mj,{...data,support:null})

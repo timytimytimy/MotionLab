@@ -1,3 +1,4 @@
+import {pull as taskDefinition} from '../../tasks/lifts.js'
 import {columnPanel} from './column-panel.js'
 import {discMetrics,discPanel} from './disc-panel.js'
 import {readExtra,upper} from './upper.js'
@@ -68,6 +69,7 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
   region('上臂 · 胸部',upper.slice(20,28),upper.slice(30,33)),region('前臂 · 腕部',upper.slice(33)),calf]
   .map((r,i)=>({...r,expanded:i<3,preview:0}))
  return defineMotion({
+  task:taskDefinition,
   apiVersion:1,readExtra,id,name,version:'motionlab.'+id+'/1',duration,start:liftoff,
   navigation:{icon,order},display,fields,
   phases:[{name:'预紧',end:liftoff,target:0},{name:'起拉',end:.22,target:liftoff,keyframe:true},{name:'伸髋',end:.46,target:.31},

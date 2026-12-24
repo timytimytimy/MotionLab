@@ -1,5 +1,6 @@
-import {sizeFactor} from './strength.js'
-import {physics} from './physical.js'
+import {archivedCapacity} from '../../legacy/v71.js'
+import {areaScale} from './strength.js'
+import {extendTrunk,spinalScale} from './axial.js'
 import {splitRibs} from './rib-paths.js'
 import atlas from './column.json' with {type:'json'}
 import labels from './trunk-groups.json' with {type:'json'}
@@ -10,7 +11,7 @@ import {cavity,pressureTarget} from './spine.js'
 import {add,sub,cross,mul,dot,motor} from './motor.js'
 
 const rad=Math.PI/180
-const names=labels.slice(0,5).concat([['多裂肌','deep_spinal_muscles'],['肋间肌群',''],['颈胸深层肌群','']])
+const names=labels.slice(0,5).concat([['多裂肌','deep_spinal_muscles'],['肋间肌群',''],['颈胸深层肌群',''],['前锯肌','serratus_anterior'],['斜方肌','trapezius']])
 // Transfer adjacent cut wrenches to the SAME point before interpolation.
 // A distributed transition, not seventeen independent motion measurements.
 function transfer(f,centres){
@@ -47,7 +48,7 @@ export function trunk(f,o,prev,dt){
  const {block,finish}=prepareTrunk(f,o)
  return finish(motor(block,prev,dt,o))
 }
-export function prepareTrunk(f,o){
+export function prepareTrunk(f,o,limbs=[]){
  const g=f.columnPose??{pitch:f.stack?.chest??-Math.PI/2,pelvis:f.stack?.pelvis??-Math.PI/2}
  const {pelvis,flex,event}=g
  const size=f.personal?.scale.torso??1
@@ -78,12 +79,25 @@ export function prepareTrunk(f,o){
   return {name,angle,cut,parts,lift,pressure,arms,ant,sup,active:cut.moment-pressure-parts.passive}
  })
  const paths=f.personal?splitRibs(rows,atlas,get,size,pelvis):atlas
- const multiplier=f.personal&&o.capacityMode!=='v70'?sizeFactor(f.personal):physics.pathScale
- const caps=mul(paths.caps,multiplier*o.power*(o.backLimit??100)/100)
- const floor=paths.caps.map((v,j)=>[2,3,4].includes(paths.groups[j]) ? .2*v*air.active[0]/4800 : 0)
- const arms=caps.map((_,j)=>rows.map(r=>r.arms[j]))
- const block={ids:caps.map((_,j)=>'spine.'+paths.groups[j]+'.'+j),axes:levels,
+ const area=f.personal?areaScale(f.personal,o.capacityMode):archivedCapacity
+ const shared=f.personal?extendTrunk(rows,paths,get,size,pelvis,limbs):[]
+ const caps=paths.caps.map((v,i)=>v*spinalScale(i,o,area,size,paths.parents?.[i])*(o.backLimit??100)/100)
+ const floor=paths.caps.map((v,j)=>[2,3,4].includes(paths.groups[j]) ? (f.personal?area:1)*.2*v*air.active[0]/4800 : 0)
+ const arms=rows[0].arms.map((_,j)=>rows.map(r=>r.arms[j]))
+ const block={structural:mul(paths.caps,area),ids:caps.map((_,j)=>'spine.'+paths.groups[j]+'.'+j),axes:levels,
   initial:o.fatigue===false?0:o.initialTrunk??0,caps,arms,region:'trunk',floor,cost:paths.caps.map(c=>Math.sqrt(1000*c)),target:rows.map(r=>r.active)}
+ if(shared.length){
+  block.region=caps.map(()=>'trunk')
+  block.passive=caps.map(()=>0)
+  shared.forEach(({source,i,id})=>{
+   block.ids.push(id)
+   block.caps.push(source.caps[i])
+   block.region.push(source.region[i])
+   block.cost.push(source.cost?.[i]??(source.caps[i]||1))
+   block.passive.push(source.passive?.[i]??0)
+   block.floor.push(0)
+  })
+ }
  return {block,finish}
  function finish(solved){
   const {forces}=solved
@@ -93,7 +107,7 @@ export function prepareTrunk(f,o){
    return {name,...cut,compression,shear,passive:parts.passive,pressure,muscle:dot(arms,forces),
     error:solved.error[i],stress:compression>0?stress(i,compression,parts.disc,(i<5?L/5:T/12)*rad):null}
   })
-  const grouped=names.map(([label,id],i)=>{
+  const grouped=(f.personal?names:names.slice(0,8)).map(([label,id],i)=>{
    const idx=paths.groups.flatMap((g,j)=>g===i?[j]:[])
    const max=a=>Math.max(...idx.map(j=>a[j]))
    return {id,label,meshes:id?[id]:[],sum:idx.reduce((s,j)=>s+forces[j],0)/2,activation:max(solved.a),fatigue:max(solved.fatigue)}

@@ -1,3 +1,4 @@
+import {archivedCapacity} from '../../legacy/v71.js'
 import {girdle,inertialWrench,discSection} from './section-load.js'
 // SI, sagittal. Compression positive, anterior shear positive on the lower segment.
 import atlas from './column.json' with {type:'json'}
@@ -46,7 +47,7 @@ function minimum(rows,floor,solver){
  if(!result?.x)return null
  const forces=result.y.map((x,i)=>x+floor[i])
  if(rows.some(r=>Math.abs(dot(r.arms,forces)-r.active)>1e-4))return null
- return result.x.at(-1)*32/2.5
+ return result.x.at(-1)*32/archivedCapacity
 }
 
 export function sample(g){
@@ -138,10 +139,10 @@ export function solveColumn(g,pressure,solver,bound=1,match=true){
    fraction:r.moment>1?r.passive/r.moment:null}
  })
  const residual=Math.max(...all.map(r=>Math.abs(r.residualNm)))
- const ratios=forces.map((f,i)=>f/(2.5*caps[i]))
+ const ratios=forces.map((f,i)=>f/(archivedCapacity*caps[i]))
  const peakBundle=ratios.indexOf(Math.max(...ratios))
  return {all,minPower,peakBundle,peakGroup:groups[peakBundle],discs:[0,1,5,9].map(i=>all[i]),forces:grouped(),bundleForces:forces,air,engine,
   exceeded:!attempt||(!result&&!match),scaled:!!attempt&&!result&&match,unbalanced:!attempt,residual,
-  drive:Math.max(...forces.map((f,i)=>f/(2.5*caps[i]))),lumbar:all[0].moment,thoracic:all[9].moment,
+  drive:Math.max(...forces.map((f,i)=>f/(archivedCapacity*caps[i]))),lumbar:all[0].moment,thoracic:all[9].moment,
   limitedBack:g.spine.limited,lumbarDeg:g.flex?.lumbar??0,thoracicDeg:g.flex?.thoracic??0,event:g.event}
 }

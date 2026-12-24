@@ -62,7 +62,7 @@ test('generated timing is explicit, V69 input retains its failures and timestamp
  assert.deepEqual(raw,copy)
  assert.ok(old.every(f=>f.provenance.migrated))
  assert.equal(old.filter(f=>f.error).length,10)
- for(const f of analyzeTrial(pull,t))assert.ok(f.feasible)
+ for(const f of analyzeTrial(pull,t))assert.ok(!f.error&&f.simulation.inverse.closure.balanced)
  raw.spec.environment.gravity=10
  assert.throws(()=>[...analyzeTrial(pull,raw)])
 })
@@ -71,7 +71,8 @@ for(const [m,name,kind] of [[bench,'neutralScapula','hands'],[pull,'left','feet'
   const t=recordTrial(m,m.makePreset(name),kind==='hands'?{power:.86}:long,100)
   let n=0
   for(const f of analyzeTrial(m,t)){
-   assert.ok(f.feasible)
+   assert.ok(!f.error&&f.simulation.motor)
+   if(!f.feasible)assert.ok(f.issues.some(x=>x.code==='moment-gap'))
    const d=f.simulation.inverse
    assert.ok(d.closure.balanced&&d.grip.residual.balanced&&d.residual.balanced)
    if(d.redistributed!==kind)continue

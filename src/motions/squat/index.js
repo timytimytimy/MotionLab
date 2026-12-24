@@ -1,3 +1,4 @@
+import {squat as taskDefinition} from '../../tasks/lifts.js'
 import {mountFree} from './free-panel.js'
 import {mountCoupling,validateCoupling} from './coupled-panel.js'
 import {perturb} from './perturb.js'
@@ -48,6 +49,7 @@ const [hip,thigh,calf]=lowerBodyDisplay('',{}).inspector.regions
 const [trunk,...shoulders]=regions
 const squatRegions=[hip,thigh,trunk,calf,...shoulders].map((r,i)=>({...r,preview:0,expanded:i<3}))
 export default defineMotion({
+  task:taskDefinition,
   navigation:{icon:'squat',order:2},
  apiVersion:1,readExtra,id:'squat',name:'杠铃深蹲',version:'motionlab.squat/1',duration,start:.5,
  phases:[{name:'下蹲',end:.46,target:.24},{name:'底部',end:.54,target:.5,keyframe:true},{name:'起身',end:1,target:.77}],

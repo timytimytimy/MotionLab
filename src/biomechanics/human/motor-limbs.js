@@ -1,7 +1,8 @@
+import {archivedCapacity} from '../../legacy/v71.js'
 import {cuffPaths,elbowGeometry,wristPaths,wristRotation} from './upper-paths.js'
 import {elasticLeg} from './leg/contractile.js'
 import {patellarTransfer,extensorIds} from './leg/patella.js'
-import {legStrength,sizeFactor} from './strength.js'
+import {legStrength,areaScale,upperStrength} from './strength.js'
 import offsets from './offsets.json' with {type:'json'}
 import {bodyProfile} from '../../human/body.js'
 import {Vector3,Quaternion} from 'three'
@@ -52,7 +53,7 @@ export function prepareLimb(f,s,o){
   -(row('shin').extensionNm??-dot(M('shin'),ankle)),-dot(M('foot'),ankle)]
  const restricted=groups.find(x=>x.id===o.region)?.indices??[]
  if(o.limit<100&&!restricted.length)throw Error('未识别的肌群限制')
- const caps=leg.capacity.map((c,i)=>c*physics.pathScale*o.power*(restricted.includes(i)&&(!o.limb||o.limb==='both'||o.limb===s)?(o.limit??100)/100:1))
+ const caps=leg.capacity.map((c,i)=>c*(scaled?1:archivedCapacity)*o.power*(restricted.includes(i)&&(!o.limb||o.limb==='both'||o.limb===s)?(o.limit??100)/100:1))
  const region=leg.arms.map(a=>Math.abs(a[2])>.0001?'knee':Math.abs(a[3])>.0001?'ankle':'other')
  // Shoulder muscle group lines in a moving thoracic frame. Coordinates
  // are equivalent origins relative to the shoulder centre (metres).
@@ -129,6 +130,7 @@ export function prepareLimb(f,s,o){
   if(scale)pathLengths.push(elbowMap[id].length)
   arms.push([0,0,0,elbowMap?.[id]?.arm??lever]);strength.push(elbowCapacity[id]);lines.push(null);muscles.push([id,label])
  }
+ const structural=scale?mul(strength,areaScale(f.personal,o.capacityMode)):undefined
  if(o.effort?.capacity<100&&['both',s].includes(o.effort.side)){
   const prefix={major:'pectoralis_major',front:'deltoid_anterior',long:'triceps_long'}[o.effort.muscle]
   if(!prefix)throw RangeError('当前肩胛肌群无独立动态力臂，请退出局部限制后重算')
@@ -138,22 +140,19 @@ export function prepareLimb(f,s,o){
 
  const tag=id=>s+'.'+id
  const elastic=o.unified&&!scaled?bundles.map((k,i)=>series(scaled?
-  anatomy.tendons[k].map((x,j)=>j===1||j===2?x*scaled.ratios[i]:x):anatomy.tendons[k],physics.pathScale*o.power,o.strain??.04)):null
+  anatomy.tendons[k].map((x,j)=>j===1||j===2?x*scaled.ratios[i]:x):anatomy.tendons[k],archivedCapacity*o.power,o.strain??.04)):null
  const lowerBlock={...leg,target,region,elastic,caps:elastic?caps.map((c,i)=>c*elastic[i].gain):caps,
   axes:['hip','adduction','knee','ankle'].map(tag),ids:bundles.map(tag)}
  if(scaled){
   const factors=legStrength(f.personal,o)
   const factor=i=>factors[i]*(restricted.includes(i)&&(!o.limb||o.limb==='both'||o.limb===s)?(o.limit??100)/100:1)
-  // Capacity interventions change active force only. V70 used a 2.5x
-  // active/tendon reference but unamplified passive material.
-  const legacy=o.capacityMode==='v70',area=sizeFactor(f.personal)
-  Object.assign(lowerBlock,elasticLeg(leg,scaled,1,factor,o.weighting,
-   legacy?physics.pathScale:area,legacy?1:area))
+  // Strength changes active force, never passive material or tendon modulus.
+  Object.assign(lowerBlock,elasticLeg(leg,scaled,1,factor,o.weighting,areaScale(f.personal,o.capacityMode)))
  }
  if(o.unified&&o.weakSide===s)for(let i=0;i<strength.length;i++)strength[i]*=1-o.weakness
- const armScale=o.power*(scale&&o.capacityMode!=='v70'?sizeFactor(f.personal):1)
- const armBlock={pathLengths,ids:muscles.map(([id])=>tag(id)),axes:['shoulderX','shoulderY','shoulderZ','elbow'].map(tag),
-  arms,region:arms.map(a=>a[3]?'elbow':'shoulder'),target:[...M('upper_arm'),dot(M('forearm'),elbow)],caps:mul(strength,armScale)}
+ const fit=scale&&upperStrength(f.personal,o)
+ const armBlock={structural,pathLengths,ids:muscles.map(([id])=>tag(id)),axes:['shoulderX','shoulderY','shoulderZ','elbow'].map(tag),
+  arms,region:arms.map(a=>a[3]?'elbow':'shoulder'),target:[...M('upper_arm'),dot(M('forearm'),elbow)],caps:strength.map((v,i)=>v*(fit?fit.arm(muscles[i][0]):o.power))}
  const wristBlock={ids:Array.from({length:6},(_,i)=>tag('wrist'+i)),axes:['wristX','wristY'].map(tag),
   region:'hand',arms:[[.014,.011],[.015,-.014],[-.012,.013],[-.013,-.012],[.016,0],[-.012,0]],
   caps:mul([550,650,750,500,1050,450],o.power),target:[side*dot(M('hand'),cross(axis,fore)),dot(M('hand'),axis)]}
@@ -161,7 +160,7 @@ export function prepareLimb(f,s,o){
   wristBlock.ids=wristRoutes.map(v=>tag(v.name))
   wristBlock.pathLengths=wristRoutes.map(v=>v.length)
   wristBlock.arms=wristRoutes.map(v=>v.arms)
-  wristBlock.caps=wristRoutes.map(v=>v.cap*armScale)
+  wristBlock.caps=wristRoutes.map(v=>v.cap*fit.wrist(v.name))
   for(const v of wristRoutes)attachments[v.name]=v.points
   if(o.weighting!=='activation'){
    armBlock.cost=armBlock.caps.map(c=>c?Math.sqrt(1000*c):1)

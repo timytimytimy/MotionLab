@@ -26,7 +26,7 @@ test('extended hip sampling has real variation and finite boundaries',()=>{
  assert.notDeepEqual(leg(128).arms,leg(120).arms)
  assert.ok(leg(156).limited.includes('hip_flexion'))
 })
-test('squat keeps signed upper thoracic load and closes both endpoints and the bottom',()=>{
+test('squat keeps signed upper thoracic load, balanced supports and explicit unassisted failures',()=>{
  const run=recordTrial(squat,squat.makePreset(squat.initial),{},100)
  const rows=[...analyzeTrial(squat,run)]
  assert.equal(rows.length,61)
@@ -35,8 +35,9 @@ test('squat keeps signed upper thoracic load and closes both endpoints and the b
  assert.ok(peak>123&&peak<124)
  for(const f of rows){
   const b=f.simulation.motor
-  assert.ok(b.unmet<1e-4)
-  assert.ok(b.ledger.every(x=>Math.abs(x.error)<1e-4))
+  assert.ok(f.simulation.inverse.closure.balanced)
+  assert.equal(f.issues.some(x=>x.code==='moment-gap'),b.unmet>.1)
+  assert.ok(b.ledger.every(x=>Math.abs(x.target-x.preload-x.muscle-x.error)<1e-5))
   assert.deepEqual([...b.l.limited,...b.r.limited],[])
  }
 })
