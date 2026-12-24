@@ -44,13 +44,13 @@ export function createModel(body,source) {
   const {phase,h}=rig.arms[0].calibration
   const geometry=(p,t)=>snapshot(rig.solve(p,t,true))
   function poseFrame(p,t,options) {
-    const massKg=readMass(options.massKg)
+    const massKg=readMass(options.kg??options.massKg)
     const pose=snapshot(rig.solve(p,t))
     const frame=Object.assign(captureFrame(rig,'bench',t),pose)
     frame.indexSpan=Math.abs(frame.joints.index_02_l.world[0]-frame.joints.index_02_r.world[0])
     frame.equipment.bar={position:[0,pose.y,pose.z],rotation:[0,0,0,1],
       massKg,dimensions:{...barSize},bottomY:.259+p.stop*.01}
-    if(p.effort)frame.equipment.bar.centerOfMass=[p.grip*(p.effort.left-50)/10000,pose.y,pose.z]
+    if(p.offsetM!=null)frame.equipment.bar.centerOfMass=[p.offsetM,pose.y,pose.z]
     if(p.response){
       const a=p.response.roll,bar=frame.equipment.bar
       bar.rotation=[0,0,Math.sin(a/2),Math.cos(a/2)]
@@ -64,7 +64,7 @@ export function createModel(body,source) {
     }
     return frame
   }
-  const engine=createSimulation({id:'bench',
+  const engine=createSimulation({body:rig.body,id:'bench',
     duration,support:benchSupport,pose:poseFrame,recruit:(frame,p,opts)=>recruit(frame,p,opts,source?.read),
     loads:(frame,p)=>Object.fromEntries(sides.map(s=>[s,armLoads(frame[s],frame.equipment.bar.massKg,p,s)]))
   })

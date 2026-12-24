@@ -31,7 +31,7 @@ export function createPullModel(id,source){
   if(!i)v.add(bones.pelvis.position).sub(center)
   return [v.y,v.z]
  })
- const dimensions={links,...body.dimensions,halfHip:bones.thigh_l.getWorldPosition(V()).x,
+ const dimensions={links,profile:body.personal?.mass,...body.dimensions,halfHip:bones.thigh_l.getWorldPosition(V()).x,
    shoulder:bones.upper_arm_l.getWorldPosition(V()).sub(center),
    palm:V(...body.palms.l).applyQuaternion(palms.l)}
  for(const [name,rot] of Object.entries(body.fingers))bones[name].quaternion.fromArray(rot).normalize()
@@ -49,9 +49,8 @@ export function createPullModel(id,source){
  }
  const histories=new Map()
  function samplePose(p,t,o={}){
-  if(!o.column)return project(p,t,o.curve)
-  const kg=o.kg??100,base={...p,kg}
-  if(!o.collapse)return project(base,t,o.curve)
+  const kg=o.kg??o.massKg??p.kg??massKg,base={...p,kg}
+  if(!o.column||!o.collapse)return project(base,t,o.curve)
   const input={kg,pressure:o.pressure??12,power:(o.power??1)*(o.backLimit??100)/100,
    onset:o.onset??.48,loss:o.loss??65,initial:o.singleHistory?0:o.initial??15,...(o.singleHistory?{singleHistory:true}:{})}
   const key=JSON.stringify([base,input,o.curve])
@@ -106,7 +105,7 @@ export function createPullModel(id,source){
   return frame
  }
  const attach=(leg,g,p,s,opts={})=>attachUpper(leg,g,p,dimensions,s,opts,local)
- const simulation=createSimulation({id,duration,pose,support:stanceReport,loads:frame=>frame.support,recruit:(frame,p,opts)=>{
+ const simulation=createSimulation({id,body,duration,pose,support:stanceReport,loads:frame=>frame.support,recruit:(frame,p,opts)=>{
   const results=recruitLegs(frame,p,{...opts,optimizer:local.solve})
   const g=resolve(p,frame.t,opts)
   for(const s of sides)results[s]=attach(results[s],g,p,s,opts)

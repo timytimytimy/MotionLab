@@ -1,3 +1,4 @@
+import {physics} from '../biomechanics/human/physical.js'
 import {respond} from './response.js'
 import {taskFor} from '../tasks/lifts.js'
 import {replay} from '../../packages/engine/index.js'
@@ -17,10 +18,10 @@ export function step(frame,options,prev,dt=.04){
  const o={task:taskFor(frame.motionId),...options,power:options.power??1}
  if(o.unified){
   const left=prepareLimb(frame,'l',o),right=prepareLimb(frame,'r',o),back=prepareTrunk(frame,o)
-  const {parts,state,ledger,extensions,forces}=solveSystem([...left.blocks,...right.blocks,back.block],motor,prev,dt,o)
+  const {parts,state,ledger,extensions,floorGap,forces}=solveSystem([...left.blocks,...right.blocks,back.block],motor,prev,dt,o)
   const l=left.finish(...parts.slice(0,3)),r=right.finish(...parts.slice(3,6)),spine=back.finish(parts[6])
   const names=[...l.names,...r.names,...spine.names]
-  return {l,r,spine,unmet:Math.max(l.unmet,r.unmet,spine.unmet),ledger,extensions,forces,state,
+  return {l,r,spine,unmet:Math.max(l.unmet,r.unmet,spine.unmet),ledger,extensions,floorGap,forces,state,
    activation:Math.max(...state.a),fatigue:Math.max(...names.map(x=>x.fatigue))}
  }
  const l=limb(frame,'l',o,prev?.l,dt),r=limb(frame,'r',o,prev?.r,dt)
@@ -34,7 +35,7 @@ export function* sequence(model,id,p,o={},event=true){
  const task=taskFor(id)
  const clock=t=>phase(task,t,event)
  const options={...o,clock,effort:p.effort,motor:true,muscles:false,inverse:true,task,...task.trial?.(o,event)}
- if(o.unified&&task.gripLimit!=null){
+ if(o.unified&&task.plateSupport){
   options.initialTrunk=(o.initial??15)/100
   options.singleHistory=true
  }
@@ -46,12 +47,12 @@ export function* sequence(model,id,p,o={},event=true){
  for(const {frame,result} of replay(poses(),advance,.04,o.unified&&o.previousSet?restBetweenSets(o.previousSet,o.restSeconds??0):undefined)){
   frame.simulation.motor=result
   if(frame.stack&&o.coreVisible)frame.core={...chamberState({link:{air:result.spine.gas}},{}),show:true}
-  if(task.gripLimit!=null){
+  if(frame.simulation.inverse.grip){
    const hands=frame.simulation.inverse.grip.contacts.filter(c=>c.id.startsWith('hand-'))
-   result.gripMargin=(o.gripLimit??task.gripLimit)-Math.max(...hands.map(c=>Math.hypot(...c.forceN)))
+   result.gripMargin=(o.gripLimit??frame.personal?.profile.gripN??physics.gripN)-Math.max(...hands.map(c=>Math.hypot(...c.forceN)))
   }
   frame.simulation.method=o.unified?'shared-recruitment':'dynamic-inverse-recruitment'
-  frame.simulation.recruitment={...result,status:result.unmet>.1?'partial':'ok'}
+  frame.simulation.recruitment={...result,status:result.unmet>.1||result.gripMargin<0?'partial':'ok'}
   frame.replayTime=i++/100
   yield frame
  }

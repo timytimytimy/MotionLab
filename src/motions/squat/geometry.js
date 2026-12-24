@@ -1,3 +1,4 @@
+import {physics} from '../../biomechanics/human/physical.js'
 import {bend} from '../../kinematics/two-link.js'
 import {position,lateral,sides,rad,supports} from '../../families/lower-body/support.js'
 export {position,lateral,sides,rad,massKg,measures} from '../../families/lower-body/support.js'
@@ -17,7 +18,7 @@ export function geometry(p,t,{thigh,shin,halfHip,torsoScale=1,footScale=1},optio
  const travel=shin*Math.sin(tilt)
  const kneeZ=travel*Math.cos(toe)
  const kneeX=half-(half-halfHip)*shin/(shin+thigh)*(1-sweep)+travel*Math.sin(toe)
- const ankleY=.066*footScale
+ const ankleY=physics.ankle*footScale
  const kneeY=ankleY+remaining(shin,kneeX-half,kneeZ)
  const leg=remaining(thigh,kneeX-halfHip)
  const hip=position(p.shift*.01*f*f,kneeY+leg*Math.cos(beta),kneeZ-leg*Math.sin(beta))

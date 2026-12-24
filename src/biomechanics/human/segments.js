@@ -1,3 +1,4 @@
+import {physics} from './physical.js'
 import {inertialPart} from '../../../packages/engine/paths.js'
 import {anatomy} from './body-spec.js'
 
@@ -41,9 +42,9 @@ export function segments(f,p){
   add('forearm_'+s,mass.forearm??mass.arms*.15,between(E,W),radii.forearm)
   add('hand_'+s,mass.hand??mass.arms*.075,between(W,f.handPoints?.[s]??G),radii.hand)
  }
- const m=bar.massKg,shaft=Math.min(m,20),plates=m-shaft
- const lateral=shaft*2.2**2/12+plates*(.82**2+.225**2/4)
+ const m=bar.massKg,shaft=Math.min(m,physics.shaftKg),plates=m-shaft
+ const lateral=shaft*physics.bar.length**2/12+plates*(physics.plateStation**2+(physics.bar.plate/2)**2/4)
  parts.push({name:'bar',m,pos:bar.centerOfMass??bar.position,q:bar.rotation,
-  I:[shaft*.0145**2/2+plates*.225**2/2,lateral,lateral]})
+  I:[shaft*(physics.bar.shaft/2)**2/2+plates*(physics.bar.plate/2)**2/2,lateral,lateral]})
  return parts
 }

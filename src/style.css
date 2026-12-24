@@ -1123,3 +1123,6 @@ select {
 #loadsPanel #personal{margin:4px 0 10px}
 .inTrial [data-status]{font-size:13px;color:#edb184;line-height:1.55}
 .inTrial [data-exit]{color:#ffb280;border:1px solid #735441}
+#personal .bodyGrid select{display:block;width:100%;margin:0;min-width:0;font:inherit}
+#personal,#trialResult,#personal button,#trialResult button,#trialResult table{font-size:.875rem}
+#personal input{box-sizing:border-box}

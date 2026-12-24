@@ -1,3 +1,4 @@
+import {physics} from '../../biomechanics/human/physical.js'
 import {canMatch,capacityOptions,recruitMuscles} from '../../biomechanics/human/recruitment.js'
 import {resolveLoads} from '../../simulation/kernel.js'
 import {bundles,groups,problem} from '../../biomechanics/human/leg/index.js'
@@ -7,11 +8,11 @@ export function solveLeg(input,options={},side='l'){
  const {arms,capacity,passive,demand,limited}=input
  const {power=1,region='glute',limit=100,limb='both'}=options
  const affected=limit<100&&(limb==='both'||limb===side)?groups.find(g=>g.id===region).indices:[]
- const caps=capacity.map((v,i)=>v*2.5*power*(affected.includes(i)?limit/100:1))
+ const caps=capacity.map((v,i)=>v*physics.pathScale*power*(affected.includes(i)?limit/100:1))
  // Exhaust the calibrated feasible set before permitting load matching.
  const run=match=>recruitMuscles({arms,capacity:caps,passive,demand,match,q:input.q,optimizer:options.optimizer})
- let result=run(!input.pull&&canMatch(options))
- if(input.pull&&result.error&&canMatch(options))result=run(true)
+ let result=run(false)
+ if(result.error&&canMatch(options))result=run(true)
  if(result.error)return {...result,limited,hipExtrapolated:input.hipExtrapolated}
  const sums=groups.map(g=>g.indices.reduce((sum,i)=>sum+result.y[i],0))
  const gain=Math.max(1,...result.x)

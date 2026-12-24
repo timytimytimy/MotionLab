@@ -55,7 +55,7 @@ test('early deadlift · compare joint axes rather than a single world component'
 })
 test('eccentric bench and heavy perturbation track individual contacts',()=>{
  const p=bench.makePreset(bench.initial)
- const b=bench.createModel().solve({...p,effort:{...p.effort,left:60,spread:10}},.33,{inverse:true,muscles:false}).simulation.inverse
+ const b=bench.createModel().solve({...p,offsetM:p.grip*.001,effort:{...p.effort,left:60,spread:10}},.33,{inverse:true,muscles:false}).simulation.inverse
  assert.ok(b.closure.balanced&&b.grip.contacts[0].forceN[1]>b.grip.contacts[1].forceN[1])
  for(const m of [pull,sumo]){
   const a=m.createModel()

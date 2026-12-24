@@ -1,3 +1,4 @@
+import {physics} from '../biomechanics/human/physical.js'
 import {linearize,advance,solveMass} from '../../packages/engine/response.js'
 import {add,dot,mul} from '../../packages/engine/motor.js'
 import {taskFor,responseSpec} from '../tasks/lifts.js'
@@ -11,7 +12,7 @@ const rad=Math.PI/180
 // Local perturbation of a preloaded equilibrium. A static IK call maps
 // coordinates to anatomy. Only the initial configuration uses a phase.
 export function* respond(model,id,p,o,event,step){
- const task=taskFor(id),bench=task.supine,pull=task.gripLimit!=null
+ const task=taskFor(id),bench=task.supine,pull=task.plateSupport
  const dt=o.sampleDt??.02,mode=o.control
  if(!['locked','track','free'].includes(mode))throw RangeError('控制模式')
  const opts={...o,clock:undefined,task,motor:true,inverse:false,muscles:false,effort:p.effort,
@@ -80,7 +81,7 @@ export function* respond(model,id,p,o,event,step){
   const b=step(current,{...opts,coupling:null,pressure,weakSide:bench?side:null,weakness:loss},history,dt)
   const hands=sim.inverse.grip.contacts.filter(c=>c.id.startsWith('hand-'))
   if(pull){
-   b.gripMargin=(o.gripLimit??task.gripLimit)-Math.max(...hands.map(c=>Math.hypot(...c.forceN)))
+   b.gripMargin=(o.gripLimit??physics.gripN)-Math.max(...hands.map(c=>Math.hypot(...c.forceN)))
    if(b.gripMargin<-.1)reason='握力不足'
   }
   const gap=Math.max(...[b.l,b.r].map(x=>bench?x.deficits.arm:x.deficits.leg),...b.spine.discs.slice(0,5).map(x=>Math.abs(x.error)))

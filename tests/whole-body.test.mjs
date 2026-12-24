@@ -57,7 +57,7 @@ test('P1 · closed system, signed segment loading and immutable stance under bar
 test('P1 · bench body plus offset bar balances on the back, pelvis and feet',()=>{
  const m=bench.createModel()
  for(const left of [40,50,60])for(const t of [0,.25,.5]){
-  const p={...bench.makePreset(bench.initial),effort:{left,spread:10,muscle:'major',capacity:100,side:'both'}}
+  const p={...bench.makePreset(bench.initial),offsetM:bench.makePreset(bench.initial).grip*(left-50)/10000,effort:{left,spread:10,muscle:'major',capacity:100,side:'both'}}
   const f=m.solve(p,t,{muscles:false}),b=f.simulation.support
   assert.ok(b.residual.balanced&&b.barResidual.balanced)
   assert.equal(b.contacts.length,6)

@@ -1,3 +1,4 @@
+import {physics,elbowCapacity} from './physical.js'
 import {scaledLeg} from './leg/scaled.js'
 import {span} from '../../../packages/engine/paths.js'
 import {series} from '../../../packages/engine/system.js'
@@ -42,7 +43,8 @@ export function prepareLimb(f,s,o){
  const target=[-M('thigh')[0],-side*(Math.cos(tilt)*M('thigh')[2]+Math.sin(tilt)*M('thigh')[1]),
   -(row('shin').extensionNm??-dot(M('shin'),ankle)),-dot(M('foot'),ankle)]
  const restricted=groups.find(x=>x.id===o.region)?.indices??[]
- const caps=leg.capacity.map((c,i)=>c*2.5*o.power*(restricted.includes(i)&&(!o.limb||o.limb==='both'||o.limb===s)?(o.limit??100)/100:1))
+ if(o.limit<100&&!restricted.length)throw Error('未识别的肌群限制')
+ const caps=leg.capacity.map((c,i)=>c*physics.pathScale*o.power*(restricted.includes(i)&&(!o.limb||o.limb==='both'||o.limb===s)?(o.limit??100)/100:1))
  const region=leg.arms.map(a=>Math.abs(a[2])>.0001?'knee':Math.abs(a[3])>.0001?'ankle':'other')
  // Shoulder muscle group lines in a moving thoracic frame. Coordinates
  // are equivalent origins relative to the shoulder centre (metres).
@@ -82,8 +84,8 @@ export function prepareLimb(f,s,o){
   arms.push([...mul(hum,side*k*.022*(scale?.shoulder??1)),0]);strength.push(1300)
   lines.push(mul(hum,-1));muscles.push([id,label])
  }
- for(const [id,label,lever,c] of [['brachialis','肱肌',.028,1200],['brachioradialis','肱桡肌',.047,450],['triceps_lateral','肱三头肌内外侧',-.021,2300]]){
-  arms.push([0,0,0,lever*(scale?.lower??1)]);strength.push(c);lines.push(null);muscles.push([id,label])
+ for(const [id,label,lever] of [['brachialis','肱肌',.028],['brachioradialis','肱桡肌',.047],['triceps_lateral','肱三头肌内外侧',-.021]]){
+  arms.push([0,0,0,lever*(scale?.lower??1)]);strength.push(elbowCapacity[id]);lines.push(null);muscles.push([id,label])
  }
  if(o.effort?.capacity<100&&['both',s].includes(o.effort.side)){
   const prefix={major:'pectoralis_major',front:'deltoid_anterior',long:'triceps_long'}[o.effort.muscle]
@@ -94,7 +96,7 @@ export function prepareLimb(f,s,o){
 
  const tag=id=>s+'.'+id
  const elastic=o.unified?bundles.map((k,i)=>series(scaled?
-  anatomy.tendons[k].map((x,j)=>j===1||j===2?x*scaled.ratios[i]:x):anatomy.tendons[k],2.5*o.power,o.strain??.04)):null
+  anatomy.tendons[k].map((x,j)=>j===1||j===2?x*scaled.ratios[i]:x):anatomy.tendons[k],physics.pathScale*o.power,o.strain??.04)):null
  const lowerBlock={...leg,target,region,elastic,caps:elastic?caps.map((c,i)=>c*elastic[i].gain):caps,
   axes:['hip','adduction','knee','ankle'].map(tag),ids:bundles.map(tag)}
  if(o.unified&&o.weakSide===s)for(let i=0;i<strength.length;i++)strength[i]*=1-o.weakness

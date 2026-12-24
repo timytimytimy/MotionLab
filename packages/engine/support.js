@@ -5,11 +5,10 @@ const zero=[0,0,0]
 const flat=r=>[...r.forceN,...r.momentNm]
 const cross=(a,b)=>a.map((_,i)=>a[(i+1)%3]*b[(i+2)%3]-a[(i+2)%3]*b[(i+1)%3])
 
-export function solveSupport(sites,target,recruit){
+export function solveSupport(sites,target,recruit,mu=.5){
  if(!sites.length)return {error:'缺少接触点'}
  const E=Array.from({length:6},()=>[]),gradient=[],directions=[]
  for(const {point,forceN:[fx,fy,fz]} of sites){
-  const mu=.5
   for(const [x,z] of [[1,0],[-1,0],[0,1],[0,-1]]){
    const dir=[x*mu,1,z*mu]
    directions.push(dir)

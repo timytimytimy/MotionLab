@@ -47,10 +47,10 @@ export function createModel(source){
  const {bones,root}=rig
  const center=bones.thigh_l.getWorldPosition(V()).lerp(bones.thigh_r.getWorldPosition(V()),.5)
  const dimensions={...body.dimensions,halfHip:bones.thigh_l.getWorldPosition(V()).x}
- const project=(p,t)=>geometry(p,t,dimensions)
+ const project=(p,t,o={})=>geometry(p,t,dimensions,{massKg:o.kg??o.massKg??massKg,profile:body.personal?.mass,footScale:dimensions.footScale})
  let lastGrip
  function pose(p,t,opts){
-  const g=opts.dynamic?.pose??project(p,t)
+  const g=opts.dynamic?.pose??project(p,t,opts)
   const key=p.grip+'/'+p.rack
   if(!g.rackContact&&lastGrip!==key){
    root.position.set(0,0,0);root.quaternion.identity()
@@ -66,7 +66,7 @@ export function createModel(source){
   }
   const frame=captureFrame(rig,'squat',t)
   frame.stack=stack
-  frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg}
+  frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg:opts.kg??opts.massKg??massKg}
   if(g.rackContact){
    const {plate,shaft}=g.rackContact
    frame.equipment.bar.rotation=q().setFromAxisAngle(V(1,0,0),shaft).toArray()
@@ -79,7 +79,7 @@ export function createModel(source){
   frame.toe=g.toe
   return frame
  }
- const simulation=createSimulation({id:'squat',duration,pose,support:(f,c,p,o)=>o.dynamic?.support??stanceReport(f,c,p,o),loads:frame=>frame.support,recruit:(frame,p,opts)=>{
+ const simulation=createSimulation({body,id:'squat',duration,pose,support:(f,c,p,o)=>o.dynamic?.support??stanceReport(f,c,p,o),loads:frame=>frame.support,recruit:(frame,p,opts)=>{
   if(opts.dynamic)return {l:opts.dynamic.result,r:opts.dynamic.result,method:opts.dynamic.method??"planar-forward-inverse"}
   const result=recruitLegs(frame,p,{...opts,optimizer:legs.solve})
   for(const s of sides)result[s]=attach(result[s],p,frame.metrics.pitch,opts,local)

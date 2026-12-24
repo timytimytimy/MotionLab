@@ -14,7 +14,7 @@ for(const motion of [conv,sumo]){
   for(const key of motion.menu[0].ids.filter(k=>k!=='custom')){
    const p=motion.makePreset(key)
    for(const t of [0,.02,.04,.255,.5,.75,.99]){
-    const frame=model.solve(p,t),{l,r}=frame.simulation.recruitment
+    const frame=model.solve(p,t,{mode:'capacity'}),{l,r}=frame.simulation.recruitment
     assert.ok(Math.abs(l.pull.hand+r.pull.hand+frame.contact.plateN-981)<1e-6)
     assert.deepEqual(l.upperForces,r.upperForces)
     assert.equal(l.sums.length,56)
@@ -22,7 +22,7 @@ for(const motion of [conv,sumo]){
     if(l.pull.hand===0)assert.ok(l.pull.wr.y.every(v=>v===0))
     assert.ok(l.pull.axial>=-1e-5)
     assert.equal(l.pull.r.engine,'Clarabel WASM')
-    assert.deepEqual(l.upperForces,model.muscleAt(p,t,'l',{onlyUpper:true}).upperForces)
+    assert.deepEqual(l.upperForces,model.muscleAt(p,t,'l',{onlyUpper:true,mode:'capacity'}).upperForces)
    }
   }
  })

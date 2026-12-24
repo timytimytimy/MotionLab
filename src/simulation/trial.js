@@ -1,15 +1,17 @@
 import {Quaternion,Vector3} from 'three'
-import {personalBody} from '../human/personal.js'
+import {schema,compileHuman,compileTrial,controls,manifest} from './contract.js'
+import {issue,geometryCheck,wrenchCheck,conclude,stickingCheck} from './legality.js'
+import {physics} from '../biomechanics/human/physical.js'
 import {barSize} from '../biomechanics/barbell.js'
 import {segments} from '../biomechanics/human/segments.js'
 import {inverse,connectInverse} from '../biomechanics/human/inverse.js'
 import {hinge,hingeParts} from '../biomechanics/human/hinge.js'
-import {taskFor} from '../tasks/lifts.js'
+
 import {step} from './motor-cycle.js'
 import {coupleContact} from '../biomechanics/human/paired-contact.js'
 import {sampleLoads} from './timeline.js'
 
-const schema='motionlab.trial/1',sides=['l','r'],rad=Math.PI/180
+const sides=['l','r'],rad=Math.PI/180
 const vector=a=>new Vector3(...a)
 const quat=a=>new Quaternion(...a)
 const range=(v,min,max,key)=>{
@@ -22,8 +24,10 @@ function array(v,n,key){
  return v.slice()
 }
 // Presets are only a source of examples. No pose generator in the reader.
-export function recordTrial(motion,p,profile,loadKg,count=61){
- const body=personalBody(profile),model=motion.createModel(body)
+export function recordTrial(motion,p,profile,loadKg,count=61,intervention={}){
+ const body=compileHuman(profile),spec=manifest(motion,body)
+ const settings=controls({...intervention,effort:p.effort&&p.offsetM!=null?{...p.effort,left:50}:p.effort??intervention.effort})
+ const model=motion.createModel(body)
  const frames=[]
  try{
   if(!Number.isInteger(count)||count<3||count>1800)throw RangeError('帧数无效')
@@ -48,7 +52,7 @@ export function recordTrial(motion,p,profile,loadKg,count=61){
    frames.push(row)
   }
  }finally{model.local?.dispose()}
- return {schema,motionId:motion.id,profile:body.personal.profile,loadKg,gripM:p.grip/100||undefined,toeRad:(p.toe??0)*rad,frames}
+ return {schema,spec,controls:settings,motionId:motion.id,profile:body.personal.profile,loadKg,gripM:p.grip/100||undefined,toeRad:(p.toe??0)*rad,frames}
 }
 function rebuild(body,row){
  const joints={}
@@ -71,7 +75,7 @@ function rebuild(body,row){
 function configure(f,row,trial,task,body){
  const {loadKg}=trial
  const at=k=>vector(f.joints[k].world),ori=k=>quat(f.joints[k].orientation)
- if(trial.motionId==='elbow-demo'){
+ if(task.scope==='left-forearm-hand'){
   const axis=vector(body.axes.forearm_l.dof.flexion).normalize()
   const q=quat(f.joints.forearm_l.rotation)
   const v=new Vector3(q.x,q.y,q.z)
@@ -87,9 +91,9 @@ function configure(f,row,trial,task,body){
  if(row.bar.centerOfMass)bar.centerOfMass=array(row.bar.centerOfMass,3,'杠铃质心')
  const grip=range(trial.gripM,.1,1.31,'握距')
  if(!task.supine)f.toe=range(trial.toeRad??0,-1.4,1.4,'脚尖角')
- f.contact={measured:row.plateMeasured===true,plateN:range(row.plateN??0,0,task.gripLimit?loadKg*9.81+.01:0,'杠片支撑')}
+ f.contact={measured:row.plateMeasured===true,plateN:range(row.plateN??0,0,row.plateMeasured?1e6:loadKg*physics.gravity+.01,'杠片支撑')}
  const contacts=[],onBar=[]
- const weight=loadKg*9.81
+ const weight=loadKg*physics.gravity
  if(task.backContact)onBar.push({id:'back',point:bar.position,forceN:[0,weight,0]})
  const pitch=k=>{
   const a=new Vector3(0,1,0).applyQuaternion(ori(k))
@@ -101,7 +105,7 @@ function configure(f,row,trial,task,body){
  const support=(id,point,prior)=>contacts.push({id,point,forceN:[0,prior,0]})
  f.handPoints={}
  f.personalQ={}
- const total=(f.personal.mass.kg+loadKg)*9.81-f.contact.plateN
+ const total=(f.personal.mass.kg+loadKg)*physics.gravity-f.contact.plateN
  for(const s of sides){
   const sign=s==='l'?1:-1
   const joint=k=>at(k+'_'+s)
@@ -110,10 +114,10 @@ function configure(f,row,trial,task,body){
   onBar.push({id:'hand-'+s,point:G.toArray(),forceN:[0,task.backContact?0:(weight-f.contact.plateN)/2,0]})
   const H=joint('thigh'),K=joint('shin'),A=joint('foot'),P=A.clone().lerp(joint('toes'),.5)
   if(task.supine){
-   support('back-'+s,[joint('upper_arm').x*.5,-.001,joint('upper_arm').z],total*.3)
-   support('pelvis-'+s,[H.x,-.001,H.z],total*.14)
+   support('back-'+s,[joint('upper_arm').x*.5,physics.padY,joint('upper_arm').z],total*.3)
+   support('pelvis-'+s,[H.x,physics.padY,H.z],total*.14)
   }
-  support('foot-'+s,[P.x,task.supine?-.376:0,P.z],total*(task.supine?.06:.5))
+  support('foot-'+s,[P.x,task.floorY,P.z],total*(task.supine?.06:.5))
   const u=K.clone().sub(H).normalize(),v=A.clone().sub(K).normalize()
   const toe=f.toe??0
   const local=u.clone().applyQuaternion(ori('pelvis').invert())
@@ -127,38 +131,61 @@ function configure(f,row,trial,task,body){
  return segments(f,{grip:grip*100})
 }
 export function* analyzeTrial(motion,trial){
- if(trial?.schema!==schema||trial.motionId!==motion.id)throw Error('轨迹版本或动作不匹配')
+ if(![schema,"motionlab.trial/1"].includes(trial?.schema)||trial.motionId!==motion.id)throw Error('轨迹版本或动作不匹配')
  const raw=trial.frames
  if(!Array.isArray(raw)||raw.length<3||raw.length>1800)throw RangeError('需要 3–1800 帧')
  range(trial.loadKg,0,600,'负重')
  if(!trial.profile||typeof trial.profile!=='object'||Array.isArray(trial.profile))throw Error('缺少人体档案')
  if(!connectInverse())throw Error('动态求解器未载入')
- const body=personalBody(trial.profile),task=motion.task??taskFor(motion.id)
+ const {body,task,policy,legacy,run,spec}=compileTrial(motion,trial)
  const rows=raw.map((r,i)=>{
   try{
    const seconds=range(r.seconds,0,1e7,'时间戳')
    if(i)range(seconds-raw[i-1].seconds,.001,1,'帧间隔')
    const t=(seconds-raw[0].seconds)/(raw.at(-1).seconds-raw[0].seconds)
    const f={schema:'motionlab.frame/1',motionId:motion.id,bodyId:body.id,personal:body.personal,
-    seconds,t,replayTime:t,joints:rebuild(body,r),equipment:{},highlights:{},simulation:{}}
-   return {seconds,f,parts:configure(f,r,trial,task,body)}
+    seconds,t,index:i,run,issues:[],provenance:{model:spec.model,mode:spec.mode,legacy},replayTime:t,joints:rebuild(body,r),equipment:{},highlights:{},simulation:{}}
+   if(legacy)issue(f,'v1-controls-unknown','trial',null,null,'','partial','assumed')
+   const parts=configure(f,r,trial,task,body)
+   if(f.equipment.bar){
+    f.observations={plateN:r.plateN??null,source:r.plateMeasured?'measured':'prior',
+     centerOfMass:r.bar.centerOfMass?.slice()??null}
+    geometryCheck(f,task)
+   }
+   return {seconds,f,parts}
   }catch(e){throw Error('第 '+(i+1)+' 帧 · '+e.message)}
  })
- let history
+ let history,lost=false
  for(const [i,{f,seconds}] of rows.entries()){
   const dt=i?seconds-rows[i-1].seconds:rows[1].seconds-seconds
   f.edge=i===0||i===rows.length-1
+  if(lost)issue(f,'history-interrupted','state',null,null,'','partial')
   const needs=sampleLoads(rows,i)
   if(f.equipment.bar){
+   if(i)stickingCheck(f,rows[i-1].f,dt)
    const solve=pair=>inverse(f,{grip:trial.gripM*100,pair},null,null,dt,true,task,needs)
-   const inv=f.simulation.inverse=solve()
-   if(inv.error){f.error=inv.error;history=undefined;yield f;continue}
-   coupleContact(f,solve,task,history,dt)
+   const invalid=f.issues.find(x=>x.impact==='invalid')
+   if(invalid){
+    f.error='接触无效 · '+invalid.entity+' · '+invalid.code
+    f.simulation.inverse={error:f.error,rows:{}}
+    delete f.simulation.support
+   }else{
+    const inv=f.simulation.inverse=solve()
+    if(inv.error){
+     issue(f,'balance','system',null,null,'')
+     f.error=inv.error
+    }else{
+     coupleContact(f,solve,task,history,dt,policy)
+     wrenchCheck(f)
+     if(f.issues.some(x=>x.impact==='invalid'))f.error='接触反力无效'
+    }
+   }
+   if(f.error){lost=true;history=undefined;yield conclude(f);continue}
   }
   const b=f.simulation.motor=f.equipment.bar?
-   step(f,{task,unified:true,activationDynamics:true,power:body.personal.profile.power},history,dt):hinge(f,needs,history,dt)
+   step(f,{task,...policy},history,dt):hinge(f,needs,history,dt)
   if(![...b.forces,b.unmet].every(Number.isFinite))throw Error('募集结果异常')
   history=b.state
-  yield f
+  yield conclude(f)
  }
 }

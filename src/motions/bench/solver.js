@@ -1,3 +1,5 @@
+import {bend} from '../../kinematics/two-link.js'
+import {physics} from '../../biomechanics/human/physical.js'
 import { parseGLB, createSkeleton } from '../../human/skeleton.js'
 export { parseGLB }
 import { calibrate, wristConfig, maxHeight, linkage } from './wrist.js'
@@ -64,6 +66,11 @@ export function validate(data) {
       ;(side ? out[side] : out)[key] = v
     }
   }
+  if(data.parameters?.offsetM!==undefined){
+    const x=data.parameters.offsetM
+    if(!Number.isFinite(x)||Math.abs(x)>out.grip/200)throw Error('偏载超出握距')
+    out.offsetM=x
+  }
   if(data.parameters?.effort!==undefined)out.effort=readEffort(data.parameters.effort)
   return out
 }
@@ -121,6 +128,15 @@ export function createRig(source) {
       foot = get('foot')
     const kneeDir = V(s * 0.16, -0.01, 0.39).normalize(),
       ankleDir = V(s * 0.018, -0.397, -0.043).normalize()
+    // Keep the requested horizontal stance. Reconstruct the knee with
+    // immutable link lengths and the actual support plane of the equipment.
+    const H=thigh.getWorldPosition(V()),a=shin.position.length(),b=foot.position.length()
+    const pole=H.clone().addScaledVector(kneeDir,a)
+    const A=pole.clone().addScaledVector(ankleDir,b)
+    A.y=physics.padY-physics.padHeight+physics.ankle*(body.surface.footScale??1)
+    const K=bend(H,A,a,b,pole)
+    kneeDir.subVectors(K,H).normalize()
+    ankleDir.subVectors(A,K).normalize()
     setWorld(
       thigh,
       align(shin.position, V(0, 0, 1), kneeDir, V(s * 0.04, 1, 0)),

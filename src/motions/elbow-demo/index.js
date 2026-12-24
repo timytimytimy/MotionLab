@@ -37,7 +37,7 @@ function createModel(source){
     rig.root.updateMatrixWorld(true)
     return {...captureFrame(rig,id,t),angle}
   }
-  const simulation=createSimulation({
+  const simulation=createSimulation({id,body,
     duration,pose:solve,
     loads(frame,p,{massKg=0}) {
       if(!Number.isFinite(massKg)||massKg<0)throw new RangeError('手部负重无效')

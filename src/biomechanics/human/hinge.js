@@ -1,3 +1,4 @@
+import {elbowCapacity} from './physical.js'
 import points from './leg/elbow-points.json' with {type:'json'}
 import {inertialPart} from '../../../packages/engine/paths.js'
 import {solveSystem} from '../../../packages/engine/system.js'
@@ -23,7 +24,7 @@ export function hinge(f,needs,prev,dt){
  const labels=['肱二头肌长头','肱二头肌短头','肱三头肌长头','肱肌','肱三头肌外侧头']
  const block={ids:names.map(k=>'l.'+k),axes:['l.elbow'],region:'elbow',target:[target],
   pathLengths:paths.map(p=>p[0]),arms:[...paths.map(p=>[p[1]]),[.028*scale.lower],[-.021*scale.lower]],
-  caps:mul([900,700,1100,1200,1500],profile.power)}
+  caps:mul(names.map(k=>elbowCapacity[k]),profile.power)}
  const result=solveSystem([block],motor,prev,dt,{activationDynamics:true})
  const a=result.parts[0]
  const attachments=Object.fromEntries(Object.entries(points).map(([id,pair])=>[id,pair.map(([bone,...v])=>

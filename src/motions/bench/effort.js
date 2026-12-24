@@ -24,8 +24,8 @@ export function readEffort(raw){
 export const asym=e=>!!e&&(e.left!==50||e.side!=='both'&&e.capacity<100)
 export const changed=e=>!!e&&(e.fixedCapacity===true||e.left!==50||e.spread!==0||e.capacity!==100)
 export function handLoad(p,kg,side){
-  const {left,spread}=p.effort??neutral,spanM=p.grip/100,weightN=kg*9.81
-  const forces=twoSupports({spanM,centerM:spanM*(left-50)/100,weightN,spreadN:weightN*spread/200})
+  const {spread}=p.effort??neutral,spanM=p.grip/100,weightN=kg*9.81
+  const forces=twoSupports({spanM,centerM:p.offsetM??0,weightN,spreadN:weightN*spread/200})
   return side==='l'?forces.positive:forces.negative
 }
 export function demandFor(p,side='r',strength=defaultStrength){

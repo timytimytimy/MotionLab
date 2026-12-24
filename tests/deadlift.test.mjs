@@ -98,7 +98,7 @@ test('P0 • plate transfer, full support and signed moments during early lift',
   const m=motion.createModel()
   for(const key of motion.menu[0].ids){
    const p=motion.makePreset(key)
-   const start=m.solve(p,motion.start)
+   const start=m.solve(p,motion.start,{mode:'capacity'})
    assert.ok(m.solve(p,0).contact.plateN>0)
    near(start.contact.plateN,0)
    near(start.metrics.height,22.5)
@@ -154,7 +154,7 @@ for(const motion of [conventional,sumo])test(motion.id+' • regional flexion, d
  assert.ok(model.solve(flex,.5).discs.every(d=>d.tension===0))
  near(both.stack.chest-both.stack.pelvis-(neutral.stack.chest-neutral.stack.pelvis),42*Math.PI/180)
  for(let j=0;j<=100;j++){
-  const t=j/100,f=model.solve(flex,t)
+  const t=j/100,f=model.solve(flex,t,{mode:'capacity'})
   assert.ok(f.simulation.support.residual.balanced)
   assert.ok(f.simulation.recruitment.l.sums.every(Number.isFinite),'frame '+j)
   for(const d of f.discs)near(d.active+d.passive+d.pressure,d.moment)

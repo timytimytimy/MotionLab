@@ -14,7 +14,7 @@ export function queries(raw,steps,frame){
   if(Object.keys(p.r).some(k=>p.r[k]!==p.l[k])||p.r.up!==4||p.r.lift||p.r.shrug)
     throw Error('需要双侧对称，默认肩胛上回旋及上提')
   const demand=demandFor(p,raw.solverSide,raw.workingStrength)
-  demand.matchLoad=canMatch(p.effort,raw.workingStrength??defaultStrength,defaultStrength)
+  demand.matchLoad=canMatch({...p.effort,mode:raw.mode},raw.workingStrength??defaultStrength,defaultStrength)
   const zero=structuredClone(p)
   for(const s of ['l','r'])Object.assign(zero[s],{travel:0,retract:0})
   const neutralBottom=points(zero,.51)

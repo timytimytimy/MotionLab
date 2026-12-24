@@ -1,3 +1,4 @@
+import {physics} from './physical.js'
 import {prepareLimb} from './motor-limbs.js'
 import {solveSystem} from '../../../packages/engine/system.js'
 import {recruitDynamic} from '../../../packages/engine/motor.js'
@@ -6,7 +7,7 @@ import {recruit} from '../../../packages/optimizer-clarabel/recruit.js'
 // One signed shear along a pair of opposed contacts. Equal and opposite,
 // collinear changes keep both the total force and the free moment invariant.
 // Force bounds are the original friction pyramid or axial grip bounds.
-export function pairRange(inv,hands){
+export function pairRange(inv,hands,cap=physics.gripN){
  const contacts=hands?inv.grip.contacts:inv.contacts
  const select=s=>contacts.filter(c=>c.id===(hands?'hand-':'foot-')+s)
  const l=select('l'),r=select('r')
@@ -22,7 +23,7 @@ export function pairRange(inv,hands){
   if(shares[i]<=0)continue
   for(const [sign,c] of [[1,a],[-1,b]]){
    const [x,y,z]=c.forceN
-   const bound=hands?.25*total:.5*y-Math.abs(z)
+   const bound=hands?Math.min(.25*total,Math.sqrt(Math.max(0,cap*cap-y*y-z*z))):physics.friction*y-Math.abs(z)
    lo=Math.max(lo,(-bound-sign*x)/shares[i])
    hi=Math.min(hi,(bound-sign*x)/shares[i])
   }
@@ -42,13 +43,13 @@ export function shiftPair(inv,pair){
 // Eliminate the paired contact variable by a small constrained recruitment
 // solve. Only the affected blocks participate. The chosen forces are then
 // applied to the physical contacts and every section is cut again.
-export function coupleContact(f,solve,task,history,dt){
+export function coupleContact(f,solve,task,history,dt,policy={}){
  const hands=!!task.supine
- if(!hands&&!task.gripLimit)return
+ if(!hands&&!task.plateSupport)return
  const inv=f.simulation.inverse
- const pair=pairRange(inv,hands)
+ const pair=pairRange(inv,hands,f.personal.profile.gripN)
  if(!pair)return
- const options={task,activationDynamics:true,power:f.personal.profile.power,unified:true}
+ const options={task,activationDynamics:true,power:f.personal.profile.power,unified:true,...policy}
  const blocks=d=>{
   const frame={...f,simulation:{...f.simulation,inverse:d}}
   return ['l','r'].flatMap(s=>{
@@ -101,6 +102,8 @@ export function coupleContact(f,solve,task,history,dt){
  solveSystem(base,coupled,prev,dt,options)
  const adjusted=solve({...pair,change,preload})
  if(adjusted.error)return
+ const peak=d=>Math.max(...d.grip.contacts.filter(c=>c.id.startsWith('hand-')).map(c=>Math.hypot(...c.forceN)))
+ if(peak(adjusted)>Math.max(f.personal.profile.gripN,peak(inv))+physics.forceToleranceN)return
  adjusted.paired={...pair,change,preload}
  f.simulation.inverse=adjusted
 }

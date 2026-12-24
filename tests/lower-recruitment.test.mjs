@@ -52,7 +52,7 @@ for(const motion of [squat,pull,sumo]){
   for(let mask=0;mask<2**motion.fields.length;mask++){
    const p=Object.fromEntries(motion.fields.map((k,i)=>[k.key,k.options?k.options[(mask>>i)&1].value:mask&(1<<i)?k.max:k.min]))
    for(let i=0;i<=24;i++)for(const side of ['l','r']){
-    const r=model.muscleAt(p,i/48,side)
+    const r=model.muscleAt(p,i/48,side,{mode:'capacity'})
     assert.ok(!r.error,r.error)
     assert.ok(r.y.every(v=>Number.isFinite(v)&&v>=0))
     assert.ok(r.x.every(x=>x>=0&&x<=1))
@@ -78,7 +78,7 @@ for(const motion of [squat,pull,sumo]){
 test('An extreme shift increases matched capacity for both poses without changing the solved forces',()=>{
  const p={...squat.makePreset('high'),depth:105,shin:44,stance:60,toe:40,shift:-6,balance:0}
  const model=squat.createModel()
- const r=model.solve(p,.5).simulation.recruitment
+ const r=model.solve(p,.5,{mode:'capacity'}).simulation.recruitment
  const baseline=model.muscleAt(squat.makePreset('high'),.5,'l')
  const before=baseline.y.slice()
  assert.ok(r.l.gain>1)

@@ -1,3 +1,4 @@
+import {physics} from './physical.js'
 import {shiftPair} from './paired-contact.js'
 import {solveSupport} from '../../../packages/engine/support.js'
 import {inertialLoads} from '../../../packages/engine/light/inverse.js'
@@ -23,7 +24,7 @@ function grips(support,p,bar,need,plate,frame){
  const center=contacts.find(c=>c.id==='back')
  const residual=()=>equilibrium([opposite(need),plate,...contacts])
  const delta=neg(residual().forceN)
- const fraction=center?Math.max(0,Math.min(1,center.forceN[1]/(bar.massKg*9.81||1))):0
+ const fraction=center?Math.max(0,Math.min(1,center.forceN[1]/(bar.massKg*physics.gravity||1))):0
  if(center)center.forceN=sum(center.forceN,delta,fraction)
  for(const h of hands)h.forceN=sum(h.forceN,delta,(1-fraction)/2)
  const u=sum(hands[0].point,hands[1].point,-1)
@@ -45,7 +46,18 @@ function grips(support,p,bar,need,plate,frame){
    curvature+=weight*a.reduce((s,v)=>s+v*v,0)
   }
   const limit=.25*Math.min(...hands.map(h=>Math.abs(h.forceN[1])))
-  const axial=Math.max(-limit,Math.min(limit,-slope/curvature))
+  // The null-space correction is collinear with the shaft. Intersect
+  // both force balls before choosing the effort-minimizing shear.
+  let lo=-limit,hi=limit
+  const cap=frame.personal?.profile.gripN??physics.gripN
+  for(const [i,h] of hands.entries()){
+   const x=axis.reduce((a,v,j)=>a+v*h.forceN[j],0)*(i?-1:1)
+   const r=Math.sqrt(Math.max(0,cap**2-Math.hypot(...h.forceN)**2+x*x))
+   lo=Math.max(lo,-x-r)
+   hi=Math.min(hi,-x+r)
+  }
+  // With no feasible interval, retain the required wrench for diagnosis.
+  const axial=lo<=hi?Math.max(lo,Math.min(hi,-slope/curvature)):0
   hands[0].forceN=sum(hands[0].forceN,axis,axial)
   hands[1].forceN=sum(hands[1].forceN,axis,-axial)
  }
@@ -67,12 +79,12 @@ function supportSolve(f,support,target){
   const [x,,z]=f.joints['foot_'+side].world
   const cs=Math.cos(f.toe),sn=Math.sin(f.toe)*sgn
   const size=f.personal?.scale.h??1
-  for(const d of [-.065*size,.185*size]){
-   const t=Math.max(0,Math.min(1,((c.point[2]-z)/cs/size+.065)/.25))
+  for(const d of [physics.heel*size,physics.toe*size]){
+   const t=Math.max(0,Math.min(1,((c.point[2]-z)/cs/size-physics.heel)/(physics.toe-physics.heel)))
    sites.push({id:c.id,point:[x+d*sn,0,z+d*cs],forceN:c.forceN.map(v=>v*(d<0?1-t:t))})
   }
  }
- return solveSupport(sites,target,recruit)
+ return solveSupport(sites,target,recruit,physics.friction)
 }
 
 export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
@@ -87,7 +99,7 @@ export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
  // A prescribed plate share based on a different segment model can put
  // the foot resultant behind the heel. Never increase the plate load.
  if(plate.forceN[1]>0&&!f.contact?.measured){
-  const heel=-.065*Math.cos(f.toe)*(f.personal?.scale.h??1)+(f.personal?Math.min(...sides.map(s=>f.joints['foot_'+s].world[2])):0)
+  const heel=physics.heel*Math.cos(f.toe)*(f.personal?.scale.h??1)+(f.personal?Math.min(...sides.map(s=>f.joints['foot_'+s].world[2])):0)
   const total=equilibrium(needs)
   if(plate.point[2]>heel){
    const maxPlate=(-heel*total.forceN[1]-total.momentNm[0])/(plate.point[2]-heel)
@@ -100,7 +112,7 @@ export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
  // Supine replay assumes the head rests on the pad. Subtract its
  // vertical support once, keeping the head in the neck cut and closure.
  const head=needs.find(c=>c.id==='neck_01')
- const pad=axial&&task.headPad?{id:'head',point:[head.point[0],-.001,head.point[2]],
+ const pad=axial&&task.headPad?{id:'head',point:[head.point[0],physics.padY,head.point[2]],
   forceN:[0,Math.max(0,head.forceN[1]),0]}:null
  const feet=supportSolve(f,support,pad?equilibrium([...needs,opposite(plate),opposite(pad)]):aggregate)
  if(pad)feet.contacts?.push(pad)
@@ -108,7 +120,7 @@ export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
  if(feet.error)return {...result,error:feet.error}
  if(p.pair){
   shiftPair(result,p.pair)
-  if(feet.contacts.some(c=>Math.abs(c.forceN[0])+Math.abs(c.forceN[2])>.5*c.forceN[1]+1e-5))return {...result,error:'接触摩擦上限'}
+  if(feet.contacts.some(c=>Math.abs(c.forceN[0])+Math.abs(c.forceN[2])>physics.friction*c.forceN[1]+1e-5))return {...result,error:'接触摩擦上限'}
   grip.residual=equilibrium([opposite(needs.at(-1)),plate,...grip.contacts])
  }
  const residual=equilibrium([...Object.values(loads),plate,...feet.contacts])

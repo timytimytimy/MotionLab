@@ -19,7 +19,8 @@ test('P3 · signed passive moment, fixed capacity and explicit matching',()=>{
  const r=recruitMuscles({...input,match:true})
  assert.ok(Math.abs(r.y[0]-110)<1e-5&&r.stats.peak>1)
  const p=bench.makePreset(bench.initial)
- assert.ok(queries(p,1,122).current.demand.matchLoad)
+ assert.equal(queries(p,1,122).current.demand.matchLoad,false)
+ assert.ok(queries({...p,mode:'capacity'},1,122).current.demand.matchLoad)
  p.effort={...neutral,fixedCapacity:true}
  assert.equal(queries(p,1,122).current.demand.matchLoad,false)
  assert.throws(()=>squat.readExtra({recruitment:{backLimit:-1}}))

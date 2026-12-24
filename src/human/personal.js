@@ -1,14 +1,15 @@
+import {physics} from '../biomechanics/human/physical.js'
 import {bodyProfile} from './body.js'
 import {anatomy} from '../biomechanics/human/body-spec.js'
 
 const ref=bodyProfile()
 const fields=['thigh','shin','torso','upper','lower','shoulder','hip']
-export const defaults=Object.freeze({height:ref.dimensions.height,kg:anatomy.mass.kg,power:1,
+export const defaults=Object.freeze({height:ref.dimensions.height,kg:anatomy.mass.kg,power:1,gripN:physics.gripN,
  ...Object.fromEntries(fields.map(k=>[k,1]))})
 export function personalBody(input={}){
  const profile={...defaults,...input}
  for(const [k,v] of Object.entries(profile)){
-  const [a,b]=({height:[1.35,2.2],kg:[30,220],power:[.5,3]})[k]??[.8,1.2]
+  const [a,b]=({height:[1.35,2.2],kg:[30,220],power:[.5,3],gripN:[0,3000]})[k]??[.8,1.2]
   if(!Object.hasOwn(defaults,k)||!Number.isFinite(v)||v<a||v>b)throw RangeError('人体参数 '+k+' 范围 '+a+'–'+b)
  }
  // Normalize the hip-to-neck and leg shares jointly to preserve total stature.

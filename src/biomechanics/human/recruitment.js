@@ -2,7 +2,7 @@ export {recruitmentStats,recruitMuscles} from '../../../packages/engine/recruitm
 
 // Fixed mode keeps every muscle's original box, including in the JS fallback.
 export const canMatch=(options={},strength=options.power??1,reference=1)=>
- !options.fixedCapacity&&strength>=reference
+ options.mode==='capacity'&&!options.fixedCapacity&&strength>=reference
 
 export function capacityOptions(input){
  const {fixedCapacity=false,backLimit=100}=input

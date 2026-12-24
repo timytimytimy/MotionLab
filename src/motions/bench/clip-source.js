@@ -18,9 +18,9 @@ export function benchSource({draw,signal,playing}){
   function read(p,pose,kg,level,shift,strength,role='current',side='r'){
     const experiment=changed(p.effort)
     const e=p.effort
-    const custom=strength!==2.5||experiment&&(
+    const custom=!!p.offsetM||strength!==2.5||experiment&&(
       e.left!==50||e.spread!==0||e.capacity<100&&(e.side==='both'||e.side===side))
-    const id=key(p)+(e?.fixedCapacity?'|fixed':'')+(custom?'|'+JSON.stringify(demandFor(p,side,strength)):'')
+    const id=key(p)+(p.offsetM?'|offset='+p.offsetM:'')+(e?.fixedCapacity?'|fixed':'')+(custom?'|'+JSON.stringify(demandFor(p,side,strength)):'')
     const supported=kg===100 && level===2 && shift===-5 &&
       fields.every(k=>p.r[k]===p.l[k]) && p.r.up===4 && !p.r.lift && !p.r.shrug
     const legacy=()=>({...sample(p,pose,kg,level,shift,strength),legacyTable:true})

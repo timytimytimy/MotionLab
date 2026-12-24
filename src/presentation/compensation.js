@@ -3,7 +3,7 @@ export function compensationPanel({host,signal,pause,title,modes,labels,note,des
  const el=document.createElement('details')
  el.className='ml-plan'
  el.innerHTML=`<summary>代偿实验 · ${title}</summary>
- <label><input type="checkbox" class="fixed"> 固定力量上限，禁止自动增力</label>
+ <label><input type="checkbox" class="fixed" checked disabled> 固定力量上限</label>
  <div class="row"><select aria-label="代偿条件"></select><button type="button" class="run">搜索代偿</button></div>
  <small></small><div class="feedback" aria-live="polite"></div><div class="result" hidden>
  <select aria-label="候选姿态" class="solutions"></select>
@@ -65,6 +65,6 @@ export function compensationPanel({host,signal,pause,title,modes,labels,note,des
  return (p,options,isFixed)=>{
   const next=JSON.stringify([p,options])
   if(next!==key&&!applying)stop()
-  current={p,options};key=next;fixed.checked=!!isFixed
+  current={p,options};key=next;fixed.checked=true
  }
 }

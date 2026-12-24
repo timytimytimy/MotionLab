@@ -64,6 +64,7 @@ test('C8.3 · static closure, sign, centre and compression',()=>{
  const p=makePreset('optimal')
  for(const spread of [-20,0,20])for(const left of [40,50,55,60]){
   p.effort=readEffort({spread,left})
+  p.offsetM=(left-50)*p.grip/10000
   const [x,y]=handLoad(p,100,'l'),[u,v]=handLoad(p,100,'r')
   near(y+v,-981);near(x+u,0);near((y-v)*p.grip/200,-981*(left-50)*p.grip/10000)
   near(y,-981*left/100);near(x,-490.5*spread/100)
@@ -75,6 +76,7 @@ test('C8.3 · frame, comparison and peak samples agree for both sides',()=>{
  const model=createModel(),p=makePreset('optimal')
  const base=model.solve(p,.8,{muscles:false})
  p.effort=readEffort({left:55})
+ p.offsetM=5*p.grip/10000
  const tilted=model.solve(p,.8,{muscles:false})
  for(const s of ['l','r'])for(const k of ['S','E','W'])
   near(tilted.moments[s][k],base.moments[s][k]*(s==='l'?1.1:.9))

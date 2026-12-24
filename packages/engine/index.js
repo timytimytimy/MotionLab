@@ -13,6 +13,7 @@ export {adaptive} from './adaptive.js'
 export {curve} from './pchip.js'
 
 const models=new WeakMap()
+let generation=0
 function freezeData(v){
  if(v&&typeof v==='object'){
   for(const x of Object.values(v))freezeData(x)
@@ -31,7 +32,7 @@ export function compile(body,task,config={id:'builtin/1'}){
  const bound=task.bindBody?task.bindBody(spec):task
  for(const key of ['pose','loads'])if(typeof bound[key]!=='function')throw TypeError(key)
  const {solve,cycle}=createPipeline(bound,config)
- const identity=JSON.stringify([spec,task.id,bound.duration,config.id,config.version??1])
+ const identity=JSON.stringify([spec,task.id,bound.duration,config.id,config.version??1,config.capabilities,task.revision,++generation])
  const model=Object.freeze({body:spec,taskId:task.id,duration:bound.duration,backend:config.id})
  models.set(model,{identity,solve,cycle,advance:bound.advance})
  return model

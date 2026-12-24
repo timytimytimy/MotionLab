@@ -1,10 +1,11 @@
+import {physics} from './physical.js'
 import {Vector3} from 'three'
 import {gravity as g,upright} from './body.js'
 const sides=['l','r'],lateral=s=>s==='l'?1:-1,V=(...a)=>new Vector3(...a)
 
 // Stance with parallel ground normals, common sagittal COP. Optional
 // handover from a floor-supported load. Opposing lateral shear is a prior.
-export function standing({hip,bar,pitch,toe,joints,massKg,transfer=1,friction=.5,
+export function standing({hip,bar,pitch,toe,joints,massKg,transfer=1,friction=physics.friction,footScale=1,
  shearPrior=false,bodyScale=1,hand=bar,profile,flex,spine}){
  if(![massKg,transfer,friction,bodyScale].every(Number.isFinite)||massKg<0||bodyScale<0||
    transfer<0||transfer>1||friction<0)throw RangeError('支撑参数无效')
@@ -14,17 +15,18 @@ export function standing({hip,bar,pitch,toe,joints,massKg,transfer=1,friction=.5
  const first=body.reduce((sum,[kg,p])=>sum.addScaledVector(p,kg),V())
  // Where unloaded posture would tip behind the heel, begin with the minimum
  // hand preload. The plates carry the rest until the lift-off event.
- const heel=-.065*Math.cos(toe)
+ const rear=physics.heel*footScale,front=physics.toe*footScale
+ const heel=rear*Math.cos(toe)
  const preload=transfer===1||first.z>=bodyKg*heel?0:
   bar.z>heel?(bodyKg*heel-first.z)/(bar.z-heel):Infinity
  const carried=preload+(massKg-preload)*transfer
  if(!Number.isFinite(carried)||bodyKg+carried<=0)throw RangeError('支撑不可达')
  const total=bodyKg+carried
  const {x,z}=first.addScaledVector(bar,carried).divideScalar(total)
- const along=Math.min(.185,z/Math.cos(toe))
- const medial=z>.185*Math.cos(toe)?(z-.185*Math.cos(toe))/Math.sin(toe):0
+ const along=Math.min(front,z/Math.cos(toe))
+ const medial=z>front*Math.cos(toe)?(z-front*Math.cos(toe))/Math.sin(toe):0
  const span=joints.l.A.x+along*Math.sin(toe)-medial*Math.cos(toe)
- if(!Number.isFinite(span)||span<=0||preload>massKg||medial>.045+1e-8||along<-.065-1e-8||Math.abs(x)>=span)throw RangeError('支撑点超出足底')
+ if(!Number.isFinite(span)||span<=0||preload>massKg||medial>.045+1e-8||along<rear-1e-8||Math.abs(x)>=span)throw RangeError('支撑点超出足底')
  const weight=total*g
  let numerator=0,denominator=0
  for(const side of sides){
