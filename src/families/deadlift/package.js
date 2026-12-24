@@ -1,3 +1,4 @@
+import {columnPanel} from './column-panel.js'
 import {discMetrics,discPanel} from './disc-panel.js'
 import {readExtra,upper} from './upper.js'
 import {defineMotion} from '../../core/motion.js'
@@ -45,17 +46,18 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
  })
  display.metrics=[...display.metrics].sort((a,b)=>Number(b.id==='hip')-Number(a.id==='hip'))
  display.pull=true
+ display.columnPanel=columnPanel
  display.discMetrics=discMetrics
  display.discPanel=discPanel
  display.metrics.push(...[['systemZ','人杠合重心距踝'],['barZ','杠心距踝']].map(([id,label])=>({
-  id,label,unit:' cm',read:frame=>frame.metrics[id],curve:(p,t,model)=>model.measure(p,t)[id]
+  id,label,unit:' cm',read:frame=>frame.metrics[id],curve:(p,t,model,side,opts)=>model.measure(p,t,opts)[id]
  })))
  for(const [id,label,unit] of [['kneeExtension','伸膝净需求',' N·m'],['hipAdduction','髋内收净需求',' N·m'],
   ['hipAxial','髋轴向外力矩',' N·m'],['kneeFrontal','膝额面外力矩',' N·m'],
   ['kneeAxial','膝轴向外力矩',' N·m'],['ankleRoll','踝侧倾外力矩',' N·m'],
   ['spread','髋外展角','°'],['ankleAngle','踝背屈角','°']]){
   display.metrics.push({id,label,unit,read:(frame,side)=>frame.metrics[side][id],
-   curve:(p,t,model,side)=>model.measure(p,t)[side][id]})
+   curve:(p,t,model,side,opts)=>model.measure(p,t,opts)[side][id]})
  }
  display.upper=upper
  display.muscles=[...display.muscles,...upper]

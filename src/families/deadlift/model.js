@@ -1,3 +1,4 @@
+import {eventHistory} from '../../simulation/flexion-event.js'
 import {stanceReport} from '../../simulation/reactions.js'
 import {attachUpper,torso} from './upper.js'
 import {recruitLegs,atGeometry} from '../../families/lower-body/recruit.js'
@@ -45,8 +46,29 @@ export function createPullModel(id,source){
   }
   return recent.get(key)
  }
+ const histories=new Map()
+ function resolve(p,t,o={}){
+  if(!o.column)return project(p,t,o.curve)
+  const kg=o.kg??100,base={...p,kg}
+  if(!o.collapse)return project(base,t,o.curve)
+  const input={kg,pressure:o.pressure??12,power:(o.power??1)*(o.backLimit??100)/100,
+   onset:o.onset??.48,loss:o.loss??65,initial:o.initial??15}
+  const key=JSON.stringify([base,input,o.curve])
+  if(!histories.has(key)){
+   if(histories.size>=4)histories.delete(histories.keys().next().value)
+   histories.set(key,eventHistory(input,time=>project(base,time,o.curve)))
+  }
+  const state=histories.get(key)[Math.round(800*t)]
+  const extra=Math.min(24-p.lumbar,state.extra)
+  const adjust=o.compensate===false?0:extra/24
+  const pose={...base,lumbar:p.lumbar+extra,thoracic:Math.min(18,p.thoracic+.46*extra),
+   hip:Math.min(id==='deadlift'?64:57,p.hip+3*adjust),kneeStart:Math.max(40,p.kneeStart-12*adjust)}
+  const g=project(pose,t,o.curve)
+  return {...g,event:{...state,extra:extra*(1-g.f),inertia:state.inertia*(1-g.f)*(extra<state.extra?0:1),
+   hipDelta:(pose.hip-p.hip)*(1-g.f)}}
+ }
  function pose(p,t,opts){
-  const g=project(p,t,opts?.curve)
+  const g=resolve(p,t,opts)
   const stack=poseLowerBody(rig,center,g,true,opts)
   const shoulders={}
   for(const side of sides){
@@ -60,8 +82,8 @@ export function createPullModel(id,source){
   root.updateMatrixWorld(true)
   const frame=captureFrame(rig,id,t)
   frame.stack=stack
-  frame.bending=!!(p.lumbar||p.thoracic)
-  frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg}
+  frame.bending=!!g.flex
+  frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg:g.kg}
   frame.support=structuredClone(g.loads)
   frame.contact={...g.contact,body:g.contact.body.map(([mass,pos])=>[mass,pos.clone()])}
   frame.shoulders=shoulders
@@ -73,15 +95,15 @@ export function createPullModel(id,source){
  const attach=(leg,g,p,s,opts={})=>attachUpper(leg,g,p,dimensions,s,opts,local)
  const simulation=createSimulation({duration,pose,support:stanceReport,loads:frame=>frame.support,recruit:(frame,p,opts)=>{
   const results=recruitLegs(frame,p,{...opts,optimizer:local.solve})
-  const g=project(p,frame.t,opts?.curve)
+  const g=resolve(p,frame.t,opts)
   for(const s of sides)results[s]=attach(results[s],g,p,s,opts)
   frame.discs=results.l.pull?.discs
   return results
  }})
  function muscleAt(p,t,side,options){
-  const g=project(p,t,options?.curve)
+  const g=resolve(p,t,options)
   if(options?.onlyUpper)return attach({},g,p,side,options)
   return attach(atGeometry(g,measures(g),side,{...options,optimizer:local.solve}),g,p,side,options)
  }
- return {...simulation,local,dimensions,muscleAt,discsAt:(p,t,o={})=>torso(project(p,t,o.curve),o,local).discs,measure:(p,t)=>measures(project(p,t)),geometry:(p,t)=>geometry(p,t,dimensions)}
+ return {...simulation,local,dimensions,muscleAt,discsAt:(p,t,o={})=>torso(resolve(p,t,o),o,local).discs,measure:(p,t,o)=>measures(resolve(p,t,o)),geometry:(p,t)=>geometry(p,t,dimensions)}
 }

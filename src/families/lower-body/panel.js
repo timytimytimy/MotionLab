@@ -44,7 +44,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  const details=$('#muscleDetails')
  for(let n=8;n<=20;n++)strength.add(new Option(n/10+'× · 参考 '+n*10+' kg',String(n/10)))
  for(const g of legs)region.add(new Option(g.label,g.id))
- let coupled
+ let column,coupled
  if(upper.length){
   const el=document.createElement('section')
   if(!pull)el.className='regular-upper'
@@ -52,7 +52,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   if(!pull)el.innerHTML='<div class="row"><strong>上身实验</strong><span class="grow"></span><select id="abP" aria-label="起始腹压"><option value="12">腹压 12 kPa</option><option value="6">腹压 6 kPa</option></select><select id="handF" aria-label="每手对杠的竖向力"><option value="0">稳杠 0 N</option><option value="-24.525">下拉 24.5 N</option><option value="5">上托 5 N</option><option value="24.525">上托 24.5 N</option></select></div><div id="trunkNote"></div>'
   $('#muscleCompare').before(el)
   if(pull){
-   el.innerHTML='<div class="row" style="flex-wrap:wrap;gap:6px"><strong>双正握</strong><span class="grow"></span><select id="abP" aria-label="目标腹压"><option value="6">腹压 6 kPa</option><option value="12">腹压 12 kPa</option><option value="16">腹压 16 kPa</option></select><select id="gripCap" aria-label="单手承重上限"><option value="400">单手限 400 N</option><option value="550">单手限 550 N</option><option value="700">单手限 700 N</option></select></div><div id="trunkNote" style="white-space:pre-line;margin:6px 0"></div>'
+   el.innerHTML='<div class="row" style="flex-wrap:wrap;gap:6px"><strong>双正握</strong><span class="grow"></span><select id="abP" aria-label="目标腹压"><option value="6">腹压 6 kPa</option><option value="12">腹压 12 kPa</option><option value="16">腹压 16 kPa</option></select><select id="gripCap" aria-label="单手承重上限"><option value="400">单手限 400 N</option><option value="550">单手限 550 N</option><option value="700">单手限 700 N</option><option value="1000">助力带 1000 N</option></select></div><div id="trunkNote" style="white-space:pre-line;margin:6px 0"></div>'
    $('#abP').onchange=$('#gripCap').onchange=()=>{restore({...settings,pressure:+$('#abP').value,gripLimit:+$('#gripCap').value});draw()}
   }else{
   coupled=motion.display.mountCoupling(el,model,motion,coupling=>{restore({...settings,coupling});draw()})
@@ -64,6 +64,12 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   settings={...(pull?{pressure:12,gripLimit:550}:upper.length?{pressure:12,hand:0}:{}),...readExtra({recruitment:extra})}
   if(pull){$('#abP').value=settings.pressure;$('#gripCap').value=settings.gripLimit}
   else if(upper.length){coupled.restore(settings.coupling);$('#abP').value=settings.pressure;$('#handF').value=settings.hand}
+  column?.restore(settings)
+  if(pull){
+   const kg=settings.kg??100
+   $('#fixedLoad').textContent='杠铃 '+kg+' kg'
+   $('#balanceBlock .row small').textContent='人体 75.34 kg + 杠铃 '+kg+' kg'
+  }
   strength.value=settings.power;region.value=settings.region;limb.value=settings.limb;limit.value=settings.limit
   $('#ability').textContent=settings.limit+'%'
   limit.style.setProperty('--v',(settings.limit-40)/.6+'%')
@@ -121,7 +127,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  function baseline(p){
   const ref=inspector.baseline
   if(ref.id==='snapshot')return {p:ref.p,options:{...ref.extra,power:settings.power}}
-  if(pull&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,backLimit:100,pressure:12,gripLimit:550,limit:100}}
+  if(pull&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,collapse:false,backLimit:100,pressure:12,gripLimit:settings.column?settings.gripLimit:550,limit:100}}
   if(upper.length&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,backLimit:100,pressure:12,hand:0,coupling:settings.coupling?motion.display.defaultCoupling:undefined,limit:100}}
   return {p:ref.id==='unlimited'?p:ref.p,options:{...settings,backLimit:100,limit:100}}
  }
@@ -131,6 +137,8 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  }
  const stack=upper.length?stackPanel(ctx,view):null
  const discs=motion.display.discPanel?.(ctx,select)
+ column=motion.display.columnPanel?.(ctx,restore)
+ column?.restore(settings)
  let saved
  const replay=motion.display.mountFree?.(ctx,model,()=>{
   saved={diff:inspector.diff,atlas:anatomy.atlas,mode:getMode(),solo}
@@ -169,6 +177,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   const gain=matchStrength(now.l,now.r,refs.l,refs.r)
   const a=now[side],b=refs[side]
   if(pull){
+   column?.update(a.pull)
    discs(p,a.pull,b.pull,getMetric(),a,b)
    const k=a.pull,tag=$('#trunkNote')
    tag.style.color=k.gripOk&&!a.upperError?'':'var(--warm)'
@@ -193,10 +202,10 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
    const {plateN,along,shear}=frame.contact
    const force=frame.support[side].contacts[0].forceN[1]
    const knee=frame.metrics[side].kneeExtension
-   contactRead.textContent=(plateN>.01?'杠片触地 · 地面分担 '+fmt(plateN)+' N':'双手承重 100 kg')+
+   contactRead.textContent=(plateN>.01?'杠片触地 · 地面分担 '+fmt(plateN)+' N':'双手承重 '+frame.equipment.bar.massKg+' kg')+
     ' · '+(side==='l'?'左':'右')+'脚垂直力 '+fmt(force)+' N · 内向力 '+fmt(shear)+' N · 足底压力中心距踝 '+fmt(100*along)+' cm · '+(knee>=0?'伸膝':'屈膝')+'需求 '+fmt(Math.abs(knee))+' N·m'
    const z=frame.metrics.systemZ
-   const mm=10*(z-model.measure(p,motion.start).systemZ)
+   const mm=10*(z-model.measure(p,motion.start,settings).systemZ)
    contactRead.textContent+=' · 人杠合重心距踝 '+fmt(z)+' cm · 相对离地时'+(Math.abs(mm)<.05?'偏移 <0.1':(mm>0?'前移 ':'后移 ')+fmt(Math.abs(mm)))+' mm'
    $('#basisNote').textContent=(a.engine??'本机求解')+' · 含分段自重，足底力为准静态估算'
   }
@@ -224,7 +233,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   $('#effortSummary').textContent=settings.limit===100?'无限制':groups.find(g=>g.id===settings.region)?.label+' '+settings.limit+'%'
   const selected=getMetric()
   groups.forEach((g,i)=>drawRow(list.rows[g.id],a.sums?.[i],b.sums?.[i],'N',selected===metrics[i]))
-  const baseMetrics={discs:b.pull?.discs,metrics:trial?.initial.metrics??model.measure(baselineData.p,t)}
+  const baseMetrics={discs:b.pull?.discs,metrics:trial?.initial.metrics??model.measure(baselineData.p,t,baselineData.options)}
   for(const {metric,row} of joints)
     drawRow(row,metric.read(frame,side),metric.read(baseMetrics,side),'N·m',selected===metric)
   if(!details.hidden){
@@ -244,9 +253,9 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   const skipUpper=index<legs.length
   const key=JSON.stringify([p,side,options,skipUpper])
   if(!cache.has(key)){
-   const samples=Array.from({length:51},(_,i)=>model.muscleAt(p,i/100,side,{...options,skipUpper,onlyUpper:pull&&!skipUpper}).sums)
+   const samples=Array.from({length:options.collapse?101:51},(_,i)=>model.muscleAt(p,i/100,side,{...options,skipUpper,onlyUpper:pull&&!skipUpper}).sums)
    if(cache.size>=6)cache.delete(cache.keys().next().value)
-   cache.set(key,samples.concat(samples.slice(0,-1).reverse()))
+   cache.set(key,options.collapse?samples:samples.concat(samples.slice(0,-1).reverse()))
   }
   return cache.get(key).map(s=>s?.[index]??null)
  }

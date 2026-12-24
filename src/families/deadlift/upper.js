@@ -1,3 +1,4 @@
+import {solveColumn} from '../../simulation/column.js'
 import {canMatch,recruitMuscles} from '../../simulation/recruitment.js'
 import {solveSections} from '../../simulation/vertebral.js'
 import atlas from './pull-atlas.json' with {type:'json'}
@@ -19,8 +20,13 @@ export const upper=[...spec,...more.map(([label,id])=>[label,id,label])].map(([l
 }))
 const armGroups=spec.slice(5).map(([,,prefix])=>atlas.names.flatMap((name,i)=>prefix.split(' ').some(x=>name.startsWith(x))?[i]:[]))
 export function readExtra(doc){
- const {pressure=12,gripLimit=550}=doc.recruitment??{}
- if(![6,12,16].includes(pressure)||![400,550,700].includes(gripLimit))throw Error('硬拉腹压或单手承重上限无效')
+ const {pressure=12,gripLimit=550,column=false,kg=100,collapse=false,onset=.48,loss=65,initial=15,compensate=true}=doc.recruitment??{}
+ if(![6,12,16].includes(pressure)||![400,550,700,1000].includes(gripLimit))throw Error('硬拉腹压或单手承重上限无效')
+ if(column){
+  if(![column,collapse,compensate].every(v=>typeof v==='boolean')||!Number.isInteger(kg)||kg<60||kg>250||
+   ![onset,initial,loss].every(Number.isFinite)||onset<.2||onset>1.25||loss<0||loss>95||initial<0||initial>60)throw Error('脊柱实验参数无效')
+  return {...readLegs(doc),pressure,gripLimit,column,kg,collapse,onset,initial,loss,compensate}
+ }
  if(doc.recruitment?.pressure===undefined&&doc.recruitment?.gripLimit===undefined)return readLegs(doc)
  return {...readLegs(doc),pressure,gripLimit}
 }
@@ -35,11 +41,11 @@ export function handLoads(g,p){
  return {l:-positive[1],r:-negative[1]}
 }
 export function torso(g,options,solver){
- const pressure=options.pressure??12
- const match=canMatch(options),bound=(options.power??1)*(options.backLimit??100)/100
- return solver.arm(['spine',g.pitch,g.spine.pelvis,g.flex?.lumbar,g.flex?.thoracic,
+ const pressure=g.event?.pressure??options.pressure??12
+ const match=canMatch(options),bound=(options.power??1)*(options.backLimit??100)/100*(1-(g.event?.fatigue??0))
+ return solver.arm(['spine',!!options.column,g.event,g.pitch,g.spine.pelvis,g.flex?.lumbar,g.flex?.thoracic,
   g.bar.z-g.hip.z,g.contact.body[2][1].z-g.hip.z,g.contact.carried,pressure,bound,match],
-  ()=>solveSections(g,pressure,solver,bound,match))
+  ()=>(options.column?solveColumn:solveSections)(g,pressure,solver,bound,match))
 }
 const dot=(a,v)=>a[0]*v.x+a[1]*v.y+a[2]*v.z
 function hanging(g,p,d,hand,solve,power,match){
@@ -80,7 +86,7 @@ function hanging(g,p,d,hand,solve,power,match){
 export function attachUpper(leg,g,p,d,side,options,solver){
  if(options.skipUpper)return leg
  const {gripLimit=550,power=1}=options
- const match=canMatch(options),backCap=power*(options.backLimit??100)/100
+ const match=canMatch(options),backCap=power*(options.backLimit??100)/100*(1-(g.event?.fatigue??0))
  const hand=handLoads(g,p)[side],core=torso(g,options,solver)
  const arm=solver.arm([g.pitch,g.flex?.lumbar,g.flex?.thoracic,g.bar.z-g.hip.z,g.bar.y-g.hip.y,p.grip,hand,power,match],
   ()=>hanging(g,p,d,hand,solver.solve,power,match))
@@ -91,6 +97,6 @@ export function attachUpper(leg,g,p,d,side,options,solver){
   trunk[5],core.air.active[0]/2,...(raw?.slice(33)??[null,null,null]),...(wr.y??Array(4).fill(null))]
  const gripMargin=gripLimit-hand
  return {...leg,over:!coreOk,upperForces:values,sums:[...(leg.sums??Array(groups.length).fill(null)),...values],
-  hasArm:!!raw,upperError:!coreOk?'躯干超限':r.error?'肩肘无解':wr.error?'腕部无解':null,
+  hasArm:!!raw,upperError:core.unbalanced?'节段力矩未平衡':!coreOk?'躯干超限':r.error?'肩肘无解':wr.error?'腕部无解':null,
   pull:{...core,backCap,...arm,hand,gripMargin,gripOk:gripMargin>=0,adapted:match&&(core.scaled||Math.max(...(r.x??[]),...(wr.x??[]))>1)}}
 }

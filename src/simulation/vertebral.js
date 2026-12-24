@@ -8,7 +8,7 @@ const {groups,caps,data}=atlas
 // 100 kg neutral conventional reference at <=80% minimax utilization.
 // Multipliers rounded up to half-steps, frozen across poses. See experiments/recruit.
 const backScale=2.5
-const costScale=caps.map(c=>Math.sqrt(1000*c))
+const defaultCost=caps.map(c=>Math.sqrt(1000*c))
 const dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0)
 // Interpolate geometry only. Each section stores local origin, frame angle,
 // superior trunk mass and its first moments, relative to the hip midpoint.
@@ -57,24 +57,26 @@ export function sectionProblem(g,air){
  return {rows,floor}
 }
 
-function jointSolve(rows,floor,solver,bound){
+export function jointSolve(rows,floor,solver,bound,profile){
+ const caps=profile?.caps??atlas.caps,costScale=profile?.cost??defaultCost
+ const count=rows.length
  const n=caps.length
  bound*=backScale
  if(floor.some((x,i)=>x>caps[i]*bound))return null
- const capacity=caps.map((c,i)=>bound===Infinity?4*c:Math.max(0,c*bound-floor[i]))
+ const capacity=caps.map((c,i)=>bound===Infinity?(profile?32:4)*c:Math.max(0,c*bound-floor[i]))
  const matrix=rows.map(r=>r.arms).concat(rows.map(r=>r.superior),rows.map(r=>r.anterior))
  const rhs=rows.map(r=>r.active).concat(rows.map(r=>r.gravityCompression+r.tension-r.lift),rows.map(r=>-r.gravityShear))
  if(solver?.joint){
   const E=matrix.map((row,i)=>{
-   const a=row.map((x,j)=>x*capacity[j]/(i<4?100:1000))
-   return a.concat(Array.from({length:8},(_,j)=>i===4+j?(i<8?1:-1):0))
+   const a=row.map((x,j)=>x*capacity[j]/(i<count?100:1000))
+   return a.concat(Array.from({length:count*2},(_,j)=>i===count+j?(i<count*2?1:-1):0))
   })
-  const b=rhs.map((x,i)=>(x-dot(matrix[i],floor))/(i<4?100:1000))
-  const weights=capacity.map((c,i)=>(c/costScale[i])**2).concat(Array(8).fill(0))
+  const b=rhs.map((x,i)=>(x-dot(matrix[i],floor))/(i<count?100:1000))
+  const weights=capacity.map((c,i)=>(c/costScale[i])**2).concat(Array(count*2).fill(0))
   const r=solver.joint({capacity,E,b,R:[],bias:[],weights})
   if(r?.x&&(bound!==Infinity||Math.max(...r.x.slice(0,n))<.99999)){
    const forces=r.y.map((v,i)=>v+floor[i]),loads=r.x.slice(n).map(v=>v*1000)
-   const err=matrix.map((row,i)=>dot(row,forces)+(i<4?0:loads[i-4]*(i<8?1:-1))-rhs[i])
+   const err=matrix.map((row,i)=>dot(row,forces)+(i<count?0:loads[i-count]*(i<count*2?1:-1))-rhs[i])
    if(err.every(e=>Math.abs(e)<1e-5))return {forces,loads,engine:'Clarabel WASM'}
   }
  }
@@ -85,7 +87,7 @@ function jointSolve(rows,floor,solver,bound){
   bound===Infinity?undefined:capacity.map((c,i)=>c/costScale[i]))
  if(!r.y)return null
  const forces=r.y.map((x,i)=>x+floor[i])
- const loads=matrix.slice(4).map((row,j)=>(rhs[j+4]-dot(row,forces))*(j<4?1:-1))
+ const loads=matrix.slice(count).map((row,j)=>(rhs[j+count]-dot(row,forces))*(j<count?1:-1))
  return {forces,loads,engine:'JS'}
 }
 

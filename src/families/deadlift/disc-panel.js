@@ -53,6 +53,7 @@ export function discPanel({$,pause,jump,motion},select){
   }
  })
  return (p,a,b,current,leg,ref)=>{
+  box.querySelector('summary').textContent=a.all?'受力分解 · 17 节段联合求解':'受力分解 · 四节段联合求解'
   sync.forEach(fn=>fn(p))
   updates.forEach(fn=>fn(a,b,current))
   box.querySelector('.now').textContent='当前腰屈 '+a.lumbarDeg.toFixed(1)+'° · 胸屈 '+a.thoracicDeg.toFixed(1)+'° · 锁定归零'
@@ -65,14 +66,14 @@ export function discPanel({$,pause,jump,motion},select){
    '剪切分量 N · 竖脊肌 '+round(r.shearByGroup[0])+' / 内斜肌 '+round(r.shearByGroup[3])+' / 多裂肌 '+round(r.shearByGroup[5]),
    '压缩 '+round(r.compression)+' N · 重力 '+round(r.gravityCompression)+' / 肌肉 '+round(r.muscleCompression),
    '被动 '+round(r.tension)+' N · 腹压支撑 '+round(r.lift)+' N',
-   '力矩 N·m · 主动 '+round(r.active)+' / 被动 '+round(r.passive)+' / 腹压 '+round(r.pressure),
+   '力矩 N·m · 主动 '+round(r.active+r.residualNm)+' / 被动 '+round(r.passive)+' / 腹压 '+round(r.pressure),
    '伸展力矩 N·m · 竖脊肌 '+round(r.muscleMoments[0])+' / 多裂肌 '+round(r.muscleMoments[5])+' / 腰方肌 '+round(r.muscleMoments[1]),
    '腹直肌 '+round(r.muscleMoments[2])+' / 内斜肌 '+round(r.muscleMoments[3])+' / 外斜肌 '+round(r.muscleMoments[4]),
    ...(leg.hipMoments?['单髋 N·m · 臀大肌 '+round(leg.hipMoments[0])+' / 腘绳肌 '+round(leg.hipMoments[2]),
      '大收肌 '+round(leg.hipMoments[3])+' / 长短收肌 '+round(leg.hipMoments[7])]:[]),
    '躯干峰值需求 '+(100*a.drive/a.backCap).toFixed(0)+'% · '+a.engine
   ].join('\n')
-  box.querySelector('.note').textContent=[a.exceeded?'固定力量无解，表中为完成动作所需载荷':a.scaled?'躯干需求超过设定力量，已按需适配':'',
+  box.querySelector('.note').textContent=[a.unbalanced?'力矩不闭合，仅诊断':a.exceeded?'固定力量无解，表中为完成动作所需载荷':a.scaled?'躯干需求超过设定力量，已按需适配':'',
    leg.hipExtrapolated?'屈髋超过 120°，肌力参数取 120° 边界':ref.hipExtrapolated?'基准屈髋超过 120°，肌力参数取 120° 边界':'',
    b.exceeded?'基准超限':'',a.limitedArm?'肩部力臂取采样边界':'',a.limitedBack?'背部力臂取采样边界':''].filter(Boolean).join(' · ')
  }

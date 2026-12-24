@@ -3,9 +3,9 @@ import {resolveLoads} from '../../simulation/kernel.js'
 import {bodyProfile} from '../../simulation/body.js'
 import {standing} from '../../simulation/balance.js'
 export const bodyKg=bodyProfile.kg,liftoff=.04
-export function balance(hip,bar,pitch,toe,joints,phase,flex,spine){
+export function balance(hip,bar,pitch,toe,joints,phase,flex,spine,kg=massKg){
  const transfer=.5-.5*Math.cos(Math.PI*Math.min(1,phase/liftoff))
- const result=standing({hip,bar,pitch,toe,joints,massKg,transfer,shearPrior:true,flex,spine})
+ const result=standing({hip,bar,pitch,toe,joints,massKg:kg,transfer,shearPrior:true,flex,spine})
  for(const side of sides){
   const s=lateral(side),{K,H,A}=joints[side]
   const u=K.clone().sub(H),v=A.clone().sub(K)
@@ -30,7 +30,8 @@ export function pullMeasures(pose){
  }
  m.barZ=100*pose.bar.z
  // Include the full bar mass even while the floor supports the plates.
- m.systemZ=100*pose.contact.body.reduce((sum,[kg,P])=>sum+kg*P.z,massKg*pose.bar.z)/(bodyKg+massKg)
+ const kg=pose.kg??massKg
+ m.systemZ=100*pose.contact.body.reduce((sum,[kg,P])=>sum+kg*P.z,kg*pose.bar.z)/(bodyKg+kg)
  for(const side of sides){
   const leg=pose.legs[side],s=lateral(side)
   const {hip,knee,ankle}=resolveLoads(pose.loads[side]).momentsNm

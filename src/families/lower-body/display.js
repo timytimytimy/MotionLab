@@ -1,7 +1,7 @@
 import {groups as muscles} from './recruit.js'
 const metrics=[['knee','膝外力矩'],['hip','髋外力矩'],['ankle','踝外力矩'],['kneeAngle','屈膝角','°'],['hipAngle','屈髋角','°'],['shinAngle','小腿前倾','°'],['pitch','躯干前倾','°'],['height','杠心高度',' cm'],['left','左脚分担','%']].map(([id,label,unit=' N·m'])=>{
  const get=(m,s)=>m[id]??m[s][id]
- return {id,label,unit,read:(frame,side='l')=>get(frame.metrics,side),curve:(p,t,model,side='l')=>get(model.measure(p,t),side)}
+ return {id,label,unit,read:(frame,side='l')=>get(frame.metrics,side),curve:(p,t,model,side='l',opts)=>get(model.measure(p,t,opts),side)}
 })
 // Fast geometry is used while dragging. Display frames carry the same
 // contact points under support, without requiring the render skeleton.

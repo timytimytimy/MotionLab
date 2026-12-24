@@ -71,7 +71,7 @@ export function geometry(p,t,d,curve=0){
     bar.z=Math.max(bar.z,clearance)
    }
   }
-  return {...balance(hip,bar,pitch,toe,joints,phase,flex,spine),spine,flex,hip,bar,pitch,toe,f}
+  return {...balance(hip,bar,pitch,toe,joints,phase,flex,spine,p.kg),kg:p.kg??100,spine,flex,hip,bar,pitch,toe,f}
  }
  // Preserve the original path for saved poses and A/B comparison.
  if(!steady)return at(hz*(1-drive*drive)-.05*Math.sin(Math.PI*f)**2,interpolate(z0,.112,f))
