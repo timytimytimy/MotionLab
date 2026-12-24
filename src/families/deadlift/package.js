@@ -1,4 +1,4 @@
-import {readExtra} from '../../families/lower-body/recruit.js'
+import {readExtra,upper} from './upper.js'
 import {defineMotion} from '../../core/motion.js'
 import {lowerBodyDisplay} from '../lower-body/display.js'
 import {createPullModel} from './model.js'
@@ -41,7 +41,14 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
   display.metrics.push({id,label,unit,read:(frame,side)=>frame.metrics[side][id],
    curve:(p,t,model,side)=>model.measure(p,t)[side][id]})
  }
- display.inspector.regions=display.inspector.regions.map((r,i)=>({...r,expanded:i<2,preview:0}))
+ display.upper=upper
+ display.muscles=[...display.muscles,...upper]
+ const [hip,thigh,calf]=display.inspector.regions
+ const region=(label,...parts)=>({label,keys:parts.flat().map(g=>g.id)})
+ display.inspector.regions=[hip,thigh,region('躯干 · 腰腹',upper.slice(0,5),upper.slice(28,30)),
+  region('肩胛 · 上背',upper.slice(5,12)),region('肩部 · 肩袖',upper.slice(12,20)),
+  region('上臂 · 胸部',upper.slice(20,28),upper.slice(30,33)),region('前臂 · 腕部',upper.slice(33)),calf]
+  .map((r,i)=>({...r,expanded:i<3,preview:0}))
  return defineMotion({
   apiVersion:1,readExtra,id,name,version:'motionlab.'+id+'/1',duration,start:liftoff,
   navigation:{icon,order},display,fields,

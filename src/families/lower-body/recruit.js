@@ -82,7 +82,7 @@ export function solveLeg(input,options={},side='l'){
  if(result.error)return {...result,limited}
  const sums=groups.map(g=>g.indices.reduce((sum,i)=>sum+result.y[i],0))
  const gain=Math.max(1,...result.x)
- return {...result,sums,limited,gain,x:result.x.map(v=>v/gain)}
+ return {...result,passive,sums,limited,gain,x:result.x.map(v=>v/gain)}
 }
 // A shared normalization for both legs and both poses. This changes only
 // activation fractions; all active forces, relative limitations and moments stay fixed.

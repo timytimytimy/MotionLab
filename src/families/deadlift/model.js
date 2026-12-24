@@ -1,3 +1,4 @@
+import {attachUpper} from './upper.js'
 import {recruitLegs,atGeometry} from '../../families/lower-body/recruit.js'
 import {Quaternion} from 'three'
 import {bodyProfile} from '../../human/body.js'
@@ -51,10 +52,17 @@ export function createPullModel(id,source){
   frame.toe=g.toe
   return frame
  }
- const simulation=createSimulation({duration,pose,loads:frame=>frame.support,recruit:(frame,p,opts)=>recruitLegs(frame,p,{...opts,optimizer:local.solve})})
+ const attach=(leg,g,p,s,opts={})=>attachUpper(leg,g,p,dimensions,s,opts,local)
+ const simulation=createSimulation({duration,pose,loads:frame=>frame.support,recruit:(frame,p,opts)=>{
+  const results=recruitLegs(frame,p,{...opts,optimizer:local.solve})
+  const g=project(p,frame.t)
+  for(const s of sides)results[s]=attach(results[s],g,p,s,opts)
+  return results
+ }})
  function muscleAt(p,t,side,options){
   const g=project(p,t)
-  return atGeometry(g,measures(g),side,{...options,optimizer:local.solve})
+  if(options?.onlyUpper)return attach({},g,p,side,options)
+  return attach(atGeometry(g,measures(g),side,{...options,optimizer:local.solve}),g,p,side,options)
  }
  return {...simulation,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
 }

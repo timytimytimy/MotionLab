@@ -1,0 +1,100 @@
+import atlas from './pull-atlas.json' with {type:'json'}
+import spec from '../../motions/squat/groups.json' with {type:'json'}
+import {cavity} from '../../motions/squat/wasm/coupling.js'
+import {bundles,groups,readExtra as readLegs} from '../lower-body/recruit.js'
+import {bend} from '../../kinematics/two-link.js'
+import {position as V,rad} from '../lower-body/support.js'
+import {twoSupports} from '../../simulation/contacts.js'
+
+const more=[
+ ['多裂肌 · 深层组','deep_spinal_muscles'],['腹横肌 · 环向等效','transversus_abdominis'],
+ ['肱肌','brachialis'],['肱桡肌','brachioradialis'],['肱三头肌外侧及内侧','triceps_lateral','triceps_medial'],
+ ['桡侧腕屈肌','flexor_carpi_radialis'],['尺侧腕屈肌','flexor_carpi_ulnaris'],
+ ['桡侧腕伸肌','extensor_carpi_radialis_longus','extensor_carpi_radialis_brevis'],['尺侧腕伸肌','extensor_carpi_ulnaris']]
+export const upper=[...spec,...more.map(([label,id])=>[label,id,label])].map(([label,id,names],i)=>({
+ label,id,names,indices:[bundles.length+i],meshes:i<28?[id]:more[i-28].slice(1)
+}))
+const armGroups=spec.slice(5).map(([,,prefix])=>atlas.names.flatMap((name,i)=>prefix.split(' ').some(x=>name.startsWith(x))?[i]:[]))
+export function readExtra(doc){
+ const {pressure=12,gripLimit=550}=doc.recruitment??{}
+ if(![6,12,16].includes(pressure)||![400,550,700].includes(gripLimit))throw Error('硬拉腹压或单手承重上限无效')
+ if(doc.recruitment?.pressure===undefined&&doc.recruitment?.gripLimit===undefined)return readLegs(doc)
+ return {...readLegs(doc),pressure,gripLimit}
+}
+function lerp(rows,x){
+ if(x<0||x>rows.length-1)throw RangeError('硬拉上身超出采样范围')
+ const j=Math.min(Math.floor(x),rows.length-2)
+ return rows[j].map((v,i)=>v+(rows[j+1][i]-v)*(x-j))
+}
+// Symmetric double overhand. A lateral shift moves the bar and grips together.
+export function handLoads(g,p){
+ const {positive,negative}=twoSupports({spanM:p.grip/100,centerM:0,weightN:g.contact.carried*9.81})
+ return {l:-positive[1],r:-negative[1]}
+}
+function torso(g,pressure){
+ const h=Math.sin(g.pitch),reach=g.bar.z-g.hip.z
+ const moment=y=>9.81*(g.contact.carried*(reach-y*h)+26.8266*(.32-y)*h+
+   7.41*((.55*.504-y)*h+.45*reach))
+ // Solve the three surface drives for a prescribed pressure with zero excursion.
+ const end=pressure*10*Math.PI,wall=end*6.606/4800
+ const air=cavity({wall,diaphragm:end/710,floor:end/635})
+ const row=lerp(atlas.spine,.45*g.pitch/rad/5)
+ const cap=row.filter((_,i)=>!(i%2)),lever=row.filter((_,i)=>i%2)
+ const lumbar=moment(.105),thoracic=moment(.30)+9.81*26.8266*(.30-.32)*h*.5
+ const forces=cap.map((c,i)=>i>=2&&i<=4?c*(.05+.2*wall):0)
+ const free=lumbar/2-air.pressure*5*Math.PI*.04251-forces.reduce((a,v,i)=>a+v*lever[i],0)
+ const drive=free/[0,1,5].reduce((a,i)=>a+cap[i]*lever[i],0)
+ for(const i of [0,1,5])forces[i]=cap[i]*drive
+ return {forces,drive,lumbar,thoracic,air}
+}
+const dot=(a,v)=>a[0]*v.x+a[1]*v.y+a[2]*v.z
+function hanging(g,p,d,hand,solve,power){
+ // Right limb expressed in local OpenSim anterior / superior / right axes.
+ const {pitch,bar,hip}=g,c=Math.cos(pitch),s=Math.sin(pitch)
+ const S=d.shoulder.clone().applyAxisAngle(V(1,0,0),pitch).add(hip)
+ const G=bar.clone().add(V(p.grip/200,0,0)),W=G.clone().sub(d.palm)
+ const E=bend(S,W,d.upper,d.lower,S.clone().add(V(.25,0,-1)))
+ const local=({x,y,z})=>V(c*z-s*y,c*y+s*z,x)
+ const u=local(E.clone().sub(S)).normalize(),down=V(s,-c,0)
+ const f=Math.atan2(u.x,-u.y)/rad,a=Math.asin(u.z)/rad
+ const x=f/5-1,j=Math.min(Math.floor(x),atlas.table.length-2)
+ if(j<0||x>atlas.table.length-1)throw RangeError('硬拉肩部超出采样范围')
+ const data=lerp([lerp(atlas.table[j],a/5),lerp(atlas.table[j+1],a/5)],x-j)
+ const hinge=u.clone().cross(local(W.clone().sub(E))).normalize()
+ const moment=(P,mass)=>local(G.clone().sub(P)).cross(down).multiplyScalar(hand+.45*mass*9.81)
+ const M=moment(S,3.705),elbow=moment(E,1.65).dot(hinge)
+ const load=hand+3.705*9.81
+ const scap=[0,6].map(i=>-dot(data.slice(i),down)*load-dot(data.slice(i+3),M))
+ const b=[...scap,-M.x,-M.y,-M.z,-elbow]
+ const A=atlas.names.map((_,i)=>data.slice(12+7*i,19+7*i))
+ for(const r of [.028,.047,-.021])A.push([0,0,0,0,0,r,0])
+ const caps=[...atlas.capacity,900,450,1400].map(v=>v*power)
+ const run=(rows,rhs)=>solve(rows,caps,caps.map(()=>0),rhs,power>=1,['pull',f,a,rhs.length])
+ // The minimum-norm solution either satisfies the axial support inequality
+ // or lies on its boundary. No penalty or artificial muscle preload.
+ let r=run(A.map(row=>row.slice(0,6)),b)
+ const traction=load*u.dot(down)
+ const support=y=>y.reduce((t,v,i)=>t+v*A[i][6],0)
+ if(r.y&&support(r.y)<traction-1e-6)r=run(A,[...b,traction])
+ const wrist=moment(W,0)
+ const wristArms=[[.014,.011],[.015,-.014],[-.012,.013],[-.013,-.012]]
+ const wr=solve(wristArms,[550,650,750,500].map(v=>v*power),[0,0,0,0],
+   [-wrist.z,-wrist.dot(V(c,s,0))],power>=1,['wrist'])
+ return {r,wr,shoulder:M.length(),elbow,wrist:wrist.length(),axial:r.y?support(r.y)-traction:null}
+}
+export function attachUpper(leg,g,p,d,side,options,solver){
+ if(options.skipUpper)return leg
+ const {pressure=12,gripLimit=550,power=1}=options
+ const hand=handLoads(g,p)[side],core=torso(g,pressure)
+ const arm=solver.arm([g.pitch,g.bar.z-g.hip.z,g.bar.y-g.hip.y,p.grip,hand,power],
+  ()=>hanging(g,p,d,hand,solver.solve,power))
+ const {r,wr}=arm,raw=r.y
+ const coreOk=core.drive>=0&&(power>=1||core.drive<=power)
+ const trunk=coreOk?core.forces:Array(6).fill(null)
+ const values=[...trunk.slice(0,5),...armGroups.map(indices=>raw?indices.reduce((v,i)=>v+raw[i],0):null),
+  trunk[5],core.air.active[0]/2,...(raw?.slice(33)??[null,null,null]),...(wr.y??Array(4).fill(null))]
+ const gripMargin=gripLimit-hand
+ return {...leg,upperForces:values,sums:[...(leg.sums??Array(groups.length).fill(null)),...values],
+  hasArm:!!raw,upperError:!coreOk?'躯干超限':r.error?'肩肘无解':wr.error?'腕部无解':null,
+  pull:{...core,...arm,hand,gripMargin,gripOk:gripMargin>=0,adapted:core.drive>power||Math.max(...(r.x??[]),...(wr.x??[]))>1}}
+}

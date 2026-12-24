@@ -25,6 +25,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  }})
  $('#fixedLoad').textContent='杠铃 '+massKg+' kg'
  $('#basisNote').textContent='单侧静载估算，外力矩不代表关节压力'
+ const pull=motion.display.pull
  let contactRead
  if(motion.display.pull){
   $('#balanceBlock h3').textContent='足底支撑'
@@ -44,15 +45,21 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  if(upper.length){
   const el=document.createElement('section')
   el.style.cssText='padding:8px 0;border-bottom:1px solid currentColor;font-size:12px;line-height:1.55'
-  el.innerHTML='<div class="row"><strong>上身实验</strong><span class="grow"></span><select id="abP" aria-label="起始腹压"><option value="12">腹压 12 kPa</option><option value="6">腹压 6 kPa</option></select><select id="handF" aria-label="每手对杠的竖向力"><option value="0">稳杠 0 N</option><option value="-24.525">下拉 24.5 N</option><option value="5">上托 5 N</option><option value="24.525">上托 24.5 N</option></select></div><div id="trunkNote"></div>'
+  if(!pull)el.innerHTML='<div class="row"><strong>上身实验</strong><span class="grow"></span><select id="abP" aria-label="起始腹压"><option value="12">腹压 12 kPa</option><option value="6">腹压 6 kPa</option></select><select id="handF" aria-label="每手对杠的竖向力"><option value="0">稳杠 0 N</option><option value="-24.525">下拉 24.5 N</option><option value="5">上托 5 N</option><option value="24.525">上托 24.5 N</option></select></div><div id="trunkNote"></div>'
   $('#muscleCompare').before(el)
+  if(pull){
+   el.innerHTML='<div class="row" style="flex-wrap:wrap;gap:6px"><strong>双正握</strong><span class="grow"></span><select id="abP" aria-label="目标腹压"><option value="6">腹压 6 kPa</option><option value="12">腹压 12 kPa</option><option value="16">腹压 16 kPa</option></select><select id="gripCap" aria-label="单手承重上限"><option value="400">单手限 400 N</option><option value="550">单手限 550 N</option><option value="700">单手限 700 N</option></select></div><div id="trunkNote" style="white-space:pre-line;margin:6px 0"></div>'
+   $('#abP').onchange=$('#gripCap').onchange=()=>{restore({...settings,pressure:+$('#abP').value,gripLimit:+$('#gripCap').value});draw()}
+  }else{
   coupled=motion.display.mountCoupling(el,model,motion,coupling=>{restore({...settings,coupling});draw()})
   motion.display.perturb(el)
   $('#abP').onchange=$('#handF').onchange=()=>{restore({...settings,pressure:+$('#abP').value,hand:+$('#handF').value});draw()}
+  }
  }
  function restore(extra){
-  settings={...(upper.length?{pressure:12,hand:0}:{}),...readExtra({recruitment:extra})}
-  if(upper.length){coupled.restore(settings.coupling);$('#abP').value=settings.pressure;$('#handF').value=settings.hand}
+  settings={...(pull?{pressure:12,gripLimit:550}:upper.length?{pressure:12,hand:0}:{}),...readExtra({recruitment:extra})}
+  if(pull){$('#abP').value=settings.pressure;$('#gripCap').value=settings.gripLimit}
+  else if(upper.length){coupled.restore(settings.coupling);$('#abP').value=settings.pressure;$('#handF').value=settings.hand}
   strength.value=settings.power;region.value=settings.region;limb.value=settings.limb;limit.value=settings.limit
   $('#ability').textContent=settings.limit+'%'
   limit.style.setProperty('--v',(settings.limit-40)/.6+'%')
@@ -65,11 +72,11 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  const metrics=groups.map((g,index)=>({id:'force-'+g.id,label:g.label,unit:' N',index}))
  const byId=new Map(groups.map((g,i)=>[g.id,metrics[i]]))
  // Multifidus has a force estimate but no separately selectable mesh.
- const regions=motion.display.inspector.regions.map(r=>r.keys.includes('erector_spinae')?
+ const regions=motion.display.inspector.regions.map(r=>!pull&&r.keys.includes('erector_spinae')?
   {...r,keys:[...r.keys,'multifidus']}:r)
  const list=mountMuscles($,regions,
    id=>({title:id==='multifidus'?'多裂肌':byId.get(id).label}),id=>select(byId.get(id)))
- if(upper.length){
+ if(upper.length&&!pull){
   list.rows.multifidus.disabled=true
  }
  function choose(index){
@@ -93,6 +100,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  function baseline(p){
   const ref=inspector.baseline
   if(ref.id==='snapshot')return {p:ref.p,options:{...ref.extra,power:settings.power}}
+  if(pull&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,pressure:12,gripLimit:550,limit:100}}
   if(upper.length&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,pressure:12,hand:0,coupling:settings.coupling?motion.display.defaultCoupling:undefined,limit:100}}
   return {p:ref.id==='unlimited'?p:ref.p,options:{...settings,limit:100}}
  }
@@ -113,8 +121,8 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
    const colors=frame.tensionColorsBySide[s]={}
    for(const g of groups){
     g.meshes.forEach((mesh,j)=>{
-     if(!a.y||diff&&!b.y){colors[mesh]=neutral;return}
-     const indices=g.meshes.length===1?g.indices:[g.indices[j]]
+     if((!pull||legs.includes(g))&&(!a.y||diff&&!b.y)){colors[mesh]=neutral;return}
+     const indices=g.meshes.length===1||g.indices.length===1?g.indices:[g.indices[j]]
      const value=(r,i)=>i<legNames.length?r.y[i]:r.upperForces?.[i-legNames.length]
      const sum=r=>indices.reduce((v,i)=>v+value(r,i),0)
      if(indices.some(i=>value(a,i)==null||diff&&value(b,i)==null)){colors[mesh]=neutral;return}
@@ -125,7 +133,17 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   }
   const gain=matchStrength(now.l,now.r,refs.l,refs.r)
   const a=now[side],b=refs[side]
-  if(upper.length){
+  if(pull){
+   const k=a.pull,tag=$('#trunkNote')
+   tag.style.color=k.gripOk&&!a.upperError?'':'var(--warm)'
+   tag.textContent=[
+    '每手承重 '+fmt(k.hand)+' N · '+(k.gripOk?'余量 ':'超限 ')+fmt(Math.abs(k.gripMargin))+' N'+(k.gripOk?'':' · 仅显示所需张力'),
+    '腕 '+fmt(k.wrist)+' · 肘 '+fmt(Math.abs(k.elbow))+' · 肩 '+fmt(k.shoulder)+' N·m（单侧）',
+    '胸段 '+fmt(k.thoracic)+' · 腰骶 '+fmt(k.lumbar)+' N·m（合计）',
+    '腹压 '+fmt(k.air.pressure)+' kPa · '+(a.upperError??(k.adapted?'上身已适配负重':'上身平衡'))+
+    (b.upperError?' · 基准'+b.upperError:'')+(b.pull.gripOk?'':' · 基准握力超限')
+   ].join('\n')
+  }else if(upper.length){
    drawRow(list.rows.multifidus,a.mf,b.mf,'N',false)
    const status=a.upperError==='boundary'?'接触或腹压约束未满足':
     a.upperError==='capacity'?'躯干力量不足':
@@ -165,7 +183,8 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
    details.innerHTML='<strong>'+g.label+(chosen>=legs.length?' · 分组主动张力</strong>':' · 各束主动张力</strong>')+g.indices.map(i=>
     '<div>'+bundles[i]+'<span>'+fmt(i<legNames.length?a.y?.[i]:a.upperForces?.[i-legNames.length])+' N</span></div>').join('')+
     (chosen<legs.length&&a.x?'<div>单侧最高激活<span>'+fmt(100*Math.max(...a.x))+'%</span></div>':'')+
-    (chosen>=legs.length?'<small>对称模型，按每组 1100 N 着色。力量与限制只影响下肢。腰腹含自重，联合模式计入杠背接触。</small>':'<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。'+(motion.display.pull?'含分段自重和足底反力，不含惯性。':'仅估算杠铃静载，忽略体重与惯性。')+'</small>')
+    (pull&&chosen<legs.length&&a.passive?'<div>被动张力合计<span>'+fmt(g.indices.reduce((sum,i)=>sum+a.passive[i],0))+' N</span></div>':'')+
+    (pull&&chosen>=legs.length?'<small>双正握，左右镜像。按每组 1100 N 着色。上身仅估算主动张力，腹横肌为半侧环向等效力。局部降力只影响下肢。握力超限时不预测滑杠。</small>':chosen>=legs.length?'<small>对称模型，按每组 1100 N 着色。力量与限制只影响下肢。腰腹含自重，联合模式计入杠背接触。</small>':'<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。'+(motion.display.pull?'含分段自重和足底反力，不含惯性。':'仅估算杠铃静载，忽略体重与惯性。')+'</small>')
   }
   return {a,b,baselineData,baseMetrics}
  }
@@ -176,7 +195,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   const skipUpper=index<legs.length
   const key=JSON.stringify([p,side,options,skipUpper])
   if(!cache.has(key)){
-   const samples=Array.from({length:51},(_,i)=>model.muscleAt(p,i/100,side,{...options,skipUpper}).sums)
+   const samples=Array.from({length:51},(_,i)=>model.muscleAt(p,i/100,side,{...options,skipUpper,onlyUpper:pull&&!skipUpper}).sums)
    if(cache.size>=6)cache.delete(cache.keys().next().value)
    cache.set(key,samples.concat(samples.slice(0,-1).reverse()))
   }
