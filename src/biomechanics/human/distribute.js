@@ -95,7 +95,7 @@ export function distribute(f,hands,history,dt,options){
  const base=at(columns.map(()=>0)),targets=base.flatMap(b=>b.target)
  const cols=columns.map(x=>sub(at(x).flatMap(b=>b.target),targets))
  const ids=base.flatMap(b=>b.ids),indices=history&&ids.map(k=>history.ids.indexOf(k))
- const prev=history&&{ids,a:indices.map(i=>history.a[i]),fatigue:indices.map(i=>history.fatigue[i])}
+ const prev=history&&{ids,lengths:indices.map(i=>history.lengths?.[i]),a:indices.map(i=>history.a[i]),fatigue:indices.map(i=>history.fatigue[i])}
  let candidate
  function qp(p){
   const n=p.capacity.length,extra=p.E[0].length-n

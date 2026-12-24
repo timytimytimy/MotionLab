@@ -16,6 +16,7 @@ export function solveSystem(blocks,motor,prev,dt,options={}){
  const target=blocks.flatMap(b=>b.target),ids=[],index=new Map(),initial=[]
  const problem={target,arms:[],caps:[],region:[],passive:[],cost:[],floor:[]}
  let offset=0
+ const tissues=[]
  const maps=blocks.map(b=>{
   if(b.ids.length!==b.caps.length||new Set(b.ids).size!==b.ids.length)throw RangeError('path ids')
   const rows=b.ids.map((id,i)=>{
@@ -23,7 +24,7 @@ export function solveSystem(blocks,motor,prev,dt,options={}){
     floor:b.floor?.[i]??0,region:Array.isArray(b.region)?b.region[i]:b.region??'other'}
    if(!Number.isFinite(c)||c<0||b.arms[i].length!==b.target.length)throw RangeError(id)
    if(!index.has(id)){
-    index.set(id,ids.length);ids.push(id);initial.push(b.initial??0)
+    tissues.push(b.tissues?.[i]);index.set(id,ids.length);ids.push(id);initial.push(b.initial??0)
     problem.arms.push(target.map(()=>0))
     for(const k of Object.keys(v))problem[k].push(v[k])
    }
@@ -37,20 +38,23 @@ export function solveSystem(blocks,motor,prev,dt,options={}){
   return {rows,start}
  })
  if(prev&&prev.ids.join('|')!==ids.join('|'))throw RangeError('history topology')
+ if(tissues.some(Boolean))problem.tissues=tissues
  const res=motor(problem,prev,dt,{...options,initialFatigue:initial,exactRates:true})
  const ledger=[],extensions=[],parts=blocks.map((b,k)=>{
   const {rows,start}=maps[k]
   const project=a=>rows.map(i=>a[i])
   const forces=project(res.forces),error=res.error.slice(start,start+b.target.length)
-  const passive=project(problem.passive)
+  const tissue=b.tissues?project(res.tissue):undefined
+  const passive=tissue?tissue.map(x=>x.passiveN):project(problem.passive)
   for(const [i,t] of b.target.entries()){
    const arms=b.arms.map(a=>a[i])
    const terms=arms.flatMap((r,j)=>r?[{id:b.ids[j],length:b.pathLengths?.[j],arm:r,active:r*(forces[j]-passive[j]),passive:r*passive[j]}]:[])
    const preload=dot(arms,passive),muscle=dot(arms,forces)-preload
    ledger.push({axis:b.axes[i],target:t,preload,muscle,error:error[i],terms})
   }
+  tissue?.forEach((v,i)=>extensions.push({id:b.ids[i],m:v.extension,strain:v.strain}))
   b.elastic?.forEach((v,i)=>extensions.push({id:b.ids[i],m:(forces[i]-passive[i])*v.compliance,gain:v.gain}))
-  return {forces,error,a:project(res.a),fatigue:project(res.fatigue),unmet:Math.max(...error.map(Math.abs)),
+  return {forces,tissue,error,a:project(res.a),fatigue:project(res.fatigue),unmet:Math.max(...error.map(Math.abs)),
    state:{a:project(res.state.a),fatigue:project(res.state.fatigue)}}
  })
  const floorGap=Math.max(0,...problem.floor.map((v,i)=>v+problem.passive[i]-res.forces[i]))

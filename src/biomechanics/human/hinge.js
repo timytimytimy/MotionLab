@@ -2,7 +2,8 @@ import {elbowCapacity} from './physical.js'
 import points from './leg/elbow-points.json' with {type:'json'}
 import {inertialPart} from '../../../packages/engine/paths.js'
 import {solveSystem} from '../../../packages/engine/system.js'
-import {elbowPaths} from './leg/scaled.js'
+import {elbowGeometry} from './upper-paths.js'
+import {sizeFactor} from './strength.js'
 import {motor,add,sub,mul,cross,dot,norm,unit} from './motor.js'
 
 export function hingeParts(f,load){
@@ -13,18 +14,19 @@ export function hingeParts(f,load){
   inertialPart('hand_l',mass.hand,mul(add(w.world,palm),.5),w.orientation,radii.hand),
   {name:'weight',m:load,pos:w.world,q:w.orientation,I:[0,0,0]}]
 }
-export function hinge(f,needs,prev,dt){
+export function hinge(f,needs,prev,dt,o={}){
  const E=f.joints.forearm_l.world,W=f.joints.hand_l.world
  const net=needs.reduce((a,b)=>add(a,b.forceN),[0,0,0])
  const moment=needs.reduce((a,b)=>add(a,add(b.coupleNm,cross(sub(b.point,E),b.forceN))),[0,0,0])
  const target=dot(moment,f.hinge)
  const {scale,profile}=f.personal
- const paths=elbowPaths(f.angle,scale)
- const names=['biceps_brachii_long','biceps_brachii_short','triceps_long','brachialis','triceps_lateral']
- const labels=['肱二头肌长头','肱二头肌短头','肱三头肌长头','肱肌','肱三头肌外侧头']
+ const paths=elbowGeometry(f.angle,scale)
+ const names=['biceps_brachii_long','biceps_brachii_short','triceps_long','brachialis','triceps_lateral','brachioradialis']
+ const labels=['肱二头肌长头','肱二头肌短头','肱三头肌长头','肱肌','肱三头肌外侧头','肱桡肌']
  const block={ids:names.map(k=>'l.'+k),axes:['l.elbow'],region:'elbow',target:[target],
-  pathLengths:paths.map(p=>p[0]),arms:[...paths.map(p=>[p[1]]),[.028*scale.lower],[-.021*scale.lower]],
-  caps:mul(names.map(k=>elbowCapacity[k]),profile.power)}
+  pathLengths:names.map(k=>paths[k].length),arms:names.map(k=>[paths[k].arm]),
+  caps:mul(names.map(k=>elbowCapacity[k]),profile.power*(o.capacityMode==='v70'?1:sizeFactor(f.personal)))}
+ if(o.weighting!=='activation')block.cost=block.caps.map(c=>Math.sqrt(1000*c))
  const result=solveSystem([block],motor,prev,dt,{activationDynamics:true})
  const a=result.parts[0]
  const attachments=Object.fromEntries(Object.entries(points).map(([id,pair])=>[id,pair.map(([bone,...v])=>

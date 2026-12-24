@@ -70,7 +70,7 @@ export function coupleContact(f,solve,task,history,dt,policy={}){
  const lift=suspended&&!suspended.error?blocks(suspended).flatMap(b=>b.target).map((v,i)=>v-t[i]):null
  const ids=base.flatMap(b=>b.ids)
  const indices=history&&ids.map(k=>history.ids.indexOf(k))
- const prev=history&&{ids,a:indices.map(i=>history.a[i]),fatigue:indices.map(i=>history.fatigue[i])}
+ const prev=history&&{ids,lengths:indices.map(i=>history.lengths?.[i]),a:indices.map(i=>history.a[i]),fatigue:indices.map(i=>history.fatigue[i])}
  let change=0,preload=0
  function coupled(problem,h,dt,o){
   return recruitDynamic({recruit:qp,rates:{}},problem,h,dt,{...o,fatigue:false})

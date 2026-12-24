@@ -1,3 +1,4 @@
+import {sizeFactor} from './strength.js'
 import {physics} from './physical.js'
 import {splitRibs} from './rib-paths.js'
 import atlas from './column.json' with {type:'json'}
@@ -77,7 +78,8 @@ export function prepareTrunk(f,o){
   return {name,angle,cut,parts,lift,pressure,arms,ant,sup,active:cut.moment-pressure-parts.passive}
  })
  const paths=f.personal?splitRibs(rows,atlas,get,size,pelvis):atlas
- const caps=mul(paths.caps,physics.pathScale*o.power*(o.backLimit??100)/100)
+ const multiplier=f.personal&&o.capacityMode!=='v70'?sizeFactor(f.personal):physics.pathScale
+ const caps=mul(paths.caps,multiplier*o.power*(o.backLimit??100)/100)
  const floor=paths.caps.map((v,j)=>[2,3,4].includes(paths.groups[j]) ? .2*v*air.active[0]/4800 : 0)
  const arms=caps.map((_,j)=>rows.map(r=>r.arms[j]))
  const block={ids:caps.map((_,j)=>'spine.'+paths.groups[j]+'.'+j),axes:levels,

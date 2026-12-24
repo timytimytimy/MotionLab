@@ -1,3 +1,7 @@
+import {cuffPaths,elbowGeometry,wristPaths,wristRotation} from './upper-paths.js'
+import {elasticLeg} from './leg/contractile.js'
+import {patellarTransfer,extensorIds} from './leg/patella.js'
+import {legStrength,sizeFactor} from './strength.js'
 import offsets from './offsets.json' with {type:'json'}
 import {bodyProfile} from '../../human/body.js'
 import {Vector3,Quaternion} from 'three'
@@ -64,8 +68,14 @@ export function prepareLimb(f,s,o){
  const lateral=mul(cross(anterior,hum),side)
  const thorax=scale&&sub(add(f.joints.spine_05.world,new Vector3(...sub(bind['upper_arm_'+s].position,bind.spine_05.position))
   .applyQuaternion(new Quaternion(...f.joints.spine_05.orientation)).multiplyScalar(scale.shoulder).toArray()),S)
- const arms=[],pathLengths=[],lines=[],muscles=[],strength=[]
+ const arms=[],pathLengths=[],lines=[],muscles=[],strength=[],cuffs=[]
+ const bend=Math.acos(Math.max(-1,Math.min(1,dot(hum,fore))))/rad
+ const elbowMap=scale&&elbowGeometry(bend,scale)
+ const relative=scale&&wristRotation(f.joints,s)
+ const wristRoutes=scale&&wristPaths(relative,fore,axisForWrist(),side,scale)
+ function axisForWrist(){return unit(cross(fore,Math.abs(fore[0])<.95?out:front))}
  function line(id,label,c,x,y,z,t,lever=0){
+  if(scale&&id==='supraspinatus')return
   if(scale){
    x*=scale.shoulder;y*=scale.torso;z*=scale.shoulder;t*=scale.upper;lever*=scale.lower
   }
@@ -89,38 +99,76 @@ export function prepareLimb(f,s,o){
    const k=radius/t
    pull=add(mul(hum,-Math.sqrt(1-k*k)),unit(radial),k)
   }
+  if(elbowMap?.[id]){
+   lever=elbowMap[id].arm
+   // A single path through a proximal guide. The elbow integrates
+   // distal excursion, keeping a single tension and activation state.
+   pathLengths[pathLengths.length-1]+=elbowMap[id].length-t
+  }
   arms.push([...cross(insert,pull),lever])
   lines.push(pull);muscles.push([id,label]);strength.push(c)
  }
  for(const definition of anatomy.shoulder)line(...definition)
+ if(scale){
+  const [id,label]=['biceps_brachii_short','肱二头肌短头']
+  line(id,label,elbowCapacity[id],-.025,-.005,.035,.07,.04)
+  for(const p of cuffPaths(f.joints,s,scale,hum,anterior,lateral)){
+   cuffs.push({...p,index:arms.length})
+   attachments[p.id]=[['scapula',...p.origin],['humerus',...p.insert]]
+   arms.push([...p.arm,0]);strength.push(p.F);pathLengths.push(p.length)
+   lines.push(p.pull);muscles.push([p.id,p.label])
+  }
+ }
  // Rotator cuff paths wrap around the humeral head. Paired axial arms
  // keep torsion distinct from flexion even at a straight elbow.
- for(const [id,label,k] of [['subscapularis','肩胛下肌',1],['infraspinatus','冈下肌',-1]]){
+ if(!scale)for(const [id,label,k] of [['subscapularis','肩胛下肌',1],['infraspinatus','冈下肌',-1]]){
   arms.push([...mul(hum,side*k*.022*(scale?.shoulder??1)),0]);strength.push(1300)
   lines.push(mul(hum,-1));muscles.push([id,label])
  }
  for(const [id,label,lever] of [['brachialis','肱肌',.028],['brachioradialis','肱桡肌',.047],['triceps_lateral','肱三头肌内外侧',-.021]]){
-  arms.push([0,0,0,lever*(scale?.lower??1)]);strength.push(elbowCapacity[id]);lines.push(null);muscles.push([id,label])
+  if(scale)pathLengths.push(elbowMap[id].length)
+  arms.push([0,0,0,elbowMap?.[id]?.arm??lever]);strength.push(elbowCapacity[id]);lines.push(null);muscles.push([id,label])
  }
  if(o.effort?.capacity<100&&['both',s].includes(o.effort.side)){
   const prefix={major:'pectoralis_major',front:'deltoid_anterior',long:'triceps_long'}[o.effort.muscle]
   if(!prefix)throw RangeError('当前肩胛肌群无独立动态力臂，请退出局部限制后重算')
   muscles.forEach(([id],i)=>{if(id.startsWith(prefix))strength[i]*=o.effort.capacity/100})
  }
- const axis=unit(cross(fore,Math.abs(fore[0])<.95?out:front))
+ const axis=axisForWrist()
 
  const tag=id=>s+'.'+id
- const elastic=o.unified?bundles.map((k,i)=>series(scaled?
+ const elastic=o.unified&&!scaled?bundles.map((k,i)=>series(scaled?
   anatomy.tendons[k].map((x,j)=>j===1||j===2?x*scaled.ratios[i]:x):anatomy.tendons[k],physics.pathScale*o.power,o.strain??.04)):null
  const lowerBlock={...leg,target,region,elastic,caps:elastic?caps.map((c,i)=>c*elastic[i].gain):caps,
   axes:['hip','adduction','knee','ankle'].map(tag),ids:bundles.map(tag)}
+ if(scaled){
+  const factors=legStrength(f.personal,o)
+  const factor=i=>factors[i]*(restricted.includes(i)&&(!o.limb||o.limb==='both'||o.limb===s)?(o.limit??100)/100:1)
+  // Capacity interventions change active force only. V70 used a 2.5x
+  // active/tendon reference but unamplified passive material.
+  const legacy=o.capacityMode==='v70',area=sizeFactor(f.personal)
+  Object.assign(lowerBlock,elasticLeg(leg,scaled,1,factor,o.weighting,
+   legacy?physics.pathScale:area,legacy?1:area))
+ }
  if(o.unified&&o.weakSide===s)for(let i=0;i<strength.length;i++)strength[i]*=1-o.weakness
+ const armScale=o.power*(scale&&o.capacityMode!=='v70'?sizeFactor(f.personal):1)
  const armBlock={pathLengths,ids:muscles.map(([id])=>tag(id)),axes:['shoulderX','shoulderY','shoulderZ','elbow'].map(tag),
-  arms,region:arms.map(a=>a[3]?'elbow':'shoulder'),target:[...M('upper_arm'),dot(M('forearm'),elbow)],caps:mul(strength,o.power)}
+  arms,region:arms.map(a=>a[3]?'elbow':'shoulder'),target:[...M('upper_arm'),dot(M('forearm'),elbow)],caps:mul(strength,armScale)}
  const wristBlock={ids:Array.from({length:6},(_,i)=>tag('wrist'+i)),axes:['wristX','wristY'].map(tag),
   region:'hand',arms:[[.014,.011],[.015,-.014],[-.012,.013],[-.013,-.012],[.016,0],[-.012,0]],
   caps:mul([550,650,750,500,1050,450],o.power),target:[side*dot(M('hand'),cross(axis,fore)),dot(M('hand'),axis)]}
- if(scale)wristBlock.arms=wristBlock.arms.map(a=>mul(a,scale.h))
+ if(scale){
+  wristBlock.ids=wristRoutes.map(v=>tag(v.name))
+  wristBlock.pathLengths=wristRoutes.map(v=>v.length)
+  wristBlock.arms=wristRoutes.map(v=>v.arms)
+  wristBlock.caps=wristRoutes.map(v=>v.cap*armScale)
+  for(const v of wristRoutes)attachments[v.name]=v.points
+  if(o.weighting!=='activation'){
+   armBlock.cost=armBlock.caps.map(c=>c?Math.sqrt(1000*c):1)
+   wristBlock.cost=wristBlock.caps.map(c=>Math.sqrt(1000*c))
+  }
+  if(bend>160.001)leg.limited.push('elbow_flexion')
+ }
  return {blocks:[lowerBlock,armBlock,wristBlock],finish}
  function finish(lower,arm,wrist){
   const names=groups.map(g=>group(g.id,g.label,g.meshes,g.indices,lower))
@@ -129,17 +177,30 @@ export function prepareLimb(f,s,o){
   const transverse=norm(axial)>.01?unit(axial):unit(sub([1,0,0],mul(thigh,thigh[0])))
   const proximal=mul(thigh,-1),forward=cross(transverse,proximal)
   const world=([x,y,z])=>add(add(mul(forward,x),proximal,y),transverse,side*z)
+  const need=f.simulation.inverse.needs?.find(c=>c.id==='knee_'+s)?.forceN??[0,0,0]
+  const patella=scaled&&patellarTransfer(scaled.paths,lower.forces,world,need)
+  if(patella&&!patella.valid)leg.limited.push('patella')
   for(const [k,cols,axis] of [['thigh',[0,1],thigh],['shin',[2],shank],['foot',[3],shank]]){
    const level={thigh:0,shin:1,foot:2}[k]
    const paths=leg.arms.flatMap((r,i)=>{
+    if(level===1&&patella?.valid&&extensorIds.includes(bundles[i]))return []
     const dir=scaled?.paths[bundles[i]].cuts[level]
     if(scaled)return dir?[[world(dir),lower.forces[i]]]:[]
     return cols.some(j=>Math.abs(r[j])>.0001)?[[mul(axis,-1),lower.forces[i]]]:[]
    })
-   joints[k]=contact(row(k),paths)
+   if(level===1&&patella?.valid){
+    paths.push([patella.distal,1])
+    joints[k]=contact({forceN:sub(row(k).forceN,need)},paths)
+   }else joints[k]=contact(row(k),paths)
   }
 
-  muscles.forEach(([id,label],i)=>names.push(group(id,label,id==='triceps_lateral'?[id,'triceps_medial']:[id],[i],arm)))
+  muscles.forEach(([id,label],i)=>{
+   if(!cuffs.some(c=>c.id===id))names.push(group(id,label,id==='triceps_lateral'?[id,'triceps_medial']:[id],[i],arm))
+  })
+  for(const id of new Set(cuffs.map(c=>c.group))){
+   const paths=cuffs.filter(c=>c.group===id)
+   names.push(group(id,paths[0].label,[id],paths.map(c=>c.index),arm))
+  }
   joints.upper_arm=contact(row('upper_arm'),lines.flatMap((v,i)=>v?[[v,arm.forces[i]]]:[]))
   joints.forearm=contact(row('forearm'),arms.flatMap((a,i)=>a[3]?[[mul(fore,-1),arm.forces[i]]]:[]))
   joints.hand=contact(row('hand'),wrist.forces.map(v=>[mul(fore,-1),v]))
@@ -149,8 +210,10 @@ export function prepareLimb(f,s,o){
    const p=scaled.paths[name]
    return p.branch||p.seam?[[name,{branch:p.branch,sided:p.sided,wraps:p.contacts.map(c=>({id:c.key,forceN:mul(world(c.perN),lower.forces[i])}))}]]:[]
   }))
+  const fibers=lower.tissue&&Object.fromEntries(bundles.map((k,i)=>[k,lower.tissue[i]]))
+  if(lower.tissue?.some(t=>t.outside||Math.abs(t.errorN)>.01))leg.limited.push('equilibrium')
   const deficits={leg:lower.unmet,arm:arm.unmet,wrist:wrist.unmet}
-  return {...(scale?{attachments,routing}:{}),names,joints,q,target,armError:arm.error,limited:leg.limited,deficits,unmet:Math.max(...Object.values(deficits)),
+  return {...(scale?{attachments,routing,patella,fibers}:{}),names,joints,q,target,armError:arm.error,limited:leg.limited,deficits,unmet:Math.max(...Object.values(deficits)),
    state:{lower:lower.state,arm:arm.state,wrist:wrist.state}}
  }
 }

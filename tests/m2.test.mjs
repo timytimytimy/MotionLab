@@ -68,7 +68,7 @@ test('generated timing is explicit, V69 input retains its failures and timestamp
 })
 for(const [m,name,kind] of [[bench,'neutralScapula','hands'],[pull,'left','feet']]){
  test('redistribution preserves wrench and capacity for '+kind,()=>{
-  const t=recordTrial(m,m.makePreset(name),{},100)
+  const t=recordTrial(m,m.makePreset(name),kind==='hands'?{power:.86}:long,100)
   let n=0
   for(const f of analyzeTrial(m,t)){
    assert.ok(f.feasible)

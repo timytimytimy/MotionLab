@@ -24,7 +24,7 @@ export function activationBounds(p,dt){
  return [lower,(a+b)/2]
 }
 
-export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,cost,region},prev,dt,options={}){
+export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,cost,region,tissues},prev,dt,options={}){
  if(!Number.isFinite(dt)||dt<=0)throw RangeError("dt")
  const fatigue=caps.map((_,i)=>prev?.fatigue[i]??options.initialFatigue?.[i]??0)
  const available=caps.map((c,i)=>c*(1-fatigue[i]))
@@ -36,13 +36,28 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
  const range=upper.map((x,i)=>x-base[i])
  const fixed=base.map((v,i)=>v*available[i]+(passive?.[i]??0))
  const capacity=range.map((v,i)=>v*available[i])
+ // In compliant paths the activation bound is nonlinear in tendon force.
+ // Transform both endpoints to force before convex recruitment. The objective
+ // uses the fraction of available force; recover true activation afterwards.
+ const baseline=base.slice(),span=range.slice()
+ tissues?.forEach((u,i)=>{
+  if(!u)return
+  const avail=1-fatigue[i]
+  const last=prev?.lengths?.[i]
+  const low=u.force(base[i]*avail,last,dt),high=u.force(upper[i]*avail,last,dt)
+  fixed[i]=low
+  capacity[i]=Math.max(0,high-low)
+  const total=u.full-u.idle
+  baseline[i]=total>1e-8?(low-u.idle)/total:0
+  span[i]=total>1e-8?capacity[i]/total:0
+ })
  const E=target.map((_,j)=>capacity.map((v,i)=>arms[i][j]*v/100))
  const bias=target.map((x,j)=>x-dot(arms.map(r=>r[j]),fixed))
  const b=mul(bias,.01)
  const h=prev? .4:0
  const penalty=caps.map((c,i)=>cost?(c/cost[i])**2:1)
- const weights=range.map((v,i)=>penalty[i]*v*v*(1+h))
- const gradient=range.map((v,i)=>2*v*penalty[i]*(base[i]+h*(base[i]-previous[i])))
+ const weights=span.map((v,i)=>penalty[i]*v*v*(1+h))
+ const gradient=span.map((v,i)=>2*v*penalty[i]*(baseline[i]+h*(baseline[i]-previous[i])))
  function solve(reserve){
   // Free signed auxiliary variables in Nm, not counted as muscle work.
   const mat=reserve?E.map((row,j)=>row.concat(b.map((_,k)=>+(j===k)*.01))):E
@@ -58,6 +73,8 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
  options.audit?.({E,b,weights,gradient,capacity,forces,fixed,reserve})
  const error=target.map((x,j)=>x-dot(arms.map(r=>r[j]),forces))
  const a=base.map((v,i)=>v+result.y[i]/Math.max(1e-10,available[i]))
+ const tissue=tissues?.map((u,i)=>u?.read(forces[i],1-fatigue[i],prev?.lengths?.[i],dt))
+ tissue?.forEach((v,i)=>{if(v)a[i]=v.activation})
  const next=fatigue.map((f,i)=>{
   if(options.fatigue===false)return 0
   const [F,R]=rates[Array.isArray(region)?region[i]:region??'other']
@@ -68,5 +85,5 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
   return Math.max(0,Math.min(1,f+dt*(F*a[i]*(1-f)-R*f)))
  })
  if(![...forces,...a,...error].every(Number.isFinite))throw Error('动态募集数值错误')
- return {forces,a,error,unmet:Math.max(...error.map(Math.abs)),fatigue,state:{a,fatigue:next}}
+ return {forces,tissue,a,error,unmet:Math.max(...error.map(Math.abs)),fatigue,state:{a,fatigue:next,...(tissue?{lengths:tissue.map(x=>x?.normalized)}:{})}}
 }

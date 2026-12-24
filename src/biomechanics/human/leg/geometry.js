@@ -1,7 +1,7 @@
 import data from './geometry.json' with {type:'json'}
 import atlas from './physiology.json' with {type:'json'}
 import {span,routedSpan} from '../../../../packages/engine/paths.js'
-import {add,sub,mul,unit} from '../../../../packages/engine/motor.js'
+import {add,sub,mul,unit,dot} from '../../../../packages/engine/motor.js'
 if(data.sha!==atlas.sha256)throw Error('肌肉路径版本不一致')
 // In the reference right femur the patellar tendon passes anteriorly.
 // The pelvis obstacle for gluteus maximus 1 is constrained to its -X side.
@@ -87,6 +87,7 @@ function routes(q,s,details=false,axis){
    pieces[i]=piece
   }
   result[name]={settled,length:pieces.reduce((v,p)=>v+p.length,0),branch}
+  if(axis===2&&nodes.at(-2)[0]==='patella_r')result[name].tuberosity=points.at(-1)
   if(details)Object.assign(result[name],{points,pull:pieces.at(-1).pull},directions(nodes,points,wraps,pieces))
  }
  return result
@@ -101,6 +102,10 @@ export function geometry(q,s){
   for(const [name,path] of Object.entries(native)){
    if(!data.paths[name][2].includes(j))continue
    path.arms[j]=(lo[name].length-hi[name].length)/(2*h)
+   if(lo[name].tuberosity){
+    const velocity=mul(sub(hi[name].tuberosity,lo[name].tuberosity),.5/h)
+    path.tibialArm=dot(velocity,unit(sub(path.points.at(-2),path.points.at(-1))))
+   }
    if(hi[name].branch!==lo[name].branch){
     const left=(lo[name].length-path.length)/h,right=(path.length-hi[name].length)/h
     ;(path.sided??={})[j]=[left,right]

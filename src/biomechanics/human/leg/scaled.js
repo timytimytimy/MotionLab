@@ -1,3 +1,4 @@
+import extended from './elbow-range.json' with {type:'json'}
 import {longHeadRadius,lateralTrochlea} from '../physical.js'
 import {fibers} from './fiber.js'
 import {geometry,landmarks} from './geometry.js'
@@ -36,11 +37,13 @@ export function scaledLeg(leg,q,s){
 }
 const rad=Math.PI/180
 export function nativeElbowPaths(angle,s){
+ const data=angle>130?extended:table
+ const offset=angle>130?130:0
  const d=[s.shoulder-s.upper,s.lower-s.upper,s.h-s.upper]
  return [0,1,2].map(j=>{
-  const sample=n=>[n*5*rad,...[0,1].map(k=>(s.upper*table.elbow[n][j][k]+d.reduce((a,x,i)=>a+x*table.grad[i][n][j][k],0))*1e-6)]
-  const a=Math.max(0,Math.min((table.elbow.length-1)*5,angle)),n=Math.min(table.elbow.length-2,Math.floor(a/5))
-  const v=section([sample(n),sample(n+1)],a*rad)
+  const sample=n=>[(n*5+offset)*rad,...[0,1].map(k=>(s.upper*data.elbow[n][j][k]+d.reduce((a,x,i)=>a+x*data.grad[i][n][j][k],0))*1e-6)]
+  const a=Math.max(0,Math.min((data.elbow.length-1)*5,angle-offset)),n=Math.min(data.elbow.length-2,Math.floor(a/5))
+  const v=section([sample(n),sample(n+1)],(a+offset)*rad)
   return [v.length,v.arm]
  })
 }
@@ -72,7 +75,7 @@ function elbowRoutes(s){
  return result
 }
 export function elbowPaths(angle,s){
- if(angle<-.001||angle>130.001)throw RangeError('肘角超出几何范围')
+ if(angle<-.001||angle>160.001)throw RangeError('肘角超出几何范围')
  const {flexors,extensor}=elbowRoutes(s)
  const v=nativeElbowPaths(angle,s)
  flexors.forEach((p,j)=>{

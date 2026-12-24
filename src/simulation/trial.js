@@ -195,7 +195,7 @@ export function* analyzeTrial(motion,trial){
    if(f.error){lost=true;history=undefined;yield conclude(f);continue}
   }
   let b=f.simulation.motor=f.equipment.bar?
-   step(f,{task,...policy},history,dt):hinge(f,needs,history,dt)
+   step(f,{task,...policy},history,dt):hinge(f,needs,history,dt,policy)
   if(f.equipment.bar&&b.unmet>physics.supportToleranceNm){
    for(const hands of [true,false]){
     if(![b.l,b.r].some(({deficits:d})=>(hands?Math.max(d.arm,d.wrist):d.leg)>physics.supportToleranceNm))continue
