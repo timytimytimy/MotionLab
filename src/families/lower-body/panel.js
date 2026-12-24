@@ -4,13 +4,16 @@ import {mountAnnotations} from '../../presentation/annotations.js'
 import {neutral,forceTint,deltaTint} from '../../render/palette.js'
 import {mountLayers} from '../../presentation/layers.js'
 import {compareValues} from '../../presentation/difference.js'
-import {groups,bundles,readExtra,matchStrength} from './recruit.js'
+import {groups as legs,bundles as legNames,readExtra as readLegs,matchStrength} from './recruit.js'
 
 const fmt=v=>Number.isFinite(v)?v.toFixed(1):'—'
-const allMuscles=new Set(groups.flatMap(g=>g.meshes))
+
 const axes={hip_flexion:'屈髋',hip_adduction:'髋内收外展',knee_angle:'屈膝',ankle_angle:'踝角'}
 export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,paint,getMetric){
  const {$,all,draw,active,motion}=ctx
+ const upper=motion.display.upper??[],groups=[...legs,...upper],bundles=[...legNames,...upper.map(g=>g.names)]
+ const allMuscles=new Set(groups.flatMap(g=>g.meshes))
+ const readExtra=upper.length?motion.readExtra:readLegs
  let settings=readExtra({}),chosen=0,solo=false
  const anatomy=mountLayers(ctx,$('#layers'),$('#layerPanel'),()=>{paint();draw()})
  const inspector=mountInspector(ctx,anatomy,{extra:()=>settings,onLayout(on){
@@ -24,16 +27,25 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  const strength=$('#strength'),region=$('#legLimitRegion'),limb=$('#legLimitSide'),limit=$('#legLimit')
  const details=$('#muscleDetails')
  for(let n=8;n<=20;n++)strength.add(new Option(n/10+'× · 参考 '+n*10+' kg',String(n/10)))
- for(const g of groups)region.add(new Option(g.label,g.id))
+ for(const g of legs)region.add(new Option(g.label,g.id))
+ if(upper.length){
+  const el=document.createElement('section')
+  el.style.cssText='padding:8px 0;border-bottom:1px solid currentColor;font-size:12px;line-height:1.55'
+  el.innerHTML='<div class="row"><strong>上身实验</strong><span class="grow"></span><select id="abP" aria-label="起始腹压"><option value="12">腹压 12 kPa</option><option value="6">腹压 6 kPa</option></select><select id="handF" aria-label="每手对杠的竖向力"><option value="0">稳杠 0 N</option><option value="-24.525">下拉 24.5 N</option><option value="5">上托 5 N</option><option value="24.525">上托 24.5 N</option></select></div><div id="trunkNote"></div>'
+  $('#muscleCompare').before(el)
+  motion.display.perturb(el)
+  $('#abP').onchange=$('#handF').onchange=()=>{restore({...settings,pressure:+$('#abP').value,hand:+$('#handF').value});draw()}
+ }
  function restore(extra){
-  settings=readExtra({recruitment:extra})
+  settings={...(upper.length?{pressure:12,hand:0}:{}),...readExtra({recruitment:extra})}
+  if(upper.length){$('#abP').value=settings.pressure;$('#handF').value=settings.hand}
   strength.value=settings.power;region.value=settings.region;limb.value=settings.limb;limit.value=settings.limit
   $('#ability').textContent=settings.limit+'%'
   limit.style.setProperty('--v',(settings.limit-40)/.6+'%')
  }
  restore(settings)
  strength.onchange=region.onchange=limb.onchange=limit.oninput=()=>{
-  restore({power:+strength.value,region:region.value,limb:limb.value,limit:+limit.value})
+  restore({...settings,power:+strength.value,region:region.value,limb:limb.value,limit:+limit.value})
   draw()
  }
  const metrics=groups.map((g,index)=>({id:'force-'+g.id,label:g.label,unit:' N',index}))
@@ -61,6 +73,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  function baseline(p){
   const ref=inspector.baseline
   if(ref.id==='snapshot')return {p:ref.p,options:{...ref.extra,power:settings.power}}
+  if(upper.length&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,pressure:12,hand:0,limit:100}}
   return {p:ref.id==='unlimited'?p:ref.p,options:{...settings,limit:100}}
  }
  function layers(view,mode){
@@ -82,7 +95,9 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
     g.meshes.forEach((mesh,j)=>{
      if(!a.y||diff&&!b.y){colors[mesh]=neutral;return}
      const indices=g.meshes.length===1?g.indices:[g.indices[j]]
-     const sum=r=>indices.reduce((v,i)=>v+r.y[i],0)
+     const value=(r,i)=>i<legNames.length?r.y[i]:r.upperForces?.[i-legNames.length]
+     const sum=r=>indices.reduce((v,i)=>v+value(r,i),0)
+     if(indices.some(i=>value(a,i)==null||diff&&value(b,i)==null)){colors[mesh]=neutral;return}
      const force=sum(a)
      colors[mesh]=diff?deltaTint(compareValues(force,sum(b),'N').ratio):forceTint(force/(scale*indices.length))
     })
@@ -90,6 +105,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   }
   const gain=matchStrength(now.l,now.r,refs.l,refs.r)
   const a=now[side],b=refs[side]
+  if(upper.length)$('#trunkNote').textContent=a.upperPending?a.upperSource+'…':a.upperSource+' · '+(a.mf==null?'躯干超出采样范围':'多裂肌 '+fmt(a.mf)+' N')+' · '+(a.hasArm?'每手竖向力假设 · 左右对称':a.upperError||settings.hand===24.525?'托杠未通过求解，肩臂留空':'肩臂超出握距或姿态范围')+' · 预设基准 12 kPa / 稳杠'
   const affected=[...new Set([...a.limited,...b.limited])].map(k=>axes[k])
   const state=$('#quality')
   state.hidden=!(affected.length||a.error||b.error||gain>1)
@@ -108,10 +124,10 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
     drawRow(row,metric.read(frame,side),metric.read(baseMetrics,side),'N·m',selected===metric)
   if(!details.hidden){
    const g=groups[chosen]
-   details.innerHTML='<strong>'+g.label+' · 各束主动张力</strong>'+g.indices.map(i=>
-    '<div>'+bundles[i]+'<span>'+fmt(a.y?.[i])+' N</span></div>').join('')+
-    (a.x?'<div>单侧最高激活<span>'+fmt(100*Math.max(...a.x))+'%</span></div>':'')+
-    '<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。仅估算杠铃静载，忽略体重与惯性。</small>'
+   details.innerHTML='<strong>'+g.label+(chosen>=legs.length?' · 分组主动张力</strong>':' · 各束主动张力</strong>')+g.indices.map(i=>
+    '<div>'+bundles[i]+'<span>'+fmt(i<legNames.length?a.y?.[i]:a.upperForces?.[i-legNames.length])+' N</span></div>').join('')+
+    (chosen<legs.length&&a.x?'<div>单侧最高激活<span>'+fmt(100*Math.max(...a.x))+'%</span></div>':'')+
+    (chosen>=legs.length?'<small>对称模型，按每组 1100 N 着色。力量与限制只影响下肢。腰腹含自重，肩臂未解杠背接触。</small>':'<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。仅估算杠铃静载，忽略体重与惯性。</small>')
   }
   return {a,b,baselineData,baseMetrics}
  }
@@ -119,7 +135,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  // never by progress; chart scrubbing always uses a fresh equilibrium.
  const cache=new Map()
  function trajectory(p,side,options,index){
-  const key=JSON.stringify([p,side,options])
+  const key=JSON.stringify([p,side,options,model.local?.revision])
   if(!cache.has(key)){
    const samples=Array.from({length:51},(_,i)=>model.muscleAt(p,i/100,side,options).sums)
    if(cache.size>=6)cache.delete(cache.keys().next().value)

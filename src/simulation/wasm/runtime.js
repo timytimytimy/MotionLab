@@ -43,7 +43,7 @@ export async function openModel({spec,xml,wasmBinary,logger=console.warn}){
   api.HEAPF64.set(x,ptr)
   if(api._callML(op))throw Error('OpenSim stage '+op)
  }
- function solve(q,contacts,scales=Array(m).fill(1),weights){
+ function system(q,contacts,scales=Array(m).fill(1),weights){
   if(!vector(q,n)||!vector(scales,m)||scales.some(x=>x<0)||contacts.length!==bodies.length||
     contacts.some(c=>!vector(c.point,3)||!vector(c.forceN,3))||
     weights&&(!vector(weights,d)||weights.some(x=>x<0)))throw Error('Invalid equilibrium input')
@@ -52,6 +52,14 @@ export async function openModel({spec,xml,wasmBinary,logger=console.warn}){
   const capacity=read(start,m),zero=read(start+m,width)
   const columns=list(d,i=>sub(read(start+m+(i+1)*width,width),zero))
   const rows=list(width,i=>columns.map(c=>c[i]))
+  return {capacity,zero,rows,axis,cos}
+ }
+ function solve(q,contacts,scales,weights){
+  const state=system(q,contacts,scales,weights)
+  return equilibrate(state,weights,true)
+ }
+ // Cached systems are valid only at one fixed pose. Loads enter affinely.
+ function equilibrate({capacity,zero,rows,axis,cos},weights,native=false){
   const eq=reduce(rows.slice(0,n),mul(zero.slice(0,n),-1))
   if(expectedRank&&eq.E.length!==expectedRank)throw Error('Unexpected equilibrium rank')
   const problem={...eq,capacity,R:rows.slice(n),bias:zero.slice(n),axis,cos,weights}
@@ -63,8 +71,9 @@ export async function openModel({spec,xml,wasmBinary,logger=console.warn}){
     if(error!=='replay')error=r.status
     continue
    }
-   call(4,r.x)
-   const accel=Math.max(...read(0,n).map(Math.abs)),force=read(n,width-n)
+   if(native)call(4,r.x)
+   const check=native?read(0,width):rows.map((row,i)=>zero[i]+dot(row,r.x))
+   const accel=Math.max(...check.slice(0,n).map(Math.abs)),force=check.slice(n)
    const violation=axis?norm(force)*cos-dot(force,axis):0
    if(![...r.x,...r.y,accel,violation,r.reactionN].every(Number.isFinite)||accel>.01||violation>1e-4||
       !(norm(sub(force,r.reaction))<=.01)||r.x.slice(0,m).some(x=>x< -1e-6||x>1+1e-6)){
@@ -74,7 +83,7 @@ export async function openModel({spec,xml,wasmBinary,logger=console.warn}){
   }
   return {error}
  }
- return {defaults:read(0,n),lower:read(n,n),upper:read(2*n,n),solve,
+ return {system,equilibrate,defaults:read(0,n),lower:read(n,n),upper:read(2*n,n),solve,
   pose(op,q){
    if(![1,2].includes(op)||!vector(q,n))throw Error('Invalid kinematics input')
    call(op,q)

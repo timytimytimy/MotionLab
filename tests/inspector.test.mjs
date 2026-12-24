@@ -25,8 +25,9 @@ test('下肢分组覆盖每个已建模肌群一次，背部不生成虚构数�
   for(const m of lower){
     const {regions}=m.display.inspector
     assert.deepEqual(regions.flatMap(r=>r.keys).sort(),m.display.muscles.map(g=>g.id).sort())
-    assert.equal(regions.flatMap(r=>r.keys).length,19)
-    assert.equal(regions.find(r=>r.label==='背部').keys.length,0)
+    assert.equal(regions.flatMap(r=>r.keys).length,m.id==='squat'?47:19)
+    if(m.id==='squat')assert.equal(regions.find(r=>r.label.includes('上背')).keys.length,7)
+    else assert.equal(regions.find(r=>r.label==='背部').keys.length,0)
     for(const keys of [['glute'],['glute','glute'],['unknown']])
       assert.throws(()=>defineMotion({...m,display:{...m.display,inspector:{regions:[{keys,label:'测试'}]}}}),/肌群/)
   }

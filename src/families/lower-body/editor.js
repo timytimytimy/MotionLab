@@ -9,6 +9,7 @@ export function mount(ctx){
  const {$,all,motion,body,avatarFactory,equipment,base,active,draw,jump,createView=standardView}=ctx
  $('#strategyNote').textContent=motion.display.strategyNote
  const model=motion.createModel(body),d=motion.display,metrics=d.metrics
+ model.local?.connect(draw)
  const view=createView($('canvas'),()=>{cam=null;active('[data-cam]',()=>false)},avatarFactory,{display:d,equipment})
  const vis={line:true,bar:true}
  const direct=directEdit({...ctx,model,scene:view,vis})
@@ -41,7 +42,7 @@ export function mount(ctx){
  paint()
  const chart=makeChart($,jump,{
    unit:()=>metric.unit.trim(),digits:()=>1,seriesTitle:()=> '动作曲线',
-   signatureFor:opts=>[side,opts],
+   signatureFor:opts=>[side,opts,model.local?.revision],
    trajectory:(p,k,opts)=>metric.index!==undefined?
     panel.trajectory(p,side,p===opts?.ref?opts.before:opts.now,metric.index):Array.from({length:201},(_,i)=>metric.curve(p,i/200,model,side))
  })
@@ -128,7 +129,7 @@ export function mount(ctx){
  })
  for(const id of labels)$('#sq-'+id).onclick=()=>select(metrics.find(m=>m.id===id))
  return {
-  sync:direct.sync,ready:panel.ready,resize:view.resize,dispose:view.dispose,
+  sync:direct.sync,ready:panel.ready,resize:view.resize,dispose(){model.local?.dispose();view.dispose()},
   extras:panel.extras,restore:panel.restore,
   reset(){direct.close();panel.reset();mode='muscles';vis.bar=vis.line=true;metric=panel.metrics[0];side='l';paint();switchView('iso')},
   render(p,t){

@@ -1,0 +1,1018 @@
+{
+ "poses": {
+  "high": {
+   "q": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    -0.4134055806268946,
+    -0.08643005105105034,
+    -0.29996175064622893,
+    -0.05483347884340863,
+    0.13377214070799792,
+    0.12159374965738866,
+    -1.3245823548245006,
+    0.8402737982825628,
+    -0.6182309640858259,
+    1.9985634488565023,
+    1.3089969389957472
+   ],
+   "bar": [
+    -0.17345730165195322,
+    -0.006625284838548014,
+    0.38
+   ],
+   "gravity": [
+    {
+     "name": "thorax",
+     "kg": 20.866630055554726,
+     "point": [
+      -0.06271883570194232,
+      -0.15165074549763746,
+      -3.8665880580171206e-16
+     ]
+    },
+    {
+     "name": "clavicle",
+     "kg": 0.23027421524576702,
+     "point": [
+      -0.03102707477363322,
+      0.0063834912625573125,
+      0.07794898923637192
+     ]
+    },
+    {
+     "name": "scapula",
+     "kg": 0.3559105841832708,
+     "point": [
+      -0.10944309612363166,
+      -0.025583522169870494,
+      0.10381910599581508
+     ]
+    },
+    {
+     "name": "humerus",
+     "kg": 1.7650184258291826,
+     "point": [
+      -0.13240846791644395,
+      -0.12395213599691944,
+      0.19163501227483562
+     ]
+    },
+    {
+     "name": "ulna",
+     "kg": 0.8663223850962932,
+     "point": [
+      -0.20738059762473926,
+      -0.16399590624868185,
+      0.2568524979260582
+     ]
+    },
+    {
+     "name": "radius",
+     "kg": 0.1830931956559252,
+     "point": [
+      -0.19598247162080878,
+      -0.1180605848981217,
+      0.34668674824094114
+     ]
+    },
+    {
+     "name": "hand",
+     "kg": 0.41148941660685245,
+     "point": [
+      -0.23644816386624498,
+      -0.05735439410420104,
+      0.48240881958672394
+     ]
+    }
+   ]
+  },
+  "low": {
+   "q": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    -0.4134055806268946,
+    -0.08643005105105034,
+    -0.29996175064622893,
+    -0.05483347884340863,
+    0.13377214070799792,
+    0.12159374965738866,
+    -1.3703047585100874,
+    0.8996213999343661,
+    -0.3544890063474839,
+    1.7715395865317711,
+    1.3089969389957472
+   ],
+   "bar": [
+    -0.17645730165195309,
+    -0.07462528483854844,
+    0.41
+   ],
+   "gravity": [
+    {
+     "name": "thorax",
+     "kg": 20.866630055554726,
+     "point": [
+      -0.06271883570194248,
+      -0.1516507454976374,
+      -4.59261592443314e-16
+     ]
+    },
+    {
+     "name": "clavicle",
+     "kg": 0.23027421524576702,
+     "point": [
+      -0.031027074773633243,
+      0.006383491262557353,
+      0.07794898923637192
+     ]
+    },
+    {
+     "name": "scapula",
+     "kg": 0.3559105841832708,
+     "point": [
+      -0.10944309612363169,
+      -0.02558352216987036,
+      0.10381910599581501
+     ]
+    },
+    {
+     "name": "humerus",
+     "kg": 1.7650184258291826,
+     "point": [
+      -0.13685712028466235,
+      -0.12328416701102679,
+      0.18518292779925066
+     ]
+    },
+    {
+     "name": "ulna",
+     "kg": 0.8663223850962932,
+     "point": [
+      -0.21810145155188532,
+      -0.18243931318558335,
+      0.264470075579073
+     ]
+    },
+    {
+     "name": "radius",
+     "kg": 0.1830931956559252,
+     "point": [
+      -0.20215495100826503,
+      -0.16989606772240096,
+      0.36396148057106414
+     ]
+    },
+    {
+     "name": "hand",
+     "kg": 0.41148941660685245,
+     "point": [
+      -0.23606941614762578,
+      -0.15712590129534154,
+      0.5137277197698111
+     ]
+    }
+   ]
+  }
+ },
+ "spec": {
+  "coordinates": [
+   "pelvis_tilt",
+   "pelvis_list",
+   "pelvis_rotation",
+   "pelvis_tx",
+   "pelvis_ty",
+   "pelvis_tz",
+   "hip_flexion_r",
+   "hip_adduction_r",
+   "hip_rotation_r",
+   "knee_angle_r",
+   "knee_angle_r_beta",
+   "ankle_angle_r",
+   "subtalar_angle_r",
+   "mtp_angle_r",
+   "hip_flexion_l",
+   "hip_adduction_l",
+   "hip_rotation_l",
+   "knee_angle_l",
+   "knee_angle_l_beta",
+   "ankle_angle_l",
+   "subtalar_angle_l",
+   "mtp_angle_l",
+   "L5_S1_Flex_Ext",
+   "L5_S1_Lat_Bending",
+   "L5_S1_axial_rotation",
+   "L4_L5_Flex_Ext",
+   "L4_L5_Lat_Bending",
+   "L4_L5_axial_rotation",
+   "L3_L4_Flex_Ext",
+   "L3_L4_Lat_Bending",
+   "L3_L4_axial_rotation",
+   "L2_L3_Flex_Ext",
+   "L2_L3_Lat_Bending",
+   "L2_L3_axial_rotation",
+   "L1_L2_Flex_Ext",
+   "L1_L2_Lat_Bending",
+   "L1_L2_axial_rotation",
+   "L1_T12_Flex_Ext",
+   "L1_T12_Lat_Bending",
+   "L1_T12_axial_rotation",
+   "Abs_r3",
+   "Abs_r2",
+   "Abs_r1",
+   "Abs_t1",
+   "Abs_t2",
+   "neck_flexion",
+   "neck_bending",
+   "neck_rotation",
+   "arm_flex_r",
+   "arm_add_r",
+   "arm_rot_r",
+   "elbow_flex_r",
+   "pro_sup_r",
+   "wrist_flex_r",
+   "wrist_dev_r",
+   "arm_flex_l",
+   "arm_add_l",
+   "arm_rot_l",
+   "elbow_flex_l",
+   "pro_sup_l",
+   "wrist_flex_l",
+   "wrist_dev_l"
+  ],
+  "muscles": [
+   "rect_abd_r",
+   "rect_abd_l",
+   "Ps_L1_VB_r",
+   "Ps_L1_TP_r",
+   "Ps_L1_L2_IVD_r",
+   "Ps_L2_TP_r",
+   "Ps_L2_L3_IVD_r",
+   "Ps_L3_TP_r",
+   "Ps_L3_L4_IVD_r",
+   "Ps_L4_TP_r",
+   "Ps_L4_L5_IVD_r",
+   "Ps_L5_TP_r",
+   "Ps_L5_VB_r",
+   "Ps_L1_VB_l",
+   "Ps_L1_TP_l",
+   "Ps_L1_L2_IVD_l",
+   "Ps_L2_TP_l",
+   "Ps_L2_L3_IVD_l",
+   "Ps_L3_TP_l",
+   "Ps_L3_L4_IVD_l",
+   "Ps_L4_TP_l",
+   "Ps_L4_L5_IVD_l",
+   "Ps_L5_TP_l",
+   "Ps_L5_VB_l",
+   "QL_post_I_1_L3_r",
+   "QL_post_I_2_L4_r",
+   "QL_post_I_2_L3_r",
+   "QL_post_I_2_L2_r",
+   "QL_post_I_3_L1_r",
+   "QL_post_I_3_L2_r",
+   "QL_post_I_3_L3_r",
+   "QL_post_I_1_L3_l",
+   "QL_post_I_2_L4_l",
+   "QL_post_I_2_L3_l",
+   "QL_post_I_2_L2_l",
+   "QL_post_I_3_L1_l",
+   "QL_post_I_3_L2_l",
+   "QL_post_I_3_L3_l",
+   "QL_mid_L3_12_3_r",
+   "QL_mid_L3_12_2_r",
+   "QL_mid_L3_12_1_r",
+   "QL_mid_L2_12_1_r",
+   "QL_mid_L4_12_3_r",
+   "QL_mid_L3_12_3_l",
+   "QL_mid_L3_12_2_l",
+   "QL_mid_L3_12_1_l",
+   "QL_mid_L2_12_1_l",
+   "QL_mid_L4_12_3_l",
+   "QL_ant_I_2_T12_r",
+   "QL_ant_I_3_T12_r",
+   "QL_ant_I_2_12_1_r",
+   "QL_ant_I_3_12_1_r",
+   "QL_ant_I_3_12_2_r",
+   "QL_ant_I_3_12_3_r",
+   "QL_ant_I_2_T12_l",
+   "QL_ant_I_3_T12_l",
+   "QL_ant_I_2_12_1_l",
+   "QL_ant_I_3_12_1_l",
+   "QL_ant_I_3_12_2_l",
+   "QL_ant_I_3_12_3_l",
+   "MF_m1s_r",
+   "MF_m1t_1_r",
+   "MF_m1t_2_r",
+   "MF_m1t_3_r",
+   "MF_m2s_r",
+   "MF_m2t_1_r",
+   "MF_m2t_2_r",
+   "MF_m2t_3_r",
+   "MF_m3s_r",
+   "MF_m3t_1_r",
+   "MF_m3t_2_r",
+   "MF_m3t_3_r",
+   "MF_m4s_r",
+   "MF_m4t_1_r",
+   "MF_m4t_2_r",
+   "MF_m4t_3_r",
+   "MF_m5s_r",
+   "MF_m5t_1_r",
+   "MF_m5t_2_r",
+   "MF_m5t_3_r",
+   "MF_m1_laminar_r",
+   "MF_m2_laminar_r",
+   "MF_m3_laminar_r",
+   "MF_m4_laminar_r",
+   "MF_m5_laminar_r",
+   "MF_m1s_l",
+   "MF_m1t_1_l",
+   "MF_m1t_2_l",
+   "MF_m1t_3_l",
+   "MF_m2s_l",
+   "MF_m2t_1_l",
+   "MF_m2t_2_l",
+   "MF_m2t_3_l",
+   "MF_m3s_l",
+   "MF_m3t_1_l",
+   "MF_m3t_2_l",
+   "MF_m3t_3_l",
+   "MF_m4s_l",
+   "MF_m4t_1_l",
+   "MF_m4t_2_l",
+   "MF_m4t_3_l",
+   "MF_m5s_l",
+   "MF_m5t_1_l",
+   "MF_m5t_2_l",
+   "MF_m5t_3_l",
+   "MF_m1_laminar_l",
+   "MF_m2_laminar_l",
+   "MF_m3_laminar_l",
+   "MF_m4_laminar_l",
+   "MF_m5_laminar_l",
+   "IL_L1_r",
+   "IL_L2_r",
+   "IL_L3_r",
+   "IL_L4_r",
+   "IL_L1_l",
+   "IL_L2_l",
+   "IL_L3_l",
+   "IL_L4_l",
+   "IL_R5_r",
+   "IL_R6_r",
+   "IL_R7_r",
+   "IL_R8_r",
+   "IL_R9_r",
+   "IL_R10_r",
+   "IL_R11_r",
+   "IL_R12_r",
+   "IL_R5_l",
+   "IL_R6_l",
+   "IL_R7_l",
+   "IL_R8_l",
+   "IL_R9_l",
+   "IL_R10_l",
+   "IL_R11_l",
+   "IL_R12_l",
+   "LTpT_T1_r",
+   "LTpT_T2_r",
+   "LTpT_T3_r",
+   "LTpT_T4_r",
+   "LTpT_T5_r",
+   "LTpT_T6_r",
+   "LTpT_T7_r",
+   "LTpT_T8_r",
+   "LTpT_T9_r",
+   "LTpT_T10_r",
+   "LTpT_T11_r",
+   "LTpT_T12_r",
+   "LTpT_R4_r",
+   "LTpT_R5_r",
+   "LTpT_R6_r",
+   "LTpT_R7_r",
+   "LTpT_R8_r",
+   "LTpT_R9_r",
+   "LTpT_R10_r",
+   "LTpT_R11_r",
+   "LTpT_R12_r",
+   "LTpT_T1_l",
+   "LTpT_T2_l",
+   "LTpT_T3_l",
+   "LTpT_T4_l",
+   "LTpT_T5_l",
+   "LTpT_T6_l",
+   "LTpT_T7_l",
+   "LTpT_T8_l",
+   "LTpT_T9_l",
+   "LTpT_T10_l",
+   "LTpT_T11_l",
+   "LTpT_T12_l",
+   "LTpT_R4_l",
+   "LTpT_R5_l",
+   "LTpT_R6_l",
+   "LTpT_R7_l",
+   "LTpT_R8_l",
+   "LTpT_R9_l",
+   "LTpT_R10_l",
+   "LTpT_R11_l",
+   "LTpT_R12_l",
+   "LTpL_L5_r",
+   "LTpL_L4_r",
+   "LTpL_L3_r",
+   "LTpL_L2_r",
+   "LTpL_L1_r",
+   "LTpL_L5_l",
+   "LTpL_L4_l",
+   "LTpL_L3_l",
+   "LTpL_L2_l",
+   "LTpL_L1_l",
+   "EO1_r",
+   "EO2_r",
+   "EO3_r",
+   "EO4_r",
+   "EO5_r",
+   "EO6_r",
+   "IO1_r",
+   "IO2_r",
+   "IO3_r",
+   "IO4_r",
+   "IO5_r",
+   "IO6_r",
+   "EO1_l",
+   "EO2_l",
+   "EO3_l",
+   "EO4_l",
+   "EO5_l",
+   "EO6_l",
+   "IO1_l",
+   "IO2_l",
+   "IO3_l",
+   "IO4_l",
+   "IO5_l",
+   "IO6_l",
+   "LD_L1_r",
+   "LD_L2_r",
+   "LD_L3_r",
+   "LD_L4_r",
+   "LD_L5_r",
+   "LD_T12_r",
+   "LD_T11_r",
+   "LD_T10_r",
+   "LD_T9_r",
+   "LD_T8_r",
+   "LD_T7_r",
+   "LD_R12_r",
+   "LD_R11_r",
+   "LD_Il_r",
+   "LD_L1_l",
+   "LD_L2_l",
+   "LD_L3_l",
+   "LD_L4_l",
+   "LD_L5_l",
+   "LD_T12_l",
+   "LD_T11_l",
+   "LD_T10_l",
+   "LD_T9_l",
+   "LD_T8_l",
+   "LD_T7_l",
+   "LD_R12_l",
+   "LD_R11_l",
+   "LD_Il_l"
+  ],
+  "controls": [],
+  "joints": [],
+  "gravity": [
+   0,
+   0,
+   0
+  ]
+ },
+ "gravity": [
+  {
+   "name": "pelvis",
+   "kg": 11.777,
+   "point": [
+    -0.0707,
+    0.94,
+    0.0
+   ]
+  },
+  {
+   "name": "femur_r",
+   "kg": 9.3014,
+   "point": [
+    -0.07069999973360913,
+    0.7038999999999999,
+    0.08350000016087915
+   ]
+  },
+  {
+   "name": "patella_r",
+   "kg": 0.0862,
+   "point": [
+    -0.024621892611805335,
+    0.48153833980841454,
+    0.08350000037131065
+   ]
+  },
+  {
+   "name": "tibia_r",
+   "kg": 3.7075,
+   "point": [
+    -0.07071388195084913,
+    0.2897744540088957,
+    0.08223408458258186
+   ]
+  },
+  {
+   "name": "talus_r",
+   "kg": 0.1,
+   "point": [
+    -0.07073304661867273,
+    0.04647445476447043,
+    0.08223346964891759
+   ]
+  },
+  {
+   "name": "calcn_r",
+   "kg": 1.25,
+   "point": [
+    -0.019503802388524186,
+    0.03452039940072982,
+    0.09015223823806182
+   ]
+  },
+  {
+   "name": "toes_r",
+   "kg": 0.2166,
+   "point": [
+    0.09389376421486034,
+    0.008511508535701543,
+    0.07372951360412822
+   ]
+  },
+  {
+   "name": "femur_l",
+   "kg": 9.3014,
+   "point": [
+    -0.07069999973360913,
+    0.7038999999999999,
+    -0.08350000016087915
+   ]
+  },
+  {
+   "name": "patella_l",
+   "kg": 0.0862,
+   "point": [
+    -0.024621892611805335,
+    0.48153833980841454,
+    -0.08350000037131065
+   ]
+  },
+  {
+   "name": "tibia_l",
+   "kg": 3.7075,
+   "point": [
+    -0.07071388195084913,
+    0.2897744540088957,
+    -0.08223408458258186
+   ]
+  },
+  {
+   "name": "talus_l",
+   "kg": 0.1,
+   "point": [
+    -0.07073304661867273,
+    0.04647445476447043,
+    -0.08223346964891759
+   ]
+  },
+  {
+   "name": "calcn_l",
+   "kg": 1.25,
+   "point": [
+    -0.019503802388524186,
+    0.03452039940072982,
+    -0.09015223823806182
+   ]
+  },
+  {
+   "name": "toes_l",
+   "kg": 0.2166,
+   "point": [
+    0.09389376421486034,
+    0.008511508535701543,
+    -0.07372951360412822
+   ]
+  },
+  {
+   "name": "lumbar5",
+   "kg": 1.824,
+   "point": [
+    -0.07072,
+    1.0123,
+    0.0
+   ]
+  },
+  {
+   "name": "lumbar4",
+   "kg": 1.799,
+   "point": [
+    -0.060400000000000016,
+    1.0478952999999998,
+    0.0
+   ]
+  },
+  {
+   "name": "lumbar3",
+   "kg": 1.67,
+   "point": [
+    -0.06050610000000001,
+    1.0825738999999996,
+    0.0
+   ]
+  },
+  {
+   "name": "lumbar2",
+   "kg": 1.689,
+   "point": [
+    -0.05985380000000001,
+    1.1146123999999995,
+    0.0
+   ]
+  },
+  {
+   "name": "lumbar1",
+   "kg": 1.677,
+   "point": [
+    -0.06376000000000001,
+    1.1426072999999994,
+    0.00132891
+   ]
+  },
+  {
+   "name": "torso",
+   "kg": 22.53,
+   "point": [
+    -0.07776740429139166,
+    1.2155259252764838,
+    0.0
+   ]
+  },
+  {
+   "name": "head",
+   "kg": 4.2778,
+   "point": [
+    -0.07793326680737309,
+    1.6052670253100052,
+    -5.878679340919425e-12
+   ]
+  },
+  {
+   "name": "Abdomen",
+   "kg": 0.001,
+   "point": [
+    0.009999999999999993,
+    1.0839999999999999,
+    0.0
+   ]
+  },
+  {
+   "name": "humerus_r",
+   "kg": 2.0325,
+   "point": [
+    -0.090845,
+    1.3837151701749995,
+    0.33287418038458644
+   ]
+  },
+  {
+   "name": "ulna_r",
+   "kg": 0.6075,
+   "point": [
+    -0.07652730301344474,
+    1.3399443029700608,
+    0.5713818594362472
+   ]
+  },
+  {
+   "name": "radius_r",
+   "kg": 0.6075,
+   "point": [
+    -0.08967202022978486,
+    1.3569854669783934,
+    0.5867202108471826
+   ]
+  },
+  {
+   "name": "hand_r",
+   "kg": 0.4575,
+   "point": [
+    -0.08428625731790551,
+    1.3288574015915802,
+    0.7686048438579244
+   ]
+  },
+  {
+   "name": "humerus_l",
+   "kg": 2.0325,
+   "point": [
+    -0.090845,
+    1.3837151701749995,
+    -0.33287418038458644
+   ]
+  },
+  {
+   "name": "ulna_l",
+   "kg": 0.6075,
+   "point": [
+    -0.07652730301344474,
+    1.3399443029700608,
+    -0.5713818594362472
+   ]
+  },
+  {
+   "name": "radius_l",
+   "kg": 0.6075,
+   "point": [
+    -0.08967202022978486,
+    1.3569854669783934,
+    -0.5867202108471826
+   ]
+  },
+  {
+   "name": "hand_l",
+   "kg": 0.4575,
+   "point": [
+    -0.08428625731790551,
+    1.3288574015915802,
+    -0.7686048438579244
+   ]
+  }
+ ],
+ "hip": [
+  -0.0707,
+  0.8738999999999999,
+  -0.0835
+ ],
+ "top": [
+  -0.043000000000000003,
+  1.2252999999999994,
+  0.0
+ ],
+ "axis": [
+  -2.1007853175619857e-17,
+  1.0,
+  0.0
+ ],
+ "groups": [
+  "rectus",
+  "rectus",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "psoas_spinal",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "ql",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "multifidus",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "iliocostalis",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "longissimus",
+  "ext_obl",
+  "ext_obl",
+  "ext_obl",
+  "ext_obl",
+  "ext_obl",
+  "ext_obl",
+  "int_obl",
+  "int_obl",
+  "int_obl",
+  "int_obl",
+  "int_obl",
+  "int_obl",
+  "ext_obl",
+  "ext_obl",
+  "ext_obl",
+  "ext_obl",
+  "ext_obl",
+  "ext_obl",
+  "int_obl",
+  "int_obl",
+  "int_obl",
+  "int_obl",
+  "int_obl",
+  "int_obl",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats",
+  "lats"
+ ],
+ "fe": 22
+}

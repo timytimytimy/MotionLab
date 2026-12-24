@@ -1,3 +1,5 @@
+import {localUpper} from './wasm/client.js'
+import {attach} from './upper.js'
 import {recruitLegs,atGeometry} from '../../families/lower-body/recruit.js'
 import {poseLowerBody,poseArm} from '../../families/lower-body/rig.js'
 import {Quaternion} from 'three'
@@ -28,6 +30,7 @@ function grip(rig,p,center){
  }
 }
 export function createModel(source){
+ const local=localUpper()
  const body=bodyProfile(source),rig={...createSkeleton(body),body}
  const {bones,root}=rig
  const center=bones.thigh_l.getWorldPosition(V()).lerp(bones.thigh_r.getWorldPosition(V()),.5)
@@ -51,10 +54,14 @@ export function createModel(source){
   frame.toe=g.toe
   return frame
  }
- const simulation=createSimulation({duration,pose,loads:frame=>frame.support,recruit:recruitLegs})
+ const simulation=createSimulation({duration,pose,loads:frame=>frame.support,recruit:(frame,p,opts)=>{
+  const result=recruitLegs(frame,p,opts)
+  for(const s of sides)result[s]=attach(result[s],p,frame.metrics.pitch,opts,local)
+  return result
+ }})
  function muscleAt(p,t,side,options){
   const g=project(p,t)
-  return atGeometry(g,measures(g),side,options)
+  return attach(atGeometry(g,measures(g),side,options),p,measures(g).pitch,options,local)
  }
- return {...simulation,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
+ return {...simulation,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
 }
