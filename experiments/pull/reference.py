@@ -18,7 +18,7 @@ for m in muscles:
 state=model.initSystem()
 coords=[model.getCoordinateSet().get(n+'_r') for n in atlas['axes']]
 def vec(v): return np.array([v[k] for k in 'xyz'])
-def solve(q,tau):
+def solve(q,tau,restriction=None):
     for c,v in zip(coords,np.radians(q)):
         c.setValue(state,v,False)
     model.assemble(state)
@@ -27,13 +27,18 @@ def solve(q,tau):
     scale=np.array([m.getMaxIsometricForce()*m.getCosPennationAngle(state) for m in muscles])
     caps=scale*2.5*[m.getActiveForceLengthMultiplier(state)*m.getForceVelocityMultiplier(state) for m in muscles]
     passive=scale*[m.getPassiveForceMultiplier(state) for m in muscles]
+    if restriction is not None:
+        caps*=np.array([restriction if n in ('recfem','vasmed','vasint','vaslat') else 1 for n in names])
     A=arms*caps
     b=tau-arms@passive
     r=minimize(lambda x:x@x,np.zeros(len(caps)),jac=lambda x:2*x,method='SLSQP',
-            constraints=dict(type='eq',fun=lambda x:A@x-b,jac=lambda x:A),bounds=[(0,None)]*len(caps),options={'ftol':1e-10})
+            constraints=dict(type='eq',fun=lambda x:A@x-b,jac=lambda x:A),bounds=[(0,None if restriction is None else 1)]*len(caps),options={'ftol':1e-10})
+    if restriction is not None:
+        if not r.success or max(abs(A@r.x-b))>1e-6:return None
+        return caps*r.x,max(r.x),float(r.x@r.x)
     assert r.success and max(abs(A@r.x-b))<1e-6,r.message
     return caps*r.x
-def simulate(row,barMass=100,shearScale=1):
+def simulate(row,barMass=100,shearScale=1,restriction=None):
     a=row['pitch']
     toe=row['toe']
     hip,bar=vec(row['hip']),vec(row['bar'])
@@ -89,7 +94,8 @@ def simulate(row,barMass=100,shearScale=1):
         q=np.degrees([.55*a+tilt,-atan2(s*u[0],hypot(u[1],u[2])),angle,atan2(-s*sin(toe)*v[0]-cos(toe)*v[2],-v[1])])
         tau=np.array([Mh[0],s*(Mh[2]*cos(tilt)+Mh[1]*sin(tilt)),-Mk@knee,Ma@ankle])
         assert all(lo-.001<=a<=hi+.001 for a,(lo,hi,_) in zip(q,atlas['grids'])),q
-        y=solve(q,tau)
+        y=solve(q,tau,restriction)
+        if restriction is not None:y=y[0]
         out.append(dict(plateN=9.81*(barMass-carried),q=q.tolist(),tau=tau.tolist(),cop=cop.tolist(),grf=grf.tolist(),y=y.tolist(),quad=sum(y[names.index(n)] for n in ['recfem','vasmed','vasint','vaslat'])))
     return out
 if __name__=='__main__':

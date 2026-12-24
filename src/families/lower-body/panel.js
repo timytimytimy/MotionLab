@@ -1,3 +1,5 @@
+import {compensationPanel} from '../../presentation/compensation.js'
+import {liftPlan} from './compensation.js'
 import {mountInspector,mountMuscles,comparisonHeader,comparisonRow,drawRow} from '../../presentation/inspector.js'
 import {massKg} from './support.js'
 import {mountAnnotations} from '../../presentation/annotations.js'
@@ -65,6 +67,23 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   limit.style.setProperty('--v',(settings.limit-40)/.6+'%')
  }
  restore(settings)
+ const planView=compensationPanel({
+  host:$('#effortLab'),signal:ctx.signal,pause:ctx.pause,title:pull?'离地':'深蹲底部',
+  modes:[['core','核心能力下降'],['quad','股四头肌受限'],['custom','当前发力限制']],
+  labels:['躯干前倾 °','杠距 cm','足压距踝 cm','腹压 kPa','背伸需求 %','竖脊肌 N','股四 N','臀大肌 N'],
+  note:mode=>(mode==='core'?(pull?'腹压设为 6 kPa，背伸能力保留 80%。':'三项腹部驱动减半，最低 0.2，背伸能力保留 50%。'):
+   mode==='quad'?'双侧股四头肌能力保留 60%。':'保留当前发力设置，对照无限制姿态。')+
+   (pull?'固定站距和杠距，调整髋高与膝前移。':'固定下蹲深度和足位，调整小腿前倾与杠距。')+
+   '仅检查当前实验帧，按激活与姿态改变量排序。表内张力取左侧。实验始终固定力量。',
+  describe:({pose:p})=>pull?'髋高 '+p.hip+' cm · 膝前移 '+p.kneeStart+' mm':'小腿 '+p.shin+'° · 杠距 '+p.balance+' cm',
+  search:({p,options},...args)=>liftPlan(motion,model,p,options,...args),
+  capacity:on=>{restore({...settings,fixedCapacity:on,backLimit:on?settings.backLimit:100});draw()},
+  apply:(candidate,original)=>{
+   restore(candidate?.settings??original.options)
+   ctx.edit(p=>Object.assign(p,candidate?.pose??original.p))
+   ctx.jump(pull?motion.start:.5)
+  }
+ })
  strength.onchange=region.onchange=limb.onchange=limit.oninput=()=>{
   restore({...settings,power:+strength.value,region:region.value,limb:limb.value,limit:+limit.value})
   draw()
@@ -100,9 +119,9 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  function baseline(p){
   const ref=inspector.baseline
   if(ref.id==='snapshot')return {p:ref.p,options:{...ref.extra,power:settings.power}}
-  if(pull&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,pressure:12,gripLimit:550,limit:100}}
-  if(upper.length&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,pressure:12,hand:0,coupling:settings.coupling?motion.display.defaultCoupling:undefined,limit:100}}
-  return {p:ref.id==='unlimited'?p:ref.p,options:{...settings,limit:100}}
+  if(pull&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,backLimit:100,pressure:12,gripLimit:550,limit:100}}
+  if(upper.length&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,backLimit:100,pressure:12,hand:0,coupling:settings.coupling?motion.display.defaultCoupling:undefined,limit:100}}
+  return {p:ref.id==='unlimited'?p:ref.p,options:{...settings,backLimit:100,limit:100}}
  }
  function layers(view,mode){
   const target=groups[chosen].meshes
@@ -111,6 +130,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  function update(frame,p,t){
   const diff=inspector.diff
   const side=getSide(),baselineData=baseline(p)
+  planView(p,settings,settings.fixedCapacity)
   const now=frame.simulation.recruitment
   const refs={}
   frame.muscleView=anatomy.colorMode(diff)
@@ -170,6 +190,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
    $('#basisNote').textContent=(side==='l'?'左':'右')+'脚 '+fmt(foot.forceN[1])+' N · 压力中心在踝'+(mm>=0?'前':'后')+fmt(Math.abs(mm))+' mm · 含自重'
   }
   const report=frame.simulation.report
+  if(settings.fixedCapacity)$('#trunkNote').textContent+=' · 固定力量'+(settings.backLimit<100?' · 背伸上限 '+settings.backLimit+'%':'')
   if(report.coverage==='partial')$('#trunkNote').textContent+=' · 部分数据缺失'
   if(report.feasibility==='infeasible')$('#trunkNote').textContent+=' · 当前约束不可行'
   if(coupled)coupled.render(p,a)
@@ -195,7 +216,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
     '<div>'+bundles[i]+'<span>'+fmt(i<legNames.length?a.y?.[i]:a.upperForces?.[i-legNames.length])+' N</span></div>').join('')+
     (chosen<legs.length&&a.x?'<div>单侧最高激活<span>'+fmt(100*Math.max(...a.x))+'%</span></div>':'')+
     (chosen<legs.length&&a.passive?'<div>被动张力合计<span>'+fmt(g.indices.reduce((sum,i)=>sum+a.passive[i],0))+' N</span></div>':'')+
-    (pull&&chosen>=legs.length?'<small>双正握，左右镜像。按每组 1100 N 着色。上身仅估算主动张力，腹横肌为半侧环向等效力。局部降力只影响下肢。握力超限时不预测滑杠。</small>':chosen>=legs.length?'<small>对称模型，按每组 1100 N 着色。力量与限制只影响下肢。腰腹含自重，联合模式计入杠背接触。</small>':'<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。含分段自重和足底反力，不含惯性。</small>')
+    (pull&&chosen>=legs.length?'<small>双正握，左右镜像。按每组 1100 N 着色。上身仅估算主动张力，腹横肌为半侧环向等效力。局部降力只影响下肢。握力超限时不预测滑杠。</small>':chosen>=legs.length?'<small>对称模型，按每组 1100 N 着色。固定力量时同步约束背伸与肩臂，局部降力只影响下肢。腰腹含自重，联合模式计入杠背接触。</small>':'<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。含分段自重和足底反力，不含惯性。</small>')
   }
   return {a,b,baselineData,baseMetrics}
  }

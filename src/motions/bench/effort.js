@@ -18,10 +18,11 @@ export function readEffort(raw){
     if(!Number.isInteger(x)||x<a||x>b)throw RangeError('发力参数越界')
   if(!['both','l','r'].includes(side)||typeof muscle!=='string'||!Object.hasOwn(groups,muscle))
     throw Error('肌群或侧别无效')
-  return {left,spread,muscle,side,capacity}
+  if(raw.fixedCapacity!==undefined&&typeof raw.fixedCapacity!=='boolean')throw Error('固定力量参数无效')
+  return {left,spread,muscle,side,capacity,...(raw.fixedCapacity?{fixedCapacity:true}:{})}
 }
 export const asym=e=>!!e&&(e.left!==50||e.side!=='both'&&e.capacity<100)
-export const changed=e=>!!e&&(e.left!==50||e.spread!==0||e.capacity!==100)
+export const changed=e=>!!e&&(e.fixedCapacity===true||e.left!==50||e.spread!==0||e.capacity!==100)
 export function handLoad(p,kg,side){
   const {left,spread}=p.effort??neutral,spanM=p.grip/100,weightN=kg*9.81
   const forces=twoSupports({spanM,centerM:spanM*(left-50)/100,weightN,spreadN:weightN*spread/200})

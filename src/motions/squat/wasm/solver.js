@@ -40,26 +40,27 @@ function assemble(core,shoulder,compiled){
  }
  const spine=compiled?.spine??generate()
  const {base,offset,gx,gy,pr,perNm}=spine
- function trunk({rack,pitch,pressure=12,ab,extraNm=0}){
+ function trunk({rack,pitch,pressure=12,ab,extraNm=0,power=1}){
   const [u,v]=down(pitch)
   const correction=rack==='low'?981*(-.003*v+.068*u):0
   const c=base.rows[fe]
   ab??=rack==='low'&&pressure===12 ? .15+.03*Math.max(0,Math.min(1,(14.697889020261211-pitch)/.580283723764685)):.15
   const solution=spineBalance({offset:offset+gx*u-gy*v+pressure*pr+perNm*(correction+extraNm),
-   coefficients:c,capacity:base.capacity,drives:groups.map(g=>back.includes(g)?null:abs.includes(g)?ab:.05)})
+   limit:Math.max(1,power),coefficients:c,capacity:base.capacity,drives:groups.map(g=>back.includes(g)?null:abs.includes(g)?ab:.05)})
   if(solution.error)return solution
   const forces={}
   groups.forEach((g,i)=>{forces[g]=(forces[g]||0)+solution.active[i]/2})
   const {drive,free,gain,residual}=solution
   return {drive,forces,free,gain,perNm,residual}
  }
+ const scaled=new WeakMap()
  const memo=new Map(Object.entries(compiled?.arms??{}))
- function arms({rack,pitch,hand=0,scapula=0,patch=0},direct=false){
+ function arms({rack,pitch,hand=0,scapula=0,patch=0,power=1},direct=false){
   if(Math.abs(scapula)>4)return {error:'girdle-range'}
   const {q,bar,gravity}=scapula?interpolatePose(girdle[rack],-scapula):poses[rack],v=down(pitch)
   const patchPoint=[bar[0],bar[1],.11]
   const loads=(a,b,w=neutral)=>[...weight(gravity,a),{point:bar,forceN:b},{point:patchPoint,forceN:w}]
-  if(direct||scapula)return shoulder.solve(q,loads(v,mul(v,hand),mul(v,patch)))
+  if(direct||scapula)return shoulder.solve(q,loads(v,mul(v,hand),mul(v,patch)),Array(shoulderSpec.muscles.length).fill(power))
   if(!memo.has(rack)){
    const state=shoulder.system(q,loads(neutral,neutral))
    const delta=(a,b,w)=>shoulder.system(q,loads(a,b,w)).zero.map((z,i)=>z-state.zero[i])
@@ -67,7 +68,16 @@ function assemble(core,shoulder,compiled){
   }
   const {state,X,Y,H,V,P,Q}=memo.get(rack)
   const zero=state.zero.map((z,i)=>z+v[0]*(X[i]+(hand*H[i]+patch*P[i])/25)-v[1]*(Y[i]+(hand*V[i]+patch*Q[i])/25))
-  return shoulder.equilibrate({...state,zero})
+  if(power===1)return shoulder.equilibrate({...state,zero})
+  // Scale only active muscle columns, never external loads or auxiliary controls.
+  if(!scaled.has(state))scaled.set(state,new Map())
+  const cache=scaled.get(state)
+  if(!cache.has(power)){
+   const capacity=state.capacity.map(v=>v*power)
+   const rows=state.rows.map(row=>row.map((v,i)=>i<capacity.length?v*power:v))
+   cache.set(power,{...state,capacity,rows})
+  }
+  return shoulder.equilibrate({...cache.get(power),zero})
  }
  function coupled(p){
   const load=contact(p),air=cavity(p)

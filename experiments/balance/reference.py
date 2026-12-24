@@ -4,9 +4,9 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'pull'))
 from reference import solve,atlas,vec,np,sin,cos,atan2,hypot,model,state
 
-data=json.load(sys.stdin)
+
 assert abs(model.getTotalMass(state)-75.337)<.01
-def trial(row,scale):
+def trial(row,scale,data,restriction=None):
     a,toe=row['pitch'],row['toe']
     hip,bar=map(vec,[row['hip'],row['bar']])
     axis=np.array([0,cos(a),sin(a)])
@@ -37,14 +37,22 @@ def trial(row,scale):
         q=np.degrees([a+tilt,-atan2(s*u[0],hypot(u[1],u[2])),atan2(np.linalg.norm(np.cross(u,v)),u@v),atan2(-s*sin(toe)*v[0]-cos(toe)*v[2],-v[1])])
         qc=np.clip(q,*np.array(atlas['grids']).T[:2])
         tau=np.array([moment(H,4)[0],s*moment(H,4)[2]*cos(tilt),-moment(K,3)@axis,moment(A,1)@axis])
+        if restriction is not None:
+            result=solve(qc,tau,restriction)
+            if result is None:return None
+            y,peak,effort=result
+            sums=[float(sum(y[g['indices']])) for g in data['groups']]
+            return dict(peak=peak,effort=effort,sums=sums,tau=tau.tolist(),z=z)
         y=solve(qc,tau)
         sums=[float(sum(y[g['indices']])) for g in data['groups']]
         out.append(dict(force=F,z=z,tau=tau.tolist(),sums=sums,limited=bool(max(abs(qc-q))>.001)))
     assert max(abs(M))<1e-8
     return out
-for row in data['rows']:
-    for key,scale in [('barOnly',0),('whole',1)]:
-        row[key]=trial(row,scale)
-    if row['t']==.5:
-        print(row['key'],[(np.round(row[k][0]['tau'],1),np.round(row[k][0]['sums'][:7],1)) for k in ['barOnly','whole']],file=sys.stderr)
-json.dump(data,sys.stdout)
+if __name__=='__main__':
+    data=json.load(sys.stdin)
+    for row in data['rows']:
+        for key,scale in [('barOnly',0),('whole',1)]:
+            row[key]=trial(row,scale,data)
+        if row['t']==.5:
+            print(row['key'],[(np.round(row[k][0]['tau'],1),np.round(row[k][0]['sums'][:7],1)) for k in ['barOnly','whole']],file=sys.stderr)
+    json.dump(data,sys.stdout)

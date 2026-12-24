@@ -1,5 +1,7 @@
+import rectus from './rectus.json' with {type:'json'}
+import knee from './knee.json' with {type:'json'}
 import atlas from './physiology.json' with {type:'json'}
-import {recruitStatic} from '../../simulation/static-recruit.js'
+import {canMatch,capacityOptions,recruitMuscles} from '../../simulation/recruitment.js'
 import {resolveLoads} from '../../simulation/kernel.js'
 import {rad,lateral} from './support.js'
 
@@ -26,13 +28,29 @@ export const groups=[
  ['toeFlex','趾屈肌群','fdl fhl','flexor_digitorum_longus flexor_hallucis_longus']
 ].map(([id,label,names,meshes])=>({id,label,indices:names.split(' ').map(k=>bundles.indexOf(k)),meshes:meshes.split(' ')}))
 
+// OpenSim changes the rectus path branch at hip 120°, knee 140°.
+// Interpolating through that endpoint reverses its knee leverage well
+// before 140°. Substitute the last continuous native sample at 139°.
+if(rectus.sha256!==atlas.sha256||knee.sha256!==atlas.sha256)throw Error('下肢模型版本不一致')
+const blocks=atlas.blocks.map(block=>{
+ const j=block.names.indexOf('recfem')
+ if(j<0)return block
+ const data=block.data.slice(),width=block.names.length*5
+ for(let a=0;a<8;a++){
+  const start=((14*8+a)*15+14)*width+j*5
+  const edge=rectus.data[a]
+  if(data[start+2]>0&&edge[2]<0)data.splice(start,5,...edge)
+ }
+ return {...block,data}
+})
+
 // Interpolate anatomical properties, not tension results. The table stores
 // only the coordinates a path crosses, in itertools.product order.
 export function properties(q){
  const limited=[]
- const axes=atlas.grids.map(([lo,hi,step],i)=>{
+ const axis=([lo,hi,step],i)=>{
   const v=Math.min(hi,Math.max(lo,q[i]))
-  if(Math.abs(q[i]-v)>.001)limited.push(atlas.axes[i])
+  if(Math.abs(q[i]-v)>.001&&!limited.includes(atlas.axes[i]))limited.push(atlas.axes[i])
   const t=(v-lo)/step,n=(hi-lo)/step+1,a=Math.min(n-2,Math.floor(t))
   // Cubic Hermite with centred slopes and one-sided quadratic end slopes.
   // Keep coordinates inside the sampled domain. Never extrapolate the hip.
@@ -41,9 +59,14 @@ export function properties(q){
   if(a===0){weights[0]=0;weights[1]-=1.5*b;weights[2]+=1.5*b;weights[3]-=.5*b}
   if(a===n-2){weights[3]=0;weights[0]+=.5*c;weights[1]-=1.5*c;weights[2]+=1.5*c}
   return {a,n,weights}
- })
+ }
+ const normal=atlas.grids.map(axis)
+ if(q[0]>110&&q[2]>139&&!limited.includes(atlas.axes[2]))limited.push(atlas.axes[2])
  const arms=[],capacity=[],passive=[]
- for(const {indices,names,data} of atlas.blocks){
+ for(const block of blocks){
+  const dense=block.indices.length===1&&block.indices[0]===2
+  const {indices,names,data}=dense?knee.blocks[0]:block
+  const axes=dense?[null,null,axis(knee.grids[2],2)]:normal
   const k=indices.length,stride=(k+2)*names.length
   const values=new Float64Array(stride)
   for(let mask=0;mask<1<<(2*k);mask++){
@@ -84,7 +107,7 @@ export function solveLeg(input,options={},side='l'){
  const caps=capacity.map((v,i)=>v*2.5*power*(affected.includes(i)?limit/100:1))
  // At 1x and above, size the common strength envelope to the load.
  // Uniform scaling leaves the minimum-norm force distribution unchanged.
- const result=(options.optimizer??recruitStatic)(arms,caps,passive,demand,power>=1,input.q)
+ const result=recruitMuscles({arms,capacity:caps,passive,demand,match:canMatch(options),q:input.q,optimizer:options.optimizer})
  if(result.error)return {...result,limited}
  const sums=groups.map(g=>g.indices.reduce((sum,i)=>sum+result.y[i],0))
  const gain=Math.max(1,...result.x)
@@ -115,5 +138,5 @@ export function readExtra({recruitment={}}){
  if(!Number.isInteger(power*10)||power<.8||power>2||!groups.some(g=>g.id===region)||
     !Number.isInteger(limit)||limit<40||limit>100||!['both','l','r'].includes(limb))
    throw Error('下肢力量或发力参数无效')
- return {power,region,limit,limb}
+ return {power,region,limit,limb,...capacityOptions(recruitment)}
 }

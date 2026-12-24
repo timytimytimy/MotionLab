@@ -27,7 +27,7 @@ export function effortPanel($,edit,vis,draw){
     $('#effortDirection').textContent=direction
     $('#effortShare').textContent=split
     $('#effortLimit').textContent=capacity+'%'
-    $('#effortSummary').textContent=changed(e)?[spread?direction:'',left!==50?'左 '+left+'%':'',capacity!==100?limit:''].filter(Boolean).join(' · '):'均分 · 垂直 · 无限制'
+    $('#effortSummary').textContent=changed(e)?[e.fixedCapacity?'固定力量':'',spread?direction:'',left!==50?'左 '+left+'%':'',capacity!==100?limit:''].filter(Boolean).join(' · '):'均分 · 垂直 · 无限制'
     const [x,y]=handLoad(p,kg,vis.arm)
     const offset=Math.abs(left-50)*p.grip/100
     $('#effortNote').textContent='竖直 '+(-y).toFixed(1)+' N · 横向 '+Math.abs(x).toFixed(1)+' N'+

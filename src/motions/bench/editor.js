@@ -1,3 +1,6 @@
+import {compensationPanel} from '../../presentation/compensation.js'
+import {benchPlan} from './compensation.js'
+import {neutral} from './effort.js'
 import {zoomStep} from '../../render/view.js'
 import {mountLayers} from '../../presentation/layers.js'
 import {boneTints} from '../../render/palette.js'
@@ -33,6 +36,24 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
     choose(key){
       if(mode==='bones')mode='muscles'
       heat.select(key)
+    }
+  })
+  const planView=compensationPanel({
+    host:$('#effortLab'),signal,pause,title:'卧推底部',
+    modes:[['major','胸大肌受限'],['front','前三角受限'],['long','三头长头受限']],
+    labels:['开肘 °','落点 cm','最高激活 %','胸大肌 N','前三角 N','三头长头 N','肘辅助 N·m','肩反力 N'],
+    note:()=> '目标肌群双侧保留 60%，固定握距和力量，调整开肘与落点。按激活、肘辅助与姿态变化排序。仅检查对称底部，显示右侧。',
+    describe:({pose:p})=>'开肘 '+p.r.flare+'° · 落点 '+p.touch+' cm',
+    search:({p,options},...args)=>benchPlan(model,p,options,...args),
+    capacity:on=>edit(p=>{p.effort={...neutral,...p.effort,fixedCapacity:on}},'effort'),
+    apply:(candidate,original)=>{
+      edit(p=>{
+        const next=structuredClone(candidate?.pose??original.p)
+        if(candidate)next.effort=candidate.settings
+        delete p.effort
+        Object.assign(p,next)
+      },'effort')
+      jump(.51)
     }
   })
   const names = categories.map((c) => c.title)
@@ -104,6 +125,7 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
       mark.classList.toggle('selected', side === s)
     }
     analysis.prepare(p)
+    planView(p,{massKg:analysis.kg,...heat.settings()},p.effort?.fixedCapacity)
     if (vis.elbow && pathKey!==JSON.stringify(p)) {
       pathKey=JSON.stringify(p)
       elbows=model.elbowPath(p)

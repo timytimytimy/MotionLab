@@ -41,8 +41,8 @@ export function localUpper(){
    }
   }catch{failed=true}
  }
- function read(p,pitch,pressure,hand,coupling){
-  return queryState({rack:p.rack,pitch,pressure,hand,shoulder:p.grip===(p.rack==='high'?76:82),...coupling})
+ function read(p,pitch,pressure,hand,coupling,power=1){
+  return queryState({rack:p.rack,pitch,pressure,hand,power,shoulder:p.grip===(p.rack==='high'?76:82),...coupling})
  }
  function queryState(query){
   const key=JSON.stringify(query)

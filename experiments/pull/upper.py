@@ -2,7 +2,7 @@
 from atlas import Shoulder, spine, unit, np, sys, json
 from scipy.optimize import minimize
 from scipy.spatial.transform import Rotation
-def reference(d,pressure=12,lever=1):
+def reference(d,pressure=12,lever=1,limit=None):
     pitch=d['pitch'];hand=d['load']*9.81/2
     H,B=np.array(d['hip']),np.array(d['bar'])
     S,E,W=np.array(d['arm'])
@@ -26,7 +26,7 @@ def reference(d,pressure=12,lever=1):
     M=A.T*C
     eq=lambda x:(M@x-demand)[:6]/100
     lower=lambda x:(M@x-demand)[6]/1000
-    res=minimize(lambda x:x@x,np.zeros(36),jac=lambda x:2*x,bounds=[(0,None)]*36,
+    res=minimize(lambda x:x@x,np.zeros(36),jac=lambda x:2*x,bounds=[(0,limit)]*36,
         constraints=[dict(type='eq',fun=eq,jac=lambda x:M[:6]/100),dict(type='ineq',fun=lower,jac=lambda x:M[6]/1000)],
         method='SLSQP',options={'ftol':1e-11})
     assert res.success,res.message
@@ -44,16 +44,17 @@ def reference(d,pressure=12,lever=1):
     wrist=np.cross(G-W,[0,-hand,0])
     caps=np.array([550,650,750,500])
     arms=np.array([[14,15,-12,-13],[11,-14,13,-12]])*.001*caps
-    w=minimize(lambda x:x@x,np.zeros(4),jac=lambda x:2*x,bounds=[(0,None)]*4,
+    w=minimize(lambda x:x@x,np.zeros(4),jac=lambda x:2*x,bounds=[(0,limit)]*4,
         constraints=[dict(type='eq',fun=lambda x:arms@x-[wrist[0],-wrist[2]],jac=lambda x:arms)],
         method='SLSQP',options={'ftol':1e-11})
     assert w.success
     return dict(raw=list(C*res.x),wrist=list(w.x*caps),core=list(force),net=net,hand=hand,flex=f,abd=a)
 model=Shoulder(sys.argv[1]);sp=np.array(spine())
-out=[]
-for d in json.load(sys.stdin):
-    result=reference(d)
-    if d['t']==.04 and d['key']=='standard':
-        print(d['id'],result['net'],result['core'],[reference(d,lever=x)['core'][0] for x in [.9,1.1]],file=sys.stderr)
-    out.append(dict(**d,ref=result))
-json.dump(out,sys.stdout)
+if __name__=='__main__':
+ out=[]
+ for d in json.load(sys.stdin):
+     result=reference(d)
+     if d['t']==.04 and d['key']=='standard':
+         print(d['id'],result['net'],result['core'],[reference(d,lever=x)['core'][0] for x in [.9,1.1]],file=sys.stderr)
+     out.append(dict(**d,ref=result))
+ json.dump(out,sys.stdout)

@@ -226,3 +226,16 @@
 @media(max-width:600px){
  .graphTitle select{max-width:95px}
 }
+
+.ml-plan{border-block:1px solid var(--divider);padding:10px 0;margin:6px 0 12px;font-size:13px;line-height:1.55}
+.ml-plan summary{font-weight:600;cursor:pointer;color:var(--warm)}
+.ml-plan label{display:block;margin:10px 0}
+.ml-plan .row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.ml-plan select{max-width:100%;min-width:0;flex:1}
+.ml-plan .solutions{width:100%;margin-top:7px}
+.ml-plan small{color:var(--secondary);display:block}
+.ml-plan .feedback{color:var(--warm);margin-top:5px}
+.ml-plan table{width:100%;border-spacing:0;font-size:12px;font-variant-numeric:tabular-nums}
+.ml-plan :is(th,td){text-align:right;padding:6px 1px;border-bottom:1px solid var(--divider)}
+.ml-plan :is(th,td):first-child{text-align:left}
+.ml-plan td:last-child,.ml-plan .apply{color:var(--warm)}

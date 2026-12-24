@@ -1,3 +1,4 @@
+import {canMatch,recruitMuscles} from '../../simulation/recruitment.js'
 import {bodyProfile as mass} from '../../simulation/body.js'
 import atlas from './pull-atlas.json' with {type:'json'}
 import spec from '../../simulation/trunk-groups.json' with {type:'json'}
@@ -47,7 +48,7 @@ function torso(g,pressure){
  return {forces:solution.active??Array(6).fill(null),drive:solution.drive,lumbar,thoracic,air,residual:solution.residual}
 }
 const dot=(a,v)=>a[0]*v.x+a[1]*v.y+a[2]*v.z
-function hanging(g,p,d,hand,solve,power){
+function hanging(g,p,d,hand,solve,power,match){
  // Right limb expressed in local OpenSim anterior / superior / right axes.
  const {pitch,bar,hip}=g,c=Math.cos(pitch),s=Math.sin(pitch)
  const S=d.shoulder.clone().applyAxisAngle(V(1,0,0),pitch).add(hip)
@@ -68,7 +69,8 @@ function hanging(g,p,d,hand,solve,power){
  const A=atlas.names.map((_,i)=>data.slice(12+7*i,19+7*i))
  for(const r of [.028,.047,-.021])A.push([0,0,0,0,0,r,0])
  const caps=[...atlas.capacity,900,450,1400].map(v=>v*power)
- const run=(rows,rhs)=>solve(rows,caps,caps.map(()=>0),rhs,power>=1,['pull',f,a,rhs.length])
+ const recruit=(arms,capacity,demand,q)=>recruitMuscles({arms,capacity,passive:capacity.map(()=>0),demand,match,q,optimizer:solve})
+ const run=(rows,rhs)=>recruit(rows,caps,rhs,['pull',f,a,rhs.length])
  // The minimum-norm solution either satisfies the axial support inequality
  // or lies on its boundary. No penalty or artificial muscle preload.
  let r=run(A.map(row=>row.slice(0,6)),b)
@@ -77,23 +79,24 @@ function hanging(g,p,d,hand,solve,power){
  if(r.y&&support(r.y)<traction-1e-6)r=run(A,[...b,traction])
  const wrist=moment(W,0)
  const wristArms=[[.014,.011],[.015,-.014],[-.012,.013],[-.013,-.012]]
- const wr=solve(wristArms,[550,650,750,500].map(v=>v*power),[0,0,0,0],
-   [-wrist.z,-wrist.dot(V(c,s,0))],power>=1,['wrist'])
+ const wr=recruit(wristArms,[550,650,750,500].map(v=>v*power),
+   [-wrist.z,-wrist.dot(V(c,s,0))],['wrist'])
  return {r,wr,shoulder:M.length(),elbow,wrist:wrist.length(),axial:r.y?support(r.y)-traction:null}
 }
 export function attachUpper(leg,g,p,d,side,options,solver){
  if(options.skipUpper)return leg
  const {pressure=12,gripLimit=550,power=1}=options
+ const match=canMatch(options),backCap=power*(options.backLimit??100)/100
  const hand=handLoads(g,p)[side],core=torso(g,pressure)
- const arm=solver.arm([g.pitch,g.bar.z-g.hip.z,g.bar.y-g.hip.y,p.grip,hand,power],
-  ()=>hanging(g,p,d,hand,solver.solve,power))
+ const arm=solver.arm([g.pitch,g.bar.z-g.hip.z,g.bar.y-g.hip.y,p.grip,hand,power,match],
+  ()=>hanging(g,p,d,hand,solver.solve,power,match))
  const {r,wr}=arm,raw=r.y
- const coreOk=core.drive>=0&&(power>=1||core.drive<=power)
+ const coreOk=core.drive>=0&&(match||core.drive<=backCap)
  const trunk=coreOk?core.forces:Array(6).fill(null)
  const values=[...trunk.slice(0,5),...armGroups.map(indices=>raw?indices.reduce((v,i)=>v+raw[i],0):null),
   trunk[5],core.air.active[0]/2,...(raw?.slice(33)??[null,null,null]),...(wr.y??Array(4).fill(null))]
  const gripMargin=gripLimit-hand
- return {...leg,upperForces:values,sums:[...(leg.sums??Array(groups.length).fill(null)),...values],
+ return {...leg,over:!match&&core.drive>backCap,upperForces:values,sums:[...(leg.sums??Array(groups.length).fill(null)),...values],
   hasArm:!!raw,upperError:!coreOk?'躯干超限':r.error?'肩肘无解':wr.error?'腕部无解':null,
-  pull:{...core,...arm,hand,gripMargin,gripOk:gripMargin>=0,adapted:core.drive>power||Math.max(...(r.x??[]),...(wr.x??[]))>1}}
+  pull:{...core,backCap,...arm,hand,gripMargin,gripOk:gripMargin>=0,adapted:match&&(core.drive>backCap||Math.max(...(r.x??[]),...(wr.x??[]))>1)}}
 }

@@ -8,11 +8,13 @@ export function report(r,support){
   const values=row.sums??row.values??[]
   const n=Array.from(values).filter(Number.isFinite).length
   diagnostics.push({finite:n,expected:values.length,engine:row.engine??row.source,
-   residualNm:row.residualNm,gripMarginN:row.pull?.gripMargin,
+   residualNm:row.residualNm,peak:row.stats?.peak,reserveNm:row.reserveNm,elbowNm:row.elbowNm,controls:row.controls,gripMarginN:row.pull?.gripMargin,
    pressurePa:(row.link?.air??row.pull?.air)?.pressurePa,volumeResidualM3:(row.link?.air??row.pull?.air)?.residual})
   count+=n
   missing+=values.length-n+Number(!values.length)
   if(row.upperPending||row.pending)pending=true
+  if(row.over){blocked=true;reasons.push('背伸能力超限')}
+  if(row.error==='capacity'){blocked=true;reasons.push('肌肉容量不足')}
   if(row.pull?.gripOk===false){blocked=true;reasons.push('单手握力超限')}
   if(row.pull?.air.limited){blocked=true;reasons.push('腹压目标超限')}
   if(row.gain>1||row.pull?.adapted){estimated=true;reasons.push('力量已适配')}

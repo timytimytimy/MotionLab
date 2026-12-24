@@ -27,6 +27,10 @@ groups = [
     ([2, 3], 'gasmed gaslat'),
     ([3], 'soleus tibant tibpost perlong perbrev edl ehl fdl fhl'),
 ]
+dense='--knee' in sys.argv
+if dense:
+    grids[2]=[0,140,1]
+    groups=groups[2:3]
 result = dict(model=model.getName(), sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
               axes=axes, grids=grids, blocks=[])
 if '--check' in sys.argv:
@@ -66,4 +70,4 @@ for indices, names in groups:
                           round(10*scale*u.getPassiveForceMultiplier(state))])
     print(names,len(table),flush=True)
     result['blocks'].append(dict(indices=indices,names=names.split(),data=table))
-Path('src/families/lower-body/physiology.json').write_text(json.dumps(result,separators=(',',':'))+'\n')
+Path('src/families/lower-body', 'knee.json' if dense else 'physiology.json').write_text(json.dumps(result,separators=(',',':'))+'\n')

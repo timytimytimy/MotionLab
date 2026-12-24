@@ -25,7 +25,7 @@ export async function boot({makeOpenSim,queries,pack}){
       if(!r.y&&!['unreachable','infeasible','primal_infeasible','offset range'].includes(r.error))
         throw Error('OpenSim '+r.error)
       const row=r.y?pack(r):null
-      self.postMessage({id,row,ms:performance.now()-started})
+      self.postMessage({id,row,stats:r.stats,ms:performance.now()-started})
     }catch(error){self.postMessage({id,error:String(error)})}
   }
   self.postMessage({ready:true})

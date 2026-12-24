@@ -16,7 +16,7 @@ export function staticSolver(bytes){
   const core=link?.core??solver.trunk(p),f=core.forces
   if(link)p={...p,hand:link.load.hand,patch:link.load.back*p.share/2}
   const arm=p.shoulder?solver.arms(p):{}
-  return {link:link?{air:link.air,load:link.load}:null,core:f?[f.longissimus+f.iliocostalis,f.ql,f.rectus,f.int_obl,f.ext_obl,f.multifidus]:null,
+  return {drive:core.drive,armStats:arm.stats,controls:arm.controls,link:link?{air:link.air,load:link.load}:null,core:f?[f.longissimus+f.iliocostalis,f.ql,f.rectus,f.int_obl,f.ext_obl,f.multifidus]:null,
     arm:arm.y?armGroups.map(g=>g.reduce((a,i)=>a+arm.y[i],0)):null,error:core.error||arm.error}
  }
 }

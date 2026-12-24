@@ -1,3 +1,4 @@
+import {recruitmentStats} from '../recruitment.js'
 import load from '../../../vendor/opensim/osim.mjs'
 import {recruit} from './recruit.js'
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), norm=v=>Math.hypot(...v),unit=v=>mul(v,1/norm(v))
@@ -97,7 +98,7 @@ export function cachedEquilibrium({muscles,coordinates,controls,reaction,expecte
       !(norm(sub(force,r.reaction))<=.01)||r.x.slice(0,m).some(x=>x< -1e-6||x>1+1e-6)){
     error='replay';continue
    }
-   return {...r,accel,cone:violation,controls:Object.fromEntries(controls.map((k,i)=>[k,r.x[m+i]]))}
+   return {...r,stats:recruitmentStats(r.x,m),accel,cone:violation,controls:Object.fromEntries(controls.map((k,i)=>[k,r.x[m+i]]))}
   }
   return {error}
  }

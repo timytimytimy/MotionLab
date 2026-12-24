@@ -10,11 +10,13 @@ function sample(rows,q){
  const a=rows[i-1],b=rows[i],u=(q-a[0])/(b[0]-a[0])
  return a.slice(1).map((v,j)=>v+u*(b[j+1]-v))
 }
-export function attach(r,p,q,{pressure=12,hand=0,coupling}={},local){
- const live=!p.shift&&local?.read(p,q,pressure,hand,coupling)
+export function attach(r,p,q,{pressure=12,hand=0,coupling,power=1,fixedCapacity=false,backLimit=100}={},local){
+ const live=!p.shift&&local?.read(p,q,pressure,hand,coupling,fixedCapacity?power:1)
  const unavailable=coupling&&!live
  const core=unavailable?null:live?live.core:!p.shift?sample(table.paths[p.rack+pressure],q):null
  const arm=unavailable?null:live?live.arm:!p.shift&&p.grip===(p.rack==='high'?76:82)?sample(table.arms[p.rack+hand],q):null
  const values=upper.map((_,i)=>i<5?core?.[i]??null:arm?.[i-5]??null)
- return {...r,link:live?.link,upperSource:p.shift?"横移未建模":unavailable?"联合模式需站点求解及对称姿态":live?.source??"离线插值",upperPending:live?.pending,upperError:live?.error,upperForces:values,sums:[...(r.sums??Array(groups.length).fill(null)),...values],mf:core?.[5],hasArm:!!arm}
+ const backCap=power*backLimit/100
+ const over=fixedCapacity&&live?.drive>backCap+1e-7
+ return {...r,backDrive:live?.drive,backCap,over,armStats:live?.armStats,controls:live?.controls,link:live?.link,upperSource:p.shift?"横移未建模":unavailable?"联合模式需站点求解及对称姿态":live?.source??"离线插值",upperPending:live?.pending,upperError:live?.error,upperForces:values,sums:[...(r.sums??Array(groups.length).fill(null)),...values],mf:core?.[5],hasArm:!!arm}
 }
