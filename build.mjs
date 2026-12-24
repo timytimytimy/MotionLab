@@ -78,7 +78,7 @@ const externalTables={name:'motion-tables',setup(builder){
   })
 }}
 const bundle=await build({
-  define:{STATIC_WASM:JSON.stringify(gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')).toString('base64')),'import.meta.url':'self.location.href'},
+  define:{STATIC_WASM:process.argv.includes('--split-clarabel')?'globalThis.motionLabClarabel':JSON.stringify(gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')).toString('base64')),'import.meta.url':'self.location.href'},
   external:['node:*','module','fs','path','url'],
   metafile:true,plugins:hosted?[externalTables]:[],
   stdin:{contents,resolveDir:process.cwd()},loader:{'.glb':'binary'},bundle:true,
