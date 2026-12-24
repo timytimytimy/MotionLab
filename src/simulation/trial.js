@@ -6,6 +6,7 @@ import {inverse,connectInverse} from '../biomechanics/human/inverse.js'
 import {hinge,hingeParts} from '../biomechanics/human/hinge.js'
 import {taskFor} from '../tasks/lifts.js'
 import {step} from './motor-cycle.js'
+import {coupleContact} from '../biomechanics/human/paired-contact.js'
 import {sampleLoads} from './timeline.js'
 
 const schema='motionlab.trial/1',sides=['l','r'],rad=Math.PI/180
@@ -86,7 +87,7 @@ function configure(f,row,trial,task,body){
  if(row.bar.centerOfMass)bar.centerOfMass=array(row.bar.centerOfMass,3,'杠铃质心')
  const grip=range(trial.gripM,.1,1.31,'握距')
  if(!task.supine)f.toe=range(trial.toeRad??0,-1.4,1.4,'脚尖角')
- f.contact={plateN:range(row.plateN??0,0,task.gripLimit?loadKg*9.81+.01:0,'杠片支撑')}
+ f.contact={measured:row.plateMeasured===true,plateN:range(row.plateN??0,0,task.gripLimit?loadKg*9.81+.01:0,'杠片支撑')}
  const contacts=[],onBar=[]
  const weight=loadKg*9.81
  if(task.backContact)onBar.push({id:'back',point:bar.position,forceN:[0,weight,0]})
@@ -114,8 +115,9 @@ function configure(f,row,trial,task,body){
   }
   support('foot-'+s,[P.x,task.supine?-.376:0,P.z],total*(task.supine?.06:.5))
   const u=K.clone().sub(H).normalize(),v=A.clone().sub(K).normalize()
-  const toe=f.toe??0,tilt=Math.atan2(u.z,-u.y)
-  f.personalQ[s]=[(tilt+chest)/rad,-Math.asin(sign*u.x)/rad,u.angleTo(v)/rad,
+  const toe=f.toe??0
+  const local=u.clone().applyQuaternion(ori('pelvis').invert())
+  f.personalQ[s]=[Math.atan2(local.z,-local.y)/rad,-Math.asin(Math.max(-1,Math.min(1,sign*local.x)))/rad,u.angleTo(v)/rad,
    Math.atan2(-sign*Math.sin(toe)*v.x-Math.cos(toe)*v.z,-v.y)/rad]
  }
  f.gripGap=Math.max(...sides.map(s=>vector(body.palms[s]).applyQuaternion(ori('hand_'+s))
@@ -148,11 +150,13 @@ export function* analyzeTrial(motion,trial){
   f.edge=i===0||i===rows.length-1
   const needs=sampleLoads(rows,i)
   if(f.equipment.bar){
-   const inv=f.simulation.inverse=inverse(f,{grip:trial.gripM*100},null,null,dt,true,task,needs)
+   const solve=pair=>inverse(f,{grip:trial.gripM*100,pair},null,null,dt,true,task,needs)
+   const inv=f.simulation.inverse=solve()
    if(inv.error){f.error=inv.error;history=undefined;yield f;continue}
+   coupleContact(f,solve,task,history,dt)
   }
   const b=f.simulation.motor=f.equipment.bar?
-   step(f,{task,unified:true,power:body.personal.profile.power},history,dt):hinge(f,needs,history,dt)
+   step(f,{task,unified:true,activationDynamics:true,power:body.personal.profile.power},history,dt):hinge(f,needs,history,dt)
   if(![...b.forces,b.unmet].every(Number.isFinite))throw Error('募集结果异常')
   history=b.state
   yield f

@@ -6,7 +6,7 @@ self.onmessage=({data:{motionId,trial}})=>{
   let batch=[]
   for(const frame of analyzeTrial({id:motionId},trial)){
    const {motor,inverse}=frame.simulation
-   frame.simulation={inverse:{rows:inverse.rows}}
+   frame.simulation={inverse:{rows:inverse.rows,paired:inverse.paired,plate:inverse.plate}}
    if(motor){
     const {l,r,spine,ledger,unmet}=motor
     frame.simulation.motor={l,r,spine,ledger,unmet}

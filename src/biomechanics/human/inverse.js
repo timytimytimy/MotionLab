@@ -1,3 +1,4 @@
+import {shiftPair} from './paired-contact.js'
 import {solveSupport} from '../../../packages/engine/support.js'
 import {inertialLoads} from '../../../packages/engine/light/inverse.js'
 import {connect as connectInverse} from '../../../packages/optimizer-clarabel/connect.js'
@@ -85,7 +86,7 @@ export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
  // At liftoff, recompute the minimum preload for the dynamic COM.
  // A prescribed plate share based on a different segment model can put
  // the foot resultant behind the heel. Never increase the plate load.
- if(plate.forceN[1]>0){
+ if(plate.forceN[1]>0&&!f.contact?.measured){
   const heel=-.065*Math.cos(f.toe)*(f.personal?.scale.h??1)+(f.personal?Math.min(...sides.map(s=>f.joints['foot_'+s].world[2])):0)
   const total=equilibrium(needs)
   if(plate.point[2]>heel){
@@ -93,6 +94,7 @@ export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
    plate.forceN[1]=Math.max(0,Math.min(plate.forceN[1],maxPlate))
   }
  }
+ if(p.pair?.preload)plate.forceN[1]=Math.max(0,plate.forceN[1]-p.pair.preload)
  const grip=grips(support,p,bar,needs.at(-1),plate,axial?f:null)
  const aggregate=equilibrium([...needs,opposite(plate)])
  // Supine replay assumes the head rests on the pad. Subtract its
@@ -104,6 +106,11 @@ export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
  if(pad)feet.contacts?.push(pad)
  const result={engine:'Newton–Euler WASM',dt,needs,aggregate,plate,grip,contacts:feet.contacts}
  if(feet.error)return {...result,error:feet.error}
+ if(p.pair){
+  shiftPair(result,p.pair)
+  if(feet.contacts.some(c=>Math.abs(c.forceN[0])+Math.abs(c.forceN[2])>.5*c.forceN[1]+1e-5))return {...result,error:'接触摩擦上限'}
+  grip.residual=equilibrium([opposite(needs.at(-1)),plate,...grip.contacts])
+ }
  const residual=equilibrium([...Object.values(loads),plate,...feet.contacts])
  result.residual=residual
  if(!residual.balanced||!grip.residual.balanced)return {...result,error:'三维平衡残差超限'}

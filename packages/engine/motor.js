@@ -9,13 +9,29 @@ export const norm=a=>Math.hypot(...a)
 export const unit=a=>mul(a,1/Math.max(1e-10,norm(a)))
 export const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a]
 
+// Reachable interval at constant extreme excitation, normalized to [0,1].
+// The rising branch integrates dt/da=(.5+1.5a)*tau/(1-a).
+export function activationBounds(p,dt){
+ const decay=Math.exp(-.5*dt/.04)
+ const lower=p*decay/(1+3*p*(1-decay))
+ if(p>=1)return [lower,1]
+ let a=p,b=1
+ for(let j=0;j<35;j++){
+  const m=(a+b)/2
+  if(2*Math.log((1-p)/(1-m))-1.5*(m-p)<dt/.01)a=m
+  else b=m
+ }
+ return [lower,(a+b)/2]
+}
+
 export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,cost,region},prev,dt,options={}){
  if(!Number.isFinite(dt)||dt<=0)throw RangeError("dt")
  const fatigue=caps.map((_,i)=>prev?.fatigue[i]??options.initialFatigue?.[i]??0)
  const available=caps.map((c,i)=>c*(1-fatigue[i]))
  const previous=prev?.a??caps.map(()=>0)
- const lower=previous.map((p,i)=>Math.min(1,Math.max(prev?p*Math.exp(-dt/.06):0,(floor?.[i]??0)/Math.max(1e-8,available[i]))))
- const upper=previous.map((p,i)=>prev?1-(1-p)*Math.exp(-dt/.025):1)
+ const bounds=prev&&options.activationDynamics?previous.map(p=>activationBounds(p,dt)):null
+ const lower=previous.map((p,i)=>Math.min(1,Math.max(bounds?bounds[i][0]:prev?p*Math.exp(-dt/.06):0,(floor?.[i]??0)/Math.max(1e-8,available[i]))))
+ const upper=previous.map((p,i)=>bounds?bounds[i][1]:prev?1-(1-p)*Math.exp(-dt/.025):1)
  const base=lower.map((x,i)=>Math.min(x,upper[i]))
  const range=upper.map((x,i)=>x-base[i])
  const fixed=base.map((v,i)=>v*available[i]+(passive?.[i]??0))

@@ -24,7 +24,7 @@ export function hinge(f,needs,prev,dt){
  const block={ids:names.map(k=>'l.'+k),axes:['l.elbow'],region:'elbow',target:[target],
   pathLengths:paths.map(p=>p[0]),arms:[...paths.map(p=>[p[1]]),[.028*scale.lower],[-.021*scale.lower]],
   caps:mul([900,700,1100,1200,1500],profile.power)}
- const result=solveSystem([block],motor,prev,dt,{})
+ const result=solveSystem([block],motor,prev,dt,{activationDynamics:true})
  const a=result.parts[0]
  const attachments=Object.fromEntries(Object.entries(points).map(([id,pair])=>[id,pair.map(([bone,...v])=>
   [bone,...v.map(x=>x*(bone==='scapula'?scale.shoulder:scale.lower))])]))

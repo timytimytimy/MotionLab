@@ -103,6 +103,12 @@ export function createRig(source) {
   const {bones,root,skeleton}=createSkeleton(body)
   root.quaternion.setFromAxisAngle(V(1, 0, 0), -Math.PI / 2)
   root.position.set(0, 0.025, 1.315096)
+  // Keep the GH line at the same station on the bench as proportions
+  // change. Bar coordinates and the bench remain fixed in world space.
+  if(body.personal){
+    const ref=bodyProfile()
+    root.position.z+=body.axes.upper_arm_l.position[1]-ref.axes.upper_arm_l.position[1]
+  }
   const arms = []
   for (const side of sides) {
     const s = side === 'l' ? 1 : -1,

@@ -1,3 +1,5 @@
+import {fibers} from './fiber.js'
+import {deepHip} from './deep.js'
 import table from './scaling.json' with {type:'json'}
 import atlas from './physiology.json' with {type:'json'}
 if(table.source!==atlas.sha256)throw Error('个体路径数据版本不匹配')
@@ -12,8 +14,8 @@ export function scaledLeg(leg,q,s){
  const {thigh:f,hip,shin,h}=s
  const delta=[hip-f,shin-f,h-f]
  const factors={pelvis:hip,femur:f,tibia:shin,patella:shin,torso:hip}
- const points={},ratios=[]
- let i=0
+ const points={}
+ let i=0,kneeOffset=0
  for(const [b,{indices,names}] of atlas.blocks.entries()){
   let weights=[[0,1]]
   for(const a of indices){
@@ -25,17 +27,18 @@ export function scaledLeg(leg,q,s){
    const adjustment=k=>delta.reduce((sum,d,l)=>sum+d*weights.reduce((a,[n,w])=>a+w*table.blocks[b][l][n][j][k],0),0)*1e-6
    const old=leg.pathLengths[i]
    leg.pathLengths[i]=old*f+adjustment(0)
-   ratios.push(leg.pathLengths[i]/old)
    for(const [k,a] of indices.entries()){
     const col=patella.indexOf(name)
     const diff=a===2&&col>=0?(shin-f)*mix(kneeGrid,q[2])
       .reduce((acc,[r,w])=>acc+w*table.patella[r][col],0)*1e-6:adjustment(k+1)
+    if(col===0&&a===2)kneeOffset=diff
     leg.arms[i][a]=leg.arms[i][a]*f+diff
    }
    i++
   }
  }
- return {points,ratios}
+ deepHip(leg,q,s,kneeOffset)
+ return {points,ratios:fibers(leg,s)}
 }
 const degrees=table.elbow.map((_,i)=>5*i)
 export function elbowPaths(angle,s){

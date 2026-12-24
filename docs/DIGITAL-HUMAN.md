@@ -22,8 +22,10 @@ Web 应用定位为 **参数调试工具**。它负责修改和复现输入，�
 
 - D1 由 personalBody 编译。身高以米输入，质量用 kg，力量为参考值倍数。thigh、shin、torso、upper、lower、hip、shoulder 在接口中为相对倍数，在面板中为百分比。腿长和躯干比例按总长归一。肩宽与髋宽指关节中心跨度。体段按相对体积再分配总质量，转动半径按段缩放。力量不随体重自动增加。
 - D2 见 src/simulation/trial.js。recordTrial 从动作包生成样本，analyzeTrial 只读轨迹和任务描述，可单独运行。motionlab.trial/1 要求 motionId、profile、loadKg、frames。杠铃动作另需 gripM 和可选 toeRad。每帧含绝对时间 seconds、世界根平移 root、逐骨局部单位四元数 rotations，允许 offsets 中记录肩胛滑移。米、秒、牛顿，右手坐标，X 向左、Y 向上、Z 沿舞台纵深，四元数 XYZW。以导出模板的完整骨名和父子关系为准。支持 3–1800 帧，间隔 1 ms 到 1 s。数据须预先平滑，缺帧、姿态拟合、传感器同步由采集端负责。
-- 杠铃每帧记录 bar.position、bar.rotation、可选 bar.centerOfMass。硬拉可附 plateN 表示杠片竖向支撑先验，求解时按可行支撑上限调整。可附 flex.lumbar、flex.thoracic 表示相对中立位的额外屈曲度数，供脊柱模型使用，省略按零额外屈曲处理。其他接触根据任务及姿势重建。屈肘包只报告左肘，负重按腕点集中质量计算。
+- 杠铃每帧记录 bar.position、bar.rotation、可选 bar.centerOfMass。硬拉可附 plateN 表示杠片竖向支撑先验，求解时按可行支撑上限调整。逐帧提供 plateMeasured 为 true 时固定该帧的 plateN。可附 flex.lumbar、flex.thoracic 表示相对中立位的额外屈曲度数，供脊柱模型使用，省略按零额外屈曲处理。其他接触根据任务及姿势重建。屈肘包只报告左肘，负重按腕点集中质量计算。
 - 非等间隔三点二次差分使用当前姿态的旋转切空间，首尾单侧外推。WASM 计算体段惯性和支撑，再逐帧求解动态募集和疲劳。平衡失败帧保留原始姿势并中断募集历史。缺口大于 0.1 N·m 时只展示部分募集解，隐藏未闭合反力。侧别切换、路径表和逐帧前进均使用当前轨迹时间。
 - D3–D10 的扩展点为观测序列、拟合器、接触测量、个体标定、预测控制和建议复测。动作包通过任务定义提供设备、触点、活动轴和评价目标。每一层保存输入版本、假设、质量标记与失败原因。多解问题保留候选及其可信区间，进入建议层之前检查跨假设的方向一致性。
 
 [缩放实验与误差范围](../experiments/d12/README.md)
+
+D1–D2 的分段募集、骨盆局部髋角、深屈髋实验范围及接触分配见 [V67 验证](../experiments/d13/README.md)。

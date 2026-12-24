@@ -106,7 +106,8 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
    if(panel)panel.scrollTop=0
    const errors=rows.filter(f=>f.error).length
    const partial=rows.filter(f=>f.simulation.motor?.unmet>.1).length
-   status.textContent=(imported?'导入':'生成')+' '+rows.length+' 帧 · 平衡失败 '+errors+' · 募集缺口 '+partial+' 帧'
+   const limited=rows.filter(f=>['l','r'].some(s=>f.simulation.motor?.[s]?.limited?.length)).length
+   status.textContent=(imported?'导入':'生成')+' '+rows.length+' 帧 · 平衡失败 '+errors+' · 募集缺口 '+partial+' 帧 · 路径超界 '+limited+' 帧'
    exit.hidden=false
    draw()
   }catch(e){if(!stop()){clear();status.textContent=e.message;draw()}}
@@ -145,8 +146,14 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   const title='<h3>个体回放 · '+(i+1)+' / '+rows.length+'　'+fmt(f.seconds,3)+' s</h3>'
   if(!b){result.innerHTML=title+'<p></p>';result.querySelector('p').textContent=f.error;return}
   const a=b[selected],inv=f.simulation.inverse
-  const warn=[f.gripGap>.05?'手杠偏差 '+fmt(f.gripGap*100)+' cm，检查接触':'',f.edge?'端点单侧差分':'',a.limited.length?'下肢角度超出路径表，按边界估算':'',
-   b.unmet>.1?'力矩缺口 '+fmt(b.unmet,2)+' N·m，张力仅为部分解':''].filter(Boolean).join(' · ')
+  const q=f.personalQ?.[selected],pair=inv.paired
+  const peak=b.unmet>.1?b.ledger.reduce((x,y)=>Math.abs(x.error)>Math.abs(y.error)?x:y):null
+  const warn=[q?'髋屈曲 '+fmt(q[0],2)+'° · 屈膝 '+fmt(q[2],2)+'°':'',
+   q?.[0]>120&&q[0]<=145?'髋部扩展采样（实验范围）':'',
+   pair&&Math.abs(pair.change)>.01?(pair.hands?'手':'足')+'部横向力修正 ΔFx '+fmt(pair.change*(selected==='l'?1:-1),1)+' N':'',
+   pair?.preload>.01?'双手增载 '+fmt(pair.preload)+' N，杠片支撑 '+fmt(inv.plate.forceN[1])+' N':'',
+   f.gripGap>.05?'手杠偏差 '+fmt(f.gripGap*100)+' cm，检查接触':'',f.edge?'端点单侧差分':'',a.limited.length?'下肢角度超出路径表，按边界估算':'',
+   peak?peak.axis+' 力矩缺口 '+fmt(b.unmet,2)+' N·m，张力仅为部分解':''].filter(Boolean).join(' · ')
   const open=result.querySelector('details')?.open
   const axis=result.querySelector('select')?.value??(motion.id==='squat'?'l.knee':motion.id==='bench'?'l.shoulderX':'l.hip')
   result.innerHTML=title+(b.r?'<button data-switch>切换到'+(selected==='l'?'右':'左')+'侧</button>':'')+
@@ -162,7 +169,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   if(axis&&Array.from(select.options).some(o=>o.value===axis))select.value=axis
   select.onchange=()=>{
    const ledger=b.ledger.find(r=>r.axis===select.value)
-   select.nextElementSibling.innerHTML='<p>轴力矩 '+fmt(ledger.target)+' N·m · 附着点为参考骨局部坐标或肩中心相对坐标，单位 mm。— 表示无独立路径。</p>'+
+   select.nextElementSibling.innerHTML='<p>轴力矩 '+fmt(ledger.target)+' N·m · 残差 '+fmt(ledger.error,3)+' N·m · 附着点为参考骨局部坐标或肩中心相对坐标，单位 mm。— 表示无独立路径。</p>'+
     ledger.terms.map(x=>{
      const id=x.id.replace(/^[lr]\./,''),pair=a.attachments?.[id]
      return '<div class="pathRead"><b>'+id+'</b>　力臂 '+fmt(x.arm*1000,2)+' · 长 '+fmt(x.length*1000)+

@@ -54,7 +54,12 @@ export function sample(g){
  const l=Math.min(10,Math.max(0,((g.pitch-p)/rad+L+4)/4)),t=Math.min(3,Math.max(0,T/6))
  const i=Math.min(9,Math.floor(l)),j=Math.min(2,Math.floor(t)),u=l-i,v=t-j
  const [a,b,c,d]=[0,1,4,5].map(k=>data[4*i+j+k])
- return k=>(1-u)*((1-v)*a[k]+v*b[k])+u*((1-v)*c[k]+v*d[k])
+ const read=k=>(1-u)*((1-v)*a[k]+v*b[k])+u*((1-v)*c[k]+v*d[k])
+ read.interpolate=(table,value)=>{
+  const [p,q,r,s]=[0,1,4,5].map(k=>value(table[4*i+j+k]))
+  return (1-u)*((1-v)*p+v*q)+u*((1-v)*r+v*s)
+ }
+ return read
 }
 
 export function columnProblem(g,air){

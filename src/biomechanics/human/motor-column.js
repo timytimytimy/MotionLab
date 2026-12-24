@@ -1,3 +1,4 @@
+import {splitRibs} from './rib-paths.js'
 import atlas from './column.json' with {type:'json'}
 import labels from './trunk-groups.json' with {type:'json'}
 import {sample,levels,stress,tissue} from './column.js'
@@ -74,11 +75,12 @@ export function prepareTrunk(f,o){
   })
   return {name,angle,cut,parts,lift,pressure,arms,ant,sup,active:cut.moment-pressure-parts.passive}
  })
- const caps=mul(atlas.caps,2.5*o.power*(o.backLimit??100)/100)
- const floor=atlas.caps.map((v,j)=>[2,3,4].includes(atlas.groups[j]) ? .2*v*air.active[0]/4800 : 0)
+ const paths=f.personal?splitRibs(rows,atlas,get,size,pelvis):atlas
+ const caps=mul(paths.caps,2.5*o.power*(o.backLimit??100)/100)
+ const floor=paths.caps.map((v,j)=>[2,3,4].includes(paths.groups[j]) ? .2*v*air.active[0]/4800 : 0)
  const arms=caps.map((_,j)=>rows.map(r=>r.arms[j]))
- const block={ids:caps.map((_,j)=>'spine.'+atlas.groups[j]+'.'+j),axes:levels,
-  initial:o.fatigue===false?0:o.initialTrunk??0,caps,arms,region:'trunk',floor,cost:atlas.caps.map(c=>Math.sqrt(1000*c)),target:rows.map(r=>r.active)}
+ const block={ids:caps.map((_,j)=>'spine.'+paths.groups[j]+'.'+j),axes:levels,
+  initial:o.fatigue===false?0:o.initialTrunk??0,caps,arms,region:'trunk',floor,cost:paths.caps.map(c=>Math.sqrt(1000*c)),target:rows.map(r=>r.active)}
  return {block,finish}
  function finish(solved){
   const {forces}=solved
@@ -89,7 +91,7 @@ export function prepareTrunk(f,o){
     error:solved.error[i],stress:compression>0?stress(i,compression,parts.disc,(i<5?L/5:T/12)*rad):null}
   })
   const grouped=names.map(([label,id],i)=>{
-   const idx=atlas.groups.flatMap((g,j)=>g===i?[j]:[])
+   const idx=paths.groups.flatMap((g,j)=>g===i?[j]:[])
    const max=a=>Math.max(...idx.map(j=>a[j]))
    return {id,label,meshes:id?[id]:[],sum:idx.reduce((s,j)=>s+forces[j],0)/2,activation:max(solved.a),fatigue:max(solved.fatigue)}
   })
