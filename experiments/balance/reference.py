@@ -6,7 +6,7 @@ from reference import solve,atlas,vec,np,sin,cos,atan2,hypot,model,state
 
 
 assert abs(model.getTotalMass(state)-75.337)<.01
-def trial(row,scale,data,restriction=None):
+def trial(row,scale,data,restriction=None,dynamic=None):
     a,toe=row['pitch'],row['toe']
     hip,bar=map(vec,[row['hip'],row['bar']])
     axis=np.array([0,cos(a),sin(a)])
@@ -21,6 +21,11 @@ def trial(row,scale,data,restriction=None):
     masses=[(100,bar)]+[(scale*m,P) for m,P in body]
     W=9.81*sum(m for m,P in masses)
     M=sum(np.cross(P,[0,-9.81*m,0]) for m,P in masses)
+    shear=0
+    for m,P,acc in dynamic or []:
+        W+=m*acc[1]
+        shear+=m*acc[2]
+        M-=np.cross(P,m*acc)
     z=M[0]/W
     span=legs[0][3][0]+z*np.tan(toe)
     forces=np.linalg.solve([[1,1],[span,-span]],[W,-M[2]])
@@ -28,9 +33,10 @@ def trial(row,scale,data,restriction=None):
     out=[]
     for (s,H,K,A,parts),F in zip(legs,forces):
         cop=np.array([s*span,0,z])
-        M+=np.cross(cop,[0,F,0])
+        ground=[0,F,shear/2]
+        M+=np.cross(cop,ground)
         def moment(J,n):
-            return np.cross(cop-J,[0,F,0])+sum(np.cross(P-J,[0,-9.81*m*scale,0]) for m,P in parts[:n])
+            return np.cross(cop-J,ground)+sum(np.cross(P-J,[0,-9.81*m*scale,0]) for m,P in parts[:n])
         u,v=K-H,A-K
         tilt=atan2(u[2],-u[1])
         axis=np.array([cos(toe),0,-s*sin(toe)])

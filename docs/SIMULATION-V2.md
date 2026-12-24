@@ -1,6 +1,6 @@
 # 统一运动模拟层设计与迁移计划
 
-> [P3–P4 的实验与验证](COMPENSATION.md)已完成固定容量求解与单帧代偿，时序反馈留给 P5。
+> [P3–P4 的实验与验证](COMPENSATION.md)已完成固定容量求解与单帧代偿，[P5](../experiments/dynamics/README.md) 已接入深蹲底部单轴时序反馈和惯性负荷重算。
 
 > 进度更新见 [P0–P2 实验与实现](STATIC-BALANCE.md)。本页保留迁移前的数据，复现旧版脚本请使用 e1f3b2f。
 

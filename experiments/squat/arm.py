@@ -41,9 +41,10 @@ def solveik(points,ret=0,elev=0):
  assert best<1e-6 and np.linalg.norm(xyz()[2]-W)<1e-6
  print('fit',best,np.degrees(res.x),res.fun,xyz()[2]-W,flush=True)
  return SimpleNamespace(q=np.array([cs.get(i).getValue(s) for i in range(17)]),bar=G)
-def solve(pose,pitch,load,patch=0):
+def solve(pose,pitch,load,patch=0,gravity=None,direction=None):
  a=np.radians(pitch);down=np.array([np.sin(a),-np.cos(a),0.])
- m=model();m.setGravity(o.Vec3(*(down*9.81)))
+ m=model();m.setGravity(o.Vec3(*(down*9.81 if gravity is None else gravity)))
+ if direction is not None:down=direction
  add_load(m,'hand',[pose.bar,pose.bar],load*down)
  if patch:add_load(m,'scapula',[np.r_[pose.bar[:2],.11]]*2,patch*down)
  e=make_engine(m,rmr)

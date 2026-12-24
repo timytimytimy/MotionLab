@@ -1,3 +1,4 @@
+import {releaseTrial} from './release.js'
 import {stanceReport} from '../../simulation/reactions.js'
 import {staticSolver} from '../../simulation/wasm/static.js'
 import {supports} from '../../families/lower-body/support.js'
@@ -80,5 +81,5 @@ export function createModel(source){
   Object.assign(g,supports(g.hip,g.toe,g.pitch,moved,g.legs,{hand:g.bar}))
   return atGeometry(g,measures(g),'l',{optimizer:legs.solve}).sums
  }
- return {...simulation,supportAt,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
+ return {...simulation,release:(p,loss,dt)=>releaseTrial(p,project(p,.5),local,legs.solve,loss,dt),supportAt,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
 }

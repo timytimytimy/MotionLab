@@ -1,3 +1,4 @@
+import {mountRelease} from './release-panel.js'
 const fields=[
  ['wall','腹横肌等效驱动',.5,.2,.8,.05],['diaphragm','膈肌驱动',.5,.2,.8,.05],
  ['floor','盆底驱动',.5,.2,.8,.05],['preload','单手预紧 N',0,-25,10,1],
@@ -28,6 +29,7 @@ export function mountCoupling(host,model,motion,onchange){
  <small>实线为 15 N·m 外扰，虚线为无扰动。小角度三自由度模型，背肌按初始肌力容量估算，肩臂和腿按选中时刻做准静态估算。未用人体数据标定。</small>
  </details></div>`
  host.append(area)
+ const release=mountRelease(host,model)
  const get=s=>area.querySelector(s),toggle=get('input'),body=get('div'),vars=[...area.querySelectorAll('[data-var]')]
  const trial=get('.linkedTrial'),time=trial.querySelector('input'),loss=trial.querySelector('select')
  let config,lastP,timer,plotTimer
@@ -71,6 +73,7 @@ ${r.arm?'单侧三角肌中束 '+fmt(r.arm[13])+' N · 上斜方肌 '+fmt(r.arm[
  time.oninput=()=>{clearTimeout(plotTimer);plotTimer=setTimeout(plot,90)}
  return {restore,render(p,a){
   lastP=p
+  release(p)
   if(!config)return
   const link=a.link
   get('.supportRead').innerText=link?`腹压 ${fmt(link.air.pressure,2)} kPa · 单手 ${fmt(link.load.hand)} N · 上背 ${fmt(link.load.back)} N
