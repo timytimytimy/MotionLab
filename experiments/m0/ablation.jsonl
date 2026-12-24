@@ -1,0 +1,17 @@
+{"id":"bench","key":"base","name":"wide","balance":0,"gap":2,"staticBalanced":0,"noHistoryFeasible":2,"doubleStrengthFeasible":2,"peakRemaining":0}
+{"id":"bench","key":"base","name":"wrist","balance":0,"gap":2,"staticBalanced":0,"noHistoryFeasible":2,"doubleStrengthFeasible":2,"peakRemaining":0.091}
+{"id":"bench","key":"base","name":"tucked","balance":0,"gap":7,"staticBalanced":0,"noHistoryFeasible":3,"doubleStrengthFeasible":7,"peakRemaining":1.382}
+{"id":"bench","key":"base","name":"reference","balance":0,"gap":5,"staticBalanced":0,"noHistoryFeasible":1,"doubleStrengthFeasible":5,"peakRemaining":1.485}
+{"id":"bench","key":"base","name":"neutralScapula","balance":0,"gap":4,"staticBalanced":0,"noHistoryFeasible":1,"doubleStrengthFeasible":4,"peakRemaining":1.518}
+{"id":"bench","key":"base","name":"diff","balance":0,"gap":13,"staticBalanced":0,"noHistoryFeasible":1,"doubleStrengthFeasible":13,"peakRemaining":11.064}
+{"id":"bench","key":"long","name":"tucked","balance":0,"gap":7,"staticBalanced":0,"noHistoryFeasible":2,"doubleStrengthFeasible":7,"peakRemaining":1.054}
+{"id":"bench","key":"long","name":"neutralScapula","balance":0,"gap":2,"staticBalanced":0,"noHistoryFeasible":2,"doubleStrengthFeasible":2,"peakRemaining":0}
+{"id":"bench","key":"long","name":"diff","balance":0,"gap":12,"staticBalanced":0,"noHistoryFeasible":0,"doubleStrengthFeasible":12,"peakRemaining":10.916}
+{"id":"deadlift","key":"base","name":"left","balance":0,"gap":4,"staticBalanced":0,"noHistoryFeasible":0,"doubleStrengthFeasible":4,"peakRemaining":3.955}
+{"id":"deadlift","key":"long","name":"low","balance":2,"gap":0,"staticBalanced":2,"noHistoryFeasible":0,"doubleStrengthFeasible":0,"peakRemaining":0}
+{"id":"deadlift","key":"long","name":"legacy","balance":10,"gap":0,"staticBalanced":10,"noHistoryFeasible":0,"doubleStrengthFeasible":0,"peakRemaining":0}
+{"id":"deadlift","key":"long","name":"left","balance":0,"gap":12,"staticBalanced":0,"noHistoryFeasible":0,"doubleStrengthFeasible":12,"peakRemaining":41.1}
+{"id":"deadlift","key":"stress","name":"legacy","balance":6,"gap":0,"staticBalanced":6,"noHistoryFeasible":0,"doubleStrengthFeasible":0,"peakRemaining":0}
+{"id":"deadlift","key":"stress","name":"left","balance":0,"gap":8,"staticBalanced":0,"noHistoryFeasible":0,"doubleStrengthFeasible":8,"peakRemaining":14.452}
+{"id":"sumo-deadlift","key":"base","name":"left","balance":0,"gap":1,"staticBalanced":0,"noHistoryFeasible":1,"doubleStrengthFeasible":1,"peakRemaining":0}
+{"id":"sumo-deadlift","key":"long","name":"legacy","balance":6,"gap":0,"staticBalanced":6,"noHistoryFeasible":0,"doubleStrengthFeasible":0,"peakRemaining":0}

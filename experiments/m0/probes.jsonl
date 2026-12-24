@@ -1,0 +1,28 @@
+{"probe":"reference","error":null,"gapNm":0,"hip":123.6395656,"limited":[],"gripGapMM":0,"supportN":{"foot":1720.05597,"hand":0,"back":0},"onBarN":{"foot":0,"hand":0,"back":981},"plateN":0,"maxGripN":0,"offAxisNm":0,"ankleY":0.066,"barY":0.8455618,"leftKnee":9791.3487156}
+{"probe":"hover","error":null,"gapNm":0,"hip":123.6395656,"limited":[],"gripGapMM":0,"supportN":{"foot":1720.05597,"hand":0,"back":0},"onBarN":{"foot":0,"hand":0,"back":981},"plateN":0,"maxGripN":0,"offAxisNm":0,"ankleY":0.366,"barY":1.1455618,"leftKnee":9791.3487156}
+{"probe":"splitGrip","error":null,"gapNm":0,"hip":123.6395656,"limited":[],"gripGapMM":200,"supportN":{"foot":1720.05597,"hand":0,"back":0},"onBarN":{"foot":0,"hand":0,"back":981},"plateN":0,"maxGripN":0,"offAxisNm":0,"ankleY":0.066,"barY":1.0455618,"leftKnee":9791.3487156}
+{"probe":"zeroBarQuaternion","rejected":"第 1 帧 · 缺少或无效的 杠姿"}
+{"probe":"nonUnitRoot","rejected":"第 1 帧 · 缺少或无效的 root"}
+{"probe":"asymmetric","error":null,"gapNm":0,"hip":120.8831336,"limited":[],"gripGapMM":0,"supportN":{"foot":1720.05597,"hand":0,"back":0},"onBarN":{"foot":0,"hand":0,"back":981},"plateN":0,"maxGripN":0,"offAxisNm":0,"ankleY":0.066,"barY":0.8455618,"leftKnee":13196.295743}
+{"probe":"top","error":null,"gapNm":0,"hip":4.6975047,"limited":[],"gripGapMM":0,"supportN":{"foot":1720.05597,"hand":0,"back":0},"onBarN":{"foot":0,"hand":981,"back":0},"plateN":0,"maxGripN":494.7307723,"offAxisNm":0,"ankleY":0.066,"barY":0.8155976,"leftKnee":1999.8538379}
+{"probe":"noncontactPlates","error":null,"gapNm":0,"hip":4.6975047,"limited":[],"gripGapMM":0,"supportN":{"foot":1470.05597,"hand":0,"back":0},"onBarN":{"foot":0,"hand":731,"back":0},"plateN":250,"maxGripN":368.6525938,"offAxisNm":0,"ankleY":0.066,"barY":0.8155976,"leftKnee":1691.3825308}
+{"probe":"gripLimit","error":null,"gapNm":0,"hip":4.0760219,"limited":[],"gripGapMM":0,"supportN":{"foot":2014.35597,"hand":0,"back":0},"onBarN":{"foot":0,"hand":1275.3,"back":0},"plateN":0,"maxGripN":643.1518424,"offAxisNm":0,"ankleY":0.066,"barY":0.8157501,"leftKnee":2441.7076618}
+{"probe":"bench","error":null,"gapNm":0,"hip":-1.4688007,"limited":[],"gripGapMM":0,"supportN":{"foot":200.3821189,"hand":0,"back":1005.5629493},"onBarN":{"foot":0,"hand":981,"back":0},"plateN":0,"maxGripN":493.108824,"offAxisNm":0,"ankleY":-0.3028049,"barY":0.259,"leftKnee":1049.0562024}
+{"probe":"topology-squat","axes":[4,4,2,4,4,2,17],"paths":[40,16,6,40,16,6,100],"unique":224,"acrossBlocks":[],"acrossAxes":[27,13,4,27,13,4,75]}
+{"probe":"topology-bench","axes":[4,4,2,4,4,2,17],"paths":[40,16,6,40,16,6,100],"unique":224,"acrossBlocks":[],"acrossAxes":[27,13,4,27,13,4,75]}
+{"probe":"topology-deadlift","axes":[4,4,2,4,4,2,17],"paths":[40,16,6,40,16,6,100],"unique":224,"acrossBlocks":[],"acrossAxes":[27,13,4,27,13,4,75]}
+{"probe":"thoracicClamp","maxDiff18vs30":0}
+{"probe":"scale-base","thigh":1,"shin":1,"torso":1,"upper":1,"lower":1,"shoulder":1,"hip":1,"h":1}
+{"probe":"virtualWork-base","n":550,"p95":1.6763415,"max":{"name":"tfl","x":138.75,"armMM":-7.246225,"derivativeMM":-2.9564622,"diffMM":4.2897628}}
+{"probe":"scale-long","thigh":1.0508091,"shin":1.0007706,"torso":0.9607398,"upper":1,"lower":1,"shoulder":1,"hip":1,"h":1}
+{"probe":"virtualWork-long","n":550,"p95":1.8834756,"max":{"name":"tfl","x":136.25,"armMM":1.1212533,"derivativeMM":-3.7036295,"diffMM":4.8248828}}
+{"probe":"snapshot","accepted":true}
+{"probe":"strength-false","error":null,"gain":2,"activeN":499.9999999,"displayFraction":1,"nominalN":250}
+{"probe":"strength-true","error":"capacity","nominalN":250}
+{"probe":"unevenBar","error":null,"gapNm":0,"hip":123.6395656,"limited":[],"gripGapMM":0,"supportN":{"foot":1720.05597,"hand":0,"back":0},"onBarN":{"foot":0,"hand":0,"back":981},"plateN":0,"maxGripN":51.6315789,"offAxisNm":39.24,"ankleY":0.066,"barY":0.8455618,"leftKnee":10888.4512628}
+{"probe":"barWrench","hands":[["back",[0,981,0],null],["hand-l",[0,51.6315789,0],[0,0,0]],["hand-r",[0,-51.6315789,0],[0,0,0]]]}
+{"probe":"thoracic30","error":null,"gapNm":0,"hip":123.6395656,"limited":[],"gripGapMM":0,"supportN":{"foot":1720.05597,"hand":0,"back":0},"onBarN":{"foot":0,"hand":0,"back":981},"plateN":0,"maxGripN":0,"offAxisNm":0,"ankleY":0.066,"barY":0.8455618,"leftKnee":9791.3487195}
+{"probe":"benchEffort","trialIdentical":false,"recorded":["schema","motionId","profile","loadKg","gripM","toeRad","frames"]}
+{"probe":"benchControls","fixedLeft50SameTrial":true,"centered":[0,0.259,0.09],"biased":[0.076,0.259,0.09]}
+{"probe":"mass-squat","poseKg":75.337,"poseBarKg":100,"replayTotalKg":227}
+{"probe":"mass-deadlift","poseKg":75.337,"poseBarKg":130,"replayTotalKg":227}
