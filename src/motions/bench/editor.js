@@ -117,6 +117,9 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
       }
     }
     const pose = model.solve(p,t,{massKg:analysis.kg,...heat.settings(),side:vis.arm,muscles:mode!=='bones'})
+    const support=pose.simulation.support
+    const force=id=>support.contacts.filter(c=>c.id.startsWith(id)).reduce((n,c)=>n+c.forceN[1],0).toFixed(0)
+    $('#benchSupport').textContent=support.error??('竖向支撑估算 · 背 '+force('back')+' N · 臀 '+force('pelvis')+' N · 双脚 '+force('foot')+' N。未计蹬腿，支撑分配非唯一。'+(support.barResidual.balanced?'':'杠铃力矩未闭合。'))
     if(showTravel){
       const mm=s=> (1000*Math.hypot(...pose[s].girdle.ac.map((v,i)=>v-startPose[s].girdle.ac[i]))).toFixed(1)
       $('#acTravel').textContent='锁骨外端距起点 · 左 '+mm('l')+' / 右 '+mm('r')+' mm'

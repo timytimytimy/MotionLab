@@ -33,14 +33,17 @@ test('C9 • contacts, hand closure, tibia/femur, symmetry and moment balance ac
     near(j('thigh').distanceTo(j('shin')),profile.dimensions.thigh)
     for(const [name,bone] of [['hip','thigh'],['knee','shin'],['ankle','foot']]){
      near(j(bone).distanceTo(V(points[name])),0)
-     near(frame.metrics[s][name],Math.abs(j(bone).z-bar.position[2])*forceN[1])
+     const signed=contacts.filter(c=>c.path.includes(name)).reduce((m,c)=>m+(j(bone).z-c.point[2])*c.forceN[1],0)
+     near(frame.metrics[s][name],Math.abs(signed))
     }
     assert.ok(forceN[1]>0)
-    near(point[2],bar.position[2])
+    near(point[2],frame.contact.body.reduce((n,[kg,p])=>n+kg*p.z,100*bar.position[2])/175.337)
     total+=forceN[1];moment+=(point[0]-bar.position[0])*forceN[1]
     near(frame.metrics[s].kneeAngle,model.measure(p,1-i/100)[s].kneeAngle)
    }
-   near(total,981);near(moment,0)
+   near(total,175.337*9.81)
+   near(moment,frame.contact.body.reduce((n,[kg,p])=>n+kg*(p.x-bar.position[0])*9.81,0))
+   assert.ok(frame.simulation.support.residual.balanced)
    if(!p.shift)near(frame.metrics.left,50)
    assert.equal(frame.simulation.recruitment.status,'ok')
   }
@@ -72,7 +75,7 @@ test('C9 • shifting the bar reverses support shares, forward knee moves the kn
  assert.ok(at({rack:'low'}).pitch>at({}).pitch)
  const g=model.geometry({...base,depth:90},.5)
  near(g.hip.y,g.legs.r.K.y)
- near(at({balance:0}).l.ankle,0)
+ assert.ok(at({balance:0}).l.ankle>0) // Body COM and bar projection are distinct.
 })
 test('C9 • saved poses, validation, no cross-package loads or silent segment stretching',()=>{
  assert.deepEqual(decode(squat,encode(squat,base,.25)).parameters,base)

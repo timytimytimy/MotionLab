@@ -1,3 +1,4 @@
+import {benchSupport} from './support.js'
 import {captureFrame} from '../../core/frame.js'
 import {createRig,rad,sides} from './solver.js'
 import {barSize} from './dimensions.js'
@@ -49,13 +50,14 @@ export function createModel(body,source) {
     frame.indexSpan=Math.abs(frame.joints.index_02_l.world[0]-frame.joints.index_02_r.world[0])
     frame.equipment.bar={position:[0,pose.y,pose.z],rotation:[0,0,0,1],
       massKg,dimensions:{...barSize},bottomY:.259+p.stop*.01}
+    if(p.effort)frame.equipment.bar.centerOfMass=[p.grip*(p.effort.left-50)/10000,pose.y,pose.z]
     for(const side of sides){
       frame.highlights[side]=muscleHighlights(pose[side],pose.k,t)
     }
     return frame
   }
   const engine=createSimulation({
-    duration,pose:poseFrame,recruit:(frame,p,opts)=>recruit(frame,p,opts,source?.read),
+    duration,support:benchSupport,pose:poseFrame,recruit:(frame,p,opts)=>recruit(frame,p,opts,source?.read),
     loads:(frame,p)=>Object.fromEntries(sides.map(s=>[s,armLoads(frame[s],frame.equipment.bar.massKg,p,s)]))
   })
   return {

@@ -1,3 +1,6 @@
+import {stanceReport} from '../../simulation/reactions.js'
+import {staticSolver} from '../../simulation/wasm/static.js'
+import {supports} from '../../families/lower-body/support.js'
 import {localUpper} from './wasm/client.js'
 import {attach} from './upper.js'
 import {recruitLegs,atGeometry} from '../../families/lower-body/recruit.js'
@@ -30,7 +33,10 @@ function grip(rig,p,center){
  }
 }
 export function createModel(source){
- const local=localUpper()
+ const upper=localUpper(),legs=staticSolver()
+ const local={...upper,get canCouple(){return upper.canCouple},get revision(){return upper.revision},
+  connect(draw,bytes){legs.connect(draw,bytes);upper.connect(draw,bytes)},
+  dispose(){legs.dispose();upper.dispose()}}
  const body=bodyProfile(source),rig={...createSkeleton(body),body}
  const {bones,root}=rig
  const center=bones.thigh_l.getWorldPosition(V()).lerp(bones.thigh_r.getWorldPosition(V()),.5)
@@ -49,27 +55,30 @@ export function createModel(source){
   const frame=captureFrame(rig,'squat',t)
   frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg}
   frame.support=g.loads
+  frame.contact=g.contact
   frame.metrics=measures(g)
   frame.stance=p.stance
   frame.toe=g.toe
   return frame
  }
- const simulation=createSimulation({duration,pose,loads:frame=>frame.support,recruit:(frame,p,opts)=>{
-  const result=recruitLegs(frame,p,opts)
+ const simulation=createSimulation({duration,pose,support:stanceReport,loads:frame=>frame.support,recruit:(frame,p,opts)=>{
+  const result=recruitLegs(frame,p,{...opts,optimizer:legs.solve})
   for(const s of sides)result[s]=attach(result[s],p,frame.metrics.pitch,opts,local)
   return result
  }})
  function muscleAt(p,t,side,options){
   const g=project(p,t)
-  const m=measures(g),r=atGeometry(g,m,side,options)
+  const m=measures(g),r=atGeometry(g,m,side,{...options,optimizer:legs.solve})
   return options?.skipUpper?r:attach(r,p,m.pitch,options,local)
  }
  // Quasi-static equivalent: transfer the moved bar projection to the two
  // feet and rerun the existing leg recruitment at fixed lower joint angles.
  function supportAt(p,mm){
   const g=project(p,.5)
-  for(const s of sides)for(const contact of g.loads[s].contacts)contact.point[2]+=mm/1000
-  return atGeometry(g,measures(g),'l',{}).sums
+  const moved=g.bar.clone()
+  moved.z+=mm/1000
+  Object.assign(g,supports(g.hip,g.toe,g.pitch,moved,g.legs,{hand:g.bar}))
+  return atGeometry(g,measures(g),'l',{optimizer:legs.solve}).sums
  }
  return {...simulation,supportAt,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
 }

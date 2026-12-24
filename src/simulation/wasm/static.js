@@ -1,10 +1,10 @@
 import {initSync} from '../../../vendor/opensim/clarabel.mjs'
-import {recruit} from '../../simulation/wasm/recruit.js'
-import {recruitStatic} from '../../simulation/static-recruit.js'
+import {recruit} from './recruit.js'
+import {recruitStatic} from '../static-recruit.js'
 
 // Same Clarabel WASM as bench and squat. Reuse an answer only for identical
 // kinematics, signed demand and capacity (including per-side experiments).
-export function pullSolver(){
+export function staticSolver(){
  const cache=new Map(),upper=new Map()
  function arm(inputs,compute){
   const key=JSON.stringify(inputs)

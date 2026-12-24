@@ -1,6 +1,7 @@
+import {bodyProfile as mass} from '../../simulation/body.js'
 import atlas from './pull-atlas.json' with {type:'json'}
-import spec from '../../motions/squat/groups.json' with {type:'json'}
-import {cavity} from '../../motions/squat/wasm/coupling.js'
+import spec from '../../simulation/trunk-groups.json' with {type:'json'}
+import {pressureTarget,spineBalance} from '../../simulation/spine.js'
 import {bundles,groups,readExtra as readLegs} from '../lower-body/recruit.js'
 import {bend} from '../../kinematics/two-link.js'
 import {position as V,rad} from '../lower-body/support.js'
@@ -33,19 +34,17 @@ export function handLoads(g,p){
 }
 function torso(g,pressure){
  const h=Math.sin(g.pitch),reach=g.bar.z-g.hip.z
- const moment=y=>9.81*(g.contact.carried*(reach-y*h)+26.8266*(.32-y)*h+
-   7.41*((.55*.504-y)*h+.45*reach))
+ const moment=y=>9.81*(g.contact.carried*(reach-y*h)+mass.trunk*(.32-y)*h+
+   mass.arms*((.55*.504-y)*h+.45*reach))
  // Solve the three surface drives for a prescribed pressure with zero excursion.
- const end=pressure*10*Math.PI,wall=end*6.606/4800
- const air=cavity({wall,diaphragm:end/710,floor:end/635})
+ const air=pressureTarget(pressure),wall=air.wall
  const row=lerp(atlas.spine,.45*g.pitch/rad/5)
  const cap=row.filter((_,i)=>!(i%2)),lever=row.filter((_,i)=>i%2)
- const lumbar=moment(.105),thoracic=moment(.30)+9.81*26.8266*(.30-.32)*h*.5
- const forces=cap.map((c,i)=>i>=2&&i<=4?c*(.05+.2*wall):0)
- const free=lumbar/2-air.pressure*5*Math.PI*.04251-forces.reduce((a,v,i)=>a+v*lever[i],0)
- const drive=free/[0,1,5].reduce((a,i)=>a+cap[i]*lever[i],0)
- for(const i of [0,1,5])forces[i]=cap[i]*drive
- return {forces,drive,lumbar,thoracic,air}
+ const lumbar=moment(.105),thoracic=moment(.30)+9.81*mass.trunk*(.30-.32)*h*.5
+ const solution=spineBalance({offset:air.pressure*5*Math.PI*.04251-lumbar/2,
+  coefficients:cap.map((c,i)=>c*lever[i]),capacity:cap,limit:Infinity,
+  drives:cap.map((_,i)=>i>=2&&i<=4 ? .05+.2*wall : null)})
+ return {forces:solution.active??Array(6).fill(null),drive:solution.drive,lumbar,thoracic,air,residual:solution.residual}
 }
 const dot=(a,v)=>a[0]*v.x+a[1]*v.y+a[2]*v.z
 function hanging(g,p,d,hand,solve,power){

@@ -121,7 +121,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
    const colors=frame.tensionColorsBySide[s]={}
    for(const g of groups){
     g.meshes.forEach((mesh,j)=>{
-     if((!pull||legs.includes(g))&&(!a.y||diff&&!b.y)){colors[mesh]=neutral;return}
+     if(legs.includes(g)&&(!a.y||diff&&!b.y)){colors[mesh]=neutral;return}
      const indices=g.meshes.length===1||g.indices.length===1?g.indices:[g.indices[j]]
      const value=(r,i)=>i<legNames.length?r.y[i]:r.upperForces?.[i-legNames.length]
      const sum=r=>indices.reduce((v,i)=>v+value(r,i),0)
@@ -164,6 +164,14 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
    contactRead.textContent+=' · 人杠合重心距踝 '+fmt(z)+' cm · 相对离地时'+(Math.abs(mm)<.05?'偏移 <0.1':(mm>0?'前移 ':'后移 ')+fmt(Math.abs(mm)))+' mm'
    $('#basisNote').textContent=(a.engine??'本机求解')+' · 含分段自重，足底力为准静态估算'
   }
+  if(!pull){
+   const foot=frame.support[side].contacts[0]
+   const mm=1000*foot.point[2]
+   $('#basisNote').textContent=(side==='l'?'左':'右')+'脚 '+fmt(foot.forceN[1])+' N · 压力中心在踝'+(mm>=0?'前':'后')+fmt(Math.abs(mm))+' mm · 含自重'
+  }
+  const report=frame.simulation.report
+  if(report.coverage==='partial')$('#trunkNote').textContent+=' · 部分数据缺失'
+  if(report.feasibility==='infeasible')$('#trunkNote').textContent+=' · 当前约束不可行'
   if(coupled)coupled.render(p,a)
   const affected=[...new Set([...a.limited,...b.limited])].map(k=>axes[k])
   const state=$('#quality')
@@ -186,8 +194,8 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
    details.innerHTML='<strong>'+g.label+(chosen>=legs.length?' · 分组主动张力</strong>':' · 各束主动张力</strong>')+g.indices.map(i=>
     '<div>'+bundles[i]+'<span>'+fmt(i<legNames.length?a.y?.[i]:a.upperForces?.[i-legNames.length])+' N</span></div>').join('')+
     (chosen<legs.length&&a.x?'<div>单侧最高激活<span>'+fmt(100*Math.max(...a.x))+'%</span></div>':'')+
-    (pull&&chosen<legs.length&&a.passive?'<div>被动张力合计<span>'+fmt(g.indices.reduce((sum,i)=>sum+a.passive[i],0))+' N</span></div>':'')+
-    (pull&&chosen>=legs.length?'<small>双正握，左右镜像。按每组 1100 N 着色。上身仅估算主动张力，腹横肌为半侧环向等效力。局部降力只影响下肢。握力超限时不预测滑杠。</small>':chosen>=legs.length?'<small>对称模型，按每组 1100 N 着色。力量与限制只影响下肢。腰腹含自重，联合模式计入杠背接触。</small>':'<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。'+(motion.display.pull?'含分段自重和足底反力，不含惯性。':'仅估算杠铃静载，忽略体重与惯性。')+'</small>')
+    (chosen<legs.length&&a.passive?'<div>被动张力合计<span>'+fmt(g.indices.reduce((sum,i)=>sum+a.passive[i],0))+' N</span></div>':'')+
+    (pull&&chosen>=legs.length?'<small>双正握，左右镜像。按每组 1100 N 着色。上身仅估算主动张力，腹横肌为半侧环向等效力。局部降力只影响下肢。握力超限时不预测滑杠。</small>':chosen>=legs.length?'<small>对称模型，按每组 1100 N 着色。力量与限制只影响下肢。腰腹含自重，联合模式计入杠背接触。</small>':'<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。含分段自重和足底反力，不含惯性。</small>')
   }
   return {a,b,baselineData,baseMetrics}
  }

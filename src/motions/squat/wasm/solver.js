@@ -1,3 +1,4 @@
+import {spineBalance} from '../../../simulation/spine.js'
 import {openModel,cachedEquilibrium} from '../../../simulation/wasm/runtime.js'
 import {contact,cavity,advance} from './coupling.js'
 import girdle from './girdle.json' with {type:'json'}
@@ -44,12 +45,13 @@ function assemble(core,shoulder,compiled){
   const correction=rack==='low'?981*(-.003*v+.068*u):0
   const c=base.rows[fe]
   ab??=rack==='low'&&pressure===12 ? .15+.03*Math.max(0,Math.min(1,(14.697889020261211-pitch)/.580283723764685)):.15
-  let free=offset+gx*u-gy*v+pressure*pr+perNm*(correction+extraNm),gain=0
-  groups.forEach((g,i)=>{if(back.includes(g))gain+=c[i];else free+=c[i]*(abs.includes(g)?ab:.05)})
-  const drive=-free/gain,forces={}
-  if(!Number.isFinite(drive)||drive<0||drive>1)return {error:'capacity'}
-  groups.forEach((g,i)=>{forces[g]=(forces[g]||0)+base.capacity[i]*(back.includes(g)?drive:abs.includes(g)?ab:.05)/2})
-  return {drive,forces,free,gain,perNm}
+  const solution=spineBalance({offset:offset+gx*u-gy*v+pressure*pr+perNm*(correction+extraNm),
+   coefficients:c,capacity:base.capacity,drives:groups.map(g=>back.includes(g)?null:abs.includes(g)?ab:.05)})
+  if(solution.error)return solution
+  const forces={}
+  groups.forEach((g,i)=>{forces[g]=(forces[g]||0)+solution.active[i]/2})
+  const {drive,free,gain,residual}=solution
+  return {drive,forces,free,gain,perNm,residual}
  }
  const memo=new Map(Object.entries(compiled?.arms??{}))
  function arms({rack,pitch,hand=0,scapula=0,patch=0},direct=false){

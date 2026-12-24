@@ -1,3 +1,4 @@
+import {report} from './report.js'
 // Plain SI values in one right-handed world frame. Inputs are supplied by
 // motion adapters. No assumptions about joint names, laterality or equipment.
 const vec3 = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
@@ -34,7 +35,7 @@ export function resolveLoads({points, contacts}) {
 
 // Motion-specific forward/IK solve, then generic external loads, then optional
 // recruitment. A missing muscle solution is not a zero and never drops a pose.
-export function createSimulation({duration, pose, loads, recruit}) {
+export function createSimulation({duration, pose, loads, recruit, support}) {
   if (!(Number.isFinite(duration) && duration>0)) throw new RangeError('动作时长无效')
   function solve(parameters,t,options={}) {
     if (!Number.isFinite(t) || t<0 || t>1) throw new RangeError('动作进度无效')
@@ -52,6 +53,8 @@ export function createSimulation({duration, pose, loads, recruit}) {
       const result=recruit(frame,parameters,options)
       state.recruitment={...result,status:result.pending?'pending':result.error?'unavailable':'ok'}
     }
+    if(support)state.support=support(frame,chains,parameters,options)
+    state.report=report(state.recruitment,state.support)
     return frame
   }
 

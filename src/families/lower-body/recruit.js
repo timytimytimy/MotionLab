@@ -34,24 +34,30 @@ export function properties(q){
   const v=Math.min(hi,Math.max(lo,q[i]))
   if(Math.abs(q[i]-v)>.001)limited.push(atlas.axes[i])
   const t=(v-lo)/step,n=(hi-lo)/step+1,a=Math.min(n-2,Math.floor(t))
-  return {a,n,w:t-a}
+  // Cubic Hermite with centred slopes and one-sided quadratic end slopes.
+  // Keep coordinates inside the sampled domain. Never extrapolate the hip.
+  const u=t-a,b=u*(1-u)**2,c=-u*u*(1-u),h=u*u*(3-2*u)
+  const weights=[-b/2,1-h-c/2,h+b/2,c/2]
+  if(a===0){weights[0]=0;weights[1]-=1.5*b;weights[2]+=1.5*b;weights[3]-=.5*b}
+  if(a===n-2){weights[3]=0;weights[0]+=.5*c;weights[1]-=1.5*c;weights[2]+=1.5*c}
+  return {a,n,weights}
  })
  const arms=[],capacity=[],passive=[]
  for(const {indices,names,data} of atlas.blocks){
   const k=indices.length,stride=(k+2)*names.length
   const values=new Float64Array(stride)
-  for(let mask=0;mask<1<<k;mask++){
+  for(let mask=0;mask<1<<(2*k);mask++){
    let start=0,weight=1
    for(let j=0;j<k;j++){
-    const {a,n,w}=axes[indices[j]],bit=(mask>>j)&1
-    start=start*n+a+bit;weight*=bit?w:1-w
+    const {a,n,weights}=axes[indices[j]],bit=(mask>>(2*j))&3
+    start=start*n+a+bit-1;weight*=weights[bit]
    }
    if(weight)for(let i=0;i<stride;i++)values[i]+=weight*data[start*stride+i]
   }
   for(let i=0;i<stride;i+=k+2){
    const lever=[0,0,0,0]
    for(let j=0;j<k;j++)lever[indices[j]]=values[i+j]*1e-6
-   arms.push(lever);capacity.push(values[i+k]/10);passive.push(values[i+k+1]/10)
+   arms.push(lever);capacity.push(Math.max(0,values[i+k]/10));passive.push(Math.max(0,values[i+k+1]/10))
   }
  }
  return {arms,capacity,passive,limited}

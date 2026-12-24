@@ -125,7 +125,7 @@ export function mount(ctx){
      dot.setAttribute('fill',sel?'var(--warm)':'var(--guide-tip)')
    })
    $('#legLabels').setAttribute('d',lines.join(' '))
-   $('#legLever').setAttribute('d',ix<0?'':path([pts[ix],{x:bar.x,y:pts[ix].y}]))
+   $('#legLever').setAttribute('d',ix<0?'':path([pts[ix],{x:at(c.contacts[0].point).x,y:pts[ix].y}]))
  })
  for(const id of labels)$('#sq-'+id).onclick=()=>select(metrics.find(m=>m.id===id))
  return {

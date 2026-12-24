@@ -1,5 +1,4 @@
-// Characterize v1 on the same timeline. These assertions describe legacy
-// behavior, including limitations. Keep them on the v1 adapter during migration.
+// Audit both legacy execution status and the whole-frame static report.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
@@ -21,7 +20,7 @@ for(const id of ['bench','squat','deadlift','sumo-deadlift']){
       const width=bench?33:pull?56:47
       if(rows.every(row=>row.length===width&&row.every(Number.isFinite)))complete++
       frames++
-      const source=bench?'assumed-equal-grip':pull?'foot':'bar-only-static-support'
+      const source=bench?'assumed-equal-grip':'foot'
       const vertical=sides.reduce((sum,s)=>{
         const loads=chains[s].contacts.filter(c=>c.source===source)
         assert.equal(loads.length,1)
@@ -29,18 +28,22 @@ for(const id of ['bench','squat','deadlift','sumo-deadlift']){
       },0)
       const kg=frame.equipment.bar.massKg
       assert.equal(kg,100)
-      if(pull){
+      assert.equal(frame.simulation.report.coverage,'complete')
+      assert.ok(frame.simulation.support.residual.balanced)
+      if(!bench){
         const {body,plateN}=frame.contact
         near(vertical+plateN,(kg+body.reduce((sum,[m])=>sum+m,0))*9.81)
-        near(r.l.pull.hand+r.r.pull.hand+plateN,kg*9.81)
-      }else near(vertical,(bench?-1:1)*kg*9.81)
+        if(pull)near(r.l.pull.hand+r.r.pull.hand+plateN,kg*9.81)
+      }else near(vertical,-kg*9.81)
       peak=Math.max(peak,Math.abs(vertical))
     }
     console.log(id,{frames,complete,peakAbsVerticalN:peak.toFixed(2)})
     assert.equal(frames,101)
     assert.equal(complete,frames)
     if(id==='squat'){
-      const r=model.solve(motion.makePreset('left'),.5).simulation.recruitment
+      const {report,recruitment:r}=model.solve(motion.makePreset('left'),.5).simulation
+      assert.equal(report.coverage,'partial')
+      assert.equal(report.feasibility,'unknown')
       assert.equal(r.status,'ok')
       for(const s of sides){
         assert.equal(r[s].upperForces.length,28)
@@ -49,7 +52,8 @@ for(const id of ['bench','squat','deadlift','sumo-deadlift']){
       console.log('shift +5cm',r.status,r.l.upperSource)
     }
     if(pull){
-      const r=model.solve(p,.5,{gripLimit:400}).simulation.recruitment
+      const {report,recruitment:r}=model.solve(p,.5,{gripLimit:400}).simulation
+      assert.equal(report.feasibility,'infeasible')
       assert.equal(r.status,'ok')
       for(const s of sides){
         assert.equal(r[s].pull.gripOk,false)

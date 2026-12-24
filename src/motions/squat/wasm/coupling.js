@@ -1,29 +1,6 @@
-// All distances in metres, all forces in N, pressure in kPa, angles in rad.
-// Symmetric vertical springs at the same bar station in the sagittal plane.
-// The grip can pull. The back cannot carry tension.
-export function contact({weight=981,preload=0,backK=120000,handK=500,shelf=0}={}){
- if(![weight,preload,backK,handK,shelf].every(Number.isFinite)||weight<=0||backK<=0||handK<=0)throw RangeError('contact')
- const compression=Math.max(0,(weight-2*(preload+handK*shelf))/(backK+2*handK))
- const back=backK*compression,hand=(weight-back)/2
- const deflection=(hand-preload)/handK
- return {hand,back,deflection,compression,gap:deflection-shelf-compression,
-  balance:weight-back-2*hand,closed:back>0}
-}
-// Linearized volume constraint. Three active boundaries drive signed inward
-// displacements. The pressure multiplier supplies the opposing surface forces.
-export function cavity({wall,diaphragm,floor,shortening=0}){
- const a=[wall,diaphragm,floor]
- if(!a.every(v=>Number.isFinite(v)&&v>=0&&v<=1)||!Number.isFinite(shortening))throw RangeError('activation')
- const end=Math.PI*.1**2,areas=[2*Math.PI*.1*.3303,end,end]
- const k=[1.6e6,90000,120000],max=[4800,710,635]
- const active=a.map((v,i)=>v*max[i])
- const compliance=areas.reduce((s,A,i)=>s+A*A/k[i],0)
- const displaced=active.reduce((s,F,i)=>s+areas[i]*F/k[i],end*shortening)
- const pa=Math.max(0,displaced/compliance)
- const displacement=active.map((F,i)=>(F-pa*areas[i])/k[i])
- const residual=displacement.reduce((s,x,i)=>s+areas[i]*x,end*shortening)
- return {pressure:pa/1000,active,displacement,residual,stiffness:end**2/compliance,slack:pa===0}
-}
+import {contact} from '../../../simulation/contacts.js'
+import {cavity} from '../../../simulation/spine.js'
+export {contact,cavity}
 const rad=Math.PI/180
 const shift=(x,v,t)=>x.map((s,i)=>s+t*v[i])
 export function advance(config,initial,dt=.002){
