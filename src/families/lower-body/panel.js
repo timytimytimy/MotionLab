@@ -52,8 +52,15 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  }
  const metrics=groups.map((g,index)=>({id:'force-'+g.id,label:g.label,unit:' N',index}))
  const byId=new Map(groups.map((g,i)=>[g.id,metrics[i]]))
- const list=mountMuscles($,motion.display.inspector.regions,
-   id=>({title:byId.get(id).label}),id=>select(byId.get(id)))
+ // Multifidus has a force estimate but no separately selectable mesh.
+ const regions=motion.display.inspector.regions.map(r=>r.keys.includes('erector_spinae')?
+  {...r,keys:[...r.keys,'multifidus']}:r)
+ const list=mountMuscles($,regions,
+   id=>({title:id==='multifidus'?'多裂肌':byId.get(id).label}),id=>select(byId.get(id)))
+ if(upper.length){
+  list.expand(true)
+  list.rows.multifidus.disabled=true
+ }
  function choose(index){
   chosen=index
   list.reveal(groups[index].id)
@@ -107,7 +114,14 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   }
   const gain=matchStrength(now.l,now.r,refs.l,refs.r)
   const a=now[side],b=refs[side]
-  if(upper.length)$('#trunkNote').textContent=a.upperPending?a.upperSource+'…':a.upperSource+' · '+(a.mf==null?'躯干超出采样范围':'多裂肌 '+fmt(a.mf)+' N')+' · '+(a.hasArm?(a.link?'对称接触平衡':'每手竖向力假设 · 左右对称'):a.upperError||settings.hand===24.525?'求解未通过，缺项留空':'肩臂超出握距或姿态范围')+' · 预设基准 12 kPa / 稳杠'
+  if(upper.length){
+   drawRow(list.rows.multifidus,a.mf,b.mf,'N',false)
+   const status=a.upperError==='boundary'?'接触或腹压约束未满足':
+    a.upperError==='capacity'?'躯干力量不足':
+    a.hasArm?(a.link?'对称接触平衡':'左右对称'):
+    a.upperError||settings.hand===24.525?'肩臂无可行解':'肩臂超出握距或姿态范围'
+   $('#trunkNote').textContent=[a.upperSource||'当前姿态无解',status,'预设基准 12 kPa / 稳杠'].join(' · ')
+  }
   if(coupled)coupled.render(p,a)
   const affected=[...new Set([...a.limited,...b.limited])].map(k=>axes[k])
   const state=$('#quality')
@@ -130,7 +144,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
    details.innerHTML='<strong>'+g.label+(chosen>=legs.length?' · 分组主动张力</strong>':' · 各束主动张力</strong>')+g.indices.map(i=>
     '<div>'+bundles[i]+'<span>'+fmt(i<legNames.length?a.y?.[i]:a.upperForces?.[i-legNames.length])+' N</span></div>').join('')+
     (chosen<legs.length&&a.x?'<div>单侧最高激活<span>'+fmt(100*Math.max(...a.x))+'%</span></div>':'')+
-    (chosen>=legs.length?'<small>对称模型，按每组 1100 N 着色。力量与限制只影响下肢。腰腹含自重，肩臂未解杠背接触。</small>':'<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。仅估算杠铃静载，忽略体重与惯性。</small>')
+    (chosen>=legs.length?'<small>对称模型，按每组 1100 N 着色。力量与限制只影响下肢。腰腹含自重，联合模式计入杠背接触。</small>':'<small>颜色按每束 '+scale+' N 的固定标尺显示，白色肌腱不参与着色。仅估算杠铃静载，忽略体重与惯性。</small>')
   }
   return {a,b,baselineData,baseMetrics}
  }
@@ -138,9 +152,10 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  // never by progress; chart scrubbing always uses a fresh equilibrium.
  const cache=new Map()
  function trajectory(p,side,options,index){
-  const key=JSON.stringify([p,side,options,model.local?.revision])
+  const skipUpper=index<legs.length
+  const key=JSON.stringify([p,side,options,skipUpper])
   if(!cache.has(key)){
-   const samples=Array.from({length:51},(_,i)=>model.muscleAt(p,i/100,side,options).sums)
+   const samples=Array.from({length:51},(_,i)=>model.muscleAt(p,i/100,side,{...options,skipUpper}).sums)
    if(cache.size>=6)cache.delete(cache.keys().next().value)
    cache.set(key,samples.concat(samples.slice(0,-1).reverse()))
   }
@@ -160,7 +175,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   options:()=>settings,extras:()=>({recruitment:{...settings}}),
   unSolo(){solo=false},
   reset(){
-   anatomy.reset();inspector.reset();restore(readExtra({}));chosen=0;solo=false;list.expand(false)
+   anatomy.reset();inspector.reset();restore(readExtra({}));chosen=0;solo=false;list.expand(!!upper.length)
    details.hidden=true;$('#effortLab').open=false
   }}
 }

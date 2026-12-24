@@ -1,4 +1,5 @@
-// Only the active pose and its comparison enqueue work. Old replies are
+import {staticSolver} from './static.js'
+// Only the independent perturbation trial needs the worker. Replies are
 // cached under their own input, never used as a substitute for the new pose.
 export function localUpper(){
  const cache=new Map(),pending=new Map()
@@ -12,8 +13,15 @@ export function localUpper(){
  function fail(){
   failed=true;ready=false;pending.clear();worker?.terminate();revision++;refresh?.()
  }
- function connect(draw){
+ let solve
+ function connect(draw,bytes){
   refresh=draw
+  try{
+   if(!bytes&&typeof STATIC_WASM!=='undefined')bytes=Uint8Array.from(atob(STATIC_WASM),c=>c.charCodeAt(0))
+   if(bytes)solve=staticSolver(bytes)
+  }catch(e){console.warn('Upper solver unavailable',e)}
+ }
+ function startTrial(){
   if(!globalThis.motionLabSolvers?.squat)return
   try{
    worker=new Worker(globalThis.motionLabSolvers.squat)
@@ -37,8 +45,17 @@ export function localUpper(){
   return queryState({rack:p.rack,pitch,pressure,hand,shoulder:p.grip===(p.rack==='high'?76:82),...coupling})
  }
  function queryState(query){
-  if(!worker||failed)return null
   const key=JSON.stringify(query)
+  if(!query.trial){
+   if(!solve)return null
+   if(!cache.has(key)){
+    if(cache.size>=1200)cache.delete(cache.keys().next().value)
+    cache.set(key,{...solve(query),source:'OpenSim 系数 · WASM'})
+   }
+   return cache.get(key)
+  }
+  if(!worker&&!failed)startTrial()
+  if(!worker||failed)return null
   if(cache.has(key))return {...cache.get(key),source:'OpenSim WASM'}
   if(!pending.has(key)){
    if(pending.size>=320)pending.delete(pending.keys().next().value)

@@ -61,7 +61,8 @@ export function createModel(source){
  }})
  function muscleAt(p,t,side,options){
   const g=project(p,t)
-  return attach(atGeometry(g,measures(g),side,options),p,measures(g).pitch,options,local)
+  const m=measures(g),r=atGeometry(g,m,side,options)
+  return options?.skipUpper?r:attach(r,p,m.pitch,options,local)
  }
  // Quasi-static equivalent: transfer the moved bar projection to the two
  // feet and rerun the existing leg recruitment at fixed lower joint angles.

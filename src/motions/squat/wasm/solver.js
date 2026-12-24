@@ -1,4 +1,4 @@
-import {openModel} from '../../../simulation/wasm/runtime.js'
+import {openModel,cachedEquilibrium} from '../../../simulation/wasm/runtime.js'
 import {contact,cavity,advance} from './coupling.js'
 import girdle from './girdle.json' with {type:'json'}
 import setup from './setup.json' with {type:'json'}
@@ -10,23 +10,35 @@ const weight=(items,v)=>items.map(({kg,point})=>({point,forceN:mul(v,9.81*kg)}))
 const names=items=>items.map(x=>x.name)
 const back=['iliocostalis','longissimus','multifidus']
 const abs=['rectus','int_obl','ext_obl']
-export async function create(spine,arm,wasmBinary){
- const {poses,groups,hip,fe,gravity,top,axis}=setup
- const core=await openModel({spec:{...setup.spec,bodies:[...names(gravity),'torso','torso']},xml:spine,wasmBinary})
+export async function create(spine,arm,wasmBinary,compiled){
+ const {poses,gravity}=setup
+ const core=compiled?null:await openModel({spec:{...setup.spec,bodies:[...names(gravity),'torso','torso']},xml:spine,wasmBinary})
  const shoulder=await openModel({spec:{...shoulderSpec,gravity:[0,0,0],bodies:[...names(poses.high.gravity),'hand','scapula']},xml:arm,wasmBinary})
+ return assemble(core,shoulder,compiled)
+}
+export function prepared(compiled){
+ return assemble(null,{equilibrate:cachedEquilibrium(shoulderSpec)},compiled)
+}
+function assemble(core,shoulder,compiled){
+ const {poses,groups,hip,fe,gravity,top,axis}=setup
  // One neutral spine configuration. Gravity, the rack load and the pressure
  // enter the acceleration equations linearly. Build coefficients in WASM.
  const neutral=[0,0,0],x=[1,0,0],y=[0,-1,0]
- const basis=(v,w,p)=>core.system(core.defaults,[...weight(gravity,v),
-   {point:add(hip,[-.107,.521,0]),forceN:mul(w,981)},
-   {point:top,forceN:mul(axis,p*Math.PI*10)}])
- const base=basis(neutral,neutral,0),offset=base.zero[fe]
- const response=(v,w,p)=>basis(v,w,p).zero[fe]-offset
- const gx=response(x,x,0),gy=response(y,y,0),pr=response(neutral,neutral,12)/12
- // A unit force couple measures acceleration per Nm for arbitrary bar offsets.
- const torque=core.system(core.defaults,[...weight(gravity,neutral),
-   {point:[1,0,0],forceN:[0,100,0]},{point:neutral,forceN:[0,-100,0]}]).zero[fe]
- const perNm=(torque-offset)/100
+ function generate(){
+  const basis=(v,w,p)=>core.system(core.defaults,[...weight(gravity,v),
+    {point:add(hip,[-.107,.521,0]),forceN:mul(w,981)},
+    {point:top,forceN:mul(axis,p*Math.PI*10)}])
+  const base=basis(neutral,neutral,0),offset=base.zero[fe]
+  const response=(v,w,p)=>basis(v,w,p).zero[fe]-offset
+  const gx=response(x,x,0),gy=response(y,y,0),pr=response(neutral,neutral,12)/12
+  // A unit force couple measures acceleration per Nm for arbitrary bar offsets.
+  const torque=core.system(core.defaults,[...weight(gravity,neutral),
+    {point:[1,0,0],forceN:[0,100,0]},{point:neutral,forceN:[0,-100,0]}]).zero[fe]
+  const perNm=(torque-offset)/100
+  return {base:{capacity:base.capacity,rows:{[fe]:base.rows[fe]}},offset,gx,gy,pr,perNm}
+ }
+ const spine=compiled?.spine??generate()
+ const {base,offset,gx,gy,pr,perNm}=spine
  function trunk({rack,pitch,pressure=12,ab,extraNm=0}){
   const [u,v]=down(pitch)
   const correction=rack==='low'?981*(-.003*v+.068*u):0
@@ -39,7 +51,7 @@ export async function create(spine,arm,wasmBinary){
   groups.forEach((g,i)=>{forces[g]=(forces[g]||0)+base.capacity[i]*(back.includes(g)?drive:abs.includes(g)?ab:.05)/2})
   return {drive,forces,free,gain,perNm}
  }
- const memo=new Map()
+ const memo=new Map(Object.entries(compiled?.arms??{}))
  function arms({rack,pitch,hand=0,scapula=0,patch=0},direct=false){
   if(Math.abs(scapula)>4)return {error:'girdle-range'}
   const {q,bar,gravity}=scapula?interpolatePose(girdle[rack],-scapula):poses[rack],v=down(pitch)
@@ -79,7 +91,7 @@ export async function create(spine,arm,wasmBinary){
   return {rows,ref,frame,posterior,hold:hold.drive,active:frame.drive,arm:arm.y,armError:arm.error,gh:arm.reactionN,
    contact:base.load,air:base.air}
  }
- return {trunk,arms,coupled,trial}
+ return {trunk,arms,coupled,trial,coefficients:()=>({spine,arms:Object.fromEntries(memo)})}
 }
 
 // Wrist-matched poses from Python IK, interpolated in generalized coordinates.

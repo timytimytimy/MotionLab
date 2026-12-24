@@ -1,3 +1,4 @@
+import basis from '../../src/motions/squat/wasm/basis.json' with {type:'json'}
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
@@ -28,5 +29,6 @@ for(const r of arms){
  }
  arm=Math.max(arm,...a.y.map((v,i)=>Math.abs(v-r[spec.muscles[i]])))
 }
+assert.deepEqual(solver.coefficients(),basis,'Regenerate via node experiments/squat/compile.mjs')
 console.log({core:core.length,arms:arms.length,spine,drive,arm,gh,live})
 assert.ok(core.length===80&&arms.length===72&&spine<.001&&drive<1e-6&&arm<.05&&gh<.05&&live<.05)

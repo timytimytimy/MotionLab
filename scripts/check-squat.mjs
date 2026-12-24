@@ -1,3 +1,4 @@
+import {gunzipSync} from 'node:zlib'
 // Exercise the exact packaged Worker under Node, including asset unpacking.
 import {Worker} from 'node:worker_threads'
 import {readFileSync} from 'node:fs'
@@ -27,21 +28,21 @@ import {validateCoupling} from '../src/motions/squat/coupled-panel.js'
 import squat from '../src/motions/squat/index.js'
 const model=squat.createModel()
 let draws=0
-model.local.connect(()=>draws++)
+model.local.connect(()=>draws++,gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz')))
 const get=(rack,hand=0,pressure=12)=>model.solve(squat.makePreset(rack),.5,{hand,pressure}).simulation.recruitment.l
 try{
- assert.equal(get('high').upperPending,true)
+ assert.ok(get('high').hasArm)
  const deadline=Date.now()+120000
  for(const [rack,h,p,mf,mid] of [['high',0,12,750.9759,754.2569],['low',0,12,882.032,606.5485],['high',-24.525,6,790.4,478.702],['high',24.525,12,750.9759,null]]){
   let r=get(rack,h,p)
   while(r.upperPending&&Date.now()<deadline){await wait(30);r=get(rack,h,p)}
-  assert.equal(r.upperSource,'OpenSim WASM')
+  assert.equal(r.upperSource,'OpenSim 系数 · WASM')
   assert.ok(Math.abs(r.mf-mf)<.05)
   if(mid===null)assert.equal(r.upperForces[13],null)
   else assert.ok(Math.abs(r.upperForces[13]-mid)<.05)
   console.log(rack,h,p,r.mf,r.upperForces[13])
  }
- assert.equal(posts,4);assert.ok(draws>=4)
+ assert.equal(posts,0);assert.equal(draws,0)
  const coupling=validateCoupling({})
  const p=squat.makePreset('high'),pitch=model.measure(p,.5).pitch
  async function result(fn){

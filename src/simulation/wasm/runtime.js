@@ -4,22 +4,27 @@ const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), norm=v=>Math.hypot(...v),unit=v=
 const mul=(a,s)=>a.map(v=>v*s),sub=(a,b)=>a.map((v,i)=>v-b[i]),add=(a,b)=>a.map((v,i)=>v+b[i])
 const list=(n,f)=>Array.from({length:n},(_,i)=>f(i))
 // Pivoted, twice orthogonalized row basis. Carry b through identical row operations.
-function reduce(M,rhs){
- const E=[],b=[],rows=M.map((r,j)=>({r,v:rhs[j]}))
+function factor(M){
+ const E=[],steps=[],rows=M.map((r,j)=>({r,j}))
  let max=0
  while(rows.length){
   rows.sort((a,b)=>dot(b.r,b.r)-dot(a.r,a.r))
-  const {r,v}=rows.shift(),n=norm(r)
+  const {r,j}=rows.shift(),n=norm(r)
   if(!E.length)max=n
   if(!n||n<max*1e-8)break
-  const p=mul(r,1/n),z=v/n
-  E.push(p);b.push(z)
+  const p=mul(r,1/n),updates=[]
+  E.push(p);steps.push({j,n,updates})
   for(const row of rows)for(let k=0;k<2;k++){
-   const h=dot(row.r,p);row.r=sub(row.r,mul(p,h));row.v-=h*z
+   const h=dot(row.r,p);row.r=sub(row.r,mul(p,h));updates.push([row.j,h])
   }
  }
  if(!E.length)throw Error('rank '+E.length)
- return {E,b}
+ // Repeat exactly the same operations on each new load vector.
+ return rhs=>({E,b:steps.map(({j,n,updates})=>{
+  const z=rhs[j]/n
+  for(const [i,h] of updates)rhs[i]-=h*z
+  return z
+ })})
 }
 // One isolated Emscripten module per model. The adapter checks coordinate and
 // muscle order at load time; arbitrary motion code never writes to the heap.
@@ -58,9 +63,22 @@ export async function openModel({spec,xml,wasmBinary,logger=console.warn}){
   const state=system(q,contacts,scales,weights)
   return equilibrate(state,weights,true)
  }
+ const equilibrate=cachedEquilibrium(spec,call,read)
+ return {system,equilibrate,defaults:read(0,n),lower:read(n,n),upper:read(2*n,n),solve,
+  pose(op,q){
+   if(![1,2].includes(op)||!vector(q,n))throw Error('Invalid kinematics input')
+   call(op,q)
+  },
+  positions:()=>list(joints.length,i=>read(3*i,3)),coordinates:()=>read(3*joints.length,n)}
+}
+
+export function cachedEquilibrium({muscles,coordinates,controls,reaction,expectedRank},call,read){
+ const m=muscles.length,n=coordinates.length,width=n+(reaction?3:0)
+ const factors=new WeakMap()
  // Cached systems are valid only at one fixed pose. Loads enter affinely.
- function equilibrate({capacity,zero,rows,axis,cos},weights,native=false){
-  const eq=reduce(rows.slice(0,n),mul(zero.slice(0,n),-1))
+ return function equilibrate({capacity,zero,rows,axis,cos},weights,native=false){
+  if(!factors.has(rows))factors.set(rows,factor(rows.slice(0,n)))
+  const eq=factors.get(rows)(mul(zero.slice(0,n),-1))
   if(expectedRank&&eq.E.length!==expectedRank)throw Error('Unexpected equilibrium rank')
   const problem={...eq,capacity,R:rows.slice(n),bias:zero.slice(n),axis,cos,weights}
   let error='unknown'
@@ -83,10 +101,4 @@ export async function openModel({spec,xml,wasmBinary,logger=console.warn}){
   }
   return {error}
  }
- return {system,equilibrate,defaults:read(0,n),lower:read(n,n),upper:read(2*n,n),solve,
-  pose(op,q){
-   if(![1,2].includes(op)||!vector(q,n))throw Error('Invalid kinematics input')
-   call(op,q)
-  },
-  positions:()=>list(joints.length,i=>read(3*i,3)),coordinates:()=>read(3*joints.length,n)}
 }

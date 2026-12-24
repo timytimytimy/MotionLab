@@ -1,3 +1,4 @@
+import {gunzipSync} from 'node:zlib'
 import {paletteCSS} from './src/render/palette.js'
 import {build} from 'esbuild'
 import {createHash} from 'node:crypto'
@@ -77,6 +78,8 @@ const externalTables={name:'motion-tables',setup(builder){
   })
 }}
 const bundle=await build({
+  define:{STATIC_WASM:JSON.stringify(gunzipSync(readFileSync('vendor/opensim/clarabel.wasm.gz')).toString('base64')),'import.meta.url':'self.location.href'},
+  external:['node:*','module','fs','path','url'],
   plugins:hosted?[externalTables]:[],
   stdin:{contents,resolveDir:process.cwd()},loader:{'.glb':'binary'},bundle:true,
   minify:true,write:false,format:'iife',target:'es2020',charset:'utf8',legalComments:'none'
