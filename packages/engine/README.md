@@ -39,3 +39,7 @@ session.dispose()
 | recruitDynamic / solveSupport | 需要调用者注入矩阵优化器，疲劳系数由人体模型提供。未内置 OpenSim 或 Clarabel。 |
 
 `replay` 供已有同步动作逐帧传递历史。每条候选轨迹重新开始。E1 沿用旧动作给定的轨迹与求解策略。预测控制、统一跨关节求解和独立人体资产包属于后续阶段。
+
+### 按需求解
+
+`solvePlan({level, joint})` 校验选项。每个会话持有一个 `levelCache(maxFrames)`，通过 `solveLevels(cache, plan, keys, count, stages)` 顺序消费轨迹。适配器分别提供姿态、时间差分输入、基础逆动力学、固定接触校验、可反馈的募集、组织投影和输出函数。缓存按依赖前缀复用，同一次快照只在迭代至末尾后提交。人体示例和接口见 [V81](../../docs/V81.md)。

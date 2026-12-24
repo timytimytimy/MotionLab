@@ -47,6 +47,28 @@ function slice(f,t,at){
  return {fy,fz,moment:-mx,lateralN:fx,offAxisNm:[my,mz]}
 }
 
+function sections(f,get,size,pelvis){
+ const centres=levels.map((_,i)=>{
+  // The rendered links are not the OpenSim disc origins. Transport to
+  // each anatomical centre in the pelvis frame, including a supine pelvis.
+  const hip=mul(add(f.joints.thigh_l.world,f.joints.thigh_r.world),.5)
+  const z=get(6*i)*size,y=get(6*i+1)*size,c=Math.cos(pelvis),s=Math.sin(pelvis)
+  return add(hip,[0,c*y-s*z,c*z+s*y])
+ })
+ const shift=transfer(f,centres)
+ return {centres,cutAt(i){
+  const t=4.8*(get(6*i+1)-get(1))/(get(97)-get(1))
+  const at=centres[i],cut=slice(f,t,at)
+  const delta=shift(i,t,at)
+  for(const key of ['fy','fz','moment'])cut[key]+=delta[key]
+  return cut
+ }}
+}
+export function waistDemand(f){
+ const g=f.columnPose,pelvis=g.pelvis
+ return sections(f,sample({...g,spine:{pelvis}}),f.personal.scale.torso,pelvis).cutAt(0)
+}
+
 export function trunk(f,o,prev,dt){
  const {block,finish}=prepareTrunk(f,o)
  return finish(motor(block,prev,dt,o))
@@ -58,20 +80,10 @@ export function prepareTrunk(f,o,limbs=[]){
  const air=o.task?.pressureCoupling&&o.coupling?cavity(o.coupling):pressureTarget(event?.pressure??o.pressure??o.task?.pressure??12)
  const get=sample({...g,spine:{pelvis}})
  const L=flex?.lumbar??0,T=flex?.thoracic??0
- const centres=levels.map((_,i)=>{
-  // The rendered links are not the OpenSim disc origins. Transport to
-  // each anatomical centre in the pelvis frame, including a supine pelvis.
-  const hip=mul(add(f.joints.thigh_l.world,f.joints.thigh_r.world),.5)
-  const z=get(6*i)*size,y=get(6*i+1)*size,c=Math.cos(pelvis),s=Math.sin(pelvis)
-  return add(hip,[0,c*y-s*z,c*z+s*y])
- })
- const shift=transfer(f,centres)
+ const {centres,cutAt}=sections(f,get,size,pelvis)
  const rows=levels.map((name,i)=>{
   const local=get(6*i+2),angle=pelvis+local
-  const t=4.8*(get(6*i+1)-get(1))/(get(97)-get(1))
-  const at=centres[i],cut=slice(f,t,at),parts=tissue(i,L,T)
-  const delta=shift(i,t,at)
-  for(const key of ['fy','fz','moment'])cut[key]+=delta[key]
+  const cut=cutAt(i),parts=tissue(i,L,T)
   const lift=air.pressure*10*Math.PI*size**2*Math.max(0,1-i/9)
   const pressure=lift*.04251*size
   const arms=[],ant=[],sup=[]
@@ -106,12 +118,6 @@ export function prepareTrunk(f,o,limbs=[]){
  return {block,finish}
  function finish(solved){
   const {forces}=solved
-  const discs=rows.map(({cut,parts,name,angle,ant,sup,lift,pressure,arms},i)=>{
-   const compression=cut.fy*Math.cos(angle)+cut.fz*Math.sin(angle)+parts.tension-lift-dot(sup,forces)
-   const shear=cut.fy*Math.sin(angle)-cut.fz*Math.cos(angle)+dot(ant,forces)
-   return {name,...cut,compression,shear,passive:parts.passive,pressure,muscle:dot(arms,forces),
-    error:solved.error[i],stress:compression>0?stress(i,compression,parts.disc,(i<5?L/5:T/12)*rad):null}
-  })
   const grouped=(f.personal?names:names.slice(0,8)).map(([label,id],i)=>{
    const idx=paths.groups.flatMap((g,j)=>g===i?[j]:[])
    const max=a=>Math.max(...idx.map(j=>a[j]))
@@ -119,7 +125,27 @@ export function prepareTrunk(f,o,limbs=[]){
   })
   const work=wall&&{target:wall.target,actual:dot(arms.map(a=>a[levels.length]),forces),error:solved.error[levels.length],
    shortfallN:Math.max(0,wall.target-dot(arms.map(a=>a[levels.length]),block.caps))/(.1*size)}
-  const transfer=f.personal?transferReport(f.simulation.inverse,f.equipment.bar.massKg,centres,discs):undefined
-  return {discs,transfer,wall:work,names:grouped,air:air.pressure,gas:air,extra:event?.extra??0,unmet:solved.unmet,state:solved.state}
+  const spine={wall:work,names:grouped,air:air.pressure,gas:air,extra:event?.extra??0,unmet:solved.unmet,state:solved.state}
+
+  const report=discReport(rows,centres,solved,L,T,f.personal&&f.simulation.inverse,f.equipment?.bar?.massKg)
+  if(o.deferred)o.deferred.set(spine,report)
+  else Object.assign(spine,report())
+  return spine
+ }
+}
+
+// The passive moments and pressure constraints already entered recruitment.
+// Only the reaction/stress projection can be deferred without changing forces.
+function discReport(rows,centres,solved,L,T,inverse,kg){
+ return ()=>{
+  const {forces}=solved
+  const discs=rows.map(({cut,parts,name,angle,ant,sup,lift,pressure,arms},i)=>{
+   const compression=cut.fy*Math.cos(angle)+cut.fz*Math.sin(angle)+parts.tension-lift-dot(sup,forces)
+   const shear=cut.fy*Math.sin(angle)-cut.fz*Math.cos(angle)+dot(ant,forces)
+   return {name,...cut,compression,shear,passive:parts.passive,pressure,muscle:dot(arms,forces),
+    error:solved.error[i],stress:compression>0?stress(i,compression,parts.disc,(i<5?L/5:T/12)*rad):null}
+  })
+  const transfer=inverse?transferReport(inverse,kg,centres,discs):undefined
+  return {discs,transfer}
  }
 }

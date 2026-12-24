@@ -1,5 +1,5 @@
 import {capacityReport} from '../../../packages/engine/capacity.js'
-import {attachSeries} from './series-report.js'
+import {seriesReport} from './series-report.js'
 import {elbowCapacity} from './physical.js'
 import points from './leg/elbow-points.json' with {type:'json'}
 import {inertialPart} from '../../../packages/engine/paths.js'
@@ -16,10 +16,16 @@ export function hingeParts(f,load){
   inertialPart('hand_l',mass.hand,mul(add(w.world,palm),.5),w.orientation,radii.hand),
   {name:'weight',m:load,pos:w.world,q:w.orientation,I:[0,0,0]}]
 }
-export function hinge(f,needs,prev,dt,o={}){
+export function hingeInverse(f,needs){
  const E=f.joints.forearm_l.world,W=f.joints.hand_l.world
  const net=needs.reduce((a,b)=>add(a,b.forceN),[0,0,0])
  const moment=needs.reduce((a,b)=>add(a,add(b.coupleNm,cross(sub(b.point,E),b.forceN))),[0,0,0])
+ return {needs,rows:{forearm_l:{forceN:net,momentNm:moment}}}
+}
+export function hinge(f,needs,prev,dt,o={}){
+ const E=f.joints.forearm_l.world,W=f.joints.hand_l.world
+ const d=f.simulation.inverse??=hingeInverse(f,needs)
+ const {forceN:net,momentNm:moment}=d.rows.forearm_l
  const target=dot(moment,f.hinge)
  const {scale,profile}=f.personal
  const paths=elbowGeometry(f.angle,scale)
@@ -36,6 +42,9 @@ export function hinge(f,needs,prev,dt,o={}){
  const groups=names.map((id,i)=>({id,label:labels[i],meshes:[id],sum:a.forces[i],activation:a.a[i],fatigue:a.fatigue[i]}))
  const muscleN=mul(unit(sub(E,W)),a.forces.reduce((x,y)=>x+y,0))
  const reactionN=sub(net,muscleN)
- f.simulation.inverse={needs,rows:{forearm_l:{forceN:net,momentNm:moment}}}
- return {...result,bounds:capacityReport(block,a),series:attachSeries([block],result.state,result.forces,scale),unmet:a.unmet,l:{attachments,names:groups,limited:names.filter(k=>paths[k].limited),joints:{forearm:{net,reactionN,total:norm(reactionN)}}}}
+ const report=seriesReport([block],result.state,result.forces,scale)
+ const b={...result,bounds:capacityReport(block,a),unmet:a.unmet,l:{attachments,names:groups,limited:names.filter(k=>paths[k].limited),joints:{forearm:{net,reactionN,total:norm(reactionN)}}}}
+ if(o.deferred)o.deferred.set(b,report)
+ else b.series=report()
+ return b
 }

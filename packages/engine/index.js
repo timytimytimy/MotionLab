@@ -106,3 +106,4 @@ export function* replay(frames,advance,dt,initial){
 export {span,pathAt,section,inertialPart} from './paths.js'
 export {series,solveSystem,recover} from './system.js'
 export {linearize,solveMass,advance} from './response.js'
+export {levelCache,solvePlan,solveLevels} from './levels.js'

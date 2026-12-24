@@ -29,3 +29,9 @@ export function attachSeries(blocks,state,forces,scale){
  }
  return rows
 }
+
+// Retain only the parameters needed for the higher-level tendon report.
+export function seriesReport(blocks,state,forces,scale){
+ const compact=blocks.map(({ids,structural,caps})=>({ids,structural,caps}))
+ return ()=>attachSeries(compact,state,forces,scale)
+}

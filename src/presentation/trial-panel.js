@@ -1,7 +1,7 @@
 import {demandPanel,sectionReport} from './demand-panel.js'
 import {perturbPanel} from './perturb-panel.js'
 import {backReference} from '../biomechanics/human/axial.js'
-import {collectTrial} from './trial-runner.js'
+import {trialRunner} from './trial-runner.js'
 import {recordTrial,analyzeTrial} from '../simulation/trial.js'
 import {defaults,personalBody} from '../human/personal.js'
 import {calibration,legStrength,upperStrength,areaScale} from '../biomechanics/human/strength.js'
@@ -32,12 +32,18 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  const full=descriptor(motion).scope==='body-bar'
  const regional=regionalKeys.filter(k=>full||['elbowMVC','tricepsMVC'].includes(k))
  const mvc={backMVC:'背伸',elbowMVC:'屈肘',tricepsMVC:'伸肘',wristMVC:'屈腕',shoulderMVC:'肩屈'}
- const overview=demandPanel()
+ const overview=demandPanel(),runner=trialRunner(signal)
  const probe=perturbPanel(motion,full,signal,pause)
  const host=document.createElement('details')
  host.id='personal'
- host.innerHTML=`<summary>个体与轨迹 <small>V80 · 负荷对比</small></summary>
- <p>五个动作共用人体档案。当前估算按体型或测力标定，未测参数使用模型先验。</p>
+ host.innerHTML=`<summary>个体与轨迹 <small>V81 · 分层求解</small></summary>
+ <div class="solvePlan">
+ <label>求解层级<select name="level" aria-label="求解层级">
+ <option value="1">L1 · 运动学</option><option value="2">L2 · 净力矩</option>
+ <option value="3">L3 · 肌肉募集</option><option selected value="4">L4 · 组织受力</option></select></label>
+ <label>接触模式<select name="joint" aria-label="接触模式">
+ <option value="yes">联合求解</option><option value="no">固定接触分配</option></select></label>
+ </div><p data-info></p>
  <div class="bodyGrid">${Object.entries(labels).map(([k,label])=>`<label>${label}<input type="number" step="any" name="${k}"></label>`).join('')}</div>
  <p data-measure></p><div class="trialActions"><button class="solid" data-run>按当前动作计算</button><button data-default>参考体型</button>
  <button data-export>导出轨迹</button><button data-import>导入轨迹</button></div>
@@ -91,6 +97,22 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  const get=s=>host.querySelector(s)
  const status=get('[data-status]'),exit=get('[data-exit]'),run=get('[data-run]')
  const input=k=>get('[name="'+k+'"]')
+ function plan(){
+  const level=Number(input('level').value)
+  return {level,joint:full&&level>=3&&input('joint').value==='yes'}
+ }
+ function describe(){
+  const {level,joint}=plan()
+  const contact=input('joint')
+  contact.disabled=level<3||!full
+  contact.parentElement.hidden=contact.disabled
+  get('[data-info]').textContent=[
+   '', '仅回放姿态与几何检查，跳过动力学和肌肉求解。',
+   '按基础接触分配计算净力矩，不估计肌力。联合求解可能改变负荷分配。',
+   '计算肌肉张力、激活与疲劳。',full?'含椎间受力、应力、肌腱和募集缺口诊断。':'含左肘肌腱估算。'
+  ][level]+(level<3?'':full?(joint?'允许募集反馈调整接触力。':'使用 L2 的接触分配。'):'屈肘仅计算左前臂与手。')
+ }
+ describe()
  const field=k=>input(k).valueAsNumber/units(k)
  const readProfile=()=>Object.fromEntries(Object.keys(defaults).map(k=>[k,field(k)]))
  function measure(){
@@ -155,7 +177,11 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  function reset(){pause();clear();draw()}
  exit.onclick=reset
  get('[data-default]').onclick=()=>{reset();write(defaults,field('load'))}
- host.oninput=()=>{if(rows||run.disabled)reset();measure()}
+ host.oninput=e=>{
+  if(rows||run.disabled)reset()
+  if(['level','joint'].includes(e.target.name))describe()
+  else measure()
+ }
  function readTests(){
   const data={}
   for(const name of ['hip','back']){
@@ -170,7 +196,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   tests:readTests(),hipMVC:Number(input('hipMVC').value),kneeMVC:Number(input('kneeMVC').value),ankleMVC:Number(input('ankleMVC').value),
   pressurePa:input('pressure').valueAsNumber*1000,limit:input('limit').valueAsNumber,
   backLimit:input('back').valueAsNumber,region:input('region').value}: {})})
- async function compute(imported){
+ async function compute(imported,replay=false){
   pause();clear();draw()
   const id=token
   run.disabled=true
@@ -181,17 +207,19 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
    if(stop())return
    const source=imported??create()
    job=new AbortController()
-   const data=await collectTrial(motion,source,job.signal,n=>{
+   const options=plan(),started=performance.now()
+   const data=await runner.collect(motion,source,job.signal,n=>{
     if(!stop())status.textContent='逐帧求解 · '+n+' / '+source.frames.length
-   })
+   },options)
    if(stop()||!data)return
+   const elapsed=performance.now()-started
    data.forEach(paint)
    const profile=data[0].personal.profile
    write(profile,source.loadKg,source.controls)
    try{localStorage.setItem(store,JSON.stringify(profile))
     const stored=Object.fromEntries(mvcKeys.map(k=>[k,Number(input(k).value)]))
     localStorage.setItem(store+'.mvc',JSON.stringify({...saved,...stored}))}catch{}
-   const fitReport=overview.bind(motion,source,data)
+   const fitReport=options.level>1&&overview.bind(motion,source,data)
    rows=data;trial=source
    main.classList.add('inTrial')
    end.textContent=fmt(rows.at(-1).seconds,2)
@@ -202,7 +230,14 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
    const partial=rows.filter(f=>f.simulation.motor?.unmet>.1).length
    const limited=rows.filter(f=>['l','r'].some(s=>f.simulation.motor?.[s]?.limited?.length)).length
    const count=code=>rows.filter(f=>f.issues.some(x=>x.code===code)).length
-   status.textContent=(imported?'导入':'生成')+' '+rows.length+' 帧'+(!imported&&source.timing?' · 支撑约束调整时长 '+source.timing.seconds.toFixed(2)+' → '+source.frames.at(-1).seconds.toFixed(2)+' 秒':'')+' · 接触或平衡失败 '+errors+' · 募集缺口 '+partial+' 帧 · 路径超界 '+limited+' 帧 · 握力超限 '+count('grip-limit')+' 帧 · 实验编号 '+data[0].run
+   const {level,joint,reused,cached}=rows[0].provenance.solve
+   const mode=level<2?'姿态':!full?'左肘':joint?'联合求解':'固定接触分配'
+   const cache=reused?'复用至 L'+reused:cached?'首次计算':'长轨迹未缓存'
+   status.textContent=(replay?'复算':imported?'导入':'生成')+' '+rows.length+' 帧 · L'+level+' '+mode+' · '+fmt(elapsed,0)+' ms（含传输） · '+cache+
+    (source.timing?' · 时长 '+fmt(source.timing.seconds,2)+' → '+fmt(source.frames.at(-1).seconds,2)+' 秒':'')+
+    (level===1?' · 几何异常 ':' · 接触或平衡失败 ')+errors+
+    (level>=3?' · 募集缺口 '+partial+' 帧 · 路径超界 '+limited+' 帧':' · 未求解肌肉')+
+    (level>=2&&full?' · 握力超限 '+count('grip-limit')+' 帧':'')+' · 实验编号 '+data[0].run
    if(fitReport)status.textContent+=' · '+fitReport
    exit.hidden=false
    draw()
@@ -226,7 +261,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  get('[data-export]').onclick=()=>{
   try{
    const source=trial??create()
-   if(!trial)analyzeTrial(motion,source).next()
+   if(!trial)analyzeTrial(motion,source,plan()).next()
    const a=document.createElement('a')
    a.href=URL.createObjectURL(new Blob([JSON.stringify(source)],{type:'application/json'}))
    a.download=motion.id+'.trial.json';a.click()
@@ -238,10 +273,35 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   return i<0?rows.length-1:i>0&&t-rows[i-1].t<rows[i].t-t?i-1:i
  }
  function show(f,i){
-  probe.bind(trial,i)
+  const level=f.provenance.solve.level
+  if(level>=3)probe.bind(trial,i)
   const b=f.simulation.motor
   const expanded=result.querySelector('.sectionLoad')?.open
   const title='<h3>个体回放 · '+(i+1)+' / '+rows.length+'　'+fmt(f.seconds,3)+' s</h3>'
+  if(level<4){
+   const next=document.createElement('button')
+   next.textContent='同轨迹升级到 L'+(level+1)
+   next.onclick=()=>{input('level').value=String(level+1);describe();compute(trial,true)}
+   result.replaceChildren(next)
+   result.insertAdjacentHTML('afterbegin',title)
+   if(level>1)result.append(overview.node)
+   if(level===1){
+    const q=f.personalQ?.l
+    const text=q?'左髋屈曲 '+fmt(q[0])+'° · 膝屈曲 '+fmt(q[2])+'° · 杠高 '+fmt(100*f.equipment.bar.position[1])+' cm':'左肘屈曲 '+fmt(f.angle)+'°'
+    result.insertAdjacentHTML('beforeend','<p>'+text+'</p>')
+   }
+   if(f.error){const msg=document.createElement('p');msg.textContent=f.error;result.append(msg);return}
+   if(level===2){
+    const rows=f.simulation.inverse.rows
+    const line=(k,s)=>{
+     const r=rows[k+'_'+s]
+     return r?'<tr><td>'+(s==='l'?'左':'右')+keys[k]+'</td><td>'+fmt(Math.hypot(...r.forceN))+'</td><td>'+fmt(Math.hypot(...r.momentNm))+'</td></tr>':''
+    }
+    result.insertAdjacentHTML('beforeend','<p>基础分配 · 三维模长，肌肉张力未求解</p><table><tr><th>关节</th><th>净力 N</th><th>净力矩 N·m</th></tr>'+
+     Object.keys(keys).map(k=>line(k,'l')+line(k,'r')).join('')+'</table>')
+   }
+   if(level<3)return
+  }
   if(!b){
    result.innerHTML=title+'<p></p>'
    result.append(overview.node)
@@ -255,7 +315,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   const labels={'history-interrupted':'历史曾中断，后续疲劳仅供参考','grip-limit':'单手需求超限','couple-limit':'握杠力偶超限','activation-floor':'腹壁支撑或最低激活无法达到','v1-controls-unknown':'旧版轨迹未记录能力限制','scaling-range':'体型超出验证范围','path-domain':'路径超界'}
   const warning=f.issues.filter(x=>labels[x.code]).map(x=>labels[x.code]+(x.value==null?'':' '+fmt(x.value)+' / '+fmt(x.bound)+' '+x.unit))
   const peakHand=Math.max(0,...(inv.grip?.contacts??[]).filter(c=>c.id.startsWith('hand-')).map(c=>Math.hypot(...c.forceN)))
-  const warn=[f.provenance.migrated?'旧版本输入已按 V80 重算':'',
+  const warn=[f.provenance.migrated?'旧版本输入已按 V81 重算':'',
    inv.redistributed?(inv.redistributed==='hands'?'掌面':'足底')+'接触力与募集联合调整':'',
    f.outputs.tension==='experimental'?'实验估算':'仅供诊断 · 不报告完整反力',...new Set(warning),
    full?'单手需求峰值 '+fmt(peakHand)+' / '+fmt(f.personal.profile.gripN)+' N':'局部屈肘 · 肘前绕行与伸肘滑轮估算',
@@ -280,6 +340,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
     (f.outputs.reaction==='experimental'?' · 髌股合反力估算 '+fmt(pt.patellofemoralN)+' N':'')+'</p>':'<p>髌腱传力无法确定</p>'):''
   const open=result.querySelector('.paths')?.open
   const axis=result.querySelector('select')?.value??peak?.axis??b.ledger[0].axis
+  const upgrade=result.querySelector('button')
   result.innerHTML=title+(b.r?'<button data-switch>切换到'+(selected==='l'?'右':'左')+'侧</button>':'')+
    '<p>'+warn+'</p>'+diagnosis+sectionReport(b.spine,d?.regions)+'<table><tr><th>'+(selected==='l'?'左':'右')+'侧</th><th>净力 N</th><th>反力估算 N</th><th>力矩 N·m</th></tr>'+
    Object.entries(a.joints).map(([k,j])=>'<tr><td>'+keys[k]+'</td><td>'+fmt(Math.hypot(...j.net))+'</td><td>'+fmt(f.outputs.reaction==='experimental'?j.total:null)+'</td><td>'+fmt(Math.hypot(...inv.rows[k+'_'+selected].momentNm))+'</td></tr>').join('')+
@@ -288,6 +349,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
    [...a.names,...(b.spine?.names??[])].map(g=>'<tr><td>'+g.label+'</td><td>'+fmt(g.sum)+'</td><td>'+fmt(100*g.activation,0)+'%</td></tr>').join('')+'</table>'
   if(patches)result.insertAdjacentHTML('beforeend','<details><summary>接触与支撑</summary><p>'+patches+'</p></details>')
   result.querySelector('h3').after(overview.node,probe.node)
+  if(level===3)result.querySelector('h3').after(upgrade)
   if(expanded&&result.querySelector('.sectionLoad'))result.querySelector('.sectionLoad').open=true
   const swap=result.querySelector('[data-switch]')
   if(swap)swap.onclick=()=>{selected=selected==='l'?'r':'l';show(f,i)}

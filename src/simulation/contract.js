@@ -65,7 +65,7 @@ export function controls(raw={}){
  }
  return {...(raw.tests===undefined?{}:{tests:checkTests(raw.tests,raw)}),...Object.fromEntries(regionalKeys.map(k=>[k,raw[k]??0])),capacityMode,weighting,hipMVC,kneeMVC,ankleMVC,pressurePa,limit,limb,backLimit,...(region?{region}:{}),...(effort?{effort:{side:effort.side,capacity:effort.capacity,muscle:effort.muscle}}:{})}
 }
-export function compileTrial(motion,trial){
+export function compileTrial(motion,trial,{fit=true}={}){
  const body=compileHuman(trial.profile),spec=manifest(motion,body),legacy=trial.schema==='motionlab.trial/1'
  // The former environment field is checked only when importing historical input.
  const oldVersion=Number(trial.spec?.model?.match(/^studio-si\/([23456])$/)?.[1])
@@ -86,7 +86,7 @@ export function compileTrial(motion,trial){
  const c=controls(legacy?{}:migrated&&oldVersion<5?{...trial.controls,capacityMode:'size'}:trial.controls)
  if(spec.task.scope!=='body-bar'&&(c.tests||c.backMVC||c.wristMVC||c.shoulderMVC||c.hipMVC||c.kneeMVC||c.ankleMVC||c.effort||c.limit<100||c.backLimit<100))throw Error('所选限制超出局部模型范围')
  const task=spec.task,has=k=>task.allowed.includes(k)
- const {values,reports}=fitTests(body.personal,c)
+ const {values,reports}=fit?fitTests(body.personal,c):{values:{},reports:{}}
  const run=tag([legacy,spec,c,trial.loadKg,trial.gripM,trial.toeRad,trial.frames])
  return {body,legacy,migrated,run,spec,task:{...task,supine:has('thorax-pad'),headPad:has('head-pad'),
   plateSupport:has('plates-ground'),backContact:has('thorax-shaft')},

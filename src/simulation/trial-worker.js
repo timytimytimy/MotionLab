@@ -1,12 +1,17 @@
-import {analyzeTrial} from './trial.js'
+import {createTrialSession} from './trial.js'
 
-// Only send the fields needed by the viewer. Keep solver history local.
-self.onmessage=({data:{motionId,task,trial}})=>{
+const session=createTrialSession()
+self.onmessage=({data:{motionId,task,trial,options}})=>{
  try{
   let batch=[]
-  for(const frame of analyzeTrial({id:motionId,task},trial)){
+  for(const frame of session.analyze({id:motionId,task},trial,options)){
    const {motor,inverse}=frame.simulation
-   frame.simulation={inverse:{patches:inverse.patches,redistributed:inverse.redistributed,rows:inverse.rows,paired:inverse.paired,plate:inverse.plate,contacts:inverse.contacts,grip:inverse.grip,closure:inverse.closure,error:inverse.error}}
+   frame.simulation={}
+   if(inverse){
+    const {patches,redistributed,rows,paired,plate,contacts,grip,closure,error}=inverse
+    frame.simulation.inverse={patches,redistributed,rows,paired,plate,contacts,grip,closure,error}
+   }
+   if(inverse&&frame.provenance.solve.level<4)frame.simulation.inverse.needs=inverse.needs
    if(motor){
     const {l,r,spine,bounds,series,ledger,unmet,forces,floorGap,diagnosis}=motor
     frame.simulation.motor={l,r,spine,bounds,series,ledger,unmet,forces,floorGap,diagnosis}

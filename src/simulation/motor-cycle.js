@@ -1,4 +1,4 @@
-import {attachSeries} from '../biomechanics/human/series-report.js'
+import {seriesReport} from '../biomechanics/human/series-report.js'
 import {capacityReport} from '../../packages/engine/capacity.js'
 import {physics} from '../biomechanics/human/physical.js'
 import {respond} from './response.js'
@@ -24,9 +24,12 @@ export function step(frame,options,prev,dt=.04){
   const l=left.finish(...parts.slice(0,3)),r=right.finish(...parts.slice(3,6)),spine=back.finish(parts[6])
   const names=[...l.names,...r.names,...spine.names]
   const bounds=[...left.blocks,...right.blocks,back.block].flatMap((b,i)=>capacityReport(b,parts[i]))
-  const series=frame.personal?attachSeries([...left.blocks,...right.blocks,back.block],state,forces,frame.personal.scale):undefined
-  return {l,r,spine,bounds,actuators,series,unmet:Math.max(l.unmet,r.unmet,spine.unmet),ledger,extensions,floorGap:Math.max(floorGap,spine.wall?.shortfallN??0),forces,state,
+  const report=frame.personal?seriesReport([...left.blocks,...right.blocks,back.block],state,forces,frame.personal.scale):undefined
+  const b={l,r,spine,bounds,actuators,unmet:Math.max(l.unmet,r.unmet,spine.unmet),ledger,extensions,floorGap:Math.max(floorGap,spine.wall?.shortfallN??0),forces,state,
    activation:Math.max(...state.a),fatigue:Math.max(...names.map(x=>x.fatigue))}
+  if(o.deferred)o.deferred.set(b,report)
+  else b.series=report?.()
+  return b
  }
  const l=limb(frame,'l',o,prev?.l,dt),r=limb(frame,'r',o,prev?.r,dt)
  const spine=trunk(frame,o,prev?.spine,dt)

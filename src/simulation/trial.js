@@ -8,7 +8,8 @@ import {physics} from '../biomechanics/human/physical.js'
 import {barSize} from '../biomechanics/barbell.js'
 import {segments} from '../biomechanics/human/segments.js'
 import {inverse,connectInverse} from '../biomechanics/human/inverse.js'
-import {hinge,hingeParts} from '../biomechanics/human/hinge.js'
+import {levelCache,solvePlan,solveLevels} from '../../packages/engine/levels.js'
+import {hinge,hingeInverse,hingeParts} from '../biomechanics/human/hinge.js'
 
 import {distribute} from '../biomechanics/human/distribute.js'
 import {step} from './motor-cycle.js'
@@ -95,7 +96,7 @@ function rebuild(body,row){
  }
  return joints
 }
-function configure(f,row,trial,task,body){
+function configure(f,row,trial,task,body,parts=true){
  const {loadKg}=trial
  const at=k=>vector(f.joints[k].world),ori=k=>quat(f.joints[k].orientation)
  if(task.scope==='left-forearm-hand'){
@@ -107,7 +108,7 @@ function configure(f,row,trial,task,body){
   f.angle=range(Math.atan2(Math.sin(angle),Math.cos(angle))/rad,-.001,130.001,'肘角')
   f.hinge=axis.applyQuaternion(ori('upper_arm_l')).toArray()
   f.palm=vector(body.palms.l).applyQuaternion(ori('hand_l')).toArray()
-  return hingeParts(f,loadKg)
+  return parts?hingeParts(f,loadKg):undefined
  }
  const bar=f.equipment.bar={position:array(row.bar?.position,3,'杠心'),rotation:array(row.bar?.rotation,4,'杠姿'),
   dimensions:barSize,massKg:loadKg}
@@ -151,17 +152,14 @@ function configure(f,row,trial,task,body){
   .add(at('hand_'+s)).distanceTo(vector(f.handPoints[s]))))
  f.stance=100*Math.abs(at('foot_l').x-at('foot_r').x)
  f.simulation.support={contacts,onBar}
- return segments(f,{grip:grip*100})
+ return parts?segments(f,{grip:grip*100}):undefined
 }
-export function* analyzeTrial(motion,trial){
- if(![schema,"motionlab.trial/1"].includes(trial?.schema)||trial.motionId!==motion.id)throw Error('轨迹版本或动作不匹配')
+
+// L1. The input can be a recorded trajectory without a motion generator.
+function poses(motion,trial,context){
+ const {body,task,legacy,migrated,run,spec}=context
  const raw=trial.frames
- if(!Array.isArray(raw)||raw.length<3||raw.length>1800)throw RangeError('需要 3–1800 帧')
- range(trial.loadKg,0,600,'负重')
- if(!trial.profile||typeof trial.profile!=='object'||Array.isArray(trial.profile))throw Error('缺少人体档案')
- if(!connectInverse())throw Error('动态求解器未载入')
- const {body,task,policy,legacy,migrated,run,spec}=compileTrial(motion,trial)
- const rows=raw.map((r,i)=>{
+ return raw.map((r,i)=>{
   try{
    const seconds=range(r.seconds,0,1e7,'时间戳')
    if(i)range(seconds-raw[i-1].seconds,.001,1,'帧间隔')
@@ -169,68 +167,145 @@ export function* analyzeTrial(motion,trial){
    const f={schema:'motionlab.frame/1',motionId:motion.id,bodyId:body.id,personal:body.personal,
     seconds,t,index:i,run,issues:[],provenance:{model:spec.model,mode:spec.mode,legacy,migrated},replayTime:t,joints:rebuild(body,r),equipment:{},highlights:{},simulation:{}}
    if(legacy)issue(f,'v1-controls-unknown','trial',null,null,'','partial','assumed')
-   const parts=configure(f,r,trial,task,body)
+   configure(f,r,trial,task,body,false)
    if(f.equipment.bar){
     f.observations={plateN:r.plateN??null,source:r.plateMeasured?'measured':'prior',
      centerOfMass:r.bar.centerOfMass?.slice()??null}
     geometryCheck(f,task)
    }
-   return {seconds,f,parts}
+   return {seconds,f}
   }catch(e){throw Error('第 '+(i+1)+' 帧 · '+e.message)}
  })
- let history,previousPatches,lost=false
- for(const [i,{f,seconds}] of rows.entries()){
-  const dt=i?seconds-rows[i-1].seconds:rows[1].seconds-seconds
-  f.edge=i===0||i===rows.length-1
-  if(lost)issue(f,'history-interrupted','state',null,null,'','partial')
-  const needs=sampleLoads(rows,i)
-  if(f.equipment.bar){
-   if(i)stickingCheck(f,rows[i-1].f,dt)
-   const solve=pair=>inverse(f,{grip:trial.gripM*100,pair},null,null,dt,true,task,needs)
-   const invalid=f.issues.find(x=>x.impact==='invalid')
-   if(invalid){
-    f.error='接触无效 · '+invalid.entity+' · '+invalid.code
-    f.simulation.inverse={error:f.error,rows:{}}
-    delete f.simulation.support
-   }else{
-    const inv=f.simulation.inverse=solve()
-    if(inv.error){
-     issue(f,'balance','system',null,null,'')
-     f.error=inv.error
-    }else{
-     coupleContact(f,solve,task,history,dt,policy)
-    }
-   }
-   if(f.error){lost=true;history=previousPatches=undefined;yield conclude(f);continue}
-  }
-  let b=f.simulation.motor=f.equipment.bar?
-   step(f,{task,...policy},history,dt):hinge(f,needs,history,dt,policy)
-  if(f.equipment.bar&&b.unmet>physics.supportToleranceNm){
-   for(const hands of [true,false]){
-    if(![b.l,b.r].some(({deficits:d})=>(hands?Math.max(d.arm,d.wrist):d.leg)>physics.supportToleranceNm))continue
-    const saved=f.simulation.inverse
-    const next=distribute(f,hands,history,dt,{task,...policy})
-    if(!next)continue
-    f.simulation.inverse=next
-    const test=step(f,{task,...policy},history,dt)
-    if(test.unmet<b.unmet)b=f.simulation.motor=test
-    else f.simulation.inverse=saved
+}
+
+const fork=f=>({...f,issues:f.issues.slice(),simulation:{...f.simulation}})
+const solveContact=(f,task,grip,dt,needs)=>pair=>inverse(f,{grip,pair},null,null,dt,true,task,needs)
+
+// L2 is deliberately independent of fatigue and recruitment. Never store a
+// contact distribution modified by a later muscle solve in this checkpoint.
+function netFrame(rows,i,task,grip){
+ const f=fork(rows[i].f),seconds=f.seconds
+ const dt=i?seconds-rows[i-1].seconds:rows[1].seconds-seconds
+ const baseIssueCount=f.issues.length
+ const needs=sampleLoads(rows,i)
+ if(!f.equipment.bar)f.simulation.inverse=hingeInverse(f,needs)
+ else{
+  if(i)stickingCheck(f,rows[i-1].f,dt)
+  const invalid=f.issues.find(x=>x.impact==='invalid')
+  if(invalid){
+   f.error='接触无效 · '+invalid.entity+' · '+invalid.code
+   f.simulation.inverse={error:f.error,rows:{}}
+   delete f.simulation.support
+  }else{
+   const inv=f.simulation.inverse=solveContact(f,task,grip,dt,needs)()
+   if(inv.error){
+    issue(f,'balance','system',null,null,'')
+    f.error=inv.error
    }
   }
-  if(f.equipment.bar){
-   const d=f.simulation.inverse
-   previousPatches=d.patches=patchHistory([...d.contacts,d.plate],previousPatches,physics.friction)
-   wrenchCheck(f)
-   if(f.issues.some(x=>x.impact==='invalid')){
-    f.error='接触反力无效'
-    delete f.simulation.motor
-    lost=true;history=previousPatches=undefined
-    yield conclude(f);continue
-   }
-  }
-  if(![...b.forces,b.unmet].every(Number.isFinite))throw Error('募集结果异常')
-  if(b.spine&&b.unmet>physics.supportToleranceNm)b.diagnosis=explainCapacity(b,recruit,k=>k.includes('/')||k==='abdominalWall',physics.supportToleranceNm,sections)
-  history=b.state
-  yield conclude(f)
  }
+ return {f,dt,baseIssueCount}
+}
+
+function checkWrenches(f,prev){
+ const d=f.simulation.inverse
+ const patches=patchHistory([...d.contacts,d.plate],prev,physics.friction)
+ f.simulation.inverse={...d,patches}
+ wrenchCheck(f)
+ if(f.issues.some(x=>x.impact==='invalid')){
+  f.error='接触反力无效'
+  delete f.simulation.motor
+  return
+ }
+ return patches
+}
+
+// L3. History belongs to the entire sequence, including any contact retries.
+function recruitFrame(f,dt,history,task,policy,grip,joint){
+ const {needs}=f.simulation.inverse
+ if(joint&&f.equipment.bar)coupleContact(f,solveContact(f,task,grip,dt,needs),task,history,dt,policy)
+ let b=f.simulation.motor=f.equipment.bar?
+  step(f,{task,...policy},history,dt):hinge(f,needs,history,dt,policy)
+ if(joint&&f.equipment.bar&&b.unmet>physics.supportToleranceNm){
+  for(const hands of [true,false]){
+   if(![b.l,b.r].some(({deficits:d})=>(hands?Math.max(d.arm,d.wrist):d.leg)>physics.supportToleranceNm))continue
+   const saved=f.simulation.inverse
+   const next=distribute(f,hands,history,dt,{task,...policy})
+   if(!next)continue
+   f.simulation.inverse=next
+   const test=step(f,{task,...policy},history,dt)
+   if(test.unmet<b.unmet)b=f.simulation.motor=test
+   else f.simulation.inverse=saved
+  }
+ }
+ if(![...b.forces,b.unmet].every(Number.isFinite))throw Error('募集结果异常')
+}
+
+function advance(net,previous,task,policy,grip,joint){
+ const f=fork(net.f)
+ if(previous?.lost)f.issues.splice(net.baseIssueCount,0,
+  {code:'history-interrupted',entity:'state',frame:f.index,value:null,bound:null,unit:'',impact:'partial',source:'simulated'})
+ if(!f.error&&policy)recruitFrame(f,net.dt,previous?.state,task,policy,grip,joint)
+ const patches=!f.error&&f.equipment.bar?checkWrenches(f,previous?.patches):undefined
+ return {f:conclude(f),state:f.simulation.motor?.state,patches,lost:!!(previous?.lost||f.error)}
+}
+
+// L4. Read the selected solution only, never a discarded contact candidate.
+function project(f,deferred){
+ const motor=f.simulation.motor
+ if(!motor)return f
+ const b={...motor,series:deferred.get(motor)()}
+ if(motor.spine)b.spine={...motor.spine,...deferred.get(motor.spine)()}
+ if(b.spine&&b.unmet>physics.supportToleranceNm)b.diagnosis=explainCapacity(b,recruit,k=>k.includes('/')||k==='abdominalWall',physics.supportToleranceNm,sections)
+ return {...f,simulation:{...f.simulation,motor:b}}
+}
+
+function preview(f,level){
+ if(level===1){
+  f=fork(f)
+  f.simulation={}
+  if(f.issues.some(x=>x.impact==='invalid'))f.error='接触几何无效'
+  conclude(f)
+  f.outputs.net=f.outputs.contact='skipped'
+ }
+ f.outputs.tension=f.outputs.reaction=f.outputs.history='skipped'
+ return f
+}
+
+function* execute(motion,trial,options,cache,deferred){
+ const plan=solvePlan(options),{level,joint}=plan
+ if(![schema,"motionlab.trial/1"].includes(trial?.schema)||trial.motionId!==motion.id)throw Error('轨迹版本或动作不匹配')
+ const raw=trial.frames
+ if(!Array.isArray(raw)||raw.length<3||raw.length>1800)throw RangeError('需要 3–1800 帧')
+ range(trial.loadKg,0,600,'负重')
+ if(!trial.profile||typeof trial.profile!=='object'||Array.isArray(trial.profile))throw Error('缺少人体档案')
+ if(level>=2&&!connectInverse())throw Error('动态求解器未载入')
+ const ctx=compileTrial(motion,trial,{fit:level>=3})
+ const {task,run,spec,legacy,migrated}=ctx
+ const grip=trial.gripM*100
+ const policy={...ctx.policy,deferred}
+ const keys=[[motion.id,spec,legacy,migrated,trial.profile,trial.loadKg,trial.gripM,trial.toeRad,raw],
+  'base-contact',[ctx.policy,joint],'report']
+ yield* solveLevels(cache,plan,keys,raw.length,{
+  kinematics:()=>poses(motion,trial,ctx),
+  stencil:input=>input.map(({seconds,f})=>({seconds,f,
+   parts:f.equipment.bar?segments(f,{grip}):hingeParts(f,trial.loadKg)})),
+  inverse:(rows,i)=>netFrame(rows,i,task,grip),
+  fixed:(net,prev)=>advance(net,prev,task,null,grip,false),
+  recruit:(net,prev,coupled)=>advance(net,prev,task,policy,grip,coupled),
+  tissue:f=>project(f,deferred),
+  output(frame,i,trace){
+   if(level<=2)frame=preview(frame,level)
+   return {...frame,edge:i===0||i===raw.length-1,run,provenance:{...frame.provenance,solve:trace}}
+  }
+ })
+}
+
+// Old calls remain streaming and uncached. A session owns one bounded replay.
+export function createTrialSession({maxFrames=90}={}){
+ const cache=levelCache(maxFrames),deferred=new WeakMap()
+ return {analyze:(motion,trial,options)=>execute(motion,trial,options,cache,deferred),clear:cache.clear}
+}
+export function analyzeTrial(motion,trial,options){
+ return createTrialSession({maxFrames:0}).analyze(motion,trial,options)
 }

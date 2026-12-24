@@ -1,3 +1,4 @@
+import {loadAxes} from './load-axes.js'
 import {archivedCapacity} from '../../legacy/v71.js'
 import {cuffPaths,elbowGeometry,wristPaths,wristRotation} from './upper-paths.js'
 import {elasticLeg} from './leg/contractile.js'
@@ -34,12 +35,7 @@ export function limb(f,s,o,history,dt){
  return finish(...blocks.map((b,i)=>motor(b,history?.[['lower','arm','wrist'][i]],dt,o)))
 }
 export function prepareLimb(f,s,o){
- const side=s==='l'?1:-1,at=k=>f.joints[k+'_'+s].world
- const row=k=>f.simulation.inverse.rows[k+'_'+s],M=k=>row(k).momentNm
- const H=at('thigh'),K=at('shin'),A=at('foot')
- const thigh=unit(sub(K,H)),shank=unit(sub(A,K))
- const tilt=Math.atan2(thigh[2],-thigh[1]),toe=f.toe??0
- const ankle=[Math.cos(toe),0,-side*Math.sin(toe)]
+ const {side,at,row,M,thigh,shank,tilt,toe,target,S,E,W,hum,fore,out,elbowNm}=loadAxes(f,s,o.task?.supine)
  const kneeAngle=Math.acos(Math.min(1,Math.max(-1,dot(thigh,shank))))/rad
  const supine=o.task?.supine
  const q=f.personalQ?.[s]??(supine?[tilt/rad-90,-Math.asin(side*thigh[0])/rad,kneeAngle,Math.atan2(-shank[2],-shank[1])/rad]:
@@ -49,20 +45,14 @@ export function prepareLimb(f,s,o){
  const scaled=scale&&scaledLeg(leg,q,scale)
  const attachments=scaled?.points
  // Positive flexion at hip, negative extension at knee in the atlas.
- const target=[-M('thigh')[0],-side*(Math.cos(tilt)*M('thigh')[2]+Math.sin(tilt)*M('thigh')[1]),
-  -(row('shin').extensionNm??-dot(M('shin'),ankle)),-dot(M('foot'),ankle)]
  const restricted=groups.find(x=>x.id===o.region)?.indices??[]
  if(o.limit<100&&!restricted.length)throw Error('未识别的肌群限制')
  const caps=leg.capacity.map((c,i)=>c*(scaled?1:archivedCapacity)*o.power*(restricted.includes(i)&&(!o.limb||o.limb==='both'||o.limb===s)?(o.limit??100)/100:1))
  const region=leg.arms.map(a=>Math.abs(a[2])>.0001?'knee':Math.abs(a[3])>.0001?'ankle':'other')
  // Shoulder muscle group lines in a moving thoracic frame. Coordinates
  // are equivalent origins relative to the shoulder centre (metres).
- const S=at('upper_arm'),E=at('forearm'),W=at('hand')
- const hum=unit(sub(E,S)),fore=unit(sub(W,E)),out=[side,0,0]
  const up=unit(sub(f.joints.neck_01.world,f.joints.spine_01.world))
  const front=unit(cross([1,0,0],up))
- const hinge=cross(hum,fore)
- const elbow=norm(hinge)>.025?unit(hinge):mul(out,supine?1:-1)
  // Retain humeral twist, including when elbow flexion approaches zero.
  const local=key=>new Vector3(...bind[key+'_'+s].dof.flexion).applyQuaternion(new Quaternion(...f.joints['upper_arm_'+s].orientation)).toArray()
  const anterior=scale?unit(cross(local('forearm'),hum)):front
@@ -152,7 +142,7 @@ export function prepareLimb(f,s,o){
  if(o.unified&&o.weakSide===s)for(let i=0;i<strength.length;i++)strength[i]*=1-o.weakness
  const fit=scale&&upperStrength(f.personal,o)
  const armBlock={structural,pathLengths,ids:muscles.map(([id])=>tag(id)),axes:['shoulderX','shoulderY','shoulderZ','elbow'].map(tag),
-  arms,region:arms.map(a=>a[3]?'elbow':'shoulder'),target:[...M('upper_arm'),dot(M('forearm'),elbow)],caps:strength.map((v,i)=>v*(fit?fit.arm(muscles[i][0]):o.power))}
+  arms,region:arms.map(a=>a[3]?'elbow':'shoulder'),target:[...M('upper_arm'),elbowNm],caps:strength.map((v,i)=>v*(fit?fit.arm(muscles[i][0]):o.power))}
  const wristBlock={ids:Array.from({length:6},(_,i)=>tag('wrist'+i)),axes:['wristX','wristY'].map(tag),
   region:'hand',arms:[[.014,.011],[.015,-.014],[-.012,.013],[-.013,-.012],[.016,0],[-.012,0]],
   caps:mul([550,650,750,500,1050,450],o.power),target:[side*dot(M('hand'),cross(axis,fore)),dot(M('hand'),axis)]}
