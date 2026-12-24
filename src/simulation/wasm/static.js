@@ -46,5 +46,5 @@ export function staticSolver(){
   cache.set(key,result)
   return result
  }
- return {connect,solve,arm,dispose(){cache.clear();upper.clear()}}
+ return {connect,solve,arm,joint:problem=>ready?recruit(problem):null,dispose(){cache.clear();upper.clear()}}
 }

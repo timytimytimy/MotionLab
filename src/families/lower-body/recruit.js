@@ -1,3 +1,4 @@
+import highHip from './hip-high.json' with {type:'json'}
 import rectus from './rectus.json' with {type:'json'}
 import knee from './knee.json' with {type:'json'}
 import atlas from './physiology.json' with {type:'json'}
@@ -46,7 +47,12 @@ const blocks=atlas.blocks.map(block=>{
 
 // Interpolate anatomical properties, not tension results. The table stores
 // only the coordinates a path crosses, in itertools.product order.
-export function properties(q){
+const extension=blocks.map((block,i)=>{
+ if(i>1)return block
+ const last=block.data.length/15
+ return {...block,data:[...block.data.slice(-2*last,-last),...block.data.slice(-last),...highHip[i]]}
+})
+export function properties(q,extended=false){
  const limited=[]
  const axis=([lo,hi,step],i)=>{
   const v=Math.min(hi,Math.max(lo,q[i]))
@@ -60,10 +66,16 @@ export function properties(q){
   if(a===n-2){weights[3]=0;weights[0]+=.5*c;weights[1]-=1.5*c;weights[2]+=1.5*c}
   return {a,n,weights}
  }
- const normal=atlas.grids.map(axis)
+ const high=extended&&q[0]>120
+ const normal=atlas.grids.map((grid,i)=>axis(high&&i===0?[120,135,5]:grid,i))
+ if(high){
+  // One-sided Hermite at the native 120 degree boundary.
+  normal[0].a++
+  normal[0].n=6
+ }
  if(q[0]>110&&q[2]>139&&!limited.includes(atlas.axes[2]))limited.push(atlas.axes[2])
  const arms=[],capacity=[],passive=[]
- for(const block of blocks){
+ for(const block of high?extension:blocks){
   const dense=block.indices.length===1&&block.indices[0]===2
   const {indices,names,data}=dense?knee.blocks[0]:block
   const axes=dense?[null,null,axis(knee.grids[2],2)]:normal
@@ -88,7 +100,7 @@ export function properties(q){
 export function problem(chain,metrics,toe,side){
  if(metrics[side].demand){
   const {q,demand}=metrics[side]
-  return {...properties(q),q,demand}
+  return {...properties(q,true),q,demand,hipExtrapolated:q[0]>120}
  }
  const {hip:H,knee:K,ankle:A}=chain.points
  const s=lateral(side),tilt=Math.atan2(K[2]-H[2],H[1]-K[1])
@@ -108,10 +120,10 @@ export function solveLeg(input,options={},side='l'){
  // At 1x and above, size the common strength envelope to the load.
  // Uniform scaling leaves the minimum-norm force distribution unchanged.
  const result=recruitMuscles({arms,capacity:caps,passive,demand,match:canMatch(options),q:input.q,optimizer:options.optimizer})
- if(result.error)return {...result,limited}
+ if(result.error)return {...result,limited,hipExtrapolated:input.hipExtrapolated}
  const sums=groups.map(g=>g.indices.reduce((sum,i)=>sum+result.y[i],0))
  const gain=Math.max(1,...result.x)
- return {...result,passive,sums,limited,gain,x:result.x.map(v=>v/gain)}
+ return {...result,passive,sums,limited,hipExtrapolated:input.hipExtrapolated,gain,x:result.x.map(v=>v/gain)}
 }
 // A shared normalization for both legs and both poses. This changes only
 // activation fractions; all active forces, relative limitations and moments stay fixed.

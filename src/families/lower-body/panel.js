@@ -169,7 +169,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   const gain=matchStrength(now.l,now.r,refs.l,refs.r)
   const a=now[side],b=refs[side]
   if(pull){
-   discs(p,a.pull,b.pull,getMetric())
+   discs(p,a.pull,b.pull,getMetric(),a,b)
    const k=a.pull,tag=$('#trunkNote')
    tag.style.color=k.gripOk&&!a.upperError?'':'var(--warm)'
    tag.textContent=[

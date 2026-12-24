@@ -14,8 +14,11 @@ export function discPanel({$,pause,jump,motion},select){
  <div class="now"></div>
  <table style="width:100%;font-size:inherit;table-layout:fixed">
  <thead><tr><th>节段</th><th>压缩</th><th>剪切</th><th>被动张力</th><th>净力矩</th></tr></thead><tbody></tbody></table>
- <div class="note"></div>
- <small>力用 N，力矩用 N·m。下行是相对基准的差值，点数值看曲线。剪切向前为正。被动张力为相对中立位的等效增量。四个截面均为准静态估算，不能判断损伤风险。</small>`
+ <div class="note" style="color:var(--warm-light)"></div>
+ <details><summary>受力分解 · 四节段联合求解</summary>
+ <div class="terms" style="white-space:pre-line;padding:5px 0"></div>
+ <small>由同一组肌束共同平衡四个节段。重力含器械。压缩分量相加后扣除腹压支撑。模型按左右对称估算，剪切方向对募集准则敏感。</small></details>
+ <small>力用 N，力矩用 N·m。下行是相对基准的差值，点数值看曲线。剪切正值向前、负值向后，绝对值表示大小。被动张力为相对中立位的等效增量。四个截面均为准静态估算，不能判断损伤风险。</small>`
  $('#stackLab').after(box)
  box.querySelector('button').onclick=()=>{pause();jump(motion.start)}
  const sync=['lumbar','thoracic'].map(key=>{
@@ -49,10 +52,23 @@ export function discPanel({$,pause,jump,motion},select){
    diff.textContent=delta>0?'+'+delta:String(delta)
   }
  })
- return (p,a,b,current)=>{
+ return (p,a,b,current,leg,ref)=>{
   sync.forEach(fn=>fn(p))
   updates.forEach(fn=>fn(a,b,current))
   box.querySelector('.now').textContent='当前腰屈 '+a.lumbarDeg.toFixed(1)+'° · 胸屈 '+a.thoracicDeg.toFixed(1)+'° · 锁定归零'
-  box.querySelector('.note').textContent=[a.limitedArm?'肩部力臂取采样边界':'',a.limitedBack?'背部力臂取采样边界':''].filter(Boolean).join(' · ')
+  const r=a.discs[discMetrics.includes(current)?Math.floor(discMetrics.indexOf(current)/4):1]
+  const round=Math.round
+  const direction=r.shear<0?'向后':'向前'
+  box.querySelector('.terms').textContent=[
+   r.name+' · 局部轴前倾 '+(r.angle*180/Math.PI).toFixed(1)+'°',
+   '剪切 '+direction+' '+round(Math.abs(r.shear))+' N · 重力 '+round(r.gravityShear)+' / 肌肉 '+round(r.muscleShear),
+   '压缩 '+round(r.compression)+' N · 重力 '+round(r.gravityCompression)+' / 肌肉 '+round(r.muscleCompression),
+   '被动 '+round(r.tension)+' N · 腹压支撑 '+round(r.lift)+' N',
+   '力矩 N·m · 主动 '+round(r.active)+' / 被动 '+round(r.passive)+' / 腹压 '+round(r.pressure),
+   '躯干峰值需求 '+(100*a.drive/a.backCap).toFixed(0)+'% · '+a.engine
+  ].join('\n')
+  box.querySelector('.note').textContent=[a.exceeded?'固定力量无解，表中为完成动作所需载荷':a.drive>a.backCap?'躯干需求超过设定力量，已按需适配':'',
+   leg.hipExtrapolated?'屈髋超过 120°，下肢肌力为外推估算':ref.hipExtrapolated?'基准屈髋超过 120°，下肢肌力为外推估算':'',
+   b.exceeded?'基准超限':'',a.limitedArm?'肩部力臂取采样边界':'',a.limitedBack?'背部力臂取采样边界':''].filter(Boolean).join(' · ')
  }
 }

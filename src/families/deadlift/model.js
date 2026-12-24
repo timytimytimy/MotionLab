@@ -1,7 +1,5 @@
-import {discLoads} from '../../simulation/flexion.js'
-import {pressureTarget} from '../../simulation/spine.js'
 import {stanceReport} from '../../simulation/reactions.js'
-import {attachUpper} from './upper.js'
+import {attachUpper,torso} from './upper.js'
 import {recruitLegs,atGeometry} from '../../families/lower-body/recruit.js'
 import {Quaternion} from 'three'
 import {bodyProfile} from '../../human/body.js'
@@ -39,16 +37,16 @@ export function createPullModel(id,source){
  // The two legs, upper body and comparison curves share a prescribed pose.
  // Keep this cache private so callers editing geometry cannot change later solves.
  const recent=new Map()
- function project(p,t){
-  const key=JSON.stringify([p,t])
+ function project(p,t,curve=0){
+  const key=JSON.stringify([p,t,curve])
   if(!recent.has(key)){
    if(recent.size>=32)recent.delete(recent.keys().next().value)
-   recent.set(key,geometry(p,t,dimensions))
+   recent.set(key,geometry(p,t,dimensions,curve))
   }
   return recent.get(key)
  }
  function pose(p,t,opts){
-  const g=project(p,t)
+  const g=project(p,t,opts?.curve)
   const stack=poseLowerBody(rig,center,g,true,opts)
   const shoulders={}
   for(const side of sides){
@@ -75,15 +73,15 @@ export function createPullModel(id,source){
  const attach=(leg,g,p,s,opts={})=>attachUpper(leg,g,p,dimensions,s,opts,local)
  const simulation=createSimulation({duration,pose,support:stanceReport,loads:frame=>frame.support,recruit:(frame,p,opts)=>{
   const results=recruitLegs(frame,p,{...opts,optimizer:local.solve})
-  const g=project(p,frame.t)
+  const g=project(p,frame.t,opts?.curve)
   for(const s of sides)results[s]=attach(results[s],g,p,s,opts)
   frame.discs=results.l.pull?.discs
   return results
  }})
  function muscleAt(p,t,side,options){
-  const g=project(p,t)
+  const g=project(p,t,options?.curve)
   if(options?.onlyUpper)return attach({},g,p,side,options)
   return attach(atGeometry(g,measures(g),side,{...options,optimizer:local.solve}),g,p,side,options)
  }
- return {...simulation,local,dimensions,muscleAt,discsAt:(p,t,o)=>discLoads(project(p,t),pressureTarget(o?.pressure??12)),measure:(p,t)=>measures(project(p,t)),geometry:(p,t)=>geometry(p,t,dimensions)}
+ return {...simulation,local,dimensions,muscleAt,discsAt:(p,t,o={})=>torso(project(p,t,o.curve),o,local).discs,measure:(p,t)=>measures(project(p,t)),geometry:(p,t)=>geometry(p,t,dimensions)}
 }

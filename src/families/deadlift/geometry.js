@@ -1,3 +1,5 @@
+import {vertebralPose} from '../../simulation/vertebral.js'
+import {stackAngles} from '../../simulation/stack.js'
 import {bendShape} from '../../simulation/flexion.js'
 import {bend} from '../../kinematics/two-link.js'
 import {barSize} from '../../biomechanics/barbell.js'
@@ -8,7 +10,7 @@ export const duration=4
 const X=V(1,0,0)
 const interpolate=(a,b,t)=>a+(b-a)*t
 const remaining=(a,x,z=0)=>Math.sqrt(a*a-x*x-z*z)
-export function geometry(p,t,d){
+export function geometry(p,t,d,curve=0){
  const {thigh,shin,halfHip,shoulder,palm,arm}=d
  const half=p.stance/200,toe=p.toe*rad
  const phase=Math.min(t,1-t)
@@ -37,6 +39,9 @@ export function geometry(p,t,d){
  const angle=Math.atan2(pivot.z,pivot.y)-Math.atan2(back.z,back.y)
  const drive=f*f
  const pitch=interpolate(angle,2*rad,.44*f+.56*drive)
+ const q=stackAngles(d.links,.12+.72*(1-f)+(flex?0:curve))
+ const pelvis=pitch+q[0]
+ const spine=vertebralPose(pelvis,(flex?.lumbar??0)*rad-q[0],(flex?.thoracic??0)*rad)
  const x=p.shift/100*(1-f)
  const rotated=back.clone().applyAxisAngle(X,pitch)
  function at(z,target){
@@ -66,7 +71,7 @@ export function geometry(p,t,d){
     bar.z=Math.max(bar.z,clearance)
    }
   }
-  return {...balance(hip,bar,pitch,toe,joints,phase,flex),flex,hip,bar,pitch,toe,f}
+  return {...balance(hip,bar,pitch,toe,joints,phase,flex,spine),spine,flex,hip,bar,pitch,toe,f}
  }
  // Preserve the original path for saved poses and A/B comparison.
  if(!steady)return at(hz*(1-drive*drive)-.05*Math.sin(Math.PI*f)**2,interpolate(z0,.112,f))
@@ -74,7 +79,7 @@ export function geometry(p,t,d){
  // Hold the loaded system COM at its own lift-off projection. The arm
  // triangle determines bar height. Return the shaft toward the legs late
  // in the pull, aiming 42 mm anterior to the system COM at lockout.
- const aim=geometry(p,liftoff,d).legs.l.cop.z
+ const aim=geometry(p,liftoff,d,curve).legs.l.cop.z
  const target=interpolate(z0,aim+.042,f**5)
  let z=hz*(1-drive),prev,best,err=Infinity
  for(let i=0;i<12;i++){

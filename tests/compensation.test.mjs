@@ -64,7 +64,9 @@ test('P4 · lift-off respects grip, back limits and no silent strength gain',asy
  for(const m of [pull,sumo]){
   const model=m.createModel(),p=m.makePreset(m.initial)
   model.local.connect(()=>{},bytes)
-  const r=await liftPlan(m,model,p,m.readExtra({}),'quad')
+  const original=await liftPlan(m,model,p,m.readExtra({}),'quad')
+  assert.equal(original.rejected['背伸能力超限'],original.total)
+  const r=await liftPlan(m,model,p,{...m.readExtra({}),power:2},'quad')
   assert.ok(r.candidates.length)
   for(const c of r.candidates){
    const f=model.solve(c.pose,m.start,c.settings)

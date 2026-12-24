@@ -18,6 +18,7 @@ export function report(r,support){
   if(row.pull?.gripOk===false){blocked=true;reasons.push('单手握力超限')}
   if(row.pull?.air.limited){blocked=true;reasons.push('腹压目标超限')}
   if(row.gain>1||row.pull?.adapted){estimated=true;reasons.push('力量已适配')}
+  if(row.hipExtrapolated){estimated=true;reasons.push('屈髋超出标称范围')}
   if(row.limited?.length){estimated=true;reasons.push('关节边界近似')}
   if(row.upperError||row.error)reasons.push(row.upperError||row.error)
   if(row.upperForces?.some(v=>!Number.isFinite(v)))reasons.push(row.upperSource||'上身数据不完整')

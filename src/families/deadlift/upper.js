@@ -1,9 +1,8 @@
 import {canMatch,recruitMuscles} from '../../simulation/recruitment.js'
-import {discLoads} from '../../simulation/flexion.js'
+import {solveSections} from '../../simulation/vertebral.js'
 import atlas from './pull-atlas.json' with {type:'json'}
 import high from './shoulder-high.json' with {type:'json'}
 import spec from '../../simulation/trunk-groups.json' with {type:'json'}
-import {pressureTarget,spineBalance} from '../../simulation/spine.js'
 import {bundles,groups,readExtra as readLegs} from '../lower-body/recruit.js'
 import {bend} from '../../kinematics/two-link.js'
 import {position as V,rad} from '../lower-body/support.js'
@@ -35,18 +34,12 @@ export function handLoads(g,p){
  const {positive,negative}=twoSupports({spanM:p.grip/100,centerM:0,weightN:g.contact.carried*9.81})
  return {l:-positive[1],r:-negative[1]}
 }
-function torso(g,pressure){
- // Solve the three surface drives for a prescribed pressure with zero excursion.
- const air=pressureTarget(pressure),wall=air.wall
- const discs=discLoads(g,air)
- const coord=.45*g.pitch/rad+(g.flex?.lumbar??0)
- const row=lerp(atlas.spine,Math.max(0,Math.min(10,coord/5)))
- const cap=row.filter((_,i)=>!(i%2)),lever=row.filter((_,i)=>i%2)
- const lumbar=discs[0].moment,thoracic=discs[3].moment
- const solution=spineBalance({offset:-discs[0].active/2,
-  coefficients:cap.map((c,i)=>c*lever[i]),capacity:cap,limit:Infinity,
-  drives:cap.map((_,i)=>i>=2&&i<=4 ? .05+.2*wall : null)})
- return {discs,lumbarDeg:g.flex?.lumbar??0,thoracicDeg:g.flex?.thoracic??0,limitedBack:coord>50||coord<0,forces:solution.active??Array(6).fill(null),drive:solution.drive,lumbar,thoracic,air,residual:solution.residual}
+export function torso(g,options,solver){
+ const pressure=options.pressure??12
+ const bound=canMatch(options)?Infinity:(options.power??1)*(options.backLimit??100)/100
+ return solver.arm(['spine',g.pitch,g.spine.pelvis,g.flex?.lumbar,g.flex?.thoracic,
+  g.bar.z-g.hip.z,g.contact.body[2][1].z-g.hip.z,g.contact.carried,pressure,bound],
+  ()=>solveSections(g,pressure,solver,bound))
 }
 const dot=(a,v)=>a[0]*v.x+a[1]*v.y+a[2]*v.z
 function hanging(g,p,d,hand,solve,power,match){
@@ -86,18 +79,18 @@ function hanging(g,p,d,hand,solve,power,match){
 }
 export function attachUpper(leg,g,p,d,side,options,solver){
  if(options.skipUpper)return leg
- const {pressure=12,gripLimit=550,power=1}=options
+ const {gripLimit=550,power=1}=options
  const match=canMatch(options),backCap=power*(options.backLimit??100)/100
- const hand=handLoads(g,p)[side],core=torso(g,pressure)
+ const hand=handLoads(g,p)[side],core=torso(g,options,solver)
  const arm=solver.arm([g.pitch,g.flex?.lumbar,g.flex?.thoracic,g.bar.z-g.hip.z,g.bar.y-g.hip.y,p.grip,hand,power,match],
   ()=>hanging(g,p,d,hand,solver.solve,power,match))
  const {r,wr}=arm,raw=r.y
- const coreOk=core.drive>=0&&(match||core.drive<=backCap)
+ const coreOk=!core.exceeded
  const trunk=coreOk?core.forces:Array(6).fill(null)
  const values=[...trunk.slice(0,5),...armGroups.map(indices=>raw?indices.reduce((v,i)=>v+raw[i],0):null),
   trunk[5],core.air.active[0]/2,...(raw?.slice(33)??[null,null,null]),...(wr.y??Array(4).fill(null))]
  const gripMargin=gripLimit-hand
- return {...leg,over:!match&&core.drive>backCap,upperForces:values,sums:[...(leg.sums??Array(groups.length).fill(null)),...values],
+ return {...leg,over:!coreOk,upperForces:values,sums:[...(leg.sums??Array(groups.length).fill(null)),...values],
   hasArm:!!raw,upperError:!coreOk?'躯干超限':r.error?'肩肘无解':wr.error?'腕部无解':null,
   pull:{...core,backCap,...arm,hand,gripMargin,gripOk:gripMargin>=0,adapted:match&&(core.drive>backCap||Math.max(...(r.x??[]),...(wr.x??[]))>1)}}
 }

@@ -62,6 +62,7 @@ export function stackPanel(ctx,view){
   if(!show)return
   select.disabled=!!frame.bending
   if(frame.bending)select.value=0
+  if(frame.discs)get('small').textContent='头、胸、骨盆相对竖直方向，前倾为正。屈曲滑块优先于形态预设。白线连接控制点，位移为示意，退出透视恢复预紧和形态预设。'
   if(trial&&timer)stop()
   slider.disabled=run.disabled=!!trial
   get('output').textContent=trial?'随代偿':slider.value+'%'

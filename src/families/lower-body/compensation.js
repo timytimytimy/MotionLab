@@ -8,7 +8,7 @@ export function evaluateLift(model,p,t,options){
  const back=(r.l.backDrive??r.l.pull?.drive)/(r.l.backCap??r.l.pull?.backCap)
  const values=[frame.metrics.pitch,frame.equipment.bar.position[2]*100,
   support.contacts[0].point[2]*100,pressure,100*back,r.l.upperForces?.[0],r.l.sums?.[1],r.l.sums?.[0]]
- const approximate=rows.some(a=>a.limited?.length)
+ const approximate=rows.some(a=>a.hipExtrapolated||a.limited?.length)
  let reason
  if(!support.residual.balanced||!support.barResidual?.balanced)reason='支撑或杠铃未平衡'
  if(report.coverage!=='complete'||!values.every(Number.isFinite))reason='缺少有效肌力解'

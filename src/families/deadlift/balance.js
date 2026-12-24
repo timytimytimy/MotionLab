@@ -3,18 +3,20 @@ import {resolveLoads} from '../../simulation/kernel.js'
 import {bodyProfile} from '../../simulation/body.js'
 import {standing} from '../../simulation/balance.js'
 export const bodyKg=bodyProfile.kg,liftoff=.04
-export function balance(hip,bar,pitch,toe,joints,phase,flex){
+export function balance(hip,bar,pitch,toe,joints,phase,flex,spine){
  const transfer=.5-.5*Math.cos(Math.PI*Math.min(1,phase/liftoff))
- const result=standing({hip,bar,pitch,toe,joints,massKg,transfer,shearPrior:true,flex})
+ const result=standing({hip,bar,pitch,toe,joints,massKg,transfer,shearPrior:true,flex,spine})
  for(const side of sides){
   const s=lateral(side),{K,H,A}=joints[side]
   const u=K.clone().sub(H),v=A.clone().sub(K)
   const tilt=Math.atan2(u.z,-u.y)
+  // Express the hip-to-knee vector in the actual pelvic coordinate system.
+  const c=Math.cos(spine.pelvis),sn=Math.sin(spine.pelvis)
+  const hipAngle=Math.atan2(c*u.z-sn*u.y,-(c*u.y+sn*u.z))/rad
   const kneeAxis=u.clone().cross(v).normalize()
   const ankleAxis=A.clone().set(Math.cos(toe),0,-s*Math.sin(toe))
   Object.assign(result.legs[side],{kneeAxis,ankleAxis,tilt,
-   // Reduced pelvis/trunk partition, not a measured pelvic angle.
-   hipAngle:(.55*pitch+tilt)/rad,spread:Math.atan2(s*u.x,Math.hypot(u.y,u.z))/rad,
+   hipAngle,spread:Math.atan2(s*u.x,Math.hypot(u.y,u.z))/rad,
    kneeAngle:u.angleTo(v)/rad,shinAngle:Math.atan2(-v.z,-v.y)/rad,
    ankleAngle:Math.atan2(-s*Math.sin(toe)*v.x-Math.cos(toe)*v.z,-v.y)/rad})
  }

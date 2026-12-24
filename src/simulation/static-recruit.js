@@ -19,7 +19,7 @@ function direction(H,g){
  }
  return d
 }
-export function recruitStatic(arms,capacity,passive,demand,matchLoad=false){
+export function recruitStatic(arms,capacity,passive,demand,matchLoad=false,_pose,upper){
  const bound=matchLoad?Infinity:1
  const n=demand.length,scale=100
  const b=demand.map((v,j)=>(v-arms.reduce((sum,r,i)=>sum+r[j]*passive[i],0))/scale)
@@ -28,20 +28,22 @@ export function recruitStatic(arms,capacity,passive,demand,matchLoad=false){
  let y=b.map(()=>0)
  const dual=z=>{
   let value=-dot(b,z)
-  for(const a of A){
+  for(const [i,a] of A.entries()){
+   const limit=upper?.[i]??bound
    const u=dot(a,z)
-   if(u>0)value+=u>=bound?u-.5:.5*u*u
+   if(u>0)value+=u>=limit?limit*(u-.5*limit):.5*u*u
   }
   return value
  }
  for(let iter=0;iter<45;iter++){
   const g=b.slice(),H=b.map(()=>new Float64Array(n)),x=[]
-  for(const a of A){
-   const u=dot(a,y),v=Math.min(bound,Math.max(0,u))
+  for(const [i,a] of A.entries()){
+   const limit=upper?.[i]??bound
+   const u=dot(a,y),v=Math.min(limit,Math.max(0,u))
    x.push(v)
    for(let j=0;j<n;j++){
     g[j]-=v*a[j]
-    if(u>=0&&u<bound)for(let k=0;k<n;k++)H[j][k]+=a[j]*a[k]
+    if(u>=0&&u<limit)for(let k=0;k<n;k++)H[j][k]+=a[j]*a[k]
    }
   }
   const residualNm=Math.max(...g.map(Math.abs))*scale
@@ -55,7 +57,7 @@ export function recruitStatic(arms,capacity,passive,demand,matchLoad=false){
    if(alpha<1e-14)return {error:'convergence'}
   }
   // For any feasible x, b·y cannot exceed the support of the unit box.
-  if(!matchLoad&&dot(b,y)>A.reduce((v,a)=>v+Math.max(0,dot(a,y)),0)+1e-7)return {error:'capacity'}
+  if(!matchLoad&&dot(b,y)>A.reduce((v,a,i)=>v+(upper?.[i]??1)*Math.max(0,dot(a,y)),0)+1e-7)return {error:'capacity'}
  }
  return {error:'convergence'}
 }

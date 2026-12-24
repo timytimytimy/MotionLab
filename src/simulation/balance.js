@@ -5,10 +5,10 @@ const sides=['l','r'],lateral=s=>s==='l'?1:-1,V=(...a)=>new Vector3(...a)
 // Stance with parallel ground normals, common sagittal COP. Optional
 // handover from a floor-supported load. Opposing lateral shear is a prior.
 export function standing({hip,bar,pitch,toe,joints,massKg,transfer=1,friction=.5,
- shearPrior=false,bodyScale=1,hand=bar,profile,flex}){
+ shearPrior=false,bodyScale=1,hand=bar,profile,flex,spine}){
  if(![massKg,transfer,friction,bodyScale].every(Number.isFinite)||massKg<0||bodyScale<0||
    transfer<0||transfer>1||friction<0)throw RangeError('支撑参数无效')
- const {legs,body}=upright({hip,pitch,toe,joints,hand,flex},profile)
+ const {legs,body}=upright({hip,pitch,toe,joints,hand,flex,spine},profile)
  if(bodyScale!==1)for(const part of body)part[0]*=bodyScale
  const bodyKg=body.reduce((n,[m])=>n+m,0),loads={}
  const first=body.reduce((sum,[kg,p])=>sum.addScaledVector(p,kg),V())
