@@ -68,7 +68,8 @@ for(const motion of [squat,pull,sumo]){
   const x=a.simulation.recruitment,y=b.simulation.recruitment
   assert.deepEqual(y.r.sums,x.r.sums)
   assert.ok(y.l.sums[0]<x.l.sums[0])
-  assert.ok(a.simulation.recruitment.l.limited.includes('hip_flexion'))
+  if(motion===squat)assert.ok(a.simulation.recruitment.l.limited.includes('hip_flexion'))
+  else assert.deepEqual(a.simulation.recruitment.l.limited,[])
   assert.equal(model.solve(p,t,{muscles:false}).simulation.recruitment.status,'skipped')
   assert.deepEqual(decode(motion,encode(motion,p,t,{recruitment:opts})).extra,opts)
   assert.throws(()=>encode(motion,p,t,{recruitment:{...opts,power:8}}))

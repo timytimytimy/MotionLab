@@ -6,8 +6,10 @@ import {captureFrame} from '../../core/frame.js'
 import {createSimulation} from '../../simulation/kernel.js'
 import {barSize} from '../../biomechanics/barbell.js'
 import {bend} from '../../kinematics/two-link.js'
-import {sides,lateral,position as V,measures,massKg} from '../lower-body/support.js'
+import {sides,lateral,position as V,massKg} from '../lower-body/support.js'
 import {poseLowerBody,poseArm} from '../lower-body/rig.js'
+import {pullMeasures as measures} from './balance.js'
+import {pullSolver} from './solver.js'
 import {geometry,duration} from './geometry.js'
 
 export function createPullModel(id,source){
@@ -24,6 +26,7 @@ export function createPullModel(id,source){
    shoulder:bones.upper_arm_l.getWorldPosition(V()).sub(center),
    palm:V(...body.palms.l).applyQuaternion(palms.l)}
  for(const [name,rot] of Object.entries(body.fingers))bones[name].quaternion.fromArray(rot).normalize()
+ const local=pullSolver()
  const project=(p,t)=>geometry(p,t,dimensions)
  function pose(p,t){
   const g=project(p,t)
@@ -41,16 +44,17 @@ export function createPullModel(id,source){
   const frame=captureFrame(rig,id,t)
   frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg}
   frame.support=g.loads
+  frame.contact=g.contact
   frame.shoulders=shoulders
   frame.metrics=measures(g)
   frame.stance=p.stance
   frame.toe=g.toe
   return frame
  }
- const simulation=createSimulation({duration,pose,loads:frame=>frame.support,recruit:recruitLegs})
+ const simulation=createSimulation({duration,pose,loads:frame=>frame.support,recruit:(frame,p,opts)=>recruitLegs(frame,p,{...opts,optimizer:local.solve})})
  function muscleAt(p,t,side,options){
   const g=project(p,t)
-  return atGeometry(g,measures(g),side,options)
+  return atGeometry(g,measures(g),side,{...options,optimizer:local.solve})
  }
- return {...simulation,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
+ return {...simulation,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
 }

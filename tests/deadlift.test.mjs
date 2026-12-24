@@ -23,7 +23,14 @@ for(const motion of [conventional,sumo]){
     const t=i/100,f=model.solve(p,t),bar=V(f.equipment.bar.position)
     assert.equal(f.motionId,motion.id)
     near(f.metrics.height,model.measure(p,1-t).height)
-    let sum=0,moment=0
+    const {body,plateN,shear}=f.contact
+    let sum=plateN-981,moment=bar.clone().cross(V([0,plateN-981,0]))
+    for(const [kg,com] of body){
+     sum-=kg*9.81
+     moment.add(com.clone().cross(V([0,-kg*9.81,0])))
+    }
+    assert.ok(plateN>=-1e-8&&plateN<=981)
+    if(bar.y>.225001)near(plateN,0)
     for(const s of ['l','r']){
      const j=id=>V(f.joints[id+'_'+s].world)
      const palm=V(profile.palms[s]).applyQuaternion(worldQ(f,'hand_'+s)).add(j('hand'))
@@ -34,11 +41,15 @@ for(const motion of [conventional,sumo]){
      near(j('thigh').distanceTo(j('shin')),profile.dimensions.thigh)
      const {point,forceN}=f.support[s].contacts[0]
      assert.ok(forceN[1]>0)
-     sum+=forceN[1];moment+=(point[0]-bar.x)*forceN[1]
+     sum+=forceN[1];moment.add(V(point).cross(V(forceN)))
+     assert.ok(shear<=.5*forceN[1]+1e-8)
+     near(forceN[0],s==='l'?-shear:shear)
+     assert.ok(f.contact.along>=-.06500001&&f.contact.along<=.185&&f.contact.medial<=.045)
      for(const [joint,bone] of [['hip','thigh'],['knee','shin'],['ankle','foot']])
-      near(f.metrics[s][joint],Math.abs(j(bone).z-bar.z)*forceN[1])
+      near(f.metrics[s][joint],Math.abs(f.support[s].contacts.filter(c=>c.path.includes(joint))
+       .reduce((v,c)=>v+V(c.point).sub(j(bone)).cross(V(c.forceN)).x,0)))
     }
-    near(sum,981);near(moment,0)
+    near(sum,0);near(moment.length(),0)
    }
   }
  })
@@ -79,4 +90,30 @@ test('C10 • distinct stance, grip, starting pitch and excursion',()=>{
  const a=shape(conventional),b=shape(sumo)
  assert.ok(a.grip>a.stance&&b.grip<b.stance)
  assert.ok(a.pitch>b.pitch&&a.top>b.top)
+})
+
+test('P0 • plate transfer, full support and signed moments during early lift',()=>{
+ const demand=[]
+ for(const motion of [conventional,sumo]){
+  const m=motion.createModel()
+  for(const key of motion.menu[0].ids){
+   const p=motion.makePreset(key)
+   const start=m.solve(p,motion.start)
+   assert.ok(m.solve(p,0).contact.plateN>0)
+   near(start.contact.plateN,0)
+   near(start.metrics.height,22.5)
+   for(const side of ['l','r']){
+    const leg=start.simulation.recruitment[side],v=start.metrics[side]
+    assert.ok(v.kneeExtension>0&&leg.sums[1]>0)
+    near(v.hipAngle,v.q[0]);near(v.spread,-v.q[1])
+    assert.equal(leg.limited.length,0)
+    assert.ok(m.solve(p,.5).metrics[side].kneeExtension<0)
+   }
+  }
+  demand.push([.04,.08,.12,.15].map(t=>m.measure(motion.makePreset('standard'),t).l))
+ }
+ for(let i=0;i<4;i++){
+  const [c,s]=demand.map(row=>row[i])
+  assert.ok(c.hip>s.hip&&s.kneeExtension>c.kneeExtension&&c.kneeExtension>0)
+ }
 })

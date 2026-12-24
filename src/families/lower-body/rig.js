@@ -34,7 +34,7 @@ export function poseLowerBody({bones,body,root},center,g){
   for(const side of sides){
    const {H,K,A}=g.legs[side],s=lateral(side),get=id=>bones[id+'_'+side]
    const thigh=get('thigh'),shin=get('shin'),foot=get('foot')
-   const axis=V(Math.cos(g.toe),0,-s*Math.sin(g.toe))
+   const axis=g.legs[side].kneeAxis??V(Math.cos(g.toe),0,-s*Math.sin(g.toe))
    setWorld(thigh,orient(shin.position,X,K.clone().sub(H),axis))
    setWorld(shin,orient(foot.position,X,A.clone().sub(K),axis))
    const toes=get('toes').position

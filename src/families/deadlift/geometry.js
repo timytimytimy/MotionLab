@@ -1,7 +1,8 @@
 import {bend} from '../../kinematics/two-link.js'
 import {barSize} from '../../biomechanics/barbell.js'
-import {position as V,rad,sides,lateral,supports} from '../lower-body/support.js'
+import {position as V,rad,sides,lateral} from '../lower-body/support.js'
 
+import {balance,liftoff} from './balance.js'
 export const duration=4
 const X=V(1,0,0)
 const interpolate=(a,b,t)=>a+(b-a)*t
@@ -9,12 +10,14 @@ const remaining=(a,x,z=0)=>Math.sqrt(a*a-x*x-z*z)
 export function geometry(p,t,d){
  const {thigh,shin,halfHip,shoulder,palm,arm}=d
  const half=p.stance/200,toe=p.toe*rad
- const f=.5-.5*Math.cos(Math.PI*Math.min(1,t/.46,(1-t)/.46))
+ const phase=Math.min(t,1-t)
+ const f=.5-.5*Math.cos(Math.PI*Math.min(1,Math.max(0,(phase-liftoff)/(.46-liftoff))))
  const ankle=.066, floor=barSize.plate/2
  // Starting knee, then the posterior solution for the hip. More abduction
  // shortens the sagittal projection of the femur at wide stances.
  const hipY=p.hip/100
- const kx=half+.059*Math.sin(toe)
+ // Choose a reachable knee pole before IK, leaving 4 degrees for lateral shifts.
+ const kx=Math.min(half+.059*Math.sin(toe),halfHip+thigh*Math.sin(46*rad))
  const kz=.087*Math.cos(toe)
  const ky=ankle+remaining(shin,kx-half,kz)
  const hz=kz-remaining(thigh,kx-halfHip,ky-hipY)
@@ -29,7 +32,8 @@ export function geometry(p,t,d){
  const pivot=bend(start,wrist,back.length(),reach,V(0,1.6,1)).sub(start)
  const angle=Math.atan2(pivot.z,pivot.y)-Math.atan2(back.z,back.y)
  const drive=f*f
- const hip=V(p.shift/100*(1-f),interpolate(hipY,lock,f),hz*(1-drive))
+ // Delay hip advance for knee clearance. This is a prescribed path.
+ const hip=V(p.shift/100*(1-f),interpolate(hipY,lock,f),hz*(1-drive*drive)-.05*Math.sin(Math.PI*f)**2)
  const pitch=interpolate(angle,2*rad,.44*f+.56*drive)
  const shoulders=back.applyAxisAngle(X,pitch).add(hip)
  const target=interpolate(z0,.112,f)
@@ -55,5 +59,5 @@ export function geometry(p,t,d){
    bar.z=Math.max(bar.z,clearance)
   }
  }
- return {...supports(half,toe,pitch,bar,joints),hip,bar,pitch,toe,f}
+ return {...balance(hip,bar,pitch,toe,joints,phase),hip,bar,pitch,toe,f}
 }

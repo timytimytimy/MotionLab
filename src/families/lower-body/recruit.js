@@ -57,6 +57,10 @@ export function properties(q){
  return {arms,capacity,passive,limited}
 }
 export function problem(chain,metrics,toe,side){
+ if(metrics[side].demand){
+  const {q,demand}=metrics[side]
+  return {...properties(q),q,demand}
+ }
  const {hip:H,knee:K,ankle:A}=chain.points
  const s=lateral(side),tilt=Math.atan2(K[2]-H[2],H[1]-K[1])
  const spread=Math.atan2(s*(K[0]-H[0]),Math.hypot(H[1]-K[1],K[2]-H[2]))
@@ -74,7 +78,7 @@ export function solveLeg(input,options={},side='l'){
  const caps=capacity.map((v,i)=>v*2.5*power*(affected.includes(i)?limit/100:1))
  // At 1x and above, size the common strength envelope to the load.
  // Uniform scaling leaves the minimum-norm force distribution unchanged.
- const result=recruitStatic(arms,caps,passive,demand,power>=1)
+ const result=(options.optimizer??recruitStatic)(arms,caps,passive,demand,power>=1,input.q)
  if(result.error)return {...result,limited}
  const sums=groups.map(g=>g.indices.reduce((sum,i)=>sum+result.y[i],0))
  const gain=Math.max(1,...result.x)

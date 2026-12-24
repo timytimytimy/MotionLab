@@ -4,6 +4,7 @@ import {lowerBodyDisplay} from '../lower-body/display.js'
 import {createPullModel} from './model.js'
 import {duration} from './geometry.js'
 
+import {liftoff} from './balance.js'
 export function definePull({id,name,icon,order,normal,ranges,presets}){
  const field=(group,key,label,unit,hint)=>{
   const [min,max]=ranges[key]
@@ -27,15 +28,24 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
   }
   return clean
  }
- const display=lowerBodyDisplay('杠心从 22.5 cm 起拉。仅模拟离地后的静载，未计地面对杠铃片的支撑。',{
+ const display=lowerBodyDisplay('前 0.16 秒逐步拉紧，杠片离地后由双脚支撑人体与杠铃。伸膝为正，屈膝为负。',{
    hip:{name:'髋部',keys:['hip','shift']},ankle:{name:'脚位',keys:['stance','toe']},
    bar:{name:'杠铃',single:true,hidden:v=>!v.bar,keys:['distance','grip']}
  })
  display.metrics=[...display.metrics].sort((a,b)=>Number(b.id==='hip')-Number(a.id==='hip'))
+ display.pull=true
+ for(const [id,label,unit] of [['kneeExtension','伸膝净需求',' N·m'],['hipAdduction','髋内收净需求',' N·m'],
+  ['hipAxial','髋轴向外力矩',' N·m'],['kneeFrontal','膝额面外力矩',' N·m'],
+  ['kneeAxial','膝轴向外力矩',' N·m'],['ankleRoll','踝侧倾外力矩',' N·m'],
+  ['spread','髋外展角','°'],['ankleAngle','踝背屈角','°']]){
+  display.metrics.push({id,label,unit,read:(frame,side)=>frame.metrics[side][id],
+   curve:(p,t,model,side)=>model.measure(p,t)[side][id]})
+ }
+ display.inspector.regions=display.inspector.regions.map((r,i)=>({...r,expanded:i<2,preview:0}))
  return defineMotion({
-  apiVersion:1,readExtra,id,name,version:'motionlab.'+id+'/1',duration,start:0,
+  apiVersion:1,readExtra,id,name,version:'motionlab.'+id+'/1',duration,start:liftoff,
   navigation:{icon,order},display,fields,
-  phases:[{name:'起拉',end:.22,target:0},{name:'伸髋',end:.46,target:.31},
+  phases:[{name:'预紧',end:liftoff,target:0},{name:'起拉',end:.22,target:liftoff,keyframe:true},{name:'伸髋',end:.46,target:.31},
    {name:'锁定',end:.54,target:.5,keyframe:true},{name:'下放',end:1,target:.77}],
   initial:'standard',menu:[{ids:Object.keys(choices)}],presets:choices,
   makePreset(key,custom){
