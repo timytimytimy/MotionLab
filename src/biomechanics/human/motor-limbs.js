@@ -1,3 +1,4 @@
+import {scaledLeg} from './leg/scaled.js'
 import {span} from '../../../packages/engine/paths.js'
 import {series} from '../../../packages/engine/system.js'
 import {anatomy} from './body-spec.js'
@@ -31,9 +32,12 @@ export function prepareLimb(f,s,o){
  const ankle=[Math.cos(toe),0,-side*Math.sin(toe)]
  const kneeAngle=Math.acos(Math.min(1,Math.max(-1,dot(thigh,shank))))/rad
  const supine=o.task?.supine
- const q=supine?[tilt/rad-90,-Math.asin(side*thigh[0])/rad,kneeAngle,Math.atan2(-shank[2],-shank[1])/rad]:
-  problem(f.simulation.chains[s],f.metrics,toe,s).q
+ const q=f.personalQ?.[s]??(supine?[tilt/rad-90,-Math.asin(side*thigh[0])/rad,kneeAngle,Math.atan2(-shank[2],-shank[1])/rad]:
+  problem(f.simulation.chains[s],f.metrics,toe,s).q)
  const leg=properties(q,o.unified)
+ const scale=f.personal?.scale
+ const scaled=scale&&scaledLeg(leg,q,scale)
+ const attachments=scaled?.points
  // Positive flexion at hip, negative extension at knee in the atlas.
  const target=[-M('thigh')[0],-side*(Math.cos(tilt)*M('thigh')[2]+Math.sin(tilt)*M('thigh')[1]),
   -(row('shin').extensionNm??-dot(M('shin'),ankle)),-dot(M('foot'),ankle)]
@@ -50,13 +54,17 @@ export function prepareLimb(f,s,o){
  const elbow=norm(hinge)>.025?unit(hinge):mul(out,supine?1:-1)
  const arms=[],pathLengths=[],lines=[],muscles=[],strength=[]
  function line(id,label,c,x,y,z,t,lever=0){
+  if(scale){
+   x*=scale.shoulder;y*=scale.torso;z*=scale.shoulder;t*=scale.upper;lever*=scale.lower
+  }
   const origin=add(add(mul(out,x),up,y),front,z)
   const insert=mul(hum,t)
+  if(scale)attachments[id]=[['shoulder',...origin],['shoulder',...insert]]
   let pull=unit(sub(origin,insert))
   // A line crossing the humeral head must follow a tangent on the
   // insertion side. The axis becomes indeterminate for a central path.
   const radial=sub(origin,mul(hum,dot(origin,hum)))
-  const radius=Math.min(.032,t*.8,norm(origin))
+  const radius=Math.min(.032*(scale?.shoulder??1),t*.8,norm(origin))
   if(o.unified){
    const route=span(origin,insert,{center:[0,0,0],radius})
    pull=route.pull;pathLengths.push(route.length)
@@ -71,11 +79,11 @@ export function prepareLimb(f,s,o){
  // Rotator cuff paths wrap around the humeral head. Paired axial arms
  // keep torsion distinct from flexion even at a straight elbow.
  for(const [id,label,k] of [['subscapularis','肩胛下肌',1],['infraspinatus','冈下肌',-1]]){
-  arms.push([...mul(hum,side*k*.022),0]);strength.push(1300)
+  arms.push([...mul(hum,side*k*.022*(scale?.shoulder??1)),0]);strength.push(1300)
   lines.push(mul(hum,-1));muscles.push([id,label])
  }
  for(const [id,label,lever,c] of [['brachialis','肱肌',.028,1200],['brachioradialis','肱桡肌',.047,450],['triceps_lateral','肱三头肌内外侧',-.021,2300]]){
-  arms.push([0,0,0,lever]);strength.push(c);lines.push(null);muscles.push([id,label])
+  arms.push([0,0,0,lever*(scale?.lower??1)]);strength.push(c);lines.push(null);muscles.push([id,label])
  }
  if(o.effort?.capacity<100&&['both',s].includes(o.effort.side)){
   const prefix={major:'pectoralis_major',front:'deltoid_anterior',long:'triceps_long'}[o.effort.muscle]
@@ -85,7 +93,8 @@ export function prepareLimb(f,s,o){
  const axis=unit(cross(fore,Math.abs(fore[0])<.95?out:front))
 
  const tag=id=>s+'.'+id
- const elastic=o.unified?bundles.map(k=>series(anatomy.tendons[k],2.5*o.power,o.strain??.04)):null
+ const elastic=o.unified?bundles.map((k,i)=>series(scaled?
+  anatomy.tendons[k].map((x,j)=>j===1||j===2?x*scaled.ratios[i]:x):anatomy.tendons[k],2.5*o.power,o.strain??.04)):null
  const lowerBlock={...leg,target,region,elastic,caps:elastic?caps.map((c,i)=>c*elastic[i].gain):caps,
   axes:['hip','adduction','knee','ankle'].map(tag),ids:bundles.map(tag)}
  if(o.unified&&o.weakSide===s)for(let i=0;i<strength.length;i++)strength[i]*=1-o.weakness
@@ -94,6 +103,7 @@ export function prepareLimb(f,s,o){
  const wristBlock={ids:Array.from({length:6},(_,i)=>tag('wrist'+i)),axes:['wristX','wristY'].map(tag),
   region:'hand',arms:[[.014,.011],[.015,-.014],[-.012,.013],[-.013,-.012],[.016,0],[-.012,0]],
   caps:mul([550,650,750,500,1050,450],o.power),target:[side*dot(M('hand'),cross(axis,fore)),dot(M('hand'),axis)]}
+ if(scale)wristBlock.arms=wristBlock.arms.map(a=>mul(a,scale.h))
  return {blocks:[lowerBlock,armBlock,wristBlock],finish}
  function finish(lower,arm,wrist){
   const names=groups.map(g=>group(g.id,g.label,g.meshes,g.indices,lower))
@@ -110,7 +120,7 @@ export function prepareLimb(f,s,o){
   names.push(group('wristFlex','腕屈肌',['flexor_carpi_radialis','flexor_carpi_ulnaris','flexor_digitorum_profundus'],[0,1,4],wrist),
    group('wristExt','腕伸肌',['extensor_carpi_radialis_longus','extensor_carpi_radialis_brevis','extensor_carpi_ulnaris','extensor_digitorum'],[2,3,5],wrist))
   const deficits={leg:lower.unmet,arm:arm.unmet,wrist:wrist.unmet}
-  return {names,joints,q,target,armError:arm.error,limited:leg.limited,deficits,unmet:Math.max(...Object.values(deficits)),
+  return {...(scale?{attachments}:{}),names,joints,q,target,armError:arm.error,limited:leg.limited,deficits,unmet:Math.max(...Object.values(deficits)),
    state:{lower:lower.state,arm:arm.state,wrist:wrist.state}}
  }
 }

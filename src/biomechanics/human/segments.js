@@ -1,9 +1,10 @@
 import {inertialPart} from '../../../packages/engine/paths.js'
 import {anatomy} from './body-spec.js'
-const {mass,radii}=anatomy
+
 
 const between=(a,b,t=.5)=>a.map((v,j)=>v+t*(b[j]-v))
 export function segments(f,p){
+ const {mass,radii}=f.personal??anatomy
  const at=k=>f.joints[k].world
  const cache={}
  function rotation(k){
@@ -36,9 +37,9 @@ export function segments(f,p){
   add('knee_'+s,mass.patella,K,radii.knee)
   add('shin_'+s,mass.shin,between(K,A,.45),radii.shin)
   add('foot_'+s,mass.foot,between(A,joint('toes')),radii.foot)
-  add('upper_arm_'+s,mass.arms*.275,between(S,E),radii.upperArm)
-  add('forearm_'+s,mass.arms*.15,between(E,W),radii.forearm)
-  add('hand_'+s,mass.arms*.075,between(W,G),radii.hand)
+  add('upper_arm_'+s,mass.upperArm??mass.arms*.275,between(S,E),radii.upperArm)
+  add('forearm_'+s,mass.forearm??mass.arms*.15,between(E,W),radii.forearm)
+  add('hand_'+s,mass.hand??mass.arms*.075,between(W,f.handPoints?.[s]??G),radii.hand)
  }
  const m=bar.massKg,shaft=Math.min(m,20),plates=m-shaft
  const lateral=shaft*2.2**2/12+plates*(.82**2+.225**2/4)

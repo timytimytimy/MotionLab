@@ -49,6 +49,7 @@ export function mountStandard(ctx){
   return {
     resize:scene.resize,dispose:scene.dispose,
     sync:direct?.sync,reset(){direct?.close()},
+    renderTrial(f){scene.update(f,vis)},
     render(p,t){
       const frame=model.solve(p,t)
       direct?.frame(frame)

@@ -1101,3 +1101,25 @@ select {
 #surfaceAuto[aria-pressed=true]{background:#482d21;border-color:#935236;color:#ffb887}
 #surfaceOptions small{display:block;margin-top:4px;font-size:12px;color:#bfc4cd}
 #surfaceAlpha{height:26px}
+
+#personal,#trialResult{font-size:13px;font-variant-numeric:tabular-nums;line-height:1.55}
+#personal{background:#1b2026;border:1px solid #3e4650;border-radius:9px;padding:10px 12px;margin:0 0 16px}
+#personal summary,#trialResult summary{cursor:pointer;font-size:14px;font-weight:600}
+#personal small{float:right;color:#f5a674}
+#personal p,#trialResult p{color:#bdc6d1;margin:8px 0}
+#personal [data-status],#trialResult h3+p,#trialResult button+p{color:#ffb280}
+.bodyGrid,.trialActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.bodyGrid label{color:#bfc7d1}
+.bodyGrid input{display:block;color:white;background:#12161c;border:1px solid #39424b;border-radius:5px;width:100%;padding:5px;font:inherit}
+#personal button,#trialResult button{height:30px;font-size:12px;padding:0 6px}
+#trialResult h3{margin:12px 0}
+#trialResult table{width:100%;font-size:12px;border-collapse:collapse}
+#trialResult td,#trialResult th{padding:7px 0;text-align:right;border-bottom:1px solid #363940}
+#trialResult td:first-child,#trialResult th:first-child{text-align:left}
+#trialResult details{padding:9px 0;color:#ffb280}
+#trialResult select{width:100%;margin-top:8px}
+.pathRead{padding:6px 0;border-bottom:1px solid #3a4046;color:#ced5df;font-size:12px;overflow-wrap:anywhere}
+.inTrial #loadsPanel>:not(#trialResult,#personal,[data-exit],[data-status]),.inTrial :is(#compareGraph,#deltaTools,#showPanel,#editMode,#compare,.marks,.phases,#reset),.inTrial aside .scroll>:not(#personal,#trialResult,[data-exit],[data-status]),body:has(.inTrial) header :is(#load,#save,#fixedLoad,#quickPreset,#showPanel){display:none!important}
+#loadsPanel #personal{margin:4px 0 10px}
+.inTrial [data-status]{font-size:13px;color:#edb184;line-height:1.55}
+.inTrial [data-exit]{color:#ffb280;border:1px solid #735441}

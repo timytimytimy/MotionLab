@@ -9,7 +9,7 @@ const remaining=(a,x,z=0)=>Math.sqrt(a*a-x*x-z*z)
 
 // Build a symmetric target first. The shin and thigh have fixed lengths.
 // The femur pitch refers to the sagittal projection, measured from vertical.
-export function geometry(p,t,{thigh,shin,halfHip},options){
+export function geometry(p,t,{thigh,shin,halfHip,torsoScale=1,footScale=1},options){
  const f=fraction(t),toe=p.toe*rad,half=p.stance/200
  const beta=p.response?.thigh??p.depth*rad*f
  const sweep=Math.sin(f*Math.PI/2)
@@ -17,11 +17,11 @@ export function geometry(p,t,{thigh,shin,halfHip},options){
  const travel=shin*Math.sin(tilt)
  const kneeZ=travel*Math.cos(toe)
  const kneeX=half-(half-halfHip)*shin/(shin+thigh)*(1-sweep)+travel*Math.sin(toe)
- const ankleY=.066
+ const ankleY=.066*footScale
  const kneeY=ankleY+remaining(shin,kneeX-half,kneeZ)
  const leg=remaining(thigh,kneeX-halfHip)
  const hip=position(p.shift*.01*f*f,kneeY+leg*Math.cos(beta),kneeZ-leg*Math.sin(beta))
- const back=rack(p.rack)
+ const back=rack(p.rack).multiplyScalar(torsoScale)
  // Keep the bar over the requested bar projection. Solve the torso angle,
  // never stretch the spine or insert a second translation at the shoulders.
  const z=.03+(p.balance*.01-.03)*f

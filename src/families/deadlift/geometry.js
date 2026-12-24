@@ -15,7 +15,7 @@ export function geometry(p,t,d,curve=0){
  const half=p.stance/200,toe=p.toe*rad
  const phase=Math.min(t,1-t)
  const f=.5-.5*Math.cos(Math.PI*Math.min(1,Math.max(0,(phase-liftoff)/(.46-liftoff))))
- const ankle=.066, floor=barSize.plate/2
+ const ankle=.066*(d.footScale??1), floor=barSize.plate/2
  // Starting knee, then the posterior solution for the hip. More abduction
  // shortens the sagittal projection of the femur at wide stances.
  const hipY=p.hip/100

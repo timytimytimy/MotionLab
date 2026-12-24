@@ -27,7 +27,7 @@ function grip(rig,p,center,moving){
   const arm=get('upper_arm'),fore=get('forearm'),hand=get('hand'),radius=get('radius')
   const lower=radius.position.clone().add(hand.position)
   const S=arm.getWorldPosition(V())
-  const G=moving?moving.bar.clone():rack(p.rack).add(center);G.x=s*p.grip/200
+  const G=moving?moving.bar.clone():rack(p.rack).multiplyScalar(body.surface.torsoScale??1).add(center);G.x=s*p.grip/200
   const palm=q().setFromAxisAngle(Z,(180-s*12)*rad)
   const axis=V(1,0,0)
   if(moving)palm.premultiply(q().setFromAxisAngle(axis,moving.pitch))

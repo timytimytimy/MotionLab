@@ -1,0 +1,36 @@
+import points from './leg/elbow-points.json' with {type:'json'}
+import {inertialPart} from '../../../packages/engine/paths.js'
+import {solveSystem} from '../../../packages/engine/system.js'
+import {elbowPaths} from './leg/scaled.js'
+import {motor,add,sub,mul,cross,dot,norm,unit} from './motor.js'
+
+export function hingeParts(f,load){
+ const {mass,radii}=f.personal
+ const {forearm_l:e,hand_l:w}=f.joints
+ const palm=add(w.world,f.palm)
+ return [inertialPart('forearm_l',mass.forearm,mul(add(e.world,w.world),.5),e.orientation,radii.forearm),
+  inertialPart('hand_l',mass.hand,mul(add(w.world,palm),.5),w.orientation,radii.hand),
+  {name:'weight',m:load,pos:w.world,q:w.orientation,I:[0,0,0]}]
+}
+export function hinge(f,needs,prev,dt){
+ const E=f.joints.forearm_l.world,W=f.joints.hand_l.world
+ const net=needs.reduce((a,b)=>add(a,b.forceN),[0,0,0])
+ const moment=needs.reduce((a,b)=>add(a,add(b.coupleNm,cross(sub(b.point,E),b.forceN))),[0,0,0])
+ const target=dot(moment,f.hinge)
+ const {scale,profile}=f.personal
+ const paths=elbowPaths(f.angle,scale)
+ const names=['biceps_brachii_long','biceps_brachii_short','triceps_long','brachialis','triceps_lateral']
+ const labels=['肱二头肌长头','肱二头肌短头','肱三头肌长头','肱肌','肱三头肌外侧头']
+ const block={ids:names.map(k=>'l.'+k),axes:['l.elbow'],region:'elbow',target:[target],
+  pathLengths:paths.map(p=>p[0]),arms:[...paths.map(p=>[p[1]]),[.028*scale.lower],[-.021*scale.lower]],
+  caps:mul([900,700,1100,1200,1500],profile.power)}
+ const result=solveSystem([block],motor,prev,dt,{})
+ const a=result.parts[0]
+ const attachments=Object.fromEntries(Object.entries(points).map(([id,pair])=>[id,pair.map(([bone,...v])=>
+  [bone,...v.map(x=>x*(bone==='scapula'?scale.shoulder:scale.lower))])]))
+ const groups=names.map((id,i)=>({id,label:labels[i],meshes:[id],sum:a.forces[i],activation:a.a[i],fatigue:a.fatigue[i]}))
+ const muscleN=mul(unit(sub(E,W)),a.forces.reduce((x,y)=>x+y,0))
+ const reactionN=sub(net,muscleN)
+ f.simulation.inverse={needs,rows:{forearm_l:{forceN:net,momentNm:moment}}}
+ return {...result,unmet:a.unmet,l:{attachments,names:groups,limited:[],joints:{forearm:{net,reactionN,total:norm(reactionN)}}}}
+}

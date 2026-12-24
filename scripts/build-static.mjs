@@ -1,3 +1,5 @@
+import {build} from 'esbuild'
+import {gunzipSync} from 'node:zlib'
 import {existsSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {readFileSync as read, writeFileSync as write, mkdirSync, readdirSync, renameSync, rmSync} from 'node:fs'
@@ -27,6 +29,12 @@ if(!process.argv.includes('--without-mujoco')&&(process.argv.includes('--with-mu
  const path=await buildMuJoCo()
  workers=workers.slice(0,-1)+(workers==='{}'?'':',')+'mujoco:"'+path+'"}'
 }
+const trial=(await build({entryPoints:['src/simulation/trial-worker.js'],bundle:true,format:'iife',
+ platform:'browser',target:'es2020',minify:true,write:false,define:{'import.meta.url':'self.location.href',
+ STATIC_WASM:JSON.stringify(gunzipSync(read('vendor/clarabel/clarabel.wasm.gz')).toString('base64'))}})).outputFiles[0].contents
+const name='trial-'+createHash('sha256').update(trial).digest('hex').slice(0,16)+'.js'
+write('dist/client/'+name,trial)
+workers=workers.slice(0,-1)+(workers==='{}'?'':',')+'trial:"/'+name+'"}'
 console.log('Local workers',workers)
 const shell=html.slice(0,pos-8)+'<script>window.motionLabSolvers='+workers+'</script><script src="/studio-'+hash+'.js">'+html.slice(end)
 write('dist/client/index.html',shell)

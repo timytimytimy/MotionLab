@@ -1,0 +1,160 @@
+import {Quaternion,Vector3} from 'three'
+import {personalBody} from '../human/personal.js'
+import {barSize} from '../biomechanics/barbell.js'
+import {segments} from '../biomechanics/human/segments.js'
+import {inverse,connectInverse} from '../biomechanics/human/inverse.js'
+import {hinge,hingeParts} from '../biomechanics/human/hinge.js'
+import {taskFor} from '../tasks/lifts.js'
+import {step} from './motor-cycle.js'
+import {sampleLoads} from './timeline.js'
+
+const schema='motionlab.trial/1',sides=['l','r'],rad=Math.PI/180
+const vector=a=>new Vector3(...a)
+const quat=a=>new Quaternion(...a)
+const range=(v,min,max,key)=>{
+ if(!Number.isFinite(v)||v<min||v>max)throw RangeError(key+' 无效')
+ return v
+}
+function array(v,n,key){
+ if(!Array.isArray(v)||v.length!==n||!v.every(x=>Number.isFinite(x)&&Math.abs(x)<100)||
+   (n===4&&Math.abs(Math.hypot(...v)-1)>1e-5))throw RangeError('缺少或无效的 '+key)
+ return v.slice()
+}
+// Presets are only a source of examples. No pose generator in the reader.
+export function recordTrial(motion,p,profile,loadKg,count=61){
+ const body=personalBody(profile),model=motion.createModel(body)
+ const frames=[]
+ try{
+  if(!Number.isInteger(count)||count<3||count>1800)throw RangeError('帧数无效')
+  for(let i=0;i<count;i++){
+   const t=i/(count-1)
+   const f=model.solve(p,t,{kg:loadKg,massKg:loadKg,motor:true,inverse:false,muscles:false,column:true})
+   const row={seconds:t*motion.duration,root:f.joints.root.position,rotations:{},offsets:{}}
+   for(const [k,v] of Object.entries(f.joints)){
+    row.rotations[k]=v.rotation
+    if(k.startsWith('scapula_'))row.offsets[k]=v.position
+   }
+   const bar=f.equipment.bar
+   if(bar){
+    const {position,rotation,centerOfMass}=bar
+    row.bar={position,rotation,centerOfMass}
+    row.plateN=f.contact?.plateN??0
+    if(f.columnPose?.flex){
+     const {lumbar,thoracic}=f.columnPose.flex
+     row.flex={lumbar,thoracic}
+    }
+   }
+   frames.push(row)
+  }
+ }finally{model.local?.dispose()}
+ return {schema,motionId:motion.id,profile:body.personal.profile,loadKg,gripM:p.grip/100||undefined,toeRad:(p.toe??0)*rad,frames}
+}
+function rebuild(body,row){
+ const joints={}
+ if(Object.keys(row.offsets??{}).some(k=>!/^scapula_[lr]$/.test(k)))throw Error('不允许逐帧改变骨长')
+ for(const n of body.nodes){
+  const k=n.name,par=joints[n.parent]
+  const rotation=array(row.rotations?.[k],4,k)
+  let position=n.translation
+  if(k==='root')position=array(row.root,3,k)
+  if(k.startsWith('scapula_')&&row.offsets?.[k]){
+   position=array(row.offsets[k],3,k)
+   if(vector(position).distanceTo(vector(n.translation))>.2)throw RangeError('肩胛位移超限')
+  }
+  const q=par?quat(par.orientation):new Quaternion()
+  const world=vector(position).applyQuaternion(q).add(vector(par?.world??[0,0,0])).toArray()
+  joints[k]={parent:n.parent||null,rotation,position,world,orientation:q.multiply(quat(rotation)).normalize().toArray()}
+ }
+ return joints
+}
+function configure(f,row,trial,task,body){
+ const {loadKg}=trial
+ const at=k=>vector(f.joints[k].world),ori=k=>quat(f.joints[k].orientation)
+ if(trial.motionId==='elbow-demo'){
+  const axis=vector(body.axes.forearm_l.dof.flexion).normalize()
+  const q=quat(f.joints.forearm_l.rotation)
+  const v=new Vector3(q.x,q.y,q.z)
+  if(v.clone().cross(axis).length()>1e-4)throw RangeError('左肘偏离屈伸轴')
+  const angle=2*Math.atan2(v.dot(axis),q.w)
+  f.angle=range(Math.atan2(Math.sin(angle),Math.cos(angle))/rad,-.001,130.001,'肘角')
+  f.hinge=axis.applyQuaternion(ori('upper_arm_l')).toArray()
+  f.palm=vector(body.palms.l).applyQuaternion(ori('hand_l')).toArray()
+  return hingeParts(f,loadKg)
+ }
+ const bar=f.equipment.bar={position:array(row.bar?.position,3,'杠心'),rotation:array(row.bar?.rotation,4,'杠姿'),
+  dimensions:barSize,massKg:loadKg}
+ if(row.bar.centerOfMass)bar.centerOfMass=array(row.bar.centerOfMass,3,'杠铃质心')
+ const grip=range(trial.gripM,.1,1.31,'握距')
+ if(!task.supine)f.toe=range(trial.toeRad??0,-1.4,1.4,'脚尖角')
+ f.contact={plateN:range(row.plateN??0,0,task.gripLimit?loadKg*9.81+.01:0,'杠片支撑')}
+ const contacts=[],onBar=[]
+ const weight=loadKg*9.81
+ if(task.backContact)onBar.push({id:'back',point:bar.position,forceN:[0,weight,0]})
+ const pitch=k=>{
+  const a=new Vector3(0,1,0).applyQuaternion(ori(k))
+  return Math.atan2(a.z,a.y)
+ }
+ const pelvis=pitch('pelvis'),chest=pitch('spine_05')
+ const flex=row.flex&&{lumbar:range(row.flex.lumbar,0,40,'腰屈'),thoracic:range(row.flex.thoracic,0,30,'胸屈')}
+ f.columnPose={pitch:chest-((flex?.lumbar??0)+(flex?.thoracic??0))*rad,pelvis,flex}
+ const support=(id,point,prior)=>contacts.push({id,point,forceN:[0,prior,0]})
+ f.handPoints={}
+ f.personalQ={}
+ const total=(f.personal.mass.kg+loadKg)*9.81-f.contact.plateN
+ for(const s of sides){
+  const sign=s==='l'?1:-1
+  const joint=k=>at(k+'_'+s)
+  const G=new Vector3(sign*grip/2,0,0).applyQuaternion(quat(bar.rotation)).add(vector(bar.position))
+  f.handPoints[s]=G.toArray()
+  onBar.push({id:'hand-'+s,point:G.toArray(),forceN:[0,task.backContact?0:(weight-f.contact.plateN)/2,0]})
+  const H=joint('thigh'),K=joint('shin'),A=joint('foot'),P=A.clone().lerp(joint('toes'),.5)
+  if(task.supine){
+   support('back-'+s,[joint('upper_arm').x*.5,-.001,joint('upper_arm').z],total*.3)
+   support('pelvis-'+s,[H.x,-.001,H.z],total*.14)
+  }
+  support('foot-'+s,[P.x,task.supine?-.376:0,P.z],total*(task.supine?.06:.5))
+  const u=K.clone().sub(H).normalize(),v=A.clone().sub(K).normalize()
+  const toe=f.toe??0,tilt=Math.atan2(u.z,-u.y)
+  f.personalQ[s]=[(tilt+chest)/rad,-Math.asin(sign*u.x)/rad,u.angleTo(v)/rad,
+   Math.atan2(-sign*Math.sin(toe)*v.x-Math.cos(toe)*v.z,-v.y)/rad]
+ }
+ f.gripGap=Math.max(...sides.map(s=>vector(body.palms[s]).applyQuaternion(ori('hand_'+s))
+  .add(at('hand_'+s)).distanceTo(vector(f.handPoints[s]))))
+ f.stance=100*Math.abs(at('foot_l').x-at('foot_r').x)
+ f.simulation.support={contacts,onBar}
+ return segments(f,{grip:grip*100})
+}
+export function* analyzeTrial(motion,trial){
+ if(trial?.schema!==schema||trial.motionId!==motion.id)throw Error('轨迹版本或动作不匹配')
+ const raw=trial.frames
+ if(!Array.isArray(raw)||raw.length<3||raw.length>1800)throw RangeError('需要 3–1800 帧')
+ range(trial.loadKg,0,600,'负重')
+ if(!trial.profile||typeof trial.profile!=='object'||Array.isArray(trial.profile))throw Error('缺少人体档案')
+ if(!connectInverse())throw Error('动态求解器未载入')
+ const body=personalBody(trial.profile),task=motion.task??taskFor(motion.id)
+ const rows=raw.map((r,i)=>{
+  try{
+   const seconds=range(r.seconds,0,1e7,'时间戳')
+   if(i)range(seconds-raw[i-1].seconds,.001,1,'帧间隔')
+   const t=(seconds-raw[0].seconds)/(raw.at(-1).seconds-raw[0].seconds)
+   const f={schema:'motionlab.frame/1',motionId:motion.id,bodyId:body.id,personal:body.personal,
+    seconds,t,replayTime:t,joints:rebuild(body,r),equipment:{},highlights:{},simulation:{}}
+   return {seconds,f,parts:configure(f,r,trial,task,body)}
+  }catch(e){throw Error('第 '+(i+1)+' 帧 · '+e.message)}
+ })
+ let history
+ for(const [i,{f,seconds}] of rows.entries()){
+  const dt=i?seconds-rows[i-1].seconds:rows[1].seconds-seconds
+  f.edge=i===0||i===rows.length-1
+  const needs=sampleLoads(rows,i)
+  if(f.equipment.bar){
+   const inv=f.simulation.inverse=inverse(f,{grip:trial.gripM*100},null,null,dt,true,task,needs)
+   if(inv.error){f.error=inv.error;history=undefined;yield f;continue}
+  }
+  const b=f.simulation.motor=f.equipment.bar?
+   step(f,{task,unified:true,power:body.personal.profile.power},history,dt):hinge(f,needs,history,dt)
+  if(![...b.forces,b.unmet].every(Number.isFinite))throw Error('募集结果异常')
+  history=b.state
+  yield f
+ }
+}

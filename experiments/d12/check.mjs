@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict'
+import {properties} from '../../src/biomechanics/human/leg/index.js'
+import {scaledLeg,elbowPaths} from '../../src/biomechanics/human/leg/scaled.js'
+import atlas from '../../src/biomechanics/human/leg/physiology.json' with {type:'json'}
+import ref from './reference.json' with {type:'json'}
+import heldout from './heldout.json' with {type:'json'}
+const errors=[[],[],[],[]]
+for(const row of heldout){
+ const [thigh,hip,shin,h]=row.scales
+ const scale={thigh,hip,shin,h,upper:thigh,shoulder:hip,lower:shin}
+ for(const [j,q] of ref.poses.entries()){
+  const leg=properties(q,true),{points}=scaledLeg(leg,q,scale)
+  for(const [n,p] of points.glmax1.entries())for(let c=1;c<=3;c++)assert.ok(Math.abs(p[c]-row.anchor[n][c])<1e-6)
+  let i=0
+  for(const [b,block] of atlas.blocks.entries())for(const [length,...arms] of row.leg[b][j]){
+   errors[0].push(Math.abs(leg.pathLengths[i]-length)*1000)
+   block.indices.forEach((axis,k)=>errors[1].push(Math.abs(leg.arms[i][axis]-arms[k])*1000))
+   i++
+  }
+ }
+ row.elbow.forEach((paths,j)=>elbowPaths(j*15,scale).forEach((x,i)=>x.forEach((v,k)=>errors[2+k].push(Math.abs(v-paths[i][k])*1000))))
+}
+for(const [i,a] of errors.entries()){
+ a.sort((x,y)=>x-y)
+ const p=a[Math.floor(.95*a.length)]
+ console.log(['leg length','leg arm','elbow length','elbow arm'][i],a.length,p,a.at(-1))
+ assert.ok(p<[1,1,.25,.1][i]&&a.at(-1)<[3,4,.5,.2][i])
+}

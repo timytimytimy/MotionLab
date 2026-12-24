@@ -65,19 +65,20 @@ function supportSolve(f,support,target){
   const side=c.id.slice(-1),sgn=side==='l'?1:-1
   const [x,,z]=f.joints['foot_'+side].world
   const cs=Math.cos(f.toe),sn=Math.sin(f.toe)*sgn
-  for(const d of [-.065,.185]){
-   const t=Math.max(0,Math.min(1,((c.point[2]-z)/cs+.065)/.25))
+  const size=f.personal?.scale.h??1
+  for(const d of [-.065*size,.185*size]){
+   const t=Math.max(0,Math.min(1,((c.point[2]-z)/cs/size+.065)/.25))
    sites.push({id:c.id,point:[x+d*sn,0,z+d*cs],forceN:c.forceN.map(v=>v*(d<0?1-t:t))})
   }
  }
  return solveSupport(sites,target,recruit)
 }
 
-export function inverse(f,p,prev,next,dt,axial=false,task={}){
+export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
  const support=f.simulation.support
  if(!support?.contacts||!f.joints.neck_01)return {error:'缺少全身支撑数据'}
  const parts=segments(f,p)
- const needs=inertialLoads(segments(prev,p),parts,segments(next,p),dt)
+ const needs=sampled??inertialLoads(segments(prev,p),parts,segments(next,p),dt)
  const loads=Object.fromEntries(needs.map(c=>[c.id,opposite(c)]))
  const bar=f.equipment.bar
  const plate={id:'plates',point:[bar.position[0],0,bar.position[2]],forceN:[0,f.contact?.plateN??0,0]}
@@ -85,7 +86,7 @@ export function inverse(f,p,prev,next,dt,axial=false,task={}){
  // A prescribed plate share based on a different segment model can put
  // the foot resultant behind the heel. Never increase the plate load.
  if(plate.forceN[1]>0){
-  const heel=-.065*Math.cos(f.toe)
+  const heel=-.065*Math.cos(f.toe)*(f.personal?.scale.h??1)+(f.personal?Math.min(...sides.map(s=>f.joints['foot_'+s].world[2])):0)
   const total=equilibrium(needs)
   if(plate.point[2]>heel){
    const maxPlate=(-heel*total.forceN[1]-total.momentNm[0])/(plate.point[2]-heel)

@@ -249,6 +249,7 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
   dimensions(model.dimensions)
   paint()
   return {
+    renderTrial(f){scene.update(f,{...vis,elbow:false,joint:null,alignment:false,path:false},elbows)},
     sync,render,resize:scene.resize,dispose:scene.dispose,
     onSide(side){if(side!=='both')vis.arm=side},
     ready:comparison.ready,

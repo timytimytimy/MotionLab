@@ -47,6 +47,7 @@ export function trunk(f,o,prev,dt){
 export function prepareTrunk(f,o){
  const g=f.columnPose??{pitch:f.stack?.chest??-Math.PI/2,pelvis:f.stack?.pelvis??-Math.PI/2}
  const {pelvis,flex,event}=g
+ const size=f.personal?.scale.torso??1
  const air=o.task?.pressureCoupling&&o.coupling?cavity(o.coupling):pressureTarget(event?.pressure??o.pressure??o.task?.pressure??12)
  const get=sample({...g,spine:{pelvis}})
  const L=flex?.lumbar??0,T=flex?.thoracic??0
@@ -54,7 +55,7 @@ export function prepareTrunk(f,o){
   // The rendered links are not the OpenSim disc origins. Transport to
   // each anatomical centre in the pelvis frame, including a supine pelvis.
   const hip=mul(add(f.joints.thigh_l.world,f.joints.thigh_r.world),.5)
-  const z=get(6*i),y=get(6*i+1),c=Math.cos(pelvis),s=Math.sin(pelvis)
+  const z=get(6*i)*size,y=get(6*i+1)*size,c=Math.cos(pelvis),s=Math.sin(pelvis)
   return add(hip,[0,c*y-s*z,c*z+s*y])
  })
  const shift=transfer(f,centres)
@@ -64,12 +65,12 @@ export function prepareTrunk(f,o){
   const at=centres[i],cut=slice(f,t,at),parts=tissue(i,L,T)
   const delta=shift(i,t,at)
   for(const key of ['fy','fz','moment'])cut[key]+=delta[key]
-  const lift=air.pressure*10*Math.PI*Math.max(0,1-i/9)
-  const pressure=lift*.04251
+  const lift=air.pressure*10*Math.PI*size**2*Math.max(0,1-i/9)
+  const pressure=lift*.04251*size
   const arms=[],ant=[],sup=[]
   atlas.caps.forEach((_,j)=>{
    const k=102+51*j+3*i,a=get(k+1),b=get(k+2)
-   arms.push(get(k));ant.push(Math.cos(local)*a-Math.sin(local)*b);sup.push(Math.sin(local)*a+Math.cos(local)*b)
+   arms.push(get(k)*size);ant.push(Math.cos(local)*a-Math.sin(local)*b);sup.push(Math.sin(local)*a+Math.cos(local)*b)
   })
   return {name,angle,cut,parts,lift,pressure,arms,ant,sup,active:cut.moment-pressure-parts.passive}
  })

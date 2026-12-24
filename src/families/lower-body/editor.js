@@ -108,6 +108,7 @@ export function mount(ctx){
  const labels=['hip','knee','ankle']
  const selectedKey=()=>({kneeAngle:'knee',hipAngle:'hip',shinAngle:'ankle'})[metric.id]??metric.id
  view.onProjection((frame,project,w,h)=>{
+   if(frame.personal){layer.hidden=true;return}
    layer.hidden=!!frame.simulation.motor||!panel.open||cam!=='side'||!vis.line
    panel.projectLabel(view,frame,project,w,h,!panel.open||!layer.hidden||(!frame.simulation.motor&&metric.index===undefined))
    if(layer.hidden)return
@@ -144,6 +145,7 @@ export function mount(ctx){
   sync:direct.sync,ready:panel.ready,resize:view.resize,dispose(){model.local?.dispose();view.dispose()},
   extras:panel.extras,restore:panel.restore,
   reset(){motor.clear();direct.close();panel.reset();mode='muscles';vis.bar=vis.line=true;metric=panel.metrics[0];side='l';paint();switchView('iso')},
+  renderTrial(f){view.update(f,vis)},
   render(p,t){
     const opts=panel.options()
     const replay=motor.read(p,t,{...opts,coreVisible:opts.curve!=null})

@@ -48,7 +48,7 @@ export function createShoulder({side,bones,body}) {
   function target({retract,lift,up}) {
     const [x,y,z,rx,ry,rz]=sampleGirdle(retract,lift,up)
     const baseline=turn(V(...axes.protraction),-retract).multiply(rest)
-    const center=gh.clone().applyQuaternion(baseline).add(st).add(V(sign*z,y,x))
+    const center=gh.clone().applyQuaternion(baseline).add(st).add(V(sign*z,y,x).multiplyScalar(body.surface.shoulderScale??1))
     checkSpan(first,second,sc.distanceTo(center))
     // Right-side OpenSim [anterior, superior, right] -> bind frame.
     // Mirror axial vectors with the determinant sign as well.
