@@ -24,19 +24,20 @@ export function localUpper(){
     else{
      for(const [key,result] of data){
       pending.delete(key);cache.set(key,result)
-      if(cache.size>2400)cache.delete(cache.keys().next().value)
+      if(cache.size>1200)cache.delete(cache.keys().next().value)
      }
      busy=false;revision++
      refresh?.()
     }
     pump()
    }
-  }catch{fail()}
+  }catch{failed=true}
  }
- function read(p,pitch,pressure,hand){
+ function read(p,pitch,pressure,hand,coupling){
+  return queryState({rack:p.rack,pitch,pressure,hand,shoulder:p.grip===(p.rack==='high'?76:82),...coupling})
+ }
+ function queryState(query){
   if(!worker||failed)return null
-  const shoulder=p.grip===(p.rack==='high'?76:82)
-  const query={rack:p.rack,pitch,pressure,hand,shoulder}
   const key=JSON.stringify(query)
   if(cache.has(key))return {...cache.get(key),source:'OpenSim WASM'}
   if(!pending.has(key)){
@@ -46,7 +47,7 @@ export function localUpper(){
   }
   return {source:ready?'正在求解':'正在加载 OpenSim',pending:true}
  }
- return {read,connect,get revision(){return revision},dispose(){
+ return {read,queryState,connect,get revision(){return revision},dispose(){
   refresh=null;clearTimeout(timer);worker?.terminate();pending.clear();cache.clear()
  }}
 }

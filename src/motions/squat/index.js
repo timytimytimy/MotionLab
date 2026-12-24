@@ -1,3 +1,4 @@
+import {mountCoupling,validateCoupling} from './coupled-panel.js'
 import {perturb} from './perturb.js'
 import {upper,regions} from './upper.js'
 import {readExtra as legs} from '../../families/lower-body/recruit.js'
@@ -9,6 +10,7 @@ import {duration} from './geometry.js'
 export function readExtra(doc){
  const {pressure=12,hand=0}=doc.recruitment??{}
  if(![6,12].includes(pressure)||![0,-24.525,5,24.525].includes(hand))throw Error('上身实验参数无效')
+ if(doc.recruitment?.coupling)return {...legs(doc),pressure,hand,coupling:validateCoupling(doc.recruitment.coupling)}
  return doc.recruitment?.pressure===undefined&&doc.recruitment?.hand===undefined?legs(doc):{...legs(doc),pressure,hand}
 }
 const normal={rack:'high',stance:40,toe:20,depth:96,shin:36,balance:4,shift:0,grip:76}
@@ -49,7 +51,7 @@ export default defineMotion({
      hip:{name:'髋部',keys:['depth','shift']},knee:{name:'膝部',keys:['shin']},
      ankle:{name:'脚位',keys:['stance','toe']},bar:{name:'杠铃',single:true,hidden:v=>!v.bar,keys:['balance','grip']}
    }),
-   perturb,upper,muscles:[...lowerBodyDisplay('',{}).muscles,...upper],inspector:{regions:[...regions,...lowerBodyDisplay('',{}).inspector.regions.slice(0,3)]},
+   mountCoupling,perturb,upper,muscles:[...lowerBodyDisplay('',{}).muscles,...upper],inspector:{regions:[...regions,...lowerBodyDisplay('',{}).inspector.regions.slice(0,3)]},
    quick:['depth','shin','stance','toe','shift','balance','rack','grip'].map(key=>({key}))},
  fields,initial:'high',menu:[{ids:Object.keys(presets)}],presets,
  makePreset(key,custom){

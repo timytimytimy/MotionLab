@@ -1,4 +1,6 @@
 import {openModel} from '../../../simulation/wasm/runtime.js'
+import {contact,cavity,advance} from './coupling.js'
+import girdle from './girdle.json' with {type:'json'}
 import setup from './setup.json' with {type:'json'}
 import shoulderSpec from '../../bench/wasm/model.json' with {type:'json'}
 const mul=(a,s)=>a.map(v=>v*s)
@@ -11,7 +13,7 @@ const abs=['rectus','int_obl','ext_obl']
 export async function create(spine,arm,wasmBinary){
  const {poses,groups,hip,fe,gravity,top,axis}=setup
  const core=await openModel({spec:{...setup.spec,bodies:[...names(gravity),'torso','torso']},xml:spine,wasmBinary})
- const shoulder=await openModel({spec:{...shoulderSpec,gravity:[0,0,0],bodies:[...names(poses.high.gravity),'hand']},xml:arm,wasmBinary})
+ const shoulder=await openModel({spec:{...shoulderSpec,gravity:[0,0,0],bodies:[...names(poses.high.gravity),'hand','scapula']},xml:arm,wasmBinary})
  // One neutral spine configuration. Gravity, the rack load and the pressure
  // enter the acceleration equations linearly. Build coefficients in WASM.
  const neutral=[0,0,0],x=[1,0,0],y=[0,-1,0]
@@ -29,7 +31,7 @@ export async function create(spine,arm,wasmBinary){
   const [u,v]=down(pitch)
   const correction=rack==='low'?981*(-.003*v+.068*u):0
   const c=base.rows[fe]
-  ab??=rack==='low'&&pressure===12?.15+.03*Math.max(0,Math.min(1,(14.697889020261211-pitch)/.580283723764685)):.15
+  ab??=rack==='low'&&pressure===12 ? .15+.03*Math.max(0,Math.min(1,(14.697889020261211-pitch)/.580283723764685)):.15
   let free=offset+gx*u-gy*v+pressure*pr+perNm*(correction+extraNm),gain=0
   groups.forEach((g,i)=>{if(back.includes(g))gain+=c[i];else free+=c[i]*(abs.includes(g)?ab:.05)})
   const drive=-free/gain,forces={}
@@ -38,18 +40,52 @@ export async function create(spine,arm,wasmBinary){
   return {drive,forces,free,gain,perNm}
  }
  const memo=new Map()
- function arms({rack,pitch,hand=0},direct=false){
-  const {q,bar,gravity}=poses[rack],v=down(pitch)
-  const loads=(a,b)=>[...weight(gravity,a),{point:bar,forceN:b}]
-  if(direct)return shoulder.solve(q,loads(v,mul(v,hand)))
+ function arms({rack,pitch,hand=0,scapula=0,patch=0},direct=false){
+  if(Math.abs(scapula)>4)return {error:'girdle-range'}
+  const {q,bar,gravity}=scapula?interpolatePose(girdle[rack],-scapula):poses[rack],v=down(pitch)
+  const patchPoint=[bar[0],bar[1],.11]
+  const loads=(a,b,w=neutral)=>[...weight(gravity,a),{point:bar,forceN:b},{point:patchPoint,forceN:w}]
+  if(direct||scapula)return shoulder.solve(q,loads(v,mul(v,hand),mul(v,patch)))
   if(!memo.has(rack)){
    const state=shoulder.system(q,loads(neutral,neutral))
-   const delta=(a,b)=>shoulder.system(q,loads(a,b)).zero.map((z,i)=>z-state.zero[i])
-   memo.set(rack,{state,X:delta(x,neutral),Y:delta(y,neutral),H:delta(neutral,mul(x,25)),V:delta(neutral,mul(y,25))})
+   const delta=(a,b,w)=>shoulder.system(q,loads(a,b,w)).zero.map((z,i)=>z-state.zero[i])
+   memo.set(rack,{state,X:delta(x,neutral),Y:delta(y,neutral),H:delta(neutral,mul(x,25)),V:delta(neutral,mul(y,25)),P:delta(neutral,neutral,mul(x,25)),Q:delta(neutral,neutral,mul(y,25))})
   }
-  const {state,X,Y,H,V}=memo.get(rack)
-  const zero=state.zero.map((z,i)=>z+v[0]*(X[i]+hand*H[i]/25)-v[1]*(Y[i]+hand*V[i]/25))
+  const {state,X,Y,H,V,P,Q}=memo.get(rack)
+  const zero=state.zero.map((z,i)=>z+v[0]*(X[i]+(hand*H[i]+patch*P[i])/25)-v[1]*(Y[i]+(hand*V[i]+patch*Q[i])/25))
   return shoulder.equilibrate({...state,zero})
  }
- return {trunk,arms}
+ function coupled(p){
+  const load=contact(p),air=cavity(p)
+  if(!load.closed||air.slack)return {error:'boundary'}
+  const core=trunk({...p,pressure:air.pressure,ab:.05+.2*p.wall})
+  if(core.error)return {error:core.error}
+  return {core,load,air}
+ }
+ function trial(p){
+  const base=coupled(p)
+  if(base.error)return base
+  const rows=advance(p,base.core),ref=advance({...p,pulse:0},base.core)
+  const frame=rows[p.index]
+  const angle=p.pitch+frame.lumbar+frame.thoracic
+  const arm=arms({rack:p.rack,pitch:angle,hand:frame.hand,scapula:frame.scapula,patch:frame.back*p.share/2},true)
+  // Sagittal bar position relative to the hip already includes the two
+  // rotations. Remove the rigid-bar displacement before applying its moment.
+  const h=p.rack==='high' ? .521 : .453,x=p.rack==='high'?-.107:-.11
+  const lever=deg=>{const [u,v]=down(deg);return h*u-x*v}
+  const rigid=lever(p.pitch+frame.lumbar)-lever(p.pitch)
+  const hold=trunk({...p,pitch:p.pitch+frame.lumbar,pressure:frame.pressure,ab:.05+.2*p.wall,extraNm:-981*(frame.barMm/1000-rigid)})
+  const posterior=back.map(g=>({name:g,active:base.core.forces[g]*(1-frame.release),hold:hold.forces?.[g]}))
+  return {rows,ref,frame,posterior,hold:hold.drive,active:frame.drive,arm:arm.y,armError:arm.error,gh:arm.reactionN,
+   contact:base.load,air:base.air}
+ }
+ return {trunk,arms,coupled,trial}
+}
+
+// Wrist-matched poses from Python IK, interpolated in generalized coordinates.
+// Reassemble positions and solve forces in OpenSim at the requested pose.
+function interpolatePose(poses,r){
+ const i=Math.min(7,Math.floor(r+4)),t=r+4-i,a=poses[i],b=poses[i+1]
+ const mix=(u,v)=>u.map((x,j)=>x+t*(v[j]-x))
+ return {q:mix(a.q,b.q),bar:mix(a.bar,b.bar),gravity:a.gravity.map((body,j)=>({...body,point:mix(body.point,b.gravity[j].point)}))}
 }

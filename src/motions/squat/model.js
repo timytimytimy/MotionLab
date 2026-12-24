@@ -63,5 +63,12 @@ export function createModel(source){
   const g=project(p,t)
   return attach(atGeometry(g,measures(g),side,options),p,measures(g).pitch,options,local)
  }
- return {...simulation,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
+ // Quasi-static equivalent: transfer the moved bar projection to the two
+ // feet and rerun the existing leg recruitment at fixed lower joint angles.
+ function supportAt(p,mm){
+  const g=project(p,.5)
+  for(const s of sides)for(const contact of g.loads[s].contacts)contact.point[2]+=mm/1000
+  return atGeometry(g,measures(g),'l',{}).sums
+ }
+ return {...simulation,supportAt,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
 }

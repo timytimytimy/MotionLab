@@ -23,6 +23,7 @@ globalThis.Worker=class {
   postMessage(d){posts++;this.last={index:d.index,knot:d.knot,key:d.key};this.thread.postMessage(d)}
   terminate(){this.thread.terminate()}
 }
+import {validateCoupling} from '../src/motions/squat/coupled-panel.js'
 import squat from '../src/motions/squat/index.js'
 const model=squat.createModel()
 let draws=0
@@ -41,4 +42,19 @@ try{
   console.log(rack,h,p,r.mf,r.upperForces[13])
  }
  assert.equal(posts,4);assert.ok(draws>=4)
+ const coupling=validateCoupling({})
+ const p=squat.makePreset('high'),pitch=model.measure(p,.5).pitch
+ async function result(fn){
+  let r=fn()
+  while(r?.pending||r?.upperPending){
+   assert.ok(Date.now()<deadline)
+   await wait(20);r=fn()
+  }
+  return r
+ }
+ const a=await result(()=>model.muscleAt(p,.5,'l',{coupling}))
+ assert.ok(a.hasArm&&Math.abs(a.link.load.hand-4.053719)<1e-5)
+ const r=await result(()=>model.local.queryState({...coupling,rack:'high',pitch,trial:true,loss:.2,index:40}))
+ assert.ok(Math.abs(r.frame.barMm-19.730844)<.001&&r.arm.length===33)
+ console.log('Coupled trial passed',r.frame.barMm,r.frame.pressure)
 }finally{model.local.dispose()}

@@ -10,11 +10,12 @@ function sample(rows,q){
  const a=rows[i-1],b=rows[i],u=(q-a[0])/(b[0]-a[0])
  return a.slice(1).map((v,j)=>v+u*(b[j+1]-v))
 }
-export function attach(r,p,q,{pressure=12,hand=0}={},local){
+export function attach(r,p,q,{pressure=12,hand=0,coupling}={},local){
  if(!r.y)return r
- const live=!p.shift&&local?.read(p,q,pressure,hand)
- const core=live?live.core:!p.shift?sample(table.paths[p.rack+pressure],q):null
- const arm=live?live.arm:!p.shift&&p.grip===(p.rack==='high'?76:82)?sample(table.arms[p.rack+hand],q):null
+ const live=!p.shift&&local?.read(p,q,pressure,hand,coupling)
+ const unavailable=coupling&&!live
+ const core=unavailable?null:live?live.core:!p.shift?sample(table.paths[p.rack+pressure],q):null
+ const arm=unavailable?null:live?live.arm:!p.shift&&p.grip===(p.rack==='high'?76:82)?sample(table.arms[p.rack+hand],q):null
  const values=upper.map((_,i)=>i<5?core?.[i]??null:arm?.[i-5]??null)
- return {...r,upperSource:p.shift?"横移未建模":live?.source??"离线插值",upperPending:live?.pending,upperError:live?.error,upperForces:values,sums:[...r.sums,...values],mf:core?.[5],hasArm:!!arm}
+ return {...r,link:live?.link,upperSource:unavailable?"联合模式需站点求解及对称姿态":p.shift?"横移未建模":live?.source??"离线插值",upperPending:live?.pending,upperError:live?.error,upperForces:values,sums:[...r.sums,...values],mf:core?.[5],hasArm:!!arm}
 }

@@ -28,17 +28,19 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  const details=$('#muscleDetails')
  for(let n=8;n<=20;n++)strength.add(new Option(n/10+'× · 参考 '+n*10+' kg',String(n/10)))
  for(const g of legs)region.add(new Option(g.label,g.id))
+ let coupled
  if(upper.length){
   const el=document.createElement('section')
   el.style.cssText='padding:8px 0;border-bottom:1px solid currentColor;font-size:12px;line-height:1.55'
   el.innerHTML='<div class="row"><strong>上身实验</strong><span class="grow"></span><select id="abP" aria-label="起始腹压"><option value="12">腹压 12 kPa</option><option value="6">腹压 6 kPa</option></select><select id="handF" aria-label="每手对杠的竖向力"><option value="0">稳杠 0 N</option><option value="-24.525">下拉 24.5 N</option><option value="5">上托 5 N</option><option value="24.525">上托 24.5 N</option></select></div><div id="trunkNote"></div>'
   $('#muscleCompare').before(el)
+  coupled=motion.display.mountCoupling(el,model,motion,coupling=>{restore({...settings,coupling});draw()})
   motion.display.perturb(el)
   $('#abP').onchange=$('#handF').onchange=()=>{restore({...settings,pressure:+$('#abP').value,hand:+$('#handF').value});draw()}
  }
  function restore(extra){
   settings={...(upper.length?{pressure:12,hand:0}:{}),...readExtra({recruitment:extra})}
-  if(upper.length){$('#abP').value=settings.pressure;$('#handF').value=settings.hand}
+  if(upper.length){coupled.restore(settings.coupling);$('#abP').value=settings.pressure;$('#handF').value=settings.hand}
   strength.value=settings.power;region.value=settings.region;limb.value=settings.limb;limit.value=settings.limit
   $('#ability').textContent=settings.limit+'%'
   limit.style.setProperty('--v',(settings.limit-40)/.6+'%')
@@ -73,7 +75,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  function baseline(p){
   const ref=inspector.baseline
   if(ref.id==='snapshot')return {p:ref.p,options:{...ref.extra,power:settings.power}}
-  if(upper.length&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,pressure:12,hand:0,limit:100}}
+  if(upper.length&&ref.id!=='unlimited')return {p:ref.p,options:{...settings,pressure:12,hand:0,coupling:undefined,limit:100}}
   return {p:ref.id==='unlimited'?p:ref.p,options:{...settings,limit:100}}
  }
  function layers(view,mode){
@@ -105,7 +107,8 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   }
   const gain=matchStrength(now.l,now.r,refs.l,refs.r)
   const a=now[side],b=refs[side]
-  if(upper.length)$('#trunkNote').textContent=a.upperPending?a.upperSource+'…':a.upperSource+' · '+(a.mf==null?'躯干超出采样范围':'多裂肌 '+fmt(a.mf)+' N')+' · '+(a.hasArm?'每手竖向力假设 · 左右对称':a.upperError||settings.hand===24.525?'托杠未通过求解，肩臂留空':'肩臂超出握距或姿态范围')+' · 预设基准 12 kPa / 稳杠'
+  if(upper.length)$('#trunkNote').textContent=a.upperPending?a.upperSource+'…':a.upperSource+' · '+(a.mf==null?'躯干超出采样范围':'多裂肌 '+fmt(a.mf)+' N')+' · '+(a.hasArm?(a.link?'对称接触平衡':'每手竖向力假设 · 左右对称'):a.upperError||settings.hand===24.525?'求解未通过，缺项留空':'肩臂超出握距或姿态范围')+' · 预设基准 12 kPa / 稳杠'
+  if(coupled)coupled.render(p,a)
   const affected=[...new Set([...a.limited,...b.limited])].map(k=>axes[k])
   const state=$('#quality')
   state.hidden=!(affected.length||a.error||b.error||gain>1)
