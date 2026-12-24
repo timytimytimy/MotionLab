@@ -1,3 +1,4 @@
+import {stackPanel} from './core-panel.js'
 import {compensationPanel} from '../../presentation/compensation.js'
 import {liftPlan} from './compensation.js'
 import {mountInspector,mountMuscles,comparisonHeader,comparisonRow,drawRow} from '../../presentation/inspector.js'
@@ -11,7 +12,7 @@ import {groups as legs,bundles as legNames,readExtra as readLegs,matchStrength} 
 const fmt=v=>Number.isFinite(v)?v.toFixed(1):'—'
 
 const axes={hip_flexion:'屈髋',hip_adduction:'髋内收外展',knee_angle:'屈膝',ankle_angle:'踝角'}
-export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,paint,getMetric){
+export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,paint,getMetric,view){
  const {$,all,draw,active,motion}=ctx
  const upper=motion.display.upper??[],groups=[...legs,...upper],bundles=[...legNames,...upper.map(g=>g.names)]
  const allMuscles=new Set(groups.flatMap(g=>g.meshes))
@@ -128,6 +129,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   const target=groups[chosen].meshes
   anatomy.apply(view,{mode,targets:target,solo,visible:solo?new Set(target):mode==='focus'?allMuscles:null})
  }
+ const stack=upper.length?stackPanel(ctx,view):null
  let saved
  const replay=motion.display.mountFree?.(ctx,model,()=>{
   saved={diff:inspector.diff,atlas:anatomy.atlas,mode:getMode(),solo}
@@ -139,6 +141,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   saved=null;paint()
  })
  function update(frame,p,t,trial){
+  stack?.update(frame,settings,trial,inspector.open)
   const diff=inspector.diff
   const side=getSide(),baselineData=baseline(p)
   planView(p,settings,settings.fixedCapacity)
@@ -256,10 +259,10 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  return {metrics,replay,update,choose,layers,restore,trajectory,projectLabel,
   get open(){return inspector.open},
   ready(){inspector.layout(true);draw()},
-  options:()=>settings,extras:()=>({recruitment:{...settings}}),
+  options:()=>inspector.open?(stack?.options(settings)??settings):settings,extras:()=>({recruitment:{...settings}}),
   unSolo(){solo=false},
   reset(){
-   replay?.reset();anatomy.reset();inspector.reset();restore(initial());chosen=0;solo=false;list.reset()
+   stack?.reset();replay?.reset();anatomy.reset();inspector.reset();restore(initial());chosen=0;solo=false;list.reset()
    details.hidden=true;$('#effortLab').open=false
   }}
 }

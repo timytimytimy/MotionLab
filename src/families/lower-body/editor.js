@@ -14,7 +14,7 @@ export function mount(ctx){
  const vis={line:true,bar:true}
  const direct=directEdit({...ctx,model,scene:view,vis})
  let mode='muscles',cam='iso',side='l',metric=metrics[0]
- const panel=musclePanel(ctx,model,select,()=>side,s=>{side=s},()=>mode,m=>{mode=m},paint,()=>metric)
+ const panel=musclePanel(ctx,model,select,()=>side,s=>{side=s},()=>mode,m=>{mode=m},paint,()=>metric,view)
  metric=panel.metrics[0]
  function select(m){
   metric=m
@@ -140,7 +140,7 @@ export function mount(ctx){
   render(p,t){
     trial=panel.replay?.update(p,t,panel.open)
     if(trial)t=trial.index/200
-    const frame=model.solve(p,t,trial?{dynamic:trial.current}:panel.options())
+    const frame=model.solve(p,t,trial?{dynamic:trial.current,curve:panel.options().curve}:panel.options())
     if(trial){
      frame.simulation.method='planar-forward-inverse'
      frame.simulation.report.scope='dynamic-fixed-feet'

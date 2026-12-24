@@ -31,6 +31,16 @@ export function standardView(canvas,onCamera,avatarFactory=createAvatar,{display
   const cameras=display.cameras??[]
   const home=cameras[0]?.pose??[50,5,2.1,.92,0]
   let [yaw,pitch,span,y,z]=home,dx=0,dy=0,w=1,h=1,latest,projectNotes
+  let beforeFocus
+  function focusCore(on){
+    if(on&&!beforeFocus){
+      beforeFocus={span,y,z,dx,dy}
+      span=.86;dx=dy=0
+    }else if(!on&&beforeFocus){
+      ;({span,y,z,dx,dy}=beforeFocus)
+      beforeFocus=null
+    }
+  }
   const projections=new Set()
   const project=point=>{
     const v=new Vector3().copy(point).project(cam)
@@ -61,6 +71,11 @@ export function standardView(canvas,onCamera,avatarFactory=createAvatar,{display
     const pose=cameras.find(c=>c.id===id)?.pose??home
     ;[yaw,pitch,span,y,z]=pose
     dx=dy=0
+    if(beforeFocus){
+      beforeFocus={span,y,z,dx,dy}
+      span=.86
+      if(latest?.stack)[,y,z]=latest.joints.spine_03.world
+    }
     render()
   }
   function zoom(ratio){span=MathUtils.clamp(span*ratio,...zoomBounds);render()}
@@ -69,11 +84,12 @@ export function standardView(canvas,onCamera,avatarFactory=createAvatar,{display
     rotate(x,y){yaw-=x*.38;pitch=MathUtils.clamp(pitch+y*.38,-90,90);onCamera()}
   })
   const release=observeStage(canvas,resize,scene,renderer)
-  return {layers:avatar.layers,setView,resize,zoom,project,
+  return {layers:avatar.layers,focusCore,setView,resize,zoom,project,
     onProjection(fn){projections.add(fn);return ()=>projections.delete(fn)},
     onNotes(fn){projectNotes=fn},
     update(frame,visible,...args){
       latest=frame
+      if(beforeFocus&&frame.stack)[,y,z]=frame.joints.spine_03.world
       avatar.update(frame)
       gear?.update(frame.equipment,visible,frame)
       overlay?.update?.(frame,visible,...args)

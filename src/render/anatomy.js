@@ -1,3 +1,4 @@
+import {coreLayer} from './core.js'
 import {surfaceLayer} from './surface.js'
 import {headLayer} from './head.js'
 import {fitForearms} from './forearm.js'
@@ -303,7 +304,10 @@ export function anatomy(scene, asset, rig, {
     }
     return sum.divideScalar(count).applyMatrix4(body.matrixWorld)
   }
+  let core
   layers.animate = (frame) => {
+    if(frame.core?.show&&!core)core=coreLayer(scene,rig,body.geometry,cells,whole)
+    core?.(frame)
     updateElbows?.()
     links.update()
     if (!meshes.muscles.visible) return

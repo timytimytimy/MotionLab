@@ -42,3 +42,5 @@ export function paletteCSS(){
     '--muscle-base:'+hex(muscleBase)+';--neutral:'+hex(neutral)+';'+
     jointTints.map((c,i)=>'--joint-'+i+':'+c+';').join('')+'}'
 }
+
+export const floorTint='#e3aaee'

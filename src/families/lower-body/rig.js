@@ -1,3 +1,4 @@
+import {alignStack} from '../../human/stack.js'
 import {Quaternion} from 'three'
 import {orient} from '../../kinematics/two-link.js'
 import {sides,lateral,position as V} from './support.js'
@@ -26,11 +27,9 @@ export function poseArm({bones,body},side,S,E,W,palm){
   setWorld(hand,palm)
   for(const name of ['radius','upper_arm','forearm'])ease(bones,body.axes,name,side)
 }
-export function poseLowerBody({bones,body,root},center,g){
-  root.quaternion.setFromAxisAngle(X,g.pitch)
-  root.position.copy(g.hip).sub(center.clone().applyQuaternion(root.quaternion))
-  bones.neck_01.quaternion.setFromAxisAngle(X,-g.pitch*.37)
-  bones.neck_02.quaternion.setFromAxisAngle(X,-g.pitch*.27)
+export function poseLowerBody(rig,center,g,pull,opts={}){
+  const {root,bones,body}=rig
+  const stack=alignStack(rig,center,g,pull,opts)
   for(const side of sides){
    const {H,K,A}=g.legs[side],s=lateral(side),get=id=>bones[id+'_'+side]
    const thigh=get('thigh'),shin=get('shin'),foot=get('foot')
@@ -42,4 +41,5 @@ export function poseLowerBody({bones,body,root},center,g){
    for(const name of ['thigh','shin'])ease(bones,body.axes,name,side)
   }
   root.updateMatrixWorld(true)
+  return stack
 }

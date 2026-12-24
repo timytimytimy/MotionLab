@@ -40,9 +40,9 @@ export function createPullModel(id,source){
   }
   return recent.get(key)
  }
- function pose(p,t){
+ function pose(p,t,opts){
   const g=project(p,t)
-  poseLowerBody(rig,center,g)
+  const stack=poseLowerBody(rig,center,g,true,opts)
   const shoulders={}
   for(const side of sides){
    const s=lateral(side),palm=palms[side]
@@ -54,6 +54,7 @@ export function createPullModel(id,source){
   }
   root.updateMatrixWorld(true)
   const frame=captureFrame(rig,id,t)
+  frame.stack=stack
   frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg}
   frame.support=structuredClone(g.loads)
   frame.contact={...g.contact,body:g.contact.body.map(([mass,pos])=>[mass,pos.clone()])}

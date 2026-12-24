@@ -50,11 +50,13 @@ export function createModel(source){
   const key=p.grip+'/'+p.rack
   if(lastGrip!==key){
    root.position.set(0,0,0);root.quaternion.identity()
+   for(let i=1;i<=5;i++)bones['spine_0'+i].quaternion.identity()
    grip(rig,p,center)
    lastGrip=key
   }
-  poseLowerBody(rig,center,g)
+  const stack=poseLowerBody(rig,center,g,false,opts)
   const frame=captureFrame(rig,'squat',t)
+  frame.stack=stack
   frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg}
   frame.support=g.loads
   frame.contact=g.contact
