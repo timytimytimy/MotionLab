@@ -136,6 +136,7 @@ def run(
     *,
     release=False,
     feedback=None,
+    wrench_observer=None,
 ):
     m.opt.timestep = h = ms / 1000
     # Near pairs only. The hard solve uses the full signed distance, not margin.
@@ -184,6 +185,8 @@ def run(
                 w = np.zeros(6)
                 mj.mj_contactForce(m, d, i, w)
                 f.append(w[:3] @ c.frame.reshape(3, 3))
+        if wrench_observer is not None:
+            wrench_observer(m, d, t, f)
         hand = ground = 0
         for c, F in zip(d.contact, f):
             bodies = m.geom_bodyid[c.geom]

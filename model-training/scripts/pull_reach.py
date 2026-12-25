@@ -9,9 +9,13 @@ from body_variant import lat_reference, mobilize
 from scipy.optimize import least_squares
 
 
-def build_probe():
+def build_probe(knee=None):
     s = fixture()
     mobilize(s)
+    if knee is not None:
+        from knee_frames import restore
+
+        restore(s, knee)
     s.worldbody.add_geom(
         name="shaft",
         type=mj.mjtGeom.mjGEOM_CYLINDER,
@@ -25,7 +29,9 @@ def build_probe():
     return m
 
 
-def solve(m, flex=True, avoid=False, *, stance=False, domain=None):
+def solve(
+    m, flex=True, avoid=False, *, stance=False, domain=None, shared=False, record=None
+):
     if stance and not (flex and avoid):
         raise ValueError("stance requires full IK")
     d = mj.MjData(m)
@@ -171,6 +177,8 @@ def solve(m, flex=True, avoid=False, *, stance=False, domain=None):
             np.r_[bounds[1], 0.27, np.pi / 2, d.body("toes_r").xpos[0]],
         )
         x = np.r_[x, abs(feet["r"][0][1]), 0.0, xbar]
+    if shared and not stance:
+        raise ValueError("shared requires stance")
     for height in (0.225, 0.275, 0.325):
         m.geom("shaft").pos[:] = [xbar, 0, height]
         if stance:
@@ -194,6 +202,9 @@ def solve(m, flex=True, avoid=False, *, stance=False, domain=None):
                 residual, np.clip(x, *bounds), bounds=bounds, max_nfev=350
             )
         x = result.x
+        if shared:
+            for limit in bounds:
+                limit[-3:] = x[-3:]
         r = residual(x)
         m.geom("shaft").pos[:] = [xbar, 0, height]
         project(m, d)
@@ -208,6 +219,8 @@ def solve(m, flex=True, avoid=False, *, stance=False, domain=None):
             for side in "rl"
             for i in [1, 2]
         )
+        if record is not None:
+            record(m, d, height)
         yield dict(
             donor_min_mm=1000
             * min(

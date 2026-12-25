@@ -53,12 +53,19 @@ def reference(path):
 
 
 @contextmanager
-def mapped(ref, mode="curve", shoulders=False):
+def mapped(ref, mode="curve", shoulders=False, *, knee=None):
     if mode not in ("stock", "rect", "eo", "length", "curve"):
         raise ValueError(mode)
     if mj.get_mjcb_act_bias() is not None:
         raise RuntimeError("use a dedicated process")
-    m = build(False, shoulders)
+    if knee is None:
+        m = build(False, shoulders)
+    else:
+        if shoulders:
+            raise ValueError("unvalidated shoulder variant")
+        from knee_frames import candidate
+
+        m = candidate(knee)
     if any(m.joint(j).name.startswith("T12_L1") for j in m.eq_obj1id):
         raise ValueError("coupled spine")
     d = mj.MjData(m)

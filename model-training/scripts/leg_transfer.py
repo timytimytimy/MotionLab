@@ -2,6 +2,7 @@
 
 import json
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import mujoco as mj
@@ -66,8 +67,13 @@ def lookup(table, length):
     return float(np.interp(length, x, y))
 
 
-def cross_validate(data, tables):
-    m = build(False)
+def cross_validate(data, tables, *, knee=None):
+    if knee is None:
+        m = build(False)
+    else:
+        from knee_frames import candidate
+
+        m = candidate(knee)
     d = mj.MjData(m)
     for n, h, k, x, y in data:
         if k % 30 == 0:
@@ -94,8 +100,9 @@ def cross_validate(data, tables):
         ]
 
 
-def stance(path, tables):
-    with mapped(reference(path)) as m:
+@contextmanager
+def with_legs(path, tables, *, knee=None):
+    with mapped(reference(path), knee=knee) as m:
         original = mj.get_mjcb_act_bias()
         ids = {m.actuator(n).id: table for n, table in tables.items()}
 
@@ -110,16 +117,21 @@ def stance(path, tables):
         m.actuator_biastype[list(ids)] = mj.mjtBias.mjBIAS_USER
         mj.set_mjcb_act_bias(bias)
         try:
-            for ms in (2, 1, 0.5, 0.25):
-                for kg in (0, 5, 40):
-                    try:
-                        yield probe(m, ms, kg)
-                    except ValueError as exc:
-                        if "support" not in str(exc):
-                            raise
-                        yield dict(ms=ms, kg=kg, result=str(exc))
+            yield m
         finally:
             mj.set_mjcb_act_bias(original)
+
+
+def stance(path, tables, *, knee=None, steps=(2, 1, 0.5, 0.25)):
+    with with_legs(path, tables, knee=knee) as m:
+        for ms in steps:
+            for kg in (0, 5, 40):
+                try:
+                    yield probe(m, ms, kg)
+                except ValueError as exc:
+                    if "support" not in str(exc):
+                        raise
+                    yield dict(ms=ms, kg=kg, result=str(exc))
 
 
 if __name__ == "__main__":
