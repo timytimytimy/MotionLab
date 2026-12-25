@@ -79,6 +79,8 @@ diff -u model-training/handbook/donor-paths.csv /tmp/donor-paths.csv
 
 ## 6　足弓、足内在肌及独立拇趾
 
+[CPU 49](cpu-v49.md)已复用上游四段足路径、韧带与筋膜力学，完成固定后足的一轴加载。该版本的中足和前足焊接，整趾只有一个自由度。未整合到全身。
+
 **复用。** [四段足复现实验入口](https://github.com/Lars-DHondt-KUL/3dpredictsim/blob/e963f4a5e3224e9e176942579629f89e02245422/ReproduceResultsPaper.m)含三段与四段足对照，[仓库许可](https://github.com/Lars-DHondt-KUL/3dpredictsim/blob/e963f4a5e3224e9e176942579629f89e02245422/LICENSE)为 MIT。[论文方法](https://doi.org/10.1371/journal.pcbi.1012219)把趾短屈肌、拇展肌、足底方肌、小趾展肌的参数合成每足一条 Hill 型肌肉。适合足弓整体功能对照。独立拇短屈肌及逐趾驱动仍需重建。SNU 的 Flexor_Hallucis 路径到胫骨，不能据名字当足底内在肌。
 
 **实现。** 先重跑四段足静态加载，迁入跗中关节、前足、跖趾与足底筋膜绕行。拆分跟骨、第一和第五跖骨头碰撞区，核对三点与全足合力矩。第二步独立第一跖趾和拇趾，分离足外在长屈肌与足内在短屈、拇展路径。替换合并驱动时按总能力重标定，禁用旧合并束。没有可靠附着与测力数据前不假设每趾同力。

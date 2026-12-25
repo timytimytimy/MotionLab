@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="510" viewBox="0 0 880 510"><rect width="100%" height="100%" fill="#112439"/><g fill="#eaf4fb" font-family="Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="16"><text x="32" y="40" font-size="23">固定后足 · 前足向上加载 200 N · 整趾角 0°</text>
+<circle cx="99.10" cy="153.47" r="57.92" fill="#5395b2" fill-opacity=".12" stroke="#719ebc"/>
+<circle cx="189.60" cy="144.42" r="57.92" fill="#5395b2" fill-opacity=".12" stroke="#719ebc"/>
+<circle cx="379.18" cy="154.09" r="41.63" fill="#5395b2" fill-opacity=".12" stroke="#719ebc"/>
+<circle cx="380.39" cy="154.73" r="38.01" fill="#5395b2" fill-opacity=".12" stroke="#719ebc"/>
+<circle cx="473.05" cy="162.52" r="28.96" fill="#5395b2" fill-opacity=".12" stroke="#719ebc"/>
+<polyline points="81.00,166.00 220.79,113.17 263.47,139.30 376.70,164.13 473.05,162.52" stroke="#c0d8f6" stroke-width="4" fill="none"/>
+<polyline points="139.57,194.96 383.81,178.35 391.47,175.95 404.60,168.09" stroke="#ffc26c" stroke-width="4" fill="none"/>
+<circle cx="81.00" cy="166.00" r="5" fill="#c0d8f6"/>
+<circle cx="220.79" cy="113.17" r="5" fill="#c0d8f6"/>
+<circle cx="263.47" cy="139.30" r="5" fill="#c0d8f6"/>
+<circle cx="376.70" cy="164.13" r="5" fill="#c0d8f6"/>
+<path d="M379.78 232.41v-70l-7 12m7 -12l7 12" fill="none" stroke="#45d4be" stroke-width="3"/>
+<text x="560" y="124" font-size="20">去除合并肌束</text><text x="560" y="159">跗中角　2.99°</text><text x="560" y="189" fill="#ffc26c">筋膜张力　378.1 N</text><text x="560" y="219">肌腱力　0.0 N</text>
+<circle cx="99.10" cy="347.47" r="57.92" fill="#5395b2" fill-opacity=".12" stroke="#719ebc"/>
+<circle cx="189.60" cy="338.42" r="57.92" fill="#5395b2" fill-opacity=".12" stroke="#719ebc"/>
+<circle cx="378.88" cy="350.97" r="41.63" fill="#5395b2" fill-opacity=".12" stroke="#719ebc"/>
+<circle cx="379.65" cy="351.38" r="38.01" fill="#5395b2" fill-opacity=".12" stroke="#719ebc"/>
+<circle cx="472.30" cy="360.79" r="28.96" fill="#5395b2" fill-opacity=".12" stroke="#719ebc"/>
+<polyline points="81.00,360.00 220.79,307.17 263.11,334.06 375.97,360.81 472.30,360.79" stroke="#c0d8f6" stroke-width="4" fill="none"/>
+<polyline points="139.57,388.96 382.75,375.03 390.35,372.77 403.60,365.13" stroke="#ffc26c" stroke-width="4" fill="none"/>
+<circle cx="81.00" cy="360.00" r="5" fill="#c0d8f6"/>
+<circle cx="220.79" cy="307.17" r="5" fill="#c0d8f6"/>
+<circle cx="263.11" cy="334.06" r="5" fill="#c0d8f6"/>
+<circle cx="375.97" cy="360.81" r="5" fill="#c0d8f6"/>
+<path d="M379.27 429.18v-70l-7 12m7 -12l7 12" fill="none" stroke="#45d4be" stroke-width="3"/>
+<text x="560" y="318" font-size="20">合并肌束激活 25%</text><text x="560" y="353">跗中角　1.91°</text><text x="560" y="383" fill="#ffc26c">筋膜张力　236.4 N</text><text x="560" y="413">肌腱力　148.1 N</text>
+<text x="32" y="483">圆为接触球投影，折线连接骨段原点与肌腱路径点。静态夹具只允许跗中关节转动。</text></g></svg>
