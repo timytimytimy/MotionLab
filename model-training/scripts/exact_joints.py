@@ -36,7 +36,7 @@ def spline(elem, sign=1.0):
 
 
 class Exact:
-    def __init__(self, folder, shaft=False, *, free_shoulders=False):
+    def __init__(self, folder, shaft=False, *, free_shoulders=False, probe_hook=None):
         arm, leg = [ET.parse(checked(folder, g)) for g in ("arm", "leg")]
         self.curves = {}
 
@@ -107,6 +107,9 @@ class Exact:
                         "knee_angle" + suffix,
                         spline(k.find(f".//TransformAxis[@name='{n}']")),
                     )
+
+            if probe_hook is not None:
+                probe_hook(spec)
 
         self.m = variant(folder, shaft=shaft, spec_hook=add)
         correct(self.m)

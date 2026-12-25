@@ -216,7 +216,19 @@ class Body:
             foot.append(support)
         return np.vstack(matrices), np.concatenate(gaps), cones, np.array(foot, bool)
 
-    def run(self, ms, ground, push, steps_ms=100, record=None, activation_mode="seed"):
+    def run(
+        self,
+        ms,
+        ground,
+        push,
+        steps_ms=100,
+        record=None,
+        activation_mode="seed",
+        *,
+        audit=None,
+        push_sign=1,
+        contact_solver=None,
+    ):
         m = self.m
         ex = self.ex
         d = mj.MjData(m)
@@ -278,7 +290,13 @@ class Body:
             if push and 20 <= t < 40:
                 b = m.body("torso").id
                 mj.mj_applyFT(
-                    m, d, [100.0, 0.0, 0.0], np.zeros(3), d.xipos[b], b, force
+                    m,
+                    d,
+                    [100.0 * push_sign, 0.0, 0.0],
+                    np.zeros(3),
+                    d.xipos[b],
+                    b,
+                    force,
                 )
             B = P.T @ (force + d.qfrc_passive - d.qfrc_bias - M @ c)
             H = P.T @ M @ P
@@ -298,7 +316,8 @@ class Body:
                 - self.case.step(pred - eps, state, act, h)[1]
             ) / (2 * eps)
             K = h * damping + h * h * (R.T @ (delta[:, None] * R))
-            v, z = cone_step(H + K, (H + K) @ u + h * (B + R.T @ F), D, gap, cones)
+            solver = cone_step if contact_solver is None else contact_solver
+            v, z = solver(H + K, (H + K) @ u + h * (B + R.T @ F), D, gap, cones)
             new_state, F, _ = self.case.step(L - h * (R @ v), state, act, h)
             defect = H @ (v - u) - h * (B + R.T @ F - damping @ (v - u)) - D.T @ z
             max_defect = max(max_defect, max(abs(defect)))
@@ -322,7 +341,25 @@ class Body:
                         np.degrees(d.joint("acromioclavicular_r1_r").qpos[0]),
                     ]
                 )
-            if abs(d.qpos[2] - z0) > 0.15:
+            stop = abs(d.qpos[2] - z0) > 0.15
+            if audit is not None:
+                audit(
+                    self,
+                    d,
+                    t,
+                    h,
+                    P,
+                    H,
+                    u,
+                    v,
+                    D,
+                    z,
+                    R.T @ F,
+                    P.T @ force,
+                    damping,
+                    stop or k == round(steps_ms / ms),
+                )
+            if stop:
                 break
             if not np.isfinite(v).all():
                 raise ValueError("nonfinite")
