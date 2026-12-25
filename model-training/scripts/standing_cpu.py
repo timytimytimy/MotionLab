@@ -134,7 +134,7 @@ def controller(
     return policy
 
 
-def trial(m, start, policy, seconds=PROTOCOL["duration_s"]):
+def trial(m, start, policy, seconds=PROTOCOL["duration_s"], *, observer=None):
     d = copy.copy(start)
     dt = m.opt.timestep
     stride = round(PROTOCOL["control_interval_s"] / dt)
@@ -156,6 +156,8 @@ def trial(m, start, policy, seconds=PROTOCOL["duration_s"]):
             wrench = np.empty(6)
             mj.mj_contactForce(m, d, j, wrench)
             support[side] += max(0.0, wrench[0])
+        if observer is not None:
+            observer(d, support)
         if min(support.values()) < PROTOCOL["minimum_normal_force_per_foot_N"]:
             error = error or "foot_lost"
         if np.linalg.norm(d.qpos[:3] - start.qpos[:3]) > PROTOCOL["max_root_drift_m"]:

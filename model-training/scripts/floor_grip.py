@@ -135,6 +135,7 @@ def run(
     ellipse=False,
     *,
     release=False,
+    feedback=None,
 ):
     m.opt.timestep = h = ms / 1000
     # Near pairs only. The hard solve uses the full signed distance, not margin.
@@ -172,6 +173,8 @@ def run(
             d.qfrc_applied[0] = m.body_subtreemass[m.jnt_bodyid[0]] * (9.81 + acc)
         if hard:
             mj.mj_forward(m, d)
+            if feedback is not None and t % 10 == 0:
+                feedback(m, d)
             d.qvel[0] = next_v
             f = rigid(m, d, acc)
         else:

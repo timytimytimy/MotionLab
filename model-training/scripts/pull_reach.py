@@ -25,7 +25,9 @@ def build_probe():
     return m
 
 
-def solve(m, flex=True, avoid=False):
+def solve(m, flex=True, avoid=False, *, stance=False, domain=None):
+    if stance and not (flex and avoid):
+        raise ValueError("stance requires full IK")
     d = mj.MjData(m)
     project(m, d)
     q0 = d.qpos[3:7].copy()
@@ -78,6 +80,9 @@ def solve(m, flex=True, avoid=False):
                     ["hip_adduction_", "hip_rotation_", "subtalar_angle_"], x[15:]
                 ):
                     d.joint(key + side).qpos[0] = val
+        if stance:
+            nonlocal xbar
+            xbar = x[-1]
         u = np.where(b < 0, 0, (d.qpos - m.qpos0)[m.jnt_qposadr[b]])
         d.qpos[m.jnt_qposadr[a]] = m.qpos0[m.jnt_qposadr[a]] + (
             m.eq_data[:, :5] * u[:, None] ** np.arange(5)
@@ -99,11 +104,30 @@ def solve(m, flex=True, avoid=False):
                 distances.append(np.linalg.norm(p + along * u) - g.size[0] - 0.0145)
         return np.array(distances)
 
+    def margins(x):
+        state(x)
+        limits = list(shin())
+        if domain:
+            for n, (lo, hi) in domain.items():
+                points = []
+                for i in [1, 2]:
+                    site = m.site(f"{n}_{n}-P{i}")
+                    b = d.body(int(site.bodyid[0]))
+                    points.append(b.xpos + b.xmat.reshape(3, 3) @ site.pos)
+                length = np.linalg.norm(points[0] - points[1])
+                limits.extend([length - lo, hi - length])
+        return np.array(limits)
+
     def residual(x):
         state(x)
         rows = []
         for s, sign in [("r", -1), ("l", 1)]:
             p, R = feet[s]
+            if stance:
+                c, z = np.cos(x[-2]), sign * np.sin(x[-2])
+                R = np.array([[c, -z, 0], [z, c, 0], [0, 0, 1]]) @ R
+                p = p.copy()
+                p[1] = sign * x[-3]
             w = "lunate_" + s
             B = rot(w)
             grip = d.body(w).xpos + B @ [0, -0.075, 0.035 * sign]
@@ -141,13 +165,37 @@ def solve(m, flex=True, avoid=False):
         )
         bounds = tuple(np.r_[v, e] for v, e in zip(bounds, extra.T))
         x = np.r_[x, -0.15, -0.1, 0.0, 0.0, 0.0]
+    if stance:
+        bounds = (
+            np.r_[bounds[0], abs(feet["r"][0][1]), 0.0, d.body("calcn_r").xpos[0]],
+            np.r_[bounds[1], 0.27, np.pi / 2, d.body("toes_r").xpos[0]],
+        )
+        x = np.r_[x, abs(feet["r"][0][1]), 0.0, xbar]
     for height in (0.225, 0.275, 0.325):
         m.geom("shaft").pos[:] = [xbar, 0, height]
-        result = least_squares(
-            residual, np.clip(x, *bounds), bounds=bounds, max_nfev=350
-        )
+        if stance:
+            from scipy.optimize import minimize
+
+            seed = np.clip(x, *bounds)
+
+            def objective(v):
+                return np.sum(residual(v) ** 2)
+
+            result = minimize(
+                objective,
+                seed,
+                method="SLSQP",
+                bounds=list(zip(*bounds)),
+                constraints=[dict(type="ineq", fun=margins)],
+                options=dict(maxiter=350, ftol=1e-13),
+            )
+        else:
+            result = least_squares(
+                residual, np.clip(x, *bounds), bounds=bounds, max_nfev=350
+            )
         x = result.x
         r = residual(x)
+        m.geom("shaft").pos[:] = [xbar, 0, height]
         project(m, d)
         errs = r[:36].reshape(2, -1)
         q = d.qpos[m.jnt_qposadr[1:]]
@@ -161,6 +209,17 @@ def solve(m, flex=True, avoid=False):
             for i in [1, 2]
         )
         yield dict(
+            donor_min_mm=1000
+            * min(
+                min(
+                    d.actuator_length[m.actuator(n).id] - lo,
+                    hi - d.actuator_length[m.actuator(n).id],
+                )
+                for n, (lo, hi) in domain.items()
+            )
+            if domain
+            else None,
+            stance=stance,
             avoid=avoid,
             shin_gap_mm=gap * 1000,
             flex=flex,
@@ -174,6 +233,12 @@ def solve(m, flex=True, avoid=False):
             max_range_excess=max(0.0, max(q - ranges[:, 1]), max(ranges[:, 0] - q)),
             xbar=xbar,
             pose=x.tolist(),
+            worst_pair=[
+                m.geom(g).name or m.body(m.geom_bodyid[g]).name
+                for g in min(d.contact, key=lambda c: c.dist).geom
+            ]
+            if d.ncon
+            else [],
             peak_contact_mm=max([-1000 * c.dist for c in d.contact] + [0]),
         )
 

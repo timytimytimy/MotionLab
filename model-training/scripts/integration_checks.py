@@ -14,7 +14,7 @@ from spine_load import evaluate
 def inventory(m):
     d = mj.MjData(m)
     project(m, d)
-    params = m.actuator_gainprm
+    params = m.actuator_biasprm
     span = m.actuator_lengthrange
     fiber = (span[:, 1] - span[:, 0]) / (params[:, 1] - params[:, 0])
     offset = span[:, 0] - fiber * params[:, 0]
