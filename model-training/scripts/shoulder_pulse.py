@@ -13,7 +13,7 @@ from scipy.spatial.transform import Rotation
 from shoulder_seed import Transfer
 
 
-def run(folder, lib, ms, plan=None):
+def run(folder, lib, ms, plan=None, *, audit=None):
     j = Joint(folder)
     control = None if plan is None else Combined(j, *plan, 0.01)
     names = []
@@ -21,6 +21,8 @@ def run(folder, lib, ms, plan=None):
     effort = []
 
     def record(ex, d, t):
+        if audit is not None:
+            audit.before(ex, d, t)
         m = ex.m
         effort.append(
             np.array(
@@ -37,6 +39,8 @@ def run(folder, lib, ms, plan=None):
     def observe(t, b, d, a, state, f):
         if not names:
             names.extend(b.case.names + list(j.forces))
+        if audit is not None:
+            audit.frame(d)
         base = d.body("torso")
         pose = []
         for side in "rl":
@@ -59,6 +63,7 @@ def run(folder, lib, ms, plan=None):
         preserve_chart=True,
         muscle_observer=observe,
         before_step=record,
+        observer=None if audit is None else audit.after,
         excitation=control,
     )
     if result["trace"][-1][0] != 30:
