@@ -27,7 +27,7 @@ test('Easy scenarios are legal Pro documents with distinct motion parameters',as
   }
   model.local?.dispose()
  }
- assert.equal(count,55)
+ assert.equal(count,103)
 })
 test('Squat presets change measured posture, preserve leg lengths and support V92 inputs',()=>{
  const model=squat.createModel(compileHuman({}))
@@ -61,8 +61,54 @@ if(existsSync(dir)&&readdirSync(dir).some(f=>f.startsWith('easy-')))test('Hosted
    const r=table[s.id]
    assert.deepEqual(r.groups,table.base.groups)
    assert.equal(r.values.length,samples)
-   assert.ok(r.values.every(v=>v?.[0]===1&&v.length===1+r.groups.length*(id==='elbow-demo'?1:2)&&v.every(Number.isFinite)))
+   const limited=r.values.flatMap((v,i)=>v?.[0]===0?[i]:[])
+   // Known infeasible start. Keep the gap visible and guard every other sample.
+   if(id==='deadlift'&&s.id==='lowFar'){
+    assert.deepEqual(limited,[3,4,5,6,7,8,9,10,11])
+    assert.ok(limited.every(i=>r.gaps[i]>.1))
+   }else assert.deepEqual(limited,[])
+   assert.ok(r.values.every(v=>[0,1].includes(v?.[0])&&v.length===1+r.groups.length*(id==='elbow-demo'?1:2)&&v.every(Number.isFinite)))
    if(s.id!=='base')assert.notDeepEqual(r.values,table.base.values)
   }
+ }
+})
+
+test('Easy isolate stance, grip and elbow preference from their combinations',async()=>{
+ const bench=(await import('../src/motions/bench/index.js')).default
+ const preset=(m,id)=>parameters(m,cases(m.id).find(v=>v.id===id))
+ const narrow=preset(bench,'narrow')
+ const paired=preset(bench,'narrowTuck')
+ assert.equal(narrow.grip,48)
+ assert.deepEqual(paired,{...narrow,l:{...narrow.l,flare:45},r:{...narrow.r,flare:45}})
+ assert.deepEqual(preset(squat,'wideOnly'),{...squat.makePreset('high'),stance:56})
+ for(const id of Object.keys(library)){
+  const entries=cases(id)
+  assert.equal(new Set(entries.map(x=>x.id)).size,entries.length)
+  assert.equal(new Set(entries.map(x=>x.name)).size,entries.length)
+  if(id!=='elbow-demo')assert.deepEqual(library[id].map(x=>x[1].length),[6,6,6,6])
+ }
+})
+test('Ascent-only knee motion and grounded hip rise occur in their intended phases',async()=>{
+ for(const id of ['deadlift','sumo-deadlift','squat']){
+  const m=(await import('../src/motions/'+id+'/index.js')).default
+  const model=m.createModel(compileHuman({}))
+  try{
+   const pose=(key,t)=>model.geometry(parameters(m,cases(id).find(s=>s.id===key)),t)
+   const squat=id==='squat',test=squat?'collapse':'inward',time=squat?.66:.1
+   const A=pose('base',time),B=pose(test,time)
+   for(const side of ['l','r']){
+    const x=A.legs[side],y=B.legs[side]
+    assert.ok(Math.abs(y.K.x)<Math.abs(x.K.x)-.03)
+    for(const k of ['A','H'])assert.ok(Math.abs(x.K.distanceTo(x[k])-y.K.distanceTo(y[k]))<1e-8)
+   }
+   if(squat){
+    for(const t of [.3,.5,.54,.9])assert.ok(pose(test,t).legs.l.K.distanceTo(pose('base',t).legs.l.K)<1e-8)
+   }else{
+    const start=pose('rise',0)
+    for(const t of [.01,.02,.03,.04])assert.ok(start.bar.distanceTo(pose('rise',t).bar)<1e-9)
+    assert.ok(Math.abs(pose('rise',.04).hip.y-start.hip.y-.03)<1e-8)
+    assert.ok(pose('rise',.10).bar.y>start.bar.y)
+   }
+  }finally{model.local?.dispose()}
  }
 })

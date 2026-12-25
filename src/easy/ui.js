@@ -1,3 +1,4 @@
+import {observations} from './observations.js'
 import {Vector3} from 'three'
 import {surfaceLayer} from '../render/surface.js'
 import {standardView,zoomStep} from '../render/view.js'
@@ -43,8 +44,8 @@ const button=(value,label)=>'<button data-value="'+value+'">'+label+'</button>'
 const cache=new Map()
 const major=(id,s)=>{
  if(id==='elbow-demo')return []
- if(id==='bench')return ['胸大肌胸肋部','胸大肌锁骨部','三角肌前束','肱三头肌内外侧','肱三头肌长头',s.startsWith('wrist')?'腕屈肌':'前锯肌']
- if(s==='gripIn'||s==='gripOut')return ['腕伸肌','腕屈肌','背阔肌','斜方肌','竖脊肌','臀大肌']
+ if(id==='bench')return ['胸大肌胸肋部','胸大肌锁骨部','三角肌前束','肱三头肌内外侧','肱三头肌长头',(s.startsWith('wrist')||s==='oneWrist')?'腕屈肌':'前锯肌']
+ if(['gripIn','gripOut','gripWide','closeWide'].includes(s))return ['腕伸肌','腕屈肌','背阔肌','斜方肌','竖脊肌','臀大肌']
  return ['股四头肌','臀大肌','腘绳肌群','竖脊肌','臀中肌','大收肌']
 }
 const firstTime=(m,s)=>s.at??(m.id.includes('deadlift')?.1:.5)
@@ -60,7 +61,8 @@ export function mountEasy(pkg,packages,signal,states,openPro){
  let category=categories.findIndex(([,list])=>list.some(s=>s.id===scene.id))
  const $=s=>document.querySelector(s)
  const press=(selector,value)=>document.querySelectorAll(selector+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.value===String(value)))
- const staticParams=m.makePreset(m.initial)
+ let refScene=all.find(v=>v.id===memo.ref&&v!==scene)??all[0]
+ let staticParams=parameters(m,refScene)
  let current=parameters(m,scene),data=cache.get(id)??{},pending,rows=[]
  const menu=packages.filter(p=>library[p.motion.id]).sort((a,b)=>Object.keys(stages).indexOf(a.motion.id)-Object.keys(stages).indexOf(b.motion.id))
  document.body.innerHTML=`
@@ -96,7 +98,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
    </div>
    <div class="ezBlock ezReport">
     <div class="ezHeading"><h2>肌肉张力 <small>N</small></h2><div class="ezSide ezSegment" role="group" aria-label="身体侧别" ${arm?'hidden':''}>${button(0,'左侧')}${button(1,'右侧')}</div></div>
-    <div class="ezAB" role="group" aria-label="切换三维姿态">${button(0,'参考 · '+reference[id])}${button(1,'当前')}</div>
+    <div class="ezAB" role="group" aria-label="切换三维姿态">${button(0,'参考')}<label class="ezPick" title="更换参考动作"><span aria-hidden="true">⌄</span><select aria-label="更换参考动作"></select></label>${button(1,'当前')}</div>
     <div class="ezStatus" role="status"></div>
     <div class="ezTable" role="table" aria-label="肌群张力对照，单位牛顿">
      <div class="ezLine ezLabels" role="row">${['肌群','参考','当前','变化'].map(x=>'<span role="columnheader">'+x+'</span>').join('')}</div>
@@ -104,13 +106,17 @@ export function mountEasy(pkg,packages,signal,states,openPro){
     </div>
     <button class="ezMore"></button>
     <p class="ezFine">${arm?'同一动作进度 · 左臂估算':'同一动作进度 · 单侧估算 · 躯干按双侧均分'}</p>
+    ${observations[id]?`<details class="ezWatch"><summary>更多动作问题 · 视频观察清单</summary>
+    <p>以下现象还没有独立的张力模拟，可对照训练视频观察。</p>
+    ${observations[id].map(([title,body])=>'<h3>'+title+'</h3><p>'+body+'</p>').join('')}</details>`:''}
    </div>
   </div>
  </div>
  <dialog class="ezDialog"><h2>怎样看这次对比</h2>
- <p>选一个场景，模型会停在适合观察的时刻。点播放或拖动时间轴，再点「参考」和「当前」切换同一进度的姿态。拖动模型可以旋转。打开「参考线」可叠加同一进度的参考关节连线。</p>
+ <p>选一个场景，模型会停在适合观察的时刻。用「参考」旁的下拉箭头选对照动作。点播放或拖动时间轴，再点「参考」和「当前」切换同一进度的姿态。拖动模型可以旋转。打开「参考线」可叠加同一进度的参考关节连线。</p>
  <p>红色表示张力增加，蓝色表示减少。数值是当前减去参考的肌群张力，单位为牛顿（N）。灰色区域可能变化很小，或没有单独估算。点肌群名称可突出显示该肌群。</p>
  <p>使用统一参考体型和固定负荷，基于 V92 全身动态求解的 61 个时刻，在相邻时刻间插值。Pro 中可查看原有姿态估算和动态分析，两种求解口径可能不同。</p>
+ <p>开肘、夹肘和前倾描述可观察到的差别，实际关节角由握杠等约束决定。组合场景同时改变多个参数，想看单项影响可切换参考动作。</p>
  <p>场景是指定姿势的演示。站距和握距是技术选择，模型不能判断个人损伤风险或诊断肌肉薄弱。个体体型、动作速度和其他参数可在 Pro 中研究。</p>
  <button>知道了</button></dialog>`
  const mode=modeControl('easy',()=>{
@@ -138,6 +144,25 @@ export function mountEasy(pkg,packages,signal,states,openPro){
    return '<polyline points="'+pts.map(p=>p.x+','+p.y).join(' ')+'"/>'+pts.map(p=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="3"/>').join('')
   }).join('')
  })
+ const refPicker=$('.ezPick select')
+ refPicker.add(new Option('默认 · '+reference[id],'base'))
+ for(const [group,options] of categories){
+  const g=document.createElement('optgroup')
+  g.label=group
+  for(const v of options)g.append(new Option(v.name,v.id))
+  refPicker.append(g)
+ }
+ function setRef(v){
+  refScene=v
+  staticParams=parameters(m,v)
+  for(const o of refPicker.options)o.disabled=o.value===scene.id
+  refPicker.value=v.id
+  $('.ezAB button').textContent='参考 · '+(v===all[0]?reference[id]:v.name)
+ }
+ refPicker.onchange=()=>{
+  setRef(all.find(v=>v.id===refPicker.value)??all[0])
+  comparison(false);table();draw();load()
+ }
  const runner=trialRunner(signal)
  const status=$('.ezStatus'),seek=$('.ezPlayer input'),play=$('.ezPlay')
  const tool=k=>$('[data-tool="'+k+'"]')
@@ -173,7 +198,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
   return x==null||y==null?null:x+(y-x)*(k-lo)
  }
  function draw(){
-  const d=data[scene.id],ref=data.base,groups=ref?.groups??[]
+  const d=data[scene.id],ref=data[refScene.id],groups=ref?.groups??[]
   ghost.toggleAttribute('hidden',!guide||baseView)
   baseline=guide&&!baseView?solve(staticParams):null
   const frame=solve(baseView?staticParams:current)
@@ -181,8 +206,10 @@ export function mountEasy(pkg,packages,signal,states,openPro){
   frame.tensionColorsBySide={l:{},r:{}}
   const at=t*(samples-1)
   if(d&&ref){
+   const deficit=[ref,d].map(x=>Math.max(x.gaps?.[Math.floor(at)]??0,x.gaps?.[Math.ceil(at)]??0))
    const flags=[ref,d].flatMap(x=>[x.values[Math.floor(at)]?.[0],x.values[Math.ceil(at)]?.[0]])
-   status.textContent=flags.some(x=>x==null)?'这段动作缺少有效解':flags.includes(0)?'部分约束未满足，仅供观察':''
+   status.textContent=flags.some(x=>x==null)?'这段动作缺少有效解':flags.includes(0)?
+    deficit.some(Boolean)?(deficit[0]?'参考':'当前')+'动作在这一段有肌肉力矩缺口，张力仅供观察。':'部分约束未满足，仅供观察':''
   }
   const values=[]
   for(const s of arm?[0]:[0,1]){
@@ -218,7 +245,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
  function comparison(on){
   baseView=on
   press('.ezAB',on?0:1)
-  $('.ezCaption h1').textContent=on?'参考动作':scene.name
+  $('.ezCaption h1').textContent=on?(refScene===all[0]?reference[id]:refScene.name):scene.name
   $('.ezLegend').innerHTML=on||absolute?'张力 <i></i> 低至高':'<em></em> 增加 <em></em> 减少'
   $('.ezLegend').disabled=on
   $('.ezGuide').disabled=on
@@ -238,7 +265,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
      if(all.every(c=>x[c.id]?.values?.length===samples))data=x
     }catch{if(own.signal.aborted)return}
    }
-   for(const s of [all[0],candidate])if(!data[s.id]){
+   for(const s of [all[0],refScene,candidate])if(!data[s.id]){
     const frames=await runner.collect(m,trialFor(m,s),own.signal,n=>{status.textContent='计算张力 '+n+' / '+samples},{level:4,joint:true})
     if(!frames||own.signal.aborted)return
     data[s.id]=compress(frames)
@@ -257,6 +284,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
  function choose(s,initial=false){
   if(selected>=0)view.layers('tension',[],null,surfaceLayer([],1))
   stop();scene=s;selected=-1;more=false
+  setRef(s===refScene?all[0]:refScene)
   current=parameters(m,s)
   $('.ezNote').textContent=s.note
   $('.ezAB button:last-child').textContent='当前 · '+s.name
@@ -304,7 +332,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
   if(e.code==='KeyB'&&!e.repeat){comparison(!baseView);draw()}
  },{signal})
  signal.addEventListener('abort',()=>{
-  states.set(id,{scene:scene.id,t,side,cam,chosen})
+  states.set(id,{scene:scene.id,t,side,cam,chosen,ref:refScene.id})
   cancelAnimationFrame(raf);pending?.abort();view.dispose();model.local?.dispose()
  },{once:true})
  options();press('.ezSide',side);choose(scene,true)

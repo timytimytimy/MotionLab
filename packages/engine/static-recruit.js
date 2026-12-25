@@ -52,7 +52,16 @@ export function recruitStatic(arms,capacity,passive,demand,matchLoad=false,_pose
   let alpha=1
   for(;;){
    const trial=y.map((v,i)=>v+alpha*step[i])
-   if(dual(trial)<=cost-.0001*alpha*slope){y=trial;break}
+   const value=dual(trial)
+   if(value<=cost-.0001*alpha*slope){y=trial;break}
+   // Near a stationary point, subtracting two full objectives can lose
+   // the entire improvement. Only accept a roundoff tie if the trial
+   // independently closes every signed moment at the original tolerance.
+   if(alpha===1&&value-cost<=Number.EPSILON*(A.length+1)*Math.max(1,Math.abs(cost))){
+    const forces=A.map((a,i)=>Math.min(upper?.[i]??bound,Math.max(0,dot(a,trial))))
+    const gap=Math.max(...b.map((v,j)=>Math.abs(v-A.reduce((sum,a,i)=>sum+a[j]*forces[i],0))))*scale
+    if(gap<1e-5){y=trial;break}
+   }
    alpha*=.5
    if(alpha<1e-14)return {error:'convergence'}
   }

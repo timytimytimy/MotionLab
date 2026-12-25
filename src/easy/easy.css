@@ -192,3 +192,25 @@ button.ezLegend{pointer-events:auto;bottom:25px;background:#14151ac7;border:1px 
  .ezPeek [data-sign=up] b{color:var(--up)}
  .ezPeek [data-sign=down] b{color:var(--down)}
 }
+.ezTabs button{padding-inline:2px;white-space:nowrap;font-size:14px}
+.ezAB button{padding-inline:2px;white-space:nowrap;font-size:13px}
+.ezPick{position:relative;display:grid;place-items:center;align-self:stretch;min-width:36px;border-left:1px solid var(--ez-edge);color:#e1e2e8}
+.ezPick span{font-size:19px;transform:translateY(-3px)}
+.ezPick select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;font-size:16px}
+.ezPick:focus-within,.ezPick:hover{border-radius:8px;background:#ffffff1c}
+.ezPick:focus-within{outline:2px solid #ffa16c}
+.ezPick select option,.ezPick select optgroup{background:#202126;color:#fff}
+.ezPick select option:disabled{color:#98989d}
+@media(max-width:410px){
+ .ezTabs button{font-size:13px}
+ .ezAB button{font-size:12px}
+ .ezPick{min-width:32px}
+}
+@media(max-width:355px){
+ .ezTabs button{font-size:12px}
+ .ezAB button{white-space:normal;line-height:1.2}
+}
+.ezWatch{margin-top:14px;border-top:1px solid var(--ez-edge);font-size:14px}
+.ezWatch summary{padding:15px 0;cursor:pointer;color:#d0d2da}
+.ezWatch h3{margin:14px 0 3px;font-size:15px;font-weight:550}
+.ezWatch p{line-height:1.6;color:#b4b7c1;margin:0}

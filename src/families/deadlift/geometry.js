@@ -11,6 +11,10 @@ export const duration=4
 const X=V(1,0,0)
 const interpolate=(a,b,t)=>a+(b-a)*t
 const remaining=(a,x,z=0)=>Math.sqrt(a*a-x*x-z*z)
+// Minimum shaft centre z at shank fraction u, including the shaft radius.
+function shankLimit(K,u){
+ return K.z*u+.038+.014*Math.min(1,Math.max(0,(u-.45)/.3))
+}
 export function geometry(p,t,d,curve=0){
  const {thigh,shin,halfHip,shoulder,palm,arm}=d
  const half=p.stance/200,toe=p.toe*rad
@@ -19,7 +23,10 @@ export function geometry(p,t,d,curve=0){
  const ankle=physics.ankle*(d.footScale??1), floor=barSize.plate/2
  // Starting knee, then the posterior solution for the hip. More abduction
  // shortens the sagittal projection of the femur at wide stances.
- const hipY=p.hip/100
+ // Before lift-off, solve the shoulder triangle again at each hip height.
+ // Return through the ordinary descent, without repeating the setup error.
+ const preload=.5-.5*Math.cos(Math.PI*Math.min(1,t/liftoff))
+ const hipY=(p.hip+(p.preRise??0)*preload)/100
  // Choose a reachable knee pole before IK, leaving 4 degrees for lateral shifts.
  const steady=p.track==='steady'
  const kx=Math.min(half+(steady&&half>.25?0:.059*Math.sin(toe)),halfHip+thigh*Math.sin(46*rad))
@@ -56,6 +63,25 @@ export function geometry(p,t,d,curve=0){
    const A=V(s*half,ankle,0)
    const pole=V(s*kx,ky,kz)
    const K=bend(H,A,thigh,shin,pole)
+   if(p.inward&&!p.response){
+    const axis=A.clone().sub(H).normalize()
+    const natural=K.clone().sub(H),angle=s*p.inward*rad*(1-f)**2
+    const rotate=w=>K.copy(natural).applyAxisAngle(axis,angle*w).add(H)
+    // A prescribed knee rotation cannot move the grounded shaft. Limit the
+    // target by the same clearance envelope used for the moving bar.
+    const clear=()=>shankLimit(K,(floor-A.y)/(K.y-A.y))<=z0
+    rotate(1)
+    if(!clear()){
+     let lo=0,hi=1
+     for(let i=0;i<20;i++){
+      const w=(lo+hi)/2
+      rotate(w)
+      if(clear())lo=w
+      else hi=w
+     }
+     rotate(lo)
+    }
+   }
    joints[side]={H,K,A}
   }
   // A reduced shank envelope routes the shaft past both knees. Recompute
@@ -63,6 +89,7 @@ export function geometry(p,t,d,curve=0){
   const bar=V(hip.x,0,target)
   for(let i=0;i<5;i++){
    bar.y=shoulders.y-remaining(reach,shoulders.z-bar.z+palm.z)+palm.y
+   if(!f&&p.preRise&&Math.abs(bar.y-floor)<1e-10)bar.y=floor
    if(i===4)break
    // Near lockout the shaft contacts the anterior thigh envelope.
    // Approach the hanging hand line subject to nonpenetration.
@@ -75,7 +102,7 @@ export function geometry(p,t,d,curve=0){
    for(const {K,A} of Object.values(joints)){
     const u=Math.min(1,(bar.y-A.y)/(K.y-A.y))
     const fade=Math.min(1,Math.max(0,(bar.y-K.y)/.18))
-    const clearance=(K.z*u+.038+.014*Math.min(1,Math.max(0,(u-.45)/.3)))*(1-fade*fade*(3-2*fade))
+    const clearance=shankLimit(K,u)*(1-fade*fade*(3-2*fade))
     bar.z=Math.max(bar.z,clearance)
    }
   }

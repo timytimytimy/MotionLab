@@ -34,15 +34,16 @@ export function geometry(p,t,{thigh,shin,halfHip,torsoScale=1,footScale=1},optio
  const pitch=p.response?.pitch??Math.asin(ratio)-Math.atan2(back.z,back.y)
  const bar=back.applyAxisAngle(X,pitch).add(hip)
  const joints={}
+ const inward=(p.inward??0)*f*f+(p.cave??0)*Math.sin(Math.PI*ascent)**2
  for(const side of sides){
   const s=lateral(side)
   const H=hip.clone().add(position(s*halfHip,0,0))
   const A=position(s*half,ankleY,0)
   const K=bend(H,A,thigh,shin,position(s*kneeX,kneeY,kneeZ))
   // Rotate the knee about the hip-ankle line without stretching either bone.
-  if(p.inward&&!p.response){
+  if(inward&&!p.response){
    const axis=A.clone().sub(H).normalize()
-   K.sub(H).applyAxisAngle(axis,s*p.inward*rad*f*f).add(H)
+   K.sub(H).applyAxisAngle(axis,s*inward*rad).add(H)
   }
   joints[side]={H,K,A}
  }

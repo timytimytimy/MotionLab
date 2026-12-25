@@ -17,5 +17,6 @@ export function compress(frames){
   return [f.feasible&&f.validity!=='partial'?1:0,...[...left,...right].map(x=>Number.isFinite(x.sum)?Math.round(x.sum*10)/10:null)]
  })
  if(!groups||values.length!==samples)throw Error('张力数据不完整')
- return {groups,values,seconds:frames.at(-1).seconds}
+ const gaps=frames.map(f=>Math.max(0,...(f.issues??[]).filter(x=>x.code==='moment-gap').map(x=>x.value)))
+ return {groups,values,seconds:frames.at(-1).seconds,...(gaps.some(Boolean)?{gaps}:{})}
 }
