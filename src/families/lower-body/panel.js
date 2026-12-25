@@ -1,3 +1,4 @@
+import {postureRegions} from '../../core/muscle-groups.js'
 import {stackPanel} from './core-panel.js'
 import {compensationPanel} from '../../presentation/compensation.js'
 import {liftPlan} from './compensation.js'
@@ -98,8 +99,8 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  const metrics=groups.map((g,index)=>({id:'force-'+g.id,label:g.label,unit:' N',index}))
  const byId=new Map(groups.map((g,i)=>[g.id,metrics[i]]))
  // Multifidus has a force estimate but no separately selectable mesh.
- const regions=motion.display.inspector.regions.map(r=>!pull&&r.keys.includes('erector_spinae')?
-  {...r,keys:[...r.keys,'multifidus']}:r)
+ const regions=postureRegions(motion,upper.length&&!pull?
+  [...groups,{id:'multifidus',label:'多裂肌',meshes:['deep_spinal_muscles']}]:groups)
  const list=mountMuscles($,regions,
    id=>({title:id==='multifidus'?'多裂肌':byId.get(id).label}),id=>select(byId.get(id)))
  if(upper.length&&!pull){

@@ -1119,14 +1119,14 @@ select {
 #trialResult details{padding:9px 0;color:#ffb280}
 #trialResult select{width:100%;margin-top:8px}
 .pathRead{padding:6px 0;border-bottom:1px solid #3a4046;color:#ced5df;font-size:12px;overflow-wrap:anywhere}
-.inTrial #loadsPanel>:not(#trialResult,#personal,[data-exit],[data-status]),.inTrial :is(#compareGraph,#deltaTools,#showPanel,#editMode,#compare,.marks,.phases,#reset),.inTrial aside .scroll>:not(#personal,#trialResult,[data-exit],[data-status]),body:has(.inTrial) header :is(#load,#save,#fixedLoad,#quickPreset,#showPanel){display:none!important}
+.inTrial #loadsPanel>:not(.proTension,#trialResult,#personal,[data-exit],[data-status]),.inTrial :is(#compareGraph,#deltaTools,#showPanel,#editMode,#compare,.marks,.phases,#reset),.inTrial aside .scroll>:not(.proTension,#personal,#trialResult,[data-exit],[data-status]),body:has(.inTrial) header :is(#load,#save,#fixedLoad,#quickPreset,#showPanel){display:none!important}
 #loadsPanel #personal{margin:4px 0 10px}
 .inTrial [data-status]{font-size:13px;color:#edb184;line-height:1.55}
 .inTrial [data-exit]{color:#ffb280;border:1px solid #735441}
 #personal .bodyGrid select{display:block;width:100%;margin:0;min-width:0;font:inherit}
 #personal,#trialResult,#personal button,#trialResult button,#trialResult table{font-size:.875rem}
 #personal input{box-sizing:border-box}
-#loadsPanel:has(>.archiveToggle):not(.showArchive)>:not(.inspectTitle,.archiveToggle,.proPose,#personal,#trialResult,[data-exit],[data-status]){display:none!important}
+#loadsPanel:has(>.archiveToggle):not(.showArchive)>:not(.inspectTitle,.archiveToggle,.proPose,.proTension,#personal,#trialResult,[data-exit],[data-status]){display:none!important}
 #loadsPanel .archiveToggle{width:100%;margin:8px 0;color:#b6c1cc;font-size:13px}
 #trialResult .probe{padding:10px 0;border-block:1px solid #39424b;margin-bottom:9px}
 #trialResult .probe button{color:#ffb280}

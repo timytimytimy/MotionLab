@@ -91,7 +91,7 @@ body[data-ui=pro] #personal>summary{font-size:15px;min-height:41px}
 /* The Pro stage, navigation, layers and timeline stay mounted. */
 body[data-ui=pro] :is(.ezPanel,.ezGhost),
 body[data-ui=easy] :is(#loadsPanel,#quickPreset,#fixedLoad,#load,#save,#showPanel,#editMode,#deltaTools,#hint,#pins,#annotations,#heatPanel,#compare,#sqAnalysis,.motionNotes,aside),
-body[data-ui=easy] .left>:not(.stage,.timeline){display:none!important}
+body[data-ui=easy] .left>:not(.stage,.timeline,.tensionGraph){display:none!important}
 body[data-ui=easy] [hidden]{display:none!important}
 body[data-ui=easy]{--ez-edge:var(--line);--ez-soft:#a6aab5;--ez-panel:var(--plate);--ez-accent:#ff8850}
 .ezPanel{flex:none;width:clamp(352px,29vw,456px);letter-spacing:0}
@@ -150,4 +150,37 @@ body[data-ui=easy]{--ez-edge:var(--line);--ez-soft:#a6aab5;--ez-panel:var(--plat
 @media(max-width:780px) and (min-height:660px){
  body[data-ui=easy] .left{position:sticky;top:0;z-index:2}
  body[data-ui=easy] .stage{height:clamp(270px,41dvh,460px)}
+}
+.mlTension{--ez-edge:var(--line);--ez-soft:#a6aab5;font-variant-numeric:tabular-nums}
+.tensionContext{font-size:13px;color:#acb1bd;line-height:1.55;margin:0 0 9px}
+.mlTension .ezValue{cursor:pointer;border-radius:5px}
+.mlTension .ezValue:hover{background:#ffffff08}
+.mlTension .ezValue button{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px}
+.mlTension .ezValue small{font-size:11px;color:#a6adba}
+.proTension{padding:16px 0 8px;border-top:1px solid var(--line)}
+.proTension [hidden],.proTension[hidden],.tensionGraph[hidden],.left:has(.tensionGraph:not([hidden])) #compareGraph{display:none!important}
+#loadsPanel .mlTension .ezRegionTitle{height:36px;padding:0 10px}
+#loadsPanel .mlTension .ezValue button{padding:0;height:auto;min-height:44px}
+#loadsPanel .mlTension .ezMore{padding:0}
+.mlTension .tensionRun{color:#ffab73;background:#ff87451a;border-radius:8px;width:100%}
+.tensionGraph{flex:none;position:relative;z-index:1;font-variant-numeric:tabular-nums}
+.tensionGraph .graphTitle{gap:12px;flex-wrap:wrap}
+.tensionGraph .seriesKey span:first-of-type{color:#ffa470}
+.tensionGraph .graphTitle>button:last-child{width:32px;height:32px;font-size:22px;color:#acb3bd;position:absolute;right:10px;top:6px}
+.tensionGraph .graphTitle{padding-right:24px}
+.tensionGraph .seriesKey{gap:5px;white-space:nowrap}
+.tensionGraph .graphBody{margin-left:43px}
+@media(max-width:780px){
+ .tensionGraph .graphTitle{gap:1px 12px}
+ .tensionGraph .seriesKey{font-size:12px}
+ .tensionGraph .seriesKey i{width:17px}
+ .tensionGraph .graphBody{height:76px}
+ .tensionGraph .graphAxis{font-size:11px}
+ body[data-ui=easy] .left:has(.tensionGraph:not([hidden])) .stage{height:clamp(210px,32dvh,355px)}
+}
+.tensionGraph .seriesKey i:nth-of-type(2){border-top:2px dashed #cbd1dd;margin-left:6px}
+.tensionRef{display:flex;gap:10px;align-items:center;font-size:13px;color:#c3c9d3;margin-bottom:6px}
+.tensionRef select{flex:1;min-width:0;height:34px;background:#24272e;color:#e7e9ee;border:1px solid #383c45;border-radius:8px;padding:0 8px}
+@media(max-width:780px) and (max-height:659px){
+ body[data-ui=easy] .left:has(.tensionGraph:not([hidden])) .tensionGraph{position:sticky;top:0}
 }

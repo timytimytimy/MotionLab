@@ -1,11 +1,11 @@
-export function chartPaths(a,b,zoom=false){
+export function chartPaths(a,b,zoom=false,positions){
   const values=[...a,...b].filter(Number.isFinite)
   if(!zoom||!values.length)values.push(0)
   const low=Math.min(...values),peak=Math.max(...values)-low
   const step=peak>200?50:peak>40?5:peak>12?2:peak>3?.5:.1
   const bottom=Math.floor(low/step)*step
   const top=bottom+Math.max(step*4,Math.ceil((peak+low-bottom)/(4*step))*4*step)
-  const x=i=>1000*i/(a.length-1),y=v=>+(100-100*(v-bottom)/(top-bottom)).toFixed(3)
+  const x=i=>positions?1000*positions[i]:1000*i/(a.length-1),y=v=>+(100-100*(v-bottom)/(top-bottom)).toFixed(3)
   function path(data){
     return data.map((v,i)=>v==null?'':(data[i-1]==null?'M':'L')+x(i)+' '+y(v)).join('')
   }
@@ -15,14 +15,14 @@ export function chartPaths(a,b,zoom=false){
     if([u,v,w,z].some(n=>n==null))continue
     const polygon=(j,x1,m,n,x2,p,q)=>{areas[j]+='M'+x1+' '+y(m)+'L'+x2+' '+y(p)+'V'+y(q)+'L'+x1+' '+y(n)+'Z'}
     if((u-v)*(w-z)<0){
-      const t=(u-v)/(u-v-w+z),cross=x(i-1+t),h=u+t*(w-u)
+      const t=(u-v)/(u-v-w+z),cross=x(i-1)+t*(x(i)-x(i-1)),h=u+t*(w-u)
       polygon(+(u<v),x(i-1),u,v,cross,h,h)
       polygon(+(w<z),cross,h,h,x(i),w,z)
     }else polygon(+(u+w<v+z),x(i-1),u,v,x(i),w,z)
   }
   return {top,bottom,live:path(a),base:path(b),areas}
 }
-export function makeChart($,jump,{unit,trajectory,seriesTitle,signatureFor,zoom=()=>false,digits=k=>unit(k)==='N'?1:2}){
+export function makeChart($,jump,{unit,trajectory,paired,seriesTitle,signatureFor,zoom=()=>false,digits=k=>unit(k)==='N'?1:2}){
   const plot=$('#graphPlot'),cursor=$('#graphCursor'),fold=$('#foldGraph'),body=$('#graphBody')
   let position=0,signature='',ceiling=1,floor=0
   function scrub(e){
@@ -56,7 +56,9 @@ export function makeChart($,jump,{unit,trajectory,seriesTitle,signatureFor,zoom=
     const id=JSON.stringify([p,ref,key,signatureFor(opts)])
     if(signature!==id){
       signature=id
-      const c=chartPaths(trajectory(p,key,opts),trajectory(ref,key,opts),zoom())
+      const pair=paired?.(key,opts)
+      const c=pair?chartPaths(pair.live,pair.base,zoom(),pair.positions):
+        chartPaths(trajectory(p,key,opts),trajectory(ref,key,opts),zoom())
       ceiling=c.top
       floor=c.bottom
       $('#graphAxis').innerHTML=[4,3,2,1,0].map(i=>'<span>'+Number((floor+i*(ceiling-floor)/4).toFixed(1))+'</span>').join('')

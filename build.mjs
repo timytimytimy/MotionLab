@@ -52,7 +52,8 @@ const registry=packages.map(({m,dir},i)=>{
     css+='\n'+shared('inspector.css')
   }
   if(m.display?.customChart||m.display?.metrics?.some(x=>x.curve)){
-    slots.analysis+=read('src/presentation/chart.html')
+    const chart=read('src/presentation/chart.html')
+    slots.analysis+=chart+'<template id="tensionTemplate">'+chart+'</template>'
     css=read('src/presentation/chart.css')+'\n'+css
   }
   if(m.display?.parts){

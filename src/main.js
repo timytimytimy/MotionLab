@@ -1,3 +1,5 @@
+import {mountTension} from './presentation/tension-panel.js'
+import {proTension} from './easy/pro-tension.js'
 import {mountEasy} from './easy/ui.js'
 import {mountConsole} from './presentation/console.js'
 import {library,parameters} from './easy/scenarios.js'
@@ -42,7 +44,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   const {presets,fields,initial,phases,duration}=motion
   const base=motion.makePreset(initial)
   let p=motion.makePreset(initial), t=motion.start, side='both'
-  let easy,showEasy=false,starting=initialEasy
+  let easy,tension,pro,showEasy=false,starting=initialEasy
   let playing=false, loop=true, compare=false, view, trial
   const menu=$('#motionMenu')
   if(menu)menu.onchange=()=>switchMotion(menu.value)
@@ -99,6 +101,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     const frame=showEasy?easy.render(t):sampled??view.render(compare?base:p,t,side)
     if(sampled)view.renderTrial(frame)
     else if(!showEasy&&frame)updateMetrics(frame)
+    if(!showEasy)pro?.render(compare?base:p,sampled,t)
     const shown=frame?.replayTime??t
     slider($('#seek'),Math.round(shown*1000))
     $('#time').textContent=(sampled?.seconds??shown*duration).toFixed(2)
@@ -335,16 +338,18 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     if(next===showEasy)return
     if(next){
       if(compare)comparing(false)
-      easy??=mountEasy({motion,stage:view.stage,signal,states:easyStates,
+      const reference=pro.leave()
+      easy??=mountEasy({motion,tension,stage:view.stage,signal,states:easyStates,
         pause:()=>play(false),jump,draw,progress:()=>t})
       showEasy=true
       const scene=easy.enter({
-        preset:picker.value,carry:first&&!drafts?.has(motion.id),pose:first?null:p
+        reference,preset:picker.value,carry:first&&!drafts?.has(motion.id),pose:first?null:p
       })
       if(first)t=scene.time
       $('main').classList.remove('inTrial')
     }else{
       const chosen=easy.leave()
+      pro.enter(easy.reference())
       showEasy=false
       if(!chosen&&trial?.duration())$('main').classList.add('inTrial')
       if(chosen){
@@ -369,7 +374,10 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   try{
     markPreset(initial)
     view=mount({signal,playing:()=>playing,equipment,body,createView,avatarFactory,$,all,active,motion,base,draw,jump,edit,pause:()=>play(false),toast})
-    trial=mountTrial({$,motion,draw,signal,params:()=>p,pause:()=>{play(false);comparing(false)}})
+    tension=mountTension({motion,jump,draw,memo:easyStates?.get(motion.id)})
+    trial=mountTrial({$,motion,draw,signal,onSide:tension.setSide,onArchive:tension.clear,params:()=>p,pause:()=>{play(false);comparing(false)}})
+    pro=proTension(motion,tension,trial,draw,signal,view.stage)
+    if(!initialEasy)pro.enter()
     syncConsole=mountConsole(motion,edit,()=>side,$)
     const cached=drafts?.get(motion.id)
     if(cached){
