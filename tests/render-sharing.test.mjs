@@ -5,7 +5,7 @@ import {Group,Vector3} from 'three'
 import {mountAnatomy} from '../src/presentation/layers.js'
 import {compareValues} from '../src/presentation/difference.js'
 import {createLever,createPaths} from '../src/render/guides.js'
-import {forceTint,deltaTint,heatTint,neutral,paletteCSS} from '../src/render/palette.js'
+import {forceTint,deltaTint,relativeTint,heatTint,neutral,paletteCSS} from '../src/render/palette.js'
 import {difference,differenceColors} from '../src/motions/bench/comparison.js'
 
 test('动作包和下肢适配器使用公共色板、材质和相机',()=>{
@@ -28,7 +28,7 @@ test('图例与渲染使用同一固定标尺，差值接近零和缺失时不�
     const comparison=compareValues(a,b,'N')
     assert.deepEqual(difference(a,b,'2'),comparison)
     const result=x=>({heat:{sums:[0,0,x],extensionNm:0}})
-    assert.equal(differenceColors(result(a),result(b)).pectoralis_minor,deltaTint(comparison.ratio))
+    assert.equal(differenceColors(result(a),result(b)).pectoralis_minor,relativeTint(b,a))
   }
 })
 function controls(tension=true){

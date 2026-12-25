@@ -235,6 +235,17 @@ function recruitFrame(f,dt,history,task,policy,grip,joint){
  const {needs}=f.simulation.inverse
  if(f.equipment.bar)f.simulation.headHistory=history?.head
  if(joint&&f.equipment.bar)coupleContact(f,solveContact(f,task,grip,dt,needs),task,history,dt,policy)
+ // Avoid switching from point contact to a finite patch only at failure.
+ // The inferred loads may move within each patch. External wrenches and
+ // supplied measurements stay fixed. Preserve the feasible pair as fallback.
+ if(joint&&f.equipment.bar&&!task.supine&&!f.contact.measured){
+  const feet=distribute(f,false,history,dt,{task,...policy})
+  if(feet)f.simulation.inverse=feet
+ }
+ if(joint&&f.equipment.bar&&f.equipment.bar.axialN===undefined){
+  const hands=distribute(f,true,history,dt,{task,...policy,bearings:true})
+  if(hands)f.simulation.inverse=hands
+ }
  let b=f.simulation.motor=f.equipment.bar?
   step(f,{task,...policy},history,dt):hinge(f,needs,history,dt,policy)
  if(joint&&f.equipment.bar&&b.unmet>physics.supportToleranceNm){

@@ -158,7 +158,9 @@ export function distribute(f,hands,history,dt,options){
  if(candidate.contacts.flatMap(c=>c.patches??[c]).some(c=>c.forceN[1]<-1e-6||Math.abs(c.forceN[0])+Math.abs(c.forceN[2])>physics.friction*c.forceN[1]+1e-5))return
  if(candidate.grip.contacts.some(c=>c.id.startsWith('hand-')&&
   (gripUse(c).force>f.personal.profile.gripN+1e-5||gripUse(c).twist>f.personal.profile.gripN*physics.bar.shaft/2+1e-5)))return
- return {...candidate,redistributed:hands?'hands':'feet',paired:undefined}
+ const kind=hands?'hands':'feet'
+ const both=inv.redistributed&&inv.redistributed!==kind
+ return {...candidate,redistributed:both?'both':kind,paired:undefined}
 }
 
 export function gripUse(c){

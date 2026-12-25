@@ -1,6 +1,6 @@
 import {asym} from './effort.js'
 import {compareValues} from '../../presentation/difference.js'
-import {deltaTint} from '../../render/palette.js'
+import {deltaTint,relativeTint} from '../../render/palette.js'
 import {sample,regions,cellRegion} from './tension.js'
 import {depth} from './solver.js'
 import {moments,jointNames} from './moments.js'
@@ -30,6 +30,7 @@ export function comparable(a,b){
 export function differenceColors(current,reference){
   const palette={}
   function tint(k){
+    if(unit(k)==='N')return relativeTint(value(reference,k),value(current,k))
     const {ratio:r}=difference(value(current,k),value(reference,k),k)
     return deltaTint(r)
   }

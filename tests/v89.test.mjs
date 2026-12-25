@@ -58,11 +58,14 @@ test('V88 replay, bounded hands, conditional strength curve and component UI',()
  t.spec.solver='NE-Clarabel/9'
  const rows=[...analyzeTrial(bench,t)]
  assert.ok(rows.every(f=>f.provenance.migrated&&!f.error))
- const f=rows.find(f=>f.simulation.inverse.shoulderRetry)
- assert.ok(f&&f.simulation.inverse.grip.residual.balanced)
- for(const c of f.simulation.inverse.grip.contacts)if(c.id.startsWith('hand-'))
-  assert.ok(gripUse(c).force<=f.personal.profile.gripN+.00001)
- assert.ok(f.outputs.shoulder!=='unsupported')
+ const f=rows.find(f=>f.simulation.inverse.redistributed==='hands')
+ assert.ok(f)
+ for(const sample of rows){
+  assert.ok(sample.simulation.inverse.grip.residual.balanced)
+  for(const c of sample.simulation.inverse.grip.contacts)if(c.id.startsWith('hand-'))
+   assert.ok(gripUse(c).force<=sample.personal.profile.gripN+.00001)
+  assert.ok(sample.outputs.shoulder!=='unsupported')
+ }
  const c=f.simulation.motor.hipCurve.l
  near(Object.values(c.contribution).reduce((a,b)=>a+b),c.maxNm)
  for(const section of ['盂唇','伸髋上界','胸廓分区'])assert.ok(detail(f,'l',true).includes(section))

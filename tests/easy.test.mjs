@@ -5,7 +5,7 @@ import {encode,decode} from '../src/core/motion.js'
 import {compileHuman} from '../src/simulation/contract.js'
 import squat from '../src/motions/squat/index.js'
 import {readFileSync,readdirSync,existsSync} from 'node:fs'
-import {samples} from '../src/easy/data.js'
+import {samples,trialFor,phaseAt,elapsed,pairFor,complete} from '../src/easy/data.js'
 
 test('Easy scenarios are legal Pro documents with distinct motion parameters',async()=>{
  let count=0
@@ -61,6 +61,18 @@ if(existsSync(dir)&&readdirSync(dir).some(f=>f.startsWith('easy-')))test('Hosted
    const r=table[s.id]
    assert.deepEqual(r.groups,table.base.groups)
    assert.equal(r.values.length,samples)
+   for(const ref of Object.values(table)){
+    const pair=pairFor(r,ref)
+    assert.ok(complete(pair.current)&&complete(pair.reference),id+'/'+s.id)
+    assert.equal(pair.current.seconds,pair.reference.seconds)
+    assert.equal(pair.paced,!!(ref.gaps||r.gaps))
+    assert.equal(pairFor(r,ref,true).current,r)
+   }
+   if(r.paced){
+    assert.deepEqual(r.paced.groups,r.groups)
+    assert.equal(r.paced.seconds,r.seconds)
+    assert.ok(!r.paced.gaps)
+   }
    const limited=r.values.flatMap((v,i)=>v?.[0]===0?[i]:[])
    // Known infeasible start. Keep the gap visible and guard every other sample.
    if(id==='deadlift'&&s.id==='lowFar'){
@@ -111,4 +123,32 @@ test('Ascent-only knee motion and grounded hip rise occur in their intended phas
    }
   }finally{model.local?.dispose()}
  }
+})
+
+test('Matched pacing keeps the original poses, mass and duration and never masks a failed trial',async()=>{
+ const motion=(await import('../src/motions/deadlift/index.js')).default
+ const scene=cases('deadlift').find(s=>s.id==='lowFar')
+ const a=trialFor(motion,scene),b=trialFor(motion,scene,true)
+ assert.equal(a.loadKg,b.loadKg)
+ assert.equal(a.frames.at(-1).seconds,b.frames.at(-1).seconds)
+ assert.ok(b.frames[1].seconds>a.frames[1].seconds)
+ b.frames.forEach(({seconds,...row},i)=>{
+  assert.deepEqual({...row,seconds:a.frames[i].seconds},a.frames[i])
+  assert.ok(Math.abs(phaseAt(elapsed(i/60))-i/60)<1e-8)
+  if(i)assert.ok(seconds>b.frames[i-1].seconds)
+ })
+ const failed={gaps:[1],paced:{values:Array(samples).fill([0,5])}}
+ const ok={paced:{values:Array(samples).fill([1,5])}}
+ assert.equal(pairFor(failed,ok).current,failed)
+ assert.equal(pairFor(ok,failed).reference,failed)
+})
+test('Tension is independent of the comparison. A tiny signed change stays neutral on both sides',async()=>{
+ const {displayTint}=await import('../src/easy/colors.js')
+ const {relativeTint,neutral,forceTint}=await import('../src/render/palette.js')
+ for(const a of [null,5,600,998,1002,2000])assert.equal(displayTint(a,1000),forceTint(1000/3500))
+ for(const [a,b] of [[5,0],[0,10],[999,1019],[1000,995],[null,500]])assert.equal(relativeTint(a,b),neutral)
+ assert.equal(relativeTint(1500,1000),0x278dff)
+ assert.equal(relativeTint(1000,1500),0xff313f)
+ assert.equal(displayTint(1000,1500,{reference:true}),forceTint(1000/3500))
+ assert.equal(displayTint(1000,1500,{absolute:false}),0xff313f)
 })

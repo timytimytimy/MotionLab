@@ -32,29 +32,26 @@ function attempt(recruit,{E,b,capacity,fixed,weights,gradient,contacts,bearings,
    A:[Array(n).fill(0).concat(columns.map((_,j)=>+(k===j)))]})
  }
  const problem={E:rows,b,capacity,fixed,R:[],bias:[],cones:support}
- // Minimise the additional bearing moments first. Keep muscle effort
- // and this mechanical constraint in distinct physical units.
- const first=recruit({...problem,weights:Array(n).fill(0).concat(columns.map(()=>1))})
- if(!first.y){
-  const freedom=transfer?.()
-  if(freedom)return redistribute(recruit,{E,b,capacity,fixed,weights,gradient,contacts,bearings},problem,freedom)
-  return
+ // Express each eccentric moment as an equivalent force at the
+ // compression core edge, in kN. Keep muscle effort and previous
+ // activation in the same solve, including when a constraint binds.
+ const objective=weights.concat(bearings.map(r=>1/(1000*r.core)**2))
+ const qp={...problem,weights:objective,gradient:gradient.concat(columns.map(()=>0))}
+ const freedom=transfer?.()
+ if(freedom){
+  const joint=redistribute(recruit,{b,capacity,bearings},qp,freedom)
+  if(joint)return joint
  }
- const shifts=first.x.slice(n)
- const prior=b.slice()
- columns.forEach((j,k)=>prior[j]-=shifts[k]/100)
- const cones=support.map(c=>({...c,linear:c.linear.slice(0,n),A:c.A.map(row=>row.slice(0,n)),
-  bias:c.bias.map((v,i)=>v+shifts.reduce((s,t,j)=>s+t*c.A[i][n+j],0))}))
- const best=recruit({E,b:prior,capacity,fixed,weights,gradient,R:[],bias:[],cones})
- const out=best.y?best:first
+ const first=recruit(qp)
+ if(!first.y)return
  const offsets=b.map(()=>0)
- columns.forEach((j,k)=>offsets[j]=shifts[k])
- return {...out,offsets}
+ columns.forEach((j,k)=>offsets[j]=first.x[n+k])
+ return {...first,offsets}
 }
 
 // Additional force components lie in the null space of the external
-// wrench. Minimise complementary energy first, then hold the physical
-// transfer fixed while minimising bearing offsets and muscle effort.
+// wrench. Penalize their squared forces in kN with relative compliance,
+// preserving the activation objective even at the boundary of the core.
 function redistribute(recruit,input,problem,{cost,balance,transfers,local}){
  const {bearings,b}=input
  const n=problem.E[0].length
@@ -69,7 +66,8 @@ function redistribute(recruit,input,problem,{cost,balance,transfers,local}){
   })
  })
  const E=rows.concat(balance.map(v=>Array(n).fill(0).concat(v)))
- const result=recruit({...problem,E,b:b.concat(balance.map(()=>0)),cones,weights:Array(n).fill(0).concat(cost)})
+ const units=cost.reduce((s,c)=>s+1/c,0)/cost.length
+ const result=recruit({...problem,E,b:b.concat(balance.map(()=>0)),cones,weights:problem.weights.concat(cost.map(c=>c*units/1e6)),gradient:problem.gradient.concat(free)})
  if(!result.y)return
  const x=result.x.slice(n)
  const dot=row=>row.reduce((s,v,i)=>s+v*x[i],0)
@@ -79,11 +77,6 @@ function redistribute(recruit,input,problem,{cost,balance,transfers,local}){
   return [dot(fy),dot(fz),dot(m),...local(i,x)]
  })
  const normalShift=transfers.map(t=>dot(t[3]))
- const adjusted=bearings.map((r,i)=>({...r,bias:r.bias+normalShift[i]}))
- const second=bearingSolve(recruit,{...input,b:b.map((v,i)=>v+demandShift[i]/100),bearings:adjusted})
- if(second)return {...second,transfer,demandShift,normalShift}
- // The minimum-energy distribution can lie exactly on several bounds.
- // Keep the jointly feasible primal point if the fixed re-solve fails.
  const offsets=b.map(()=>0)
  bearings.forEach(({axis},j)=>offsets[axis]=result.x[input.capacity.length+j])
  return {...result,offsets,transfer,demandShift,normalShift}

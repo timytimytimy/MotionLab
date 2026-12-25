@@ -214,3 +214,10 @@ button.ezLegend{pointer-events:auto;bottom:25px;background:#14151ac7;border:1px 
 .ezWatch summary{padding:15px 0;cursor:pointer;color:#d0d2da}
 .ezWatch h3{margin:14px 0 3px;font-size:15px;font-weight:550}
 .ezWatch p{line-height:1.6;color:#b4b7c1;margin:0}
+.ezPace{margin-top:12px}
+.ezClocks{display:flex}
+.ezPace p{font-size:13px;margin:6px 0 0;line-height:1.55;color:#c3c6ce}
+.ezLegend:not(.ref){min-width:192px;white-space:nowrap;justify-content:center}
+@media(min-width:1001px) and (max-width:1260px){
+ button.ezLegend{bottom:83px}
+}

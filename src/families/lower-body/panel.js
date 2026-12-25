@@ -4,9 +4,8 @@ import {liftPlan} from './compensation.js'
 import {mountInspector,mountMuscles,comparisonHeader,comparisonRow,drawRow} from '../../presentation/inspector.js'
 import {massKg} from './support.js'
 import {mountAnnotations} from '../../presentation/annotations.js'
-import {neutral,forceTint,deltaTint} from '../../render/palette.js'
+import {neutral,forceTint,relativeTint} from '../../render/palette.js'
 import {mountLayers} from '../../presentation/layers.js'
-import {compareValues} from '../../presentation/difference.js'
 import {groups as legs,bundles as legNames,readExtra as readLegs,matchStrength} from './recruit.js'
 
 const fmt=v=>Number.isFinite(v)?v.toFixed(1):'—'
@@ -170,7 +169,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
      const sum=r=>indices.reduce((v,i)=>v+value(r,i),0)
      if(indices.some(i=>value(a,i)==null||diff&&value(b,i)==null)){colors[mesh]=neutral;return}
      const force=sum(a)
-     colors[mesh]=diff?deltaTint(compareValues(force,sum(b),'N').ratio):forceTint(force/(scale*indices.length))
+     colors[mesh]=diff?relativeTint(sum(b),force):forceTint(force/(scale*indices.length))
     })
    }
   }

@@ -2,13 +2,13 @@ import {observations} from './observations.js'
 import {Vector3} from 'three'
 import {surfaceLayer} from '../render/surface.js'
 import {standardView,zoomStep} from '../render/view.js'
-import {forceTint,deltaTint,neutral} from '../render/palette.js'
+import {displayTint} from './colors.js'
 import {compileHuman} from '../simulation/contract.js'
 import {trialRunner} from '../presentation/trial-runner.js'
 import {phaseIndex} from '../core/motion.js'
 import {paths} from '../presentation/navigation.js'
 import {library,reference,loadKg,parameters,cases} from './scenarios.js'
-import {samples,compress,trialFor} from './data.js'
+import {samples,compress,trialFor,needsPace,pairFor,elapsed,phaseAt} from './data.js'
 
 const icons={
  play:'M8 4v16l13-8Z',pause:'M7 5v14M17 5v14',check:'M4 12l5 5L20 6',
@@ -57,7 +57,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
  const memo=states.get(id)??{}
  let chosen=memo.chosen??false
  let scene=all.find(s=>s.id===memo.scene)??all[1],t=memo.t??firstTime(m,scene),cam=memo.cam??'iso'
- let side=memo.side??0,playing=false,raf,last,baseView=false,guide=false,absolute=false,more=false,selected=-1
+ let side=memo.side??0,playing=false,raf,last,baseView=false,guide=false,absolute=memo.absolute??true,original=false,more=false,selected=-1
  let category=categories.findIndex(([,list])=>list.some(s=>s.id===scene.id))
  const $=s=>document.querySelector(s)
  const press=(selector,value)=>document.querySelectorAll(selector+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.value===String(value)))
@@ -99,6 +99,10 @@ export function mountEasy(pkg,packages,signal,states,openPro){
    <div class="ezBlock ezReport">
     <div class="ezHeading"><h2>肌肉张力 <small>N</small></h2><div class="ezSide ezSegment" role="group" aria-label="身体侧别" ${arm?'hidden':''}>${button(0,'左侧')}${button(1,'右侧')}</div></div>
     <div class="ezAB" role="group" aria-label="切换三维姿态">${button(0,'参考')}<label class="ezPick" title="更换参考动作"><span aria-hidden="true">⌄</span><select aria-label="更换参考动作"></select></label>${button(1,'当前')}</div>
+    <div class="ezPace" hidden>
+     <div class="ezClocks ezSegment" role="group" aria-label="动作节奏">${button(0,'渐进节奏')}${button(1,'原节奏')}</div>
+     <p></p>
+    </div>
     <div class="ezStatus" role="status"></div>
     <div class="ezTable" role="table" aria-label="肌群张力对照，单位牛顿">
      <div class="ezLine ezLabels" role="row">${['肌群','参考','当前','变化'].map(x=>'<span role="columnheader">'+x+'</span>').join('')}</div>
@@ -114,7 +118,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
  </div>
  <dialog class="ezDialog"><h2>怎样看这次对比</h2>
  <p>选一个场景，模型会停在适合观察的时刻。用「参考」旁的下拉箭头选对照动作。点播放或拖动时间轴，再点「参考」和「当前」切换同一进度的姿态。拖动模型可以旋转。打开「参考线」可叠加同一进度的参考关节连线。</p>
- <p>红色表示张力增加，蓝色表示减少。数值是当前减去参考的肌群张力，单位为牛顿（N）。灰色区域可能变化很小，或没有单独估算。点肌群名称可突出显示该肌群。</p>
+ <p>默认按张力着色，颜色越红，估算张力越大。点图例切到差值，红色表示比同一时刻的参考高，蓝色表示更低。差值在 10 N 或较大值的 2% 以内时显示灰色，取两者中较大者。表格保留原始差值。没有单独估算的肌肉也显示灰色。点肌群名称可突出显示该肌群。</p>
  <p>使用统一参考体型和固定负荷，基于 V92 全身动态求解的 61 个时刻，在相邻时刻间插值。Pro 中可查看原有姿态估算和动态分析，两种求解口径可能不同。</p>
  <p>开肘、夹肘和前倾描述可观察到的差别，实际关节角由握杠等约束决定。组合场景同时改变多个参数，想看单项影响可切换参考动作。</p>
  <p>场景是指定姿势的演示。站距和握距是技术选择，模型不能判断个人损伤风险或诊断肌肉薄弱。个体体型、动作速度和其他参数可在 Pro 中研究。</p>
@@ -160,14 +164,27 @@ export function mountEasy(pkg,packages,signal,states,openPro){
   $('.ezAB button').textContent='参考 · '+(v===all[0]?reference[id]:v.name)
  }
  refPicker.onchange=()=>{
+  original=false
   setRef(all.find(v=>v.id===refPicker.value)??all[0])
   comparison(false);table();draw();load()
+ }
+ const pace=$('.ezPace')
+ let activePair
+ function updatePace(){
+  activePair=pairFor(data[scene.id],data[refScene.id],original)
+  const {available,paced}=activePair
+  pace.hidden=!available
+  if(!available)return
+  press('.ezClocks',+original)
+  const source=needsPace(data[scene.id])?'当前':'参考'
+  pace.querySelector('p').textContent=source+'动作在原节奏下有力矩缺口。'+(paced?'两组同步放慢起步和收尾，中段加快，总时长与负重不变。':'可切换到渐进节奏对比。')
  }
  const runner=trialRunner(signal)
  const status=$('.ezStatus'),seek=$('.ezPlayer input'),play=$('.ezPlay')
  const tool=k=>$('[data-tool="'+k+'"]')
  const setCam=k=>{cam=k;press('.ezCams',k);view.setView(k)}
  function table(){
+  updatePace()
   const groups=data.base?.groups??[],top=major(id,scene.id)
   const indices=groups.map((_,i)=>i).sort((a,b)=>(top.indexOf(groups[a][0])+1||100)-(top.indexOf(groups[b][0])+1||100))
   const list=more?indices:indices.slice(0,6)
@@ -198,7 +215,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
   return x==null||y==null?null:x+(y-x)*(k-lo)
  }
  function draw(){
-  const d=data[scene.id],ref=data[refScene.id],groups=ref?.groups??[]
+  const {current:d,reference:ref,paced}=activePair,groups=data.base?.groups??[]
   ghost.toggleAttribute('hidden',!guide||baseView)
   baseline=guide&&!baseView?solve(staticParams):null
   const frame=solve(baseView?staticParams:current)
@@ -217,9 +234,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
    groups.forEach(([,meshes],i)=>{
     const j=i+s*groups.length,a=read(ref,j),b=read(d,j),diff=a==null||b==null?null:b-a
     if(s===side)values[i]=[a,b,diff]
-    const force=baseView?a:b
-    const tint=selected>=0&&selected!==i?0x666973:baseView||absolute?(force==null?neutral:forceTint(force/(arm?300:3500))):
-      diff==null?neutral:deltaTint(diff/Math.max(500,a,b))
+    const tint=selected>=0&&selected!==i?0x666973:displayTint(a,b,{reference:baseView,absolute,arm})
     for(const mesh of meshes??[])colors[mesh]=tint
    })
   }
@@ -237,16 +252,18 @@ export function mountEasy(pkg,packages,signal,states,openPro){
    el.lastChild.textContent=r.lastChild.textContent+(['持平','—'].includes(r.lastChild.textContent)?'':' N')
   })
   view.update(frame,{bar:cam!=='back'||!bench,bench:cam!=='back',line:false})
-  seek.value=Math.round(t*1000);seek.style.setProperty('--v',t*100+'%')
+  const time=paced?elapsed(t):t
+  seek.value=Math.round(time*1000);seek.style.setProperty('--v',time*100+'%')
   const duration=d?.seconds??m.duration
   $('.ezPosition b').textContent=m.phases[phaseIndex(m,t)].name
-  $('.ezPosition span').textContent=(duration*t).toFixed(2)+' s'
+  $('.ezPosition span').textContent=(duration*time).toFixed(2)+' s'
  }
  function comparison(on){
   baseView=on
   press('.ezAB',on?0:1)
   $('.ezCaption h1').textContent=on?(refScene===all[0]?reference[id]:refScene.name):scene.name
-  $('.ezLegend').innerHTML=on||absolute?'张力 <i></i> 低至高':'<em></em> 增加 <em></em> 减少'
+  $('.ezLegend').innerHTML=on||absolute?'张力 <i></i> 低至高 ⇄':'差值 <em></em> 高于参考 <em></em> 低于参考 ⇄'
+  $('.ezLegend').setAttribute('aria-label',on?'参考动作张力':absolute?'张力着色，切换到差值':'差值着色，切换到张力')
   $('.ezLegend').disabled=on
   $('.ezGuide').disabled=on
   $('.ezLegend').classList.toggle('ref',on||absolute)
@@ -271,6 +288,13 @@ export function mountEasy(pkg,packages,signal,states,openPro){
     data[s.id]=compress(frames)
     if(s.id==='base')table()
    }
+   if([candidate,refScene].some(s=>needsPace(data[s.id]))){
+    for(const s of [candidate,refScene])if(!data[s.id].paced){
+     const frames=await runner.collect(m,trialFor(m,s,true),own.signal,n=>{status.textContent='核对动作节奏 '+n+' / '+samples},{level:4,joint:true})
+     if(!frames||own.signal.aborted)return
+     data[s.id].paced=compress(frames)
+    }
+   }
    cache.set(id,data)
    table();draw()
   }catch(e){
@@ -283,7 +307,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
  }
  function choose(s,initial=false){
   if(selected>=0)view.layers('tension',[],null,surfaceLayer([],1))
-  stop();scene=s;selected=-1;more=false
+  stop();scene=s;selected=-1;more=false;original=false
   setRef(s===refScene?all[0]:refScene)
   current=parameters(m,s)
   $('.ezNote').textContent=s.note
@@ -301,6 +325,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
  function on(cls,fn){$(cls).onclick=e=>{const b=e.target.closest('button');if(b)fn(b.dataset.value)}}
  on('.ezTabs',v=>{if(category!==+v){category=+v;options();choose(categories[category][1][0])}})
  on('.ezChoices',v=>choose(all.find(s=>s.id===v)))
+ on('.ezClocks',v=>{stop();original=v==='1';updatePace();draw()})
  on('.ezAB',v=>{comparison(v==='0');draw()})
  on('.ezCams',v=>{setCam(v);draw()})
  on('.ezSide',v=>{side=+v;press('.ezSide',side);table();draw()})
@@ -313,12 +338,14 @@ export function mountEasy(pkg,packages,signal,states,openPro){
  tool('minus').onclick=()=>view.zoom(1/zoomStep)
  tool('fit').onclick=()=>setCam(scene.cam??'iso')
  tool('reset').onclick=()=>choose(scene)
- seek.oninput=()=>{stop();t=+seek.value/1000;draw()}
+ seek.oninput=()=>{stop();const time=+seek.value/1000;t=activePair.paced?phaseAt(time):time;draw()}
  const speed=$('.ezSpeed')
  let rate=1
  speed.onclick=()=>{rate=rate===1?.5:rate===.5?.25:1;speed.textContent=rate+'×'}
  function tick(now){
-  t=(t+Math.min(200,now-last)*rate/(1000*(data[scene.id]?.seconds??m.duration)))%1
+  const {current,paced}=activePair
+  const time=((paced?elapsed(t):t)+Math.min(200,now-last)*rate/(1000*(current?.seconds??m.duration)))%1
+  t=paced?phaseAt(time):time
   last=now;draw();raf=requestAnimationFrame(tick)
  }
  play.onclick=()=>{
@@ -332,7 +359,7 @@ export function mountEasy(pkg,packages,signal,states,openPro){
   if(e.code==='KeyB'&&!e.repeat){comparison(!baseView);draw()}
  },{signal})
  signal.addEventListener('abort',()=>{
-  states.set(id,{scene:scene.id,t,side,cam,chosen,ref:refScene.id})
+  states.set(id,{scene:scene.id,t,side,cam,chosen,absolute,ref:refScene.id})
   cancelAnimationFrame(raf);pending?.abort();view.dispose();model.local?.dispose()
  },{once:true})
  options();press('.ezSide',side);choose(scene,true)

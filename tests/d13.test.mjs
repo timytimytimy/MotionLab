@@ -32,7 +32,13 @@ test('squat keeps signed upper thoracic load, balanced supports and explicit una
  assert.equal(rows.length,61)
  // V89 weights costovertebral reactions by regional stiffness.
  // Independently checked by the MuJoCo RNE + least-squares reconstruction.
- assert.ok(Math.abs(rows[0].simulation.motor.ledger.find(x=>x.axis==='T3/T4').target-4.42223700)<1e-5)
+ // Recover the original cut before joint rib redistribution and bearing.
+ const {ledger,spine}=rows[0].simulation.motor
+ const cut=spine.discs.findIndex(d=>d.name==='T3/T4'),site=spine.discs[cut].rib
+ const transfer=spine.discs.slice(cut).reduce((sum,{rib:r})=>
+  sum+r.deltaDown*(r.z-site.z)-r.deltaBack*(r.y-site.y),0)
+ const row=ledger.find(x=>x.axis==='T3/T4')
+ assert.ok(Math.abs(row.target+row.bearingNm-transfer-4.42223700)<1e-5)
  const peak=Math.max(...rows.map(f=>f.personalQ.l[0]))
  assert.ok(peak>123&&peak<124)
  for(const f of rows){

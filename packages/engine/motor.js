@@ -79,10 +79,11 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
   const cones=support?contacts.flatMap(c=>contactCones({...c,reserveN:0},capacity,fixed,[],b.length)):[]
   return recruit({E:mat,b:rhs,capacity,fixed,weights:w,gradient:g,R:[],bias:[],cones})
  }
- let result=solve(false)
- if(!result.y&&bearings?.length){
-  result=bearingSolve(recruit,{E,b,capacity,fixed,weights,gradient,contacts,bearings,transfer})??result
+ let result
+ if(bearings?.length){
+  result=bearingSolve(recruit,{E,b,capacity,fixed,weights,gradient,contacts,bearings,transfer})
  }
+ result??=solve(false)
  const reserve=!result.y
  if(reserve){
   // First project the requested moment onto the attainable set.
