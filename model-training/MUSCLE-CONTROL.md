@@ -6,7 +6,7 @@
 
 **开工入口** · [自主深蹲训练手册](SQUAT-TRAINING.md) 给出 W0 的云机、命令、验收脚本和 W1–W5 的实施顺序。先复现 PyTorch 肌肉版 100 Hz 权重。下文的 JAX PPO 与 50 Hz 快速配置分开做对照。
 
-[虚拟健身房五系统设计与开源清单](#虚拟健身房)
+[虚拟健身房五系统设计与开源清单](#虚拟健身房) · [六项技术决策](#六项技术决策)
 
 ## 首个问题
 
@@ -380,3 +380,66 @@ J_actor = sum_t gamma^t * survival_t * reward_t + gamma^H * survival_H * V(s_H, 
 - [MS-Emulator](https://arxiv.org/abs/2603.29332) 讨论相似外部运动对应多种肌肉控制解。[OpenSim Moco](https://doi.org/10.1371/journal.pcbi.1008493) 可做简化起身的最优控制对照。
 - [BigThree100](https://digital-media-lab.uni-bremen.de/BigThree100/) 提供三项运动视频与腕部惯性信号，可评估运动轨迹。另查[负重深蹲肌电数据](https://plos.figshare.com/articles/dataset/S1_Data_-/26511805)的可用字段与实验条件。不可将不同人的视频和肌电拼成同一试次。
 - [评估工具](https://github.com/amathislab/mm-evalkit) 可参考运动学、外力与神经肌肉分层评估方法。现有步态验证不能外推为重负荷深蹲验证。
+
+## 六项技术决策
+
+[逐项实验、验收和回退](SQUAT-TRAINING.md#六项验证工单) · 2026-12-25。下列链接锁定本轮检查的源码或论文。这里只做选型和接口设计，未合入依赖或验证训练收益。落地时把候选与 W0 的依赖锁分开，登记模型、网格、数据和权重各自许可，记录适配补丁。尤其不要为引入疲劳模块顺手更换人体 XML。
+
+| 编号 | 可复用程度 | 进入主线的条件 |
+| --- | --- | --- |
+| S1 握杠 | 有接触引擎与手部任务，无现成的无指重杠解 | W3 先证实可承载、可滑移、可脱离 |
+| S2 受力奖励 | 可移植公式和回归样本，需写张量实现 | W1 旁路记录，W5 才引入负荷偏好 |
+| S3 器械编码 | 有集合编码实现，需定义物理端口 | W1 定协议，W3 固定槽位，G5 测共享收益 |
+| S4 疲劳 | 有双后端实现和等长单测，动态参数待校准 | 单次基线冻结后独立做多次重复 |
+| S5 核心 | 有刚度组件和实验依据，缺已验证的整套耦合 | 先做离线辨识，W4 保持原动力学 |
+| S6 多目标 | 有指标和算法对照，可先接评估 | W5 从冻结 B0 分支，先做两个目标 |
+
+### S1 无手指时能否稳定持杠
+
+[MyoSuite 的 ObjHold、Relocate](https://github.com/MyoHub/myosuite/blob/16bee1a93a33f373337ac42a144f9ec944d9c4cc/docs/source/suite.rst)（[Apache-2.0](https://github.com/MyoHub/myosuite/blob/16bee1a93a33f373337ac42a144f9ec944d9c4cc/LICENSE)）可借鉴物体随机化和脱手任务。[MyoSim 的 MyoHand 和全身模型](https://github.com/MyoHub/myo_sim/blob/47a8413aa583fa4e2b2555b99acfa0e6d110f4c2/README.md)中独立手模有 23 个自由度、39 条肌肉，腕和前臂与全身模型存在重叠。不能直接把两个手模的通道拼到 354 后面。未找到已在当前无指人体上验证的自由杠深蹲权重。
+
+- **主线 P0**。先查编译后手腕可达域、掌面碰撞体和上背承托面。只允许上背、左右掌与杆单向接触。缺几何时按人体标志点拟合开放掌垫并标为 P1 代理，禁止闭环套住杠。记录左右掌、背各自冲量，检验背能否承担主要静载。轨迹能维持也只证明该接触模型可行。
+- **接触选择**。按 [MuJoCo 接触维数](https://mujoco.readthedocs.io/en/stable/computation.html#contact)先用 condim=3，再独立比较 4。后者增加绕接触法线的扭转摩擦，系数单位为长度，不等于阻止圆杆绕自身轴滚动。6 另增滚动阻力，仅有标定时启用。读运行时接触参数，查配对覆盖和后端支持。滑移用同一接触点两刚体速度差的切向分量，另记杆轴转角，区分滑动与纯滚动。
+- **辅助 P2**。仅做可行性上界。在腕与杆的局部锚点间施加限幅弹簧阻尼，F = clip_norm(−kΔx−cΔv,Fmax)，两端等反力，超过开距或力限持续时间即断开，本回合不自动重连。记录约束功、峰值及承重比例，所有参数归零复跑。不得计入无辅助结果。
+- **手指 P3**。只有掌背承托仍不足或研究握力时才做。先单手圆杆、双手轻杆，再接上背。按名称映射共享肌束与状态，新建局部控制头接腕姿、指状态和杆相对运动。冻结旧主干，先学抓放，再局部解冻。新拓扑独立训练接触 WM，重测静息长度、被动力和空场景动作。卧推和硬拉另验抓握，不能从背蹲外推。
+
+### S2 V92 如何成为可微奖励
+
+[recordTrial / analyzeTrial](https://github.com/timytimytimy/MotionLab/blob/1a63b59103fc7ba625d91288795f1d5f55f98a19/src/simulation/trial.js)负责离线分析。[createTrial](https://github.com/timytimytimy/MotionLab/blob/1a63b59103fc7ba625d91288795f1d5f55f98a19/src/motions/squat/forward/solve.js)先 run 再 estimate 并调用上下身静态求解。把结果按相同体型、时刻和外载导出作对照，不能将其重算的肌力叠加到 MuJoCo。[pytorch_kinematics 的 MJCF 解析器](https://github.com/UM-ARM-Lab/pytorch_kinematics/blob/295e225fcb54c2142786ecacd5f6c52e1c038782/src/pytorch_kinematics/mjcf.py)（[MIT](https://github.com/UM-ARM-Lab/pytorch_kinematics/blob/295e225fcb54c2142786ecacd5f6c52e1c038782/LICENSE.txt)）只映射 hinge/slide，拒绝单体多关节。可验简化链，直接导入全身和自由杠有缺口。首选复用训练栈的身体变换及原生 Torch 张量。
+
+1. 定义 evaluate(state, geometry, contact, previous, dt) → raw, valid, costs, memory。输入前缀 [T,B]，含分段质心、质量、关节中心与世界轴、外力作用点、世界系冲量和角冲量、激活及主动容量。每项保存单位、作用对象、参考点、来源和掩码。previous 只取本回合过去值，重置首帧无差分。已积分的冲量仅除一次 dt。
+2. 第一批移植人杠质心 Σmᵢxᵢ/Σmᵢ、相对发令位置的杠路、两侧支撑、指定轴外力矩 e·Σ[(p−o)×F+M]。算人杠系统时剔除内力，算人体时保留杠对人的力。W2 合并质量不可再加一次杠。动态净力矩另做分段惯性和约束核算，纯外力矩不替代净需求。区分 V92 轴系和训练场景，变换位置、极向量与轴向量。正交变换 Q 下力为 QF，力矩为 det(Q)QM，禁止仅交换左右标签。
+3. 第二批做 R5/R6。若主动肌力恰为激活乘当前容量，二者之比就退化为激活，保留一项。对低容量、不可用或非唯一逆解输出原因。观察净力矩降低时拮抗和被动负荷是否上升。四次方按组内均值再跨组聚合，禁止通过拆分肌束增加组权重。
+4. 物理 PPO 可从实测模拟量计分。WM 想象中用预测状态重算可微几何，接触冲量和净需求缺失时才加监督头，用同一步物理标签、有效位及训练集尺度做 Huber 损失。禁用未来实测力、静态优化黑盒和独立可被钻空子的总分预测。梯度从分项穿过冻结 WM 回到动作。离散成功、接触切换、无效 COP 和未过检分支留给物理评估或 PPO。不可让策略靠制造缺测逃避约束。
+
+### S3 跨器械如何共享策略
+
+[Set Transformer 的 SAB/PMA](https://github.com/juho-lee/set_transformer/blob/73432c640ac78140496d6738416c54d32c686d65/modules.py)（[MIT](https://github.com/juho-lee/set_transformer/blob/73432c640ac78140496d6738416c54d32c686d65/LICENSE)）可借用集合注意力思路，原 forward 没有 padding mask。[Body Transformer](https://github.com/carlosferrazza/BodyTransformer/blob/008d8cd514322252b53f4d5e3dd5c2fc47c7b9cd/README.md)展示按身体拓扑限制注意力的方案，[许可文件](https://github.com/carlosferrazza/BodyTransformer/blob/008d8cd514322252b53f4d5e3dd5c2fc47c7b9cd/LICENSE)还列出第三方条款。本期不移植其训练栈。身体保持固定，变化主要来自器械和接触点，先做固定槽位 MLP 与共享池化对照。
+
+- 一个端口对应一个稳定的人体区域与器械部件组合，接触消失时仍保留该端口。首试 [B,16,D]，超过预算拒绝配置并重编译。类别含机构、左右侧、区域、部件和允许脱离性。连续量含骨盆朝向系相对位置 3、旋转前两列 6、相对线角速度 6、力与力矩 6、切向滑速 3、行程和速率 2。另带存在、接触、逐字段有效位与采样时间。力除以人体重力，长度除以身高，力矩除以两者乘积，时间尺度取 √(身高/g)。角行程和线行程分通道或带类型。精确质量、摩擦和测试机型 ID 不进盲测 Actor。
+- 类别嵌入与连续量拼接，共享 MLP 128→64，按区域做有效端口均值池化并附数量。空集合直接返回零。与任务、身体历史拼接，经末层零初始化的残差投影加到原 32 维码的 tanh 之前。仅末层置零。无器械时旁路，保证原输出。接触可为零，缺测单列。再比较两层、四头、宽 64 的掩码注意力，空行跳过 softmax，避免全掩码 NaN。
+- 同一器械共享实例关联，不能把左右手的两个端口误当两根杆。WM 每个刚体只推进一次，再由几何重建端口。域外新机构没有可用预测头时只能在物理模拟器中做零样本评测。迁移失败先拆机构适配层，最后才拆策略。
+
+### S4 多次重复中的疲劳与恢复
+
+首选 [MyoSim 3CC-r](https://github.com/MyoHub/myo_sim/blob/47a8413aa583fa4e2b2555b99acfa0e6d110f4c2/myo_sim/physics/fatigue.py)（[Apache-2.0](https://github.com/MyoHub/myo_sim/blob/47a8413aa583fa4e2b2555b99acfa0e6d110f4c2/LICENSE)）。CPU 用 CumulativeFatigue，批量用 TorchFatigueState。[上游耐力测试](https://github.com/MyoHub/myo_sim/blob/47a8413aa583fa4e2b2555b99acfa0e6d110f4c2/tests/test_physics_fatigue_validation.py)对照持续等长收缩，[参数说明](https://myosuite.readthedocs.io/en/stable/fatigue_validation.html)标明髋部沿用通用参数，膝伸参数也不能覆盖全部屈肌。该证据不能直接预测深蹲力竭次数。
+
+- 每条肌肉保存活动 A、可用静息 R、疲劳 F，A+R+F=1。招募流 C 追踪目标兴奋 u，dA/dt=C−fA，dF/dt=fA−r_eff F，R 由守恒恢复。当前实现 u≤0.01 才开静息恢复倍率。按控制周期调用 step(u,dt)，输出 A 作为有效 ctrl，再经引擎激活。u、A、引擎 act 三者分列。此路径不再乘一次 (1−F)，不改被动肌力。另测无疲劳但保留招募滤波的对照，避免把额外延迟解释成疲劳。
+- 先以旁路状态追踪冻结策略，随后单独在模拟器闭环接入。单次重复结束只重置事件，组内保留身体和三舱状态。组间明确是卸杠休息还是负重站立，按实际兴奋推进。只在新独立试次清零。存档恢复同时核对肌肉顺序、时间和每个实例状态。不给 Actor 真实剩余次数。对照历史推断与显式疲劳感知，后者另标特权实验。
+- WM 从快照继承三舱，按动作显式推进，再传给激活和动力学。无需短窗网络推断数分钟历史。阈值附近测反复开关获取虚假恢复，切换处不依赖反传。参数未校准时只报敏感性，W4 固定主动削弱与 S4 累积疲劳分开。
+
+### S5 核心刚度与腹内压如何耦合
+
+[OpenSim BushingForce](https://github.com/opensim-org/opensim-core/blob/7e60ab548bd77562a78d1fdac1447a7bec64c17f/OpenSim/Simulation/Model/BushingForce.cpp)（[Apache-2.0](https://github.com/opensim-org/opensim-core/blob/7e60ab548bd77562a78d1fdac1447a7bec64c17f/LICENSE.txt)）提供相对刚度和阻尼。可用来交叉检查简化关节。[腰椎负荷验证](https://pubmed.ncbi.nlm.nih.gov/30714401/)可参考搬举任务的验证路径。[腹压实验](https://pubmed.ncbi.nlm.nih.gov/16023475/)支持检验刚度变化，[腹压模型研究](https://pubmed.ncbi.nlm.nih.gov/40238606/)比较了压力面力与腔内弹簧阻尼两类实现。未核实能直接接入当前人体、同时校准压力与节段负荷的开放组件。
+
+1. **先辨识已有刚度**。检查腰盆自由度、限位、原有弹簧和腹背肌跨关节路径。在固定参考姿态附近施加正反小扰动。固定兴奋测固有响应，再开放策略测闭环响应，分别拟合 Δτ=−KΔθ−DΔω。K 单位 N·m/rad，D 单位 N·m·s/rad。若只有整体躯干，自始至终报告整体等效刚度。无相对自由度时停止该分支。
+2. **离线候选**。先用实测表压 P(t) 驱动。再比较一阶假设 dP/dt=(Ptarget−P)/τp，Ptarget=clip(Pbase+βa腹+γb呼吸,0,Pmax)。无呼吸信号时固定条件，不从姿态反推真实腹压。等效伸展矩候选为 s·P·Aeff·d，Pa×m²×m，符号 s 由局部轴决定。用胸廓与骨盆等反力矩表示内部作用，记录压力功。另一候选仅增加 ΔK(P)=κ(P−Pbase)，围绕固定参考角施加恢复矩，限制总刚度非负。只拟合基础模型尚未解释的增量。
+3. **辨识边界**。先分开拟合静态偏置矩和小扰动斜率，不能仅凭一条角度曲线同时反解压力、面积、力臂和刚度。无独立数据时只扫组合参数。腹压矩、刚度与已有肌肉共同收缩可能重复。压力源做功未闭合前禁入策略，避免凭空获得伸髋助力。节段压缩与剪切需独立节段几何、关节反力和局部轴验证，不能由整体力矩换算。暂不开放自主免费调压动作。
+
+### S6 多目标策略和 Pareto 前沿
+
+复用 [MORL-Baselines 的 hypervolume 与 expected_utility](https://github.com/LucasAlegre/morl-baselines/blob/ee60a9bd16a6a77e4d0a28239925ad349ba9bb38/morl_baselines/common/performance_indicators.py)（[MIT](https://github.com/LucasAlegre/morl-baselines/blob/ee60a9bd16a6a77e4d0a28239925ad349ba9bb38/LICENSE)）。[PGMORL](https://github.com/LucasAlegre/morl-baselines/blob/ee60a9bd16a6a77e4d0a28239925ad349ba9bb38/morl_baselines/multi_policy/pgmorl/pgmorl.py)含 MOPPO 种群及低维目标专用逻辑，只做二维成本对照。首轮保留本项目策略和 WM，避免把更换训练器的效应算作多目标收益。
+
+- **先过滤，再比较**。R1、有效持杠、深度、物理边界与成功率是准入条件。第一对成本选达深至锁定期间左右膝较大绝对净伸屈矩的时间 P95，以及同窗躯干绝对净屈伸矩 P95，先按体重力×身高归一。原始 N·m、全程峰值、用时、髋踝负荷与失败率并报。不把净矩降低解释为组织压力下降。未能验真的指标关闭。
+- **优化**。评估用整次 P95，训练先用同窗按时间积分的超带成本，核对代理排序。单项专项、条件化加权和与 ε 约束三组对照。后者最小化膝成本，同时令躯干成本≤ε，按验证前固定的训练分位点扫 ε。用训练批更新 λ←clip(λ+η(均值成本−ε),0,λmax)，交换两轴复跑。乘子只管偏好，物理失败不接受交易。加权和可能漏掉非凸区域。
+- **评估**。按条件分别算前沿，A 支配 B 要求所有成本不高且至少一项更低。按固定正尺度归一，传给库的点为负成本，参考点为更差的负成本，库内部已处理最大化方向。固定同一个参考点和留出的权重集。报告经验超体积、留出偏好期望效用、各点区间与相对专项的遗憾值。不能拿测试集挑最佳权重，不能把经验前沿称为全局最优。
