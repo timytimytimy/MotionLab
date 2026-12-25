@@ -1,0 +1,260 @@
+{
+  "knee": [
+    {
+      "side": "r",
+      "mode": "coupled",
+      "first_negative_deg": 89,
+      "arm115_mm": -7.831913423350656,
+      "partial_axial115_mm": 23.516456573724476
+    },
+    {
+      "side": "r",
+      "mode": "no_slide",
+      "first_negative_deg": 101,
+      "arm115_mm": -2.041766054838856,
+      "partial_axial115_mm": 12.034028121221674
+    },
+    {
+      "side": "r",
+      "mode": "no_axial",
+      "first_negative_deg": 87,
+      "arm115_mm": -7.675414873120623,
+      "partial_axial115_mm": 30.46408431767178
+    },
+    {
+      "side": "r",
+      "mode": "hinge",
+      "first_negative_deg": 100,
+      "arm115_mm": -1.3737304974115183,
+      "partial_axial115_mm": 25.95290447132692
+    },
+    {
+      "side": "l",
+      "mode": "coupled",
+      "first_negative_deg": 89,
+      "arm115_mm": -7.831913444167338,
+      "partial_axial115_mm": 23.51645658066337
+    },
+    {
+      "side": "l",
+      "mode": "no_slide",
+      "first_negative_deg": 101,
+      "arm115_mm": -2.041766068716644,
+      "partial_axial115_mm": 12.03402814897725
+    },
+    {
+      "side": "l",
+      "mode": "no_axial",
+      "first_negative_deg": 87,
+      "arm115_mm": -7.675414907815092,
+      "partial_axial115_mm": 30.464084206649478
+    },
+    {
+      "side": "l",
+      "mode": "hinge",
+      "first_negative_deg": 100,
+      "arm115_mm": -1.3737304835337305,
+      "partial_axial115_mm": 25.952904464388027
+    }
+  ],
+  "shoulder": [
+    {
+      "side": "r",
+      "wrapped": [],
+      "fd_error_m": 1.4017809135680181e-10,
+      "stock_Nm": [
+        [
+          1.0116526911999766e-13,
+          2.9075284287743154e-14
+        ],
+        [
+          2.4222596688132217e-13,
+          1.2140285104784278e-13
+        ],
+        [
+          1.1591657901363774e-13,
+          9.82257018000767e-14
+        ],
+        [
+          2.6109989262523557e-13,
+          1.6950923415079542e-13
+        ],
+        [
+          7.211398430577189e-14,
+          1.2307900315784806e-13
+        ]
+      ],
+      "cable_bound_Nm": [
+        [
+          1.0941136668963448e-13,
+          5.3720373380183227e-14
+        ],
+        [
+          2.640208356938298e-13,
+          1.536532808201484e-13
+        ],
+        [
+          69.99519561638365,
+          1.0642720674141171e-13
+        ],
+        [
+          2.5842764459399993e-13,
+          1.556432292173576e-13
+        ],
+        [
+          1.398554441915388e-13,
+          45.251564369829794
+        ]
+      ]
+    },
+    {
+      "side": "l",
+      "wrapped": [],
+      "fd_error_m": 9.936154676815079e-11,
+      "stock_Nm": [
+        [
+          6.296154750415136e-14,
+          5.775503225509939e-14
+        ],
+        [
+          2.3646168044401644e-13,
+          1.466174676566182e-13
+        ],
+        [
+          1.459522433796516e-13,
+          1.4704208092070054e-13
+        ],
+        [
+          3.316777061112248e-13,
+          1.699194051098197e-13
+        ],
+        [
+          1.0252739093322474e-13,
+          8.743485179428522e-14
+        ]
+      ],
+      "cable_bound_Nm": [
+        [
+          8.15744384975197e-14,
+          6.990999664921173e-14
+        ],
+        [
+          2.3719254868883606e-13,
+          2.0903054365145863e-13
+        ],
+        [
+          69.9951956163834,
+          1.7640161213219206e-13
+        ],
+        [
+          3.799308593095115e-13,
+          1.9531122226480738e-13
+        ],
+        [
+          1.3491484403920766e-13,
+          45.25156436982949
+        ]
+      ]
+    }
+  ],
+  "baseline": [
+    {
+      "step_ms": 2,
+      "total_kg_equivalent": 0,
+      "max_initial_residual": 0.001545524272842158,
+      "result": "held",
+      "duration_s": 2.0000000000000013,
+      "end_speed_m_s": 0.002708248363394131,
+      "peak_sampled_speed_m_s": 0.011004271964019981,
+      "max_root_drift_m": 0.0007436512243817557,
+      "min_sampled_foot_N": 388.30766261856905,
+      "max_sampled_overlap_m": 0.0005965403140127841
+    },
+    {
+      "step_ms": 2,
+      "total_kg_equivalent": 5,
+      "max_initial_residual": 0.001545524272842158,
+      "result": "held",
+      "duration_s": 2.0000000000000013,
+      "end_speed_m_s": 0.0011452201841009911,
+      "peak_sampled_speed_m_s": 0.015235197839055657,
+      "max_root_drift_m": 0.002023177023940513,
+      "min_sampled_foot_N": 398.83246374484565,
+      "max_sampled_overlap_m": 0.001311025776763057
+    },
+    {
+      "step_ms": 1,
+      "total_kg_equivalent": 0,
+      "max_initial_residual": 0.001545524272842158,
+      "result": "held",
+      "duration_s": 1.9999999999998905,
+      "end_speed_m_s": 0.0009252286459711027,
+      "peak_sampled_speed_m_s": 0.010861126455741799,
+      "max_root_drift_m": 0.0021587385620041996,
+      "min_sampled_foot_N": 388.30766261856905,
+      "max_sampled_overlap_m": 0.0005960070567213489
+    },
+    {
+      "step_ms": 1,
+      "total_kg_equivalent": 5,
+      "max_initial_residual": 0.001545524272842158,
+      "result": "held",
+      "duration_s": 1.9999999999998905,
+      "end_speed_m_s": 0.001501083832974894,
+      "peak_sampled_speed_m_s": 0.01431420184654249,
+      "max_root_drift_m": 0.002141534763883386,
+      "min_sampled_foot_N": 398.83246374484565,
+      "max_sampled_overlap_m": 0.0013297547473452645
+    }
+  ],
+  "variant": [
+    {
+      "step_ms": 2,
+      "total_kg_equivalent": 0,
+      "max_initial_residual": 32.534633363389865,
+      "result": "root_drift",
+      "duration_s": 0.36400000000000027,
+      "end_speed_m_s": 0.22430746002537372,
+      "peak_sampled_speed_m_s": 0.4193114235611913,
+      "max_root_drift_m": 0.050132726463723444,
+      "min_sampled_foot_N": 164.52284362989855,
+      "max_sampled_overlap_m": 0.0016128220268193452
+    },
+    {
+      "step_ms": 2,
+      "total_kg_equivalent": 5,
+      "max_initial_residual": 32.534633363389865,
+      "result": "root_drift",
+      "duration_s": 0.36200000000000027,
+      "end_speed_m_s": 0.2201741826388164,
+      "peak_sampled_speed_m_s": 0.43000713680746755,
+      "max_root_drift_m": 0.05032686155334633,
+      "min_sampled_foot_N": 179.5847043853554,
+      "max_sampled_overlap_m": 0.001684575789137343
+    },
+    {
+      "step_ms": 1,
+      "total_kg_equivalent": 0,
+      "max_initial_residual": 32.534633363389865,
+      "result": "root_drift",
+      "duration_s": 0.36300000000000027,
+      "end_speed_m_s": 0.22763588764319284,
+      "peak_sampled_speed_m_s": 0.41866300417524854,
+      "max_root_drift_m": 0.05020688485637601,
+      "min_sampled_foot_N": 163.5852262555494,
+      "max_sampled_overlap_m": 0.001621128142890678
+    },
+    {
+      "step_ms": 1,
+      "total_kg_equivalent": 5,
+      "max_initial_residual": 32.534633363389865,
+      "result": "root_drift",
+      "duration_s": 0.36200000000000027,
+      "end_speed_m_s": 0.21975746437230084,
+      "peak_sampled_speed_m_s": 0.42932545559205115,
+      "max_root_drift_m": 0.05015649847120902,
+      "min_sampled_foot_N": 181.54964840435525,
+      "max_sampled_overlap_m": 0.0016858446338584923
+    }
+  ]
+}

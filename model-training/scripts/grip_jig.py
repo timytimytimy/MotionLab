@@ -5,7 +5,7 @@ import numpy as np
 from body_cpu import fixture
 
 
-def jig(side, mass):
+def jig(side, mass, *, rack=False, opposition=False):
     if side not in ("r", "l") or mass <= 0:
         raise ValueError("invalid fixture")
     s = fixture()
@@ -24,6 +24,25 @@ def jig(side, mass):
             b = b.parent
         if b.name != "lunate_" + side:
             g.contype = 0
+    if opposition:
+        for g in s.geoms:
+            if not g.contype:
+                continue
+            if "thumb" in g.parent.name:
+                g.contype = 4
+            elif "ph" in g.parent.name:
+                g.conaffinity = 4
+    if rack:
+        support = s.worldbody.add_body(name="rack", mocap=True, pos=[0, 0, -5])
+        for x in (-0.078, 0.078):
+            support.add_geom(
+                name=f"rack{x}",
+                type=mj.mjtGeom.mjGEOM_BOX,
+                pos=[x, -0.0195, 0],
+                size=[0.006, 0.005, 0.055],
+                contype=2,
+                conaffinity=0,
+            )
     b = s.worldbody.add_body(name="load")
     b.add_freejoint()
     b.add_geom(
@@ -32,7 +51,7 @@ def jig(side, mass):
         size=[0.0145, 0.09, 0],
         mass=mass,
         contype=0,
-        conaffinity=1,
+        conaffinity=(3 if rack else 1) | (4 if opposition else 0),
     )
     m = s.compile()
     if m.nv != 26 or m.neq or m.jnt_type[-1] != mj.mjtJoint.mjJNT_FREE:
@@ -40,8 +59,7 @@ def jig(side, mass):
     return m
 
 
-def trial(m, side, ms, mode):
-    m.opt.timestep = ms * 0.001
+def initial(m, side):
     d = mj.MjData(m)
     for i in range(20):
         name = m.joint(i).name
@@ -58,6 +76,12 @@ def trial(m, side, ms, mode):
     mj.mj_forward(m, d)
     if d.ncon:
         raise ValueError("initial cylinder overlap")
+    return d, R, p
+
+
+def trial(m, side, ms, mode):
+    m.opt.timestep = ms * 0.001
+    d, R, p = initial(m, side)
     suffix = "_left" if side == "l" else ""
 
     def controls(names, level):

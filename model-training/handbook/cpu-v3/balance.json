@@ -1,0 +1,131 @@
+[
+  {
+    "rack": false,
+    "t_ms": 2,
+    "contacts": 0,
+    "max_N": 0
+  },
+  {
+    "rack": false,
+    "t_ms": 42,
+    "rod_only_49N": false,
+    "contacts": 2,
+    "peak_mm": 3.5809624165765683,
+    "status": 2,
+    "max_N": null
+  },
+  {
+    "rack": false,
+    "t_ms": 102,
+    "rod_only_49N": true,
+    "contacts": 8,
+    "peak_mm": 3.976524520506115,
+    "status": 2,
+    "max_N": null
+  },
+  {
+    "rack": false,
+    "t_ms": 202,
+    "rod_only_49N": false,
+    "contacts": 7,
+    "peak_mm": 1.182924593076588,
+    "status": 2,
+    "max_N": null
+  },
+  {
+    "rack": false,
+    "t_ms": 302,
+    "rod_only_49N": false,
+    "contacts": 3,
+    "peak_mm": 0,
+    "status": 2,
+    "max_N": null
+  },
+  {
+    "rack": false,
+    "t_ms": 402,
+    "contacts": 0,
+    "max_N": 0
+  },
+  {
+    "rack": true,
+    "t_ms": 2,
+    "rod_only_49N": true,
+    "contacts": 14,
+    "peak_mm": 6.565145546239293,
+    "status": 2,
+    "max_N": null
+  },
+  {
+    "rack": true,
+    "t_ms": 42,
+    "rod_only_49N": true,
+    "contacts": 14,
+    "peak_mm": 6.438102104944183,
+    "status": 2,
+    "max_N": null
+  },
+  {
+    "rack": true,
+    "t_ms": 102,
+    "rod_only_49N": true,
+    "contacts": 14,
+    "peak_mm": 6.270836111398515,
+    "status": 2,
+    "max_N": null
+  },
+  {
+    "rack": true,
+    "t_ms": 202,
+    "rod_only_49N": true,
+    "contacts": 14,
+    "peak_mm": 6.00651774148374,
+    "status": 2,
+    "max_N": null
+  },
+  {
+    "rack": true,
+    "t_ms": 302,
+    "rod_only_49N": true,
+    "contacts": 15,
+    "peak_mm": 5.741768292295426,
+    "status": 2,
+    "max_N": null
+  },
+  {
+    "rack": true,
+    "t_ms": 402,
+    "rod_only_49N": true,
+    "contacts": 15,
+    "peak_mm": 5.6676724207895,
+    "status": 2,
+    "max_N": null
+  },
+  {
+    "rack": true,
+    "t_ms": 602,
+    "rod_only_49N": true,
+    "contacts": 15,
+    "peak_mm": 6.862262564177805,
+    "status": 2,
+    "max_N": null
+  },
+  {
+    "rack": true,
+    "t_ms": 1002,
+    "rod_only_49N": true,
+    "contacts": 17,
+    "peak_mm": 11.261682253695358,
+    "status": 0,
+    "max_N": 596.5503920513805
+  },
+  {
+    "rack": true,
+    "t_ms": 1482,
+    "rod_only_49N": true,
+    "contacts": 16,
+    "peak_mm": 14.832897938065612,
+    "status": 2,
+    "max_N": null
+  }
+]

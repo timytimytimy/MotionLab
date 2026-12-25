@@ -1,0 +1,74 @@
+[
+  {
+    "mode": "lat",
+    "residual": {
+      "flex_extension": -0.0015455242727995255,
+      "mp_flexion_l": 0.001048394711767142,
+      "mp_flexion_r": 0.0010466555934158651,
+      "cmc_flexion_l": -0.0009704814444978687,
+      "cmc_flexion_r": -0.0009693081365868298,
+      "cmc_abduction_r": -0.0008836049738829149
+    },
+    "result": "held",
+    "duration_s": 2.0000000000000013,
+    "end_speed_m_s": 0.002940438381087997,
+    "peak_sampled_speed_m_s": 0.011004158314990315,
+    "max_root_drift_m": 0.000804434499057251,
+    "min_sampled_foot_N": 388.30784332914357,
+    "max_sampled_overlap_m": 0.0005965410464634155
+  },
+  {
+    "mode": "spine",
+    "residual": {
+      "T12_L1_FE": -32.07598055302793,
+      "T12_L1_LB": 0.8308224693245422,
+      "T12_L1_AR": 0.28354646014816604,
+      "mp_flexion_l": 0.0010567519145131096,
+      "mp_flexion_r": 0.0010549999562112838,
+      "cmc_flexion_l": -0.0009819152534869665
+    },
+    "result": "root_drift",
+    "duration_s": 0.45400000000000035,
+    "end_speed_m_s": 0.2218055927258753,
+    "peak_sampled_speed_m_s": 0.4910357970677602,
+    "max_root_drift_m": 0.05013871602214372,
+    "min_sampled_foot_N": 172.0411731220156,
+    "max_sampled_overlap_m": 0.0016162676379846107
+  },
+  {
+    "mode": "scapula",
+    "residual": {
+      "sternoclavicular_r3_l": -8.773203718559087,
+      "sternoclavicular_r3_r": -8.756345054739905,
+      "acromioclavicular_r3_l": -3.880655871053423,
+      "acromioclavicular_r3_r": -3.8671454719411513,
+      "acromioclavicular_r2_l": 3.718471491558993,
+      "acromioclavicular_r2_r": 3.7144875820535215
+    },
+    "result": "held",
+    "duration_s": 2.0000000000000013,
+    "end_speed_m_s": 0.010179685370091372,
+    "peak_sampled_speed_m_s": 0.07614577013576423,
+    "max_root_drift_m": 0.018092548611380557,
+    "min_sampled_foot_N": 385.7926608254379,
+    "max_sampled_overlap_m": 0.0006773893803018495
+  },
+  {
+    "mode": "combined",
+    "residual": {
+      "T12_L1_FE": -32.534633363389865,
+      "sternoclavicular_r3_l": -8.773203718559131,
+      "sternoclavicular_r3_r": -8.756345054739912,
+      "acromioclavicular_r3_l": -3.8806558710534453,
+      "acromioclavicular_r3_r": -3.8671454719411584,
+      "acromioclavicular_r2_l": 3.7184714915590087
+    },
+    "result": "root_drift",
+    "duration_s": 0.36400000000000027,
+    "end_speed_m_s": 0.22430746002537372,
+    "peak_sampled_speed_m_s": 0.4193114235611913,
+    "max_root_drift_m": 0.050132726463723444,
+    "min_sampled_foot_N": 164.52284362989855,
+    "max_sampled_overlap_m": 0.0016128220268193452
+  }
+]
