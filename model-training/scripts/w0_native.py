@@ -3,6 +3,7 @@
 import numpy as np
 import torch
 from body_cpu import mj
+from contact_ports import Ports
 from muscle_supermimic.utils.rotations import mat_to_quat, quat_to_mat
 
 
@@ -48,11 +49,35 @@ class Native:
                 )[2]
         return abs(f)
 
-    def step(self, a):
+    def step(self, a, *, record=False):
+        if (
+            a.shape != (len(self.batch), self.m.nu)
+            or not torch.isfinite(a).all()
+            or (a < 0).any()
+            or (a > 1).any()
+        ):
+            raise ValueError("invalid excitation")
+        self.windows = []
+        if record:
+            groups = {
+                b: (np.flatnonzero(self.m.geom_bodyid == b).tolist(), [self.floor])
+                for b in self.feet
+            }
+            meter = Ports(self.m, groups)
         for d, u in zip(self.batch, a.numpy(), strict=True):
             d.ctrl[:] = u
             t = d.time
-            mj.mj_step(self.m, d, nstep=5)
+            if record:
+                meter.reset()
+                for _ in range(5):
+                    mj.mj_step(self.m, d)
+                    meter.observe(d)
+                np.testing.assert_allclose(
+                    abs(meter.last[:, 2]), self.forces(d), atol=1e-8
+                )
+                self.windows.append(meter.result(5))
+            else:
+                mj.mj_step(self.m, d, nstep=5)
             if abs(d.time - t - 0.01) > 1e-10 or any(z.number for z in d.warning):
                 raise ValueError("simulator warning or reset")
         return self.read()

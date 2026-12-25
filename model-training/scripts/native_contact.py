@@ -82,6 +82,7 @@ def native(
     extra=None,
     *,
     observer=None,
+    before_step=None,
     muscle_observer=None,
     joint_start=False,
     initial_pose=None,
@@ -168,6 +169,8 @@ def native(
         )
         if k == round(steps / ms) or abs(d.qpos[2] - z0) > 0.15:
             break
+        if before_step is not None:
+            before_step(ex, d, k * ms)
         mj.mj_step2(m, d)
         if observer is not None:
             observer(m, d, k * ms)
