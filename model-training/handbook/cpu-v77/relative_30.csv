@@ -1,0 +1,9 @@
+pose,group,residual,ignore_floor,factor,work,leak,demand,floor,capacity,opposing,opposing_Nm,provider,provider_Nm
+base,girdle,5.85569389,3.83585008,infeasible,3.26069545,7.3973267e-15,4.79047828,-2.01027369,0.945058074,probe_TrapeziusScapula_M_r,-0.630390957,probe_TrapeziusClavicle_S_r,0.945058074
+base,humerus,0,0,0.356475845,0,0,0,0,0,,0,,0
+base,arm,0,0,0.356475845,0,0,0,0,0,,0,,0
+base,all,5.85969795,3.83585008,infeasible,3.26069545,7.3973267e-15,4.82589801,-2.17447641,1.14067647,probe_TrapeziusScapula_S_r,-0.691531445,probe_TrapeziusClavicle_S_r,0.851457543
+best,girdle,0,0,0.752949605,0,0,0,0,0,,0,,0
+best,humerus,0,0,0.260210913,0,0,0,0,0,,0,,0
+best,arm,0,0,0.262624907,0,0,0,0,0,,0,,0
+best,all,0,0,0.752949605,0,0,0,0,0,,0,,0

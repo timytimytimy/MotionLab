@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="340" viewBox="0 0 840 340"><rect width="840" height="340" fill="#122234"/>
+<text x="30" y="40" fill="#f7fafc" font-family="sans-serif" font-size="22">Right upper limb   /   fixed humerus pose</text>
+<text x="30" y="76" fill="#f7fafc" font-family="sans-serif" font-size="15">Target</text>
+<text x="130" y="76" fill="#a3b8cd" font-family="sans-serif" font-size="15">Static residual (Nm)    baseline</text>
+<text x="386" y="76" fill="#4cdbc5" font-family="sans-serif" font-size="15">candidate</text>
+<text x="570" y="76" fill="#f7fafc" font-family="sans-serif" font-size="15">Drift after 99 ms (deg)</text>
+<text x="32" y="120" fill="#f7fafc" font-family="sans-serif" font-size="19">30°</text>
+<rect x="130" y="100" width="128.93635896" height="10" fill="#a3b8cd"/>
+<text x="266.93635896" y="110" fill="#a3b8cd" font-family="sans-serif" font-size="14">5.37</text>
+<rect x="130" y="118" width="0.0" height="10" fill="#4cdbc5"/>
+<text x="138.0" y="128" fill="#4cdbc5" font-family="sans-serif" font-size="14">0.00</text>
+<text x="580" y="119" fill="#f7fafc" font-family="sans-serif" font-size="18">0.272</text>
+<text x="32" y="168" fill="#f7fafc" font-family="sans-serif" font-size="19">60°</text>
+<rect x="130" y="148" width="170.97915624" height="10" fill="#a3b8cd"/>
+<text x="308.97915624" y="158" fill="#a3b8cd" font-family="sans-serif" font-size="14">7.12</text>
+<rect x="130" y="166" width="83.5963284" height="10" fill="#4cdbc5"/>
+<text x="221.5963284" y="176" fill="#4cdbc5" font-family="sans-serif" font-size="14">3.48</text>
+<text x="580" y="167" fill="#f7fafc" font-family="sans-serif" font-size="18">1.889</text>
+<text x="32" y="216" fill="#f7fafc" font-family="sans-serif" font-size="19">90°</text>
+<rect x="130" y="196" width="286.4267952" height="10" fill="#a3b8cd"/>
+<text x="424.4267952" y="206" fill="#a3b8cd" font-family="sans-serif" font-size="14">11.93</text>
+<rect x="130" y="214" width="212.96720879999998" height="10" fill="#4cdbc5"/>
+<text x="350.9672088" y="224" fill="#4cdbc5" font-family="sans-serif" font-size="14">8.87</text>
+<text x="580" y="215" fill="#f7fafc" font-family="sans-serif" font-size="18">0.624</text>
+<text x="32" y="264" fill="#f7fafc" font-family="sans-serif" font-size="19">120°</text>
+<rect x="130" y="244" width="339.2813256" height="10" fill="#a3b8cd"/>
+<text x="477.2813256" y="254" fill="#a3b8cd" font-family="sans-serif" font-size="14">14.14</text>
+<rect x="130" y="262" width="283.45194000000004" height="10" fill="#4cdbc5"/>
+<text x="421.45194000000004" y="272" fill="#4cdbc5" font-family="sans-serif" font-size="14">11.81</text>
+<text x="580" y="263" fill="#f7fafc" font-family="sans-serif" font-size="18">0.667</text>
+<text x="664" y="263" fill="#ffac76" font-family="sans-serif" font-size="15">limit crossed</text>
+<text x="30" y="313" fill="#b4cde4" font-family="sans-serif" font-size="14">438 channels    /    0.25 ms integration    /    No feedback    /    Whole body fails all four starts</text>
+</svg>

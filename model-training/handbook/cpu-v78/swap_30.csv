@@ -1,0 +1,11 @@
+pose,mode,n,length_only,arm_only,both
+base,host,0,5.37234828,5.37234828,5.37234828
+base,short,1,5.37234828,5.37234828,5.37234828
+base,long,1,5.37292909,5.37235163,5.37455755
+base,middle,1,5.37234828,5.37234735,5.37234735
+base,all,38,5.35283333,5.41574718,5.38531348
+best,host,0,0,0,0
+best,short,1,0,0,0
+best,long,1,0,0,0
+best,middle,1,0,0,0
+best,all,38,0,0,0

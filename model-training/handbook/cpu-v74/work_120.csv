@@ -1,0 +1,5 @@
+sample,label,h,analytic,numeric,max_arm_mm,max_gravity_Nm,worst_axis,worst_muscle
+0,base,1e-05,14.1367219,14.1367218,4.44087878e-08,1.13550995e-08,acromioclavicular_r1_r,FDS4
+0,base,5e-06,14.1367219,14.1367219,7.21644875e-08,3.31122192e-08,sternoclavicular_r2_r,EDC2
+59,best,1e-05,11.8104975,11.8104974,3.2589657e-05,6.57834735e-09,sternoclavicular_r3_r,probe_SerratusAnterior_M_r
+59,best,5e-06,11.8104975,11.8104973,8.14115825e-06,4.36505367e-08,sternoclavicular_r3_r,probe_SerratusAnterior_M_r

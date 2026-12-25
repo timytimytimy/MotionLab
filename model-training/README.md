@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[固定上臂与相对关节虚功](handbook/cpu-v74.md)已将局部构型可行性、全身释放和源肌路误差分开。下一步验证前臂移动点和长头绕行。
+
 [外部运动核对](handbook/cpu-v71.md) → [独立肩带释放](handbook/cpu-v72.md) → [限位归因](handbook/cpu-v73.md)。独立控制不能沿用联动曲线作为生理限位依据，当前高角度起点不放行。
 
 [承重重置](handbook/cpu-v67.md) → [重力拆分](handbook/cpu-v68.md) → [438 路候选](handbook/cpu-v69.md) → [肩胛接触](handbook/cpu-v70.md)。当前不使用整块肋骨凸包提供内部支撑，先验证运动与材料再接入接触。

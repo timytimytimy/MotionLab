@@ -1,0 +1,5 @@
+sample,label,h,analytic,numeric,max_arm_mm,max_gravity_Nm,worst_axis,worst_muscle
+0,base,1e-05,11.9344499,11.9344499,1.92935223e-07,1.33146827e-08,acromioclavicular_r2_r,PECM1
+0,base,5e-06,11.9344499,11.9344496,2.01261896e-07,3.94533459e-08,acromioclavicular_r2_r,PECM1
+5,best,1e-05,8.87363361,8.87363362,6.26431532e-07,1.61518092e-08,acromioclavicular_r2_r,PECM1
+5,best,5e-06,8.87363361,8.87363352,6.29207089e-07,1.7244203e-08,acromioclavicular_r2_r,PECM1
