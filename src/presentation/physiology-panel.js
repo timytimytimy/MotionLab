@@ -16,7 +16,13 @@ export function detail(f,s,open){
  const {physiology:p,tissues,motor:b}=f.simulation
  if(!p)return ''
  const g=b.spine?.gas,w=b.spine?.wall
- const line='<p>当前侧最高疲劳 '+n(p.fatigue[s]*100,2)+'%'+(g?' · 躯干 '+n(p.fatigue.spine*100,2)+'%':'')+'（模型状态）</p>'+
+ const h=p.hip?.[s],socket=b[s].joints.upper_arm?.socket
+ const hip=h?'<p>伸髋净需求 '+n(h.net)+' N·m，扣除被动后 '+n(h.active)+' N·m，当前单轴伸髋上界 '+n(h.dynamic)+' N·m。负数表示屈髋。'+
+  (h.pooled==null?'当前角度超出群体测力范围。':'群体等长参考 '+n(h.pooled)+' N·m（混合膝角，不作个人上限）。')+
+  (h.test?.measured!=null?'个人等长插值 '+n(h.test.measured)+' N·m，伸髋肌群驱动上限 '+n(100*h.test.drive)+'%。'+(h.test.measured>h.test.ceiling+.1?'测力超过模型能力，保留差异。':''):h.test?'未覆盖该髋膝角组合，未加角度约束。':'')+'</p>':''
+ const support=socket?'<p>肩胛局部前向 '+n(socket.ap)+' N，上向 '+n(socket.superior)+' N。'+
+  (socket.deficitN>.01?'超出关节盂支撑范围，保持切向力时所缺轴向分力 '+n(socket.deficitN)+' N。肩反力仅供诊断。':'关节盂边缘利用率 '+n(socket.rimRatio==null?null:socket.rimRatio*100)+'%。')+'</p>':''
+ const line=hip+support+'<p>当前侧最高疲劳 '+n(p.fatigue[s]*100,2)+'%'+(g?' · 躯干 '+n(p.fatigue.spine*100,2)+'%':'')+'（模型状态）</p>'+
   (g?'<p>腹压目标 / 边界可达 / 腹壁虚功折算 '+[g.targetPa,g.pressurePa,w.supportedPa].map(x=>n(x/1000,2)).join(' / ')+' kPa。膈肌驱动 '+n(100*g.diaphragm)+'%，盆底 '+n(100*g.floor)+'%。</p>':'')
  if(!tissues)return line
  if(f.outputs.reaction!=='experimental')return line+'<p>本帧受力未充分确定，暂不展示组织负荷。肌肉表保留部分解。</p>'
@@ -24,8 +30,10 @@ export function detail(f,s,open){
  return line+'<details class="tissueRead" '+(open?'open':'')+'><summary>关节分力'+(g?'与脊柱组织':'')+' · 估算</summary>'+
  '<table><tr><th>部位</th><th>轴向 N</th><th>剪切 N</th><th>轴偏 5° 范围</th></tr>'+
  Object.entries(j).filter(([,v])=>v).map(([k,v])=>'<tr><td>'+labels[k]+'</td><td>'+n(v.axial,0)+'</td><td>'+n(v.shear,0)+'</td><td>'+axialInterval(v,5).map(x=>n(x,0)).join(' 至 ')+'</td></tr>').join('')+
- '</table><p>沿远端骨长轴，正为压缩。肩采用肩胛外侧轴近似。5° 仅用于敏感性测试。'+(j.shoulder?'肩袖向内分力 '+n(j.shoulder.cuffAxial)+' N，已计入肩反力。肩胛后缩时肩部合力的变化方向仍待验证。':'')+'</p>'+
- (g?'<table><tr><th>节段</th><th>压缩 N</th><th>剪切 N</th><th>前 / 后 MPa</th></tr>'+
+ '</table><p>沿远端骨长轴，正为压缩。肩采用骨网格拟合的关节盂法向，支撑面按椭圆球冠近似。5° 仅用于敏感性测试。'+(j.shoulder?'肩袖向内分力 '+n(j.shoulder.cuffAxial)+' N，已计入肩反力。肩袖单肌激活仍有偏差。':'')+'</p>'+
+ (g?'<p>胸廓各层传力，世界坐标向上、向前为正。力矩相对双肩中点。</p><table><tr><th>节段</th><th>向上 N</th><th>向前 N</th><th>力矩 N·m</th></tr>'+
+ b.spine.discs.filter(d=>d.rib).map(({name,rib:r})=>'<tr><td>'+name+'</td><td>'+n(r.down)+'</td><td>'+n(r.back)+'</td><td>'+n(r.z*r.down-r.y*r.back)+'</td></tr>').join('')+
+ '</table><table><tr><th>节段</th><th>压缩 N</th><th>剪切 N</th><th>前 / 后 MPa</th></tr>'+
  b.spine.discs.map(d=>'<tr><td>'+d.name+'</td><td>'+n(d.compression,0)+'</td><td>'+n(d.shear,0)+'</td><td>'+n(d.stress?.front,2)+' / '+n(d.stress?.rear,2)+'</td></tr>').join('')+
  '</table><p>椎间盘截面假设值。以下为韧带、筋膜、肌肉、椎间盘的被动力矩（N·m）与局部切线刚度（N·m/rad）。</p><table>'+
  b.spine.discs.map(({name,tissues:t})=>'<tr><td>'+name+'</td><td>'+[t.ligament,t.fascia,t.muscle,t.disc].map(x=>n(x)).join(' / ')+'</td><td>'+n(t.tangent,0)+'</td></tr>').join('')+'</table>':'')+'</details>'

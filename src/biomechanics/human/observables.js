@@ -1,4 +1,4 @@
-import {Vector3,Quaternion} from 'three'
+import {hipReference} from './hip-dynamometry.js'
 import {dot,sub,mul,norm,unit} from '../../../packages/engine/motor.js'
 
 // Partition active moments by sign on each conjugate axis. Passive moments
@@ -21,7 +21,14 @@ export function physiology(b){
  }
  const fatigue={}
  for(const s of ['l','r','spine'])if(b[s])fatigue[s]=Math.max(0,...b[s].names.map(x=>x.fatigue))
- return {axes,fatigue}
+ const hip={}
+ for(const s of ['l','r']){
+  const row=b.ledger.find(r=>r.axis===s+'.hip')
+  if(!row||!b[s]?.q)continue
+  hip[s]={net:-row.target,active:row.preload-row.target,dynamic:-axes[row.axis].min,
+   pooled:hipReference(b[s].q[0]),test:b[s].hipTest}
+ }
+ return {axes,fatigue,hip}
 }
 
 // Project the proximal-on-distal reaction. A shaft projection is not a
@@ -47,8 +54,9 @@ export function tissueLoads(f,b){
   const j=b[s].joints,at=k=>f.joints[k+'_'+s].world
   const lines=report[s]={elbow:resolveLoad(j.forearm.reactionN,sub(at('hand'),at('forearm')))}
   if(!j.thigh)continue
-  const out=new Vector3(s==='l'?1:-1,0,0).applyQuaternion(new Quaternion(...f.joints['scapula_'+s].orientation)).toArray()
+  const out=j.upper_arm.socket.axis
   lines.shoulder=resolveLoad(j.upper_arm.reactionN,out)
+  lines.shoulder.socket=j.upper_arm.socket
   lines.shoulder.cuffAxial=-dot(j.upper_arm.cuffN,out)
   lines.hip=resolveLoad(j.thigh.reactionN,sub(at('shin'),at('thigh')))
   lines.knee=resolveLoad(j.shin.reactionN,sub(at('foot'),at('shin')))

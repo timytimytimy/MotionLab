@@ -14,7 +14,7 @@ def body_model(parts):
         inertia=' '.join(str(v) for v in p['I'])
         bodies+=f'<body><freejoint/><inertial pos="0 0 0" mass="{p["m"]}" diaginertia="{inertia}"/></body>'
     return mj.MjModel.from_xml_string('<mujoco><compiler balanceinertia="true"/><option gravity="0 -9.81 0"/><worldbody>'+bodies+'</worldbody></mujoco>')
-def moments(rows):
+def moments(rows,check_bridge=None):
     parts=rows[0]['parts'];m=body_model(parts);d=mj.MjData(m)
     P=np.array([[p['pos'] for p in r['parts']] for r in rows])
     Q=np.array([[p['q'] for p in r['parts']] for r in rows])
@@ -50,6 +50,7 @@ def moments(rows):
         S=sum(loads['upper_arm_'+s][0]-loads['forearm_'+s][0]+loads['hand_'+s][0] for s in 'lr')-loads['bar'][0]
         force,moment=wrench(arms,S)
         D=xy[5:]-S[[2,1]]
+        if check_bridge:check_bridge(r,D,force,-moment[0])
         delta=patches(D,force[[2,1]],-moment[0],r['scale']['torso'],True)-patches(D,force[[2,1]],-moment[0],1,False)
         gravity=sum(v['m']*9.81*(v['pos'][2]-p[2]) for v in parts if v['name'].startswith(('upper_arm','forearm','hand','bar','spine','neck')))
         yield r,hip,lumbar,delta,gravity

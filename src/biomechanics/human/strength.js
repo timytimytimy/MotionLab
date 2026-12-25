@@ -105,6 +105,7 @@ export function upperStrength(person,o){
 import {anatomy} from './body-spec.js'
 import offsets from './offsets.json' with {type:'json'}
 import {span} from '../../../packages/engine/paths.js'
+import {routeRadius} from './socket.js'
 import {norm,cross} from '../../../packages/engine/motor.js'
 export function flexionTest(s){
  const contributors={}
@@ -112,7 +113,7 @@ export function flexionTest(s){
   if(lever||id==='supraspinatus')continue
   const origin=[x*s.shoulder,y*s.torso,z*s.shoulder], [a,b]=offsets[id]??[0,0]
   const insert=[b*s.upper,-t*s.upper,a*s.upper]
-  const radius=Math.min(.032*s.shoulder,-insert[1]*.8,norm(origin))
+  const radius=Math.min(routeRadius(id)*s.shoulder,-insert[1]*.8,norm(origin))
   const arm=-cross(insert,span(origin,insert,{center:[0,0,0],radius}).pull)[0]
   if(arm>0)contributors[id]=arm*force
  }

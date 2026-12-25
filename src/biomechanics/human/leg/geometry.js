@@ -7,6 +7,13 @@ if(data.sha!==atlas.sha256)throw Error('肌肉路径版本不一致')
 // Continue the gluteal wraps on the same side as the reference range.
 // The shortest arc can jump through the pelvis at large flexion.
 const windings={KnExt_at_fem_r:-1,KnExtVL_at_fem_r:-1,Gmax1_at_pelvis_r:1,Gmax2_at_pelvis_r:1,Gmax3_at_pelvis_r:1}
+// Let the moving contact on the brim cylinder replace the fixed second
+// guide. Keeping both can make the tendon fold back past its own guide.
+const routesByBone=Object.entries(data.paths).map(([name,[nodes,objects]])=>{
+ const brim=objects.some(k=>k.endsWith('_at_brim_r'))
+ if(brim&&(nodes[1][0]!=='pelvis'||nodes[2][0]!=='femur_r'))throw Error('brim topology')
+ return [name,brim?nodes.filter((_,i)=>i!==1):nodes,objects]
+})
 const rad=Math.PI/180
 const zero=[0,0,0]
 const factor={pelvis:'hip',femur_r:'thigh',tibia_r:'shin',patella_r:'shin',calcn_r:'h',toes_r:'h'}
@@ -70,7 +77,7 @@ export function landmarks(name,s){
 function routes(q,s,details=false,axis){
  const frame=frames(q,s)
  const result={}
- for(const [name,[nodes,objects]] of Object.entries(data.paths)){
+ for(const [name,nodes,objects] of routesByBone){
   if(axis!=null&&!data.paths[name][2].includes(axis))continue
   const points=nodes.map(([b,x,y,z])=>frame[b](mul([x,y,z],s[factor[b]])))
   const pieces=points.slice(1).map((p,i)=>span(points[i],p))

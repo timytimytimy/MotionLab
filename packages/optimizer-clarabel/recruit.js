@@ -27,7 +27,7 @@ export function recruit({capacity:C,E,b,R,bias,axis,cos,weights,peakFloor,gradie
  }
  // Extra affine second-order cones: ||bias + A x|| <= bound + L x.
  for(const {bound,bias:B,A,linear:L} of cones){
-  if(!(bound>=0)||B.length!==A.length||A.some(t=>t.length!==n))throw Error('contact cone')
+  if(!Number.isFinite(bound)||L&&L.length!==n||B.length!==A.length||A.some(t=>t.length!==n))throw Error('contact cone')
   M.push(L?L.map(v=>-v):Array(n).fill(0),...A.map(t=>t.map(v=>-v)))
   rhs.push(bound,...B)
  }

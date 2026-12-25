@@ -1,3 +1,4 @@
+import corrected from "../v88/held.mjs"
 import assert from 'node:assert/strict'
 import {properties} from '../../src/biomechanics/human/leg/index.js'
 import {scaledLeg,nativeElbowPaths} from '../../src/biomechanics/human/leg/scaled.js'
@@ -14,7 +15,9 @@ for(const [caseIndex,row] of heldout.entries()){
   const leg=properties(q,true),{points}=scaledLeg(leg,q,scale)
   for(const [n,p] of points.glmax1.entries())for(let c=1;c<=3;c++)assert.ok(Math.abs(p[c]-row.anchor[n][c])<1e-6)
   let i=0
-  for(const [b,block] of atlas.blocks.entries())for(const [length,...arms] of row.leg[b][j]){
+  for(const [b,block] of atlas.blocks.entries())for(const entry of row.leg[b][j]){
+   const name=atlas.blocks.flatMap(t=>t.names)[i]
+   const [length,...arms]=corrected[caseIndex][j][name]??entry
    const reference=arcs[caseIndex][j][atlas.blocks.flatMap(b=>b.names)[i]]
    raw.push(Math.abs(leg.pathLengths[i]-length)*1000)
    // For two simultaneous wraps the native total can be shorter than

@@ -1,5 +1,5 @@
 import {Quaternion,Vector3} from 'three'
-import {span} from '../../../packages/engine/paths.js'
+import {headPath,ballRadius} from './socket.js'
 import {add,sub,dot,mul,cross,unit,norm} from '../../../packages/engine/motor.js'
 import {elbowPaths} from './leg/scaled.js'
 import cuff from './cuff.json' with {type:'json'}
@@ -13,8 +13,8 @@ export function cuffPaths(joints,s,scale,hum,anterior,lateral){
  return Object.entries(cuff).flatMap(([group,rows])=>rows.map(([id,F,[x,y,z],[a,b,c],opt])=>{
   const origin=mul(rotate([side*z,y,x],scap),scale.shoulder)
   const insert=mul(add(add(mul(anterior,a),hum,-b),lateral,c),scale.upper)
-  const radius=Math.min(.025*scale.shoulder,norm(insert),norm(origin))
-  const route=span(origin,insert,{center:[0,0,0],radius})
+  const radius=Math.min(ballRadius*scale.shoulder,norm(insert),norm(origin))
+  const route=headPath(origin,insert,radius)
   return {id,group,label:labels[group],origin,insert,F,opt,...route,arm:cross(insert,route.pull)}
  }))
 }

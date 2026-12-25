@@ -34,7 +34,7 @@ for(const id of ['squat','bench','deadlift','sumo-deadlift','elbow-demo']){
     a.target[2],a.fibers.vaslat.activation,a.fibers.vaslat.strain,a.fibers.vaslat.passiveN,a.patella?.quadricepsN,
     a.patella?.patellofemoralN,Math.max(...Object.values(a.fibers).map(v=>Math.abs(v.errorN))),a.patella?.terms.map(x=>x.arm)]
    const worst=b?.ledger.reduce((x,y)=>Math.abs(x.error)>Math.abs(y.error)?x:y)
-   const extra={transfer:b?.spine?.transfer,audit:b?.unmet>.1?audit(f,t,m,b):undefined,diagnosis:b?.diagnosis,wall:b?.spine?.wall,pitch:f.columnPose,discs:b?.spine?.discs.map(r=>[r.moment,r.error,r.pressure,r.passive]),bounds:b?.bounds.filter(x=>x.gap>.1),bound:b?.bounds?.find(x=>x.axis===worst?.axis),l:detail(b?.l),r:detail(b?.r),worst:worst?.axis,side:b?.l.deficits,other:b?.r?.deficits}
+   const extra={...process.env.V88&&b?.spine?{ribs:b.spine.discs.slice(5).map(r=>r.rib),sockets:[b.l,b.r].map(x=>x.joints.upper_arm.socket.deficitN)}:{},transfer:b?.spine?.transfer,audit:b?.unmet>.1?audit(f,t,m,b):undefined,diagnosis:b?.diagnosis,wall:b?.spine?.wall,pitch:f.columnPose,discs:b?.spine?.discs.map(r=>[r.moment,r.error,r.pressure,r.passive]),bounds:b?.bounds.filter(x=>x.gap>.1),bound:b?.bounds?.find(x=>x.axis===worst?.axis),l:detail(b?.l),r:detail(b?.r),worst:worst?.axis,side:b?.l.deficits,other:b?.r?.deficits}
    const parts=f.equipment.bar?segments(f,{grip:t.gripM*100}):hingeParts(f,t.loadKg)
    const pos=k=>f.joints[k].world
    console.log(JSON.stringify({id,key,name,i:i++,...extra,seconds:f.seconds,timing:t.timing,redistributed:d?.redistributed,scale:f.personal.scale,kg:f.personal.mass.kg,q:f.personalQ?.l,angle:f.angle,

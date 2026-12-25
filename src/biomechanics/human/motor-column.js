@@ -7,7 +7,7 @@ import labels from './trunk-groups.json' with {type:'json'}
 import {sample,levels,stress,tissue} from './column.js'
 import {transferReport} from './transfer-report.js'
 import {addWall} from './wall.js'
-import {girdle,materialGirdle} from './section-load.js'
+import {girdle,ribBridge} from './section-load.js'
 import {equilibrium} from './reactions.js'
 import {cavity,pressureTarget} from './spine.js'
 import {add,sub,cross,mul,dot,motor} from './motor.js'
@@ -25,13 +25,13 @@ function transfer(f,centres){
  const [,down,back]=net.forceN
  const moment=-net.momentNm[0]
  const cuts=centres.map(x=>[x[2],x[1]]),origin=[shoulder[2],shoulder[1]]
- const patches=f.personal?materialGirdle(cuts,origin,down,back,moment,f.personal.scale.torso):girdle(cuts,origin,down,moment)
+ const patches=f.personal?ribBridge(cuts,origin,down,back,moment):girdle(cuts,origin,down,moment)
  return (i,t,at)=>{
   // Remove exactly the part included by the coarse shoulder cut,
   // then add the equivalent distributed rib load. At L5 both cancel.
   const {force,couple,share,shear}=patches[i], fraction=Math.min(1,5-t)
   const fy=force-fraction*down,fz=(shear??share*back)-fraction*back
-  return {fy,fz,moment:couple-fraction*moment+(shoulder[2]-at[2])*fy-(shoulder[1]-at[1])*fz}
+  return {rib:patches[i].local,fy,fz,moment:couple-fraction*moment+(shoulder[2]-at[2])*fy-(shoulder[1]-at[1])*fz}
  }
 }
 function slice(f,t,at){
@@ -61,6 +61,7 @@ function sections(f,get,size,pelvis){
   const at=centres[i],cut=slice(f,t,at)
   const delta=shift(i,t,at)
   for(const key of ['fy','fz','moment'])cut[key]+=delta[key]
+  if(delta.rib)cut.rib=delta.rib
   return cut
  }}
 }

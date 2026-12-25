@@ -24,7 +24,7 @@ export function activationBounds(p,dt){
  return [lower,(a+b)/2]
 }
 
-export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,cost,region,tissues,minDrive},prev,dt,options={}){
+export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,cost,region,tissues,minDrive,maxDrive,contacts},prev,dt,options={}){
  if(!Number.isFinite(dt)||dt<=0)throw RangeError("dt")
  const fatigue=caps.map((_,i)=>prev?.fatigue[i]??options.initialFatigue?.[i]??0)
  const available=caps.map((c,i)=>c*(1-fatigue[i]))
@@ -32,6 +32,10 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
  const bounds=prev&&options.activationDynamics?previous.map(p=>activationBounds(p,dt)):null
  const lower=previous.map((p,i)=>Math.min(1,Math.max(minDrive?.[i]??0,bounds?bounds[i][0]:prev?p*Math.exp(-dt/.06):0,(floor?.[i]??0)/Math.max(1e-8,available[i]))))
  const upper=previous.map((p,i)=>bounds?bounds[i][1]:prev?1-(1-p)*Math.exp(-dt/.025):1)
+ // A voluntary limit cannot instantly remove residual activation.
+ if(maxDrive)upper.forEach((a,i)=>{
+  upper[i]=Math.min(a,Math.max(bounds?bounds[i][0]:0,maxDrive[i]))
+ })
  const base=lower.map((x,i)=>Math.min(x,upper[i]))
  const range=upper.map((x,i)=>x-base[i])
  const fixed=base.map((v,i)=>v*available[i]+(passive?.[i]??0))
@@ -85,6 +89,29 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
   }
  }
  if(!result.y)throw Error('动态募集无解 '+result.status)
+ // Retain every projected torque and pressure equation. If the selected
+ // reaction misses the support patch, reallocate tensions jointly. When
+ // no contact-consistent allocation exists, expose the original residual.
+ if(contacts?.length){
+  const cones=contacts.map(({rows,projection})=>{
+   const [[bound,linear],...rest]=projection.map(({offset,terms})=>{
+    const col=Array(capacity.length).fill(0)
+    let v=offset
+    for(const [k,i] of rows.entries()){
+     col[i]=terms[k]*capacity[i]/1000
+     v+=terms[k]*fixed[i]
+    }
+    return [v/1000,col]
+   })
+   return {bound,linear,bias:rest.map(x=>x[0]),A:rest.map(x=>x[1])}
+  })
+  const x=result.x.slice(0,capacity.length)
+  const misses=({bound,linear,bias,A})=>Math.hypot(...A.map((v,i)=>bias[i]+dot(v,x)))>bound+dot(linear,x)+1e-8
+  if(cones.some(misses)){
+   const supported=recruit({E,b:reserve?E.map(r=>dot(r,x)):b,capacity,weights,gradient,R:[],bias:[],cones})
+   if(supported.y)result=supported
+  }
+ }
  const forces=add(fixed,result.y)
  options.audit?.({E,b,weights,gradient,capacity,forces,fixed,reserve})
  const error=target.map((x,j)=>x-dot(arms.map(r=>r[j]),forces))

@@ -111,3 +111,24 @@ export function materialGirdle(cuts,[x,y],down,back,moment,size){
  for(let i=0;i<5;i++)rows[i]={force:down,shear:back,couple:moment}
  return rows
 }
+
+// Minimum squared force at equal-compliance costovertebral supports.
+// No independent patch moments. Each signed force acts at its own cut.
+// All moments use a common origin until transported to a disc.
+export function ribBridge(cuts,[x,y],down,back,moment){
+ const ribs=cuts.slice(5).map(([z,h])=>[z-x,h-y]),n=ribs.length
+ const mean=k=>ribs.reduce((t,p)=>t+p[k],0)/n
+ const u=mean(0),v=mean(1)
+ const I=ribs.reduce((t,[a,b])=>t+(a-u)**2+(b-v)**2,0)
+ if(!(I>1e-12))throw RangeError('degenerate thoracic geometry')
+ const rot=(moment-u*down+v*back)/I
+ let force=0,shear=0,couple=0
+ const rows=[]
+ for(let i=cuts.length-1;i>=5;i--){
+  const [a,b]=ribs[i-5],fy=down/n+rot*(a-u),fz=back/n-rot*(b-v)
+  force+=fy;shear+=fz;couple+=a*fy-b*fz
+  rows[i]={force,shear,couple,local:{down:fy,back:fz,z:a,y:b}}
+ }
+ for(let i=0;i<5;i++)rows[i]={force:down,shear:back,couple:moment}
+ return rows
+}

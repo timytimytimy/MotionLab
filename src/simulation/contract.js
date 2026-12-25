@@ -43,7 +43,7 @@ export function descriptor(motion){
 export function manifest(motion,body){
  return freeze({task:descriptor(motion),mode:'inverse',model:physics.revision,
   body:tag(body.personal),environment:physics,units:'SI',coordinates:'world.Y-up.xyzw',
-  controller:'prescribed/1',solver:'NE-Clarabel/8',preprocess:'quadratic/1',
+  controller:'prescribed/1',solver:'NE-Clarabel/9',preprocess:'quadratic/1',
   capability:{contact:'geometry-proxies',capacity:'fixed',reaction:'estimated',prediction:false},
   sources:{mass:'profile',inertia:'prior',strength:'prior',pressure:'assumed',contact:'inferred',pose:'input'}})
 }
@@ -73,7 +73,7 @@ export function controls(raw={}){
 export function compileTrial(motion,trial,{fit=true}={}){
  const body=compileHuman(trial.profile),spec=manifest(motion,body),legacy=trial.schema==='motionlab.trial/1'
  // The former environment field is checked only when importing historical input.
- const oldVersion=Number(trial.spec?.model?.match(/^studio-si\/([234567])$/)?.[1])
+ const oldVersion=Number(trial.spec?.model?.match(/^studio-si\/([2345678])$/)?.[1])
  const migrated=!legacy&&!!oldVersion
  let expected=spec
  if(migrated){

@@ -38,7 +38,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  const probe=perturbPanel(motion,full,signal,pause)
  const host=document.createElement('details')
  host.id='personal'
- host.innerHTML=`<summary>个体与轨迹 <small>V87 · 分层求解</small></summary>
+ host.innerHTML=`<summary>个体与轨迹 <small>V88 · 分层求解</small></summary>
  <div class="solvePlan">
  <label>求解层级<select name="level" aria-label="求解层级">
  <option value="1">L1 · 运动学</option><option value="2">L2 · 净力矩</option>
@@ -73,7 +73,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  if(full)for(const k of ['hipMVC','kneeMVC','ankleMVC'])tests.append(host.querySelector('[name="'+k+'"]').parentNode)
  if(full)host.querySelector('.mvc').insertAdjacentHTML('beforeend',`
   <details><summary>多角度测力 · 选填</summary>
-  <p>同一部位请留空上面的单点值。每行两角度（度）和实测主动等长力矩（N·m），空格分隔，2–12 组。统一拟合该区域力量，误差在回放显示。</p>
+  <p>同一部位请留空上面的单点值。每行两角度（度）和实测主动等长力矩（N·m），空格分隔，2–12 组。统一拟合该区域力量，误差在回放显示。伸髋另在已测髋膝角范围内插值，约束肌群驱动。</p>
   <label class="protocol">单侧伸髋 · 髋屈 0–120、膝屈 0–140、力矩<textarea name="hipTests" rows="2" placeholder="髋屈角 膝屈角 力矩"></textarea></label>
   <label class="protocol">单侧伸膝 · 髋屈 0–120、膝屈 0–140、力矩<textarea name="kneeTests" rows="2" placeholder="髋屈角 膝屈角 力矩"></textarea></label>
   <label class="protocol">双侧背伸 · 腰屈 −4–36、胸屈 0–18、力矩<textarea name="backTests" rows="2" placeholder="腰屈角 胸屈角 力矩"></textarea></label>
@@ -249,6 +249,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
     (level>=2&&full?' · 握力超限 '+count('grip-limit')+' 帧':'')+' · 实验编号 '+data[0].run
    if(level>=3){
     const affected=rows.filter(f=>f.validity==='partial').length
+    if(count('socket-support'))status.textContent+=' · 肩关节支撑不足 '+count('socket-support')+' 帧'
     if(affected)status.textContent+=' · 部分解 '+affected+' 帧（含边界受限）'
    }
    if(fitReport)status.textContent+=' · '+fitReport
@@ -325,10 +326,10 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   const a=b[selected],inv=f.simulation.inverse
   const q=f.personalQ?.[selected],pair=inv.paired
   const peak=b.unmet>.1?b.ledger.filter(v=>v.axis!=='abdominalWall').reduce((x,y)=>Math.abs(x.error)>Math.abs(y.error)?x:y):null
-  const labels={'pressure-limited':'腹压受边界能力限制','drive-gap':'激活下限未满足','wall-work':'腹壁虚功未闭合','history-interrupted':'历史曾中断，后续疲劳仅供参考','grip-limit':'单手需求超限','couple-limit':'握杠力偶超限','activation-floor':'腹壁支撑或最低激活无法达到','v1-controls-unknown':'旧版轨迹未记录能力限制','scaling-range':'体型超出验证范围','path-domain':'路径超界'}
+  const labels={'socket-support':'关节盂支撑不足，肩反力仅供诊断','pressure-limited':'腹压受边界能力限制','drive-gap':'激活下限未满足','wall-work':'腹壁虚功未闭合','history-interrupted':'历史曾中断，后续疲劳仅供参考','grip-limit':'单手需求超限','couple-limit':'握杠力偶超限','activation-floor':'腹壁支撑或最低激活无法达到','v1-controls-unknown':'旧版轨迹未记录能力限制','scaling-range':'体型超出验证范围','path-domain':'路径超界'}
   const warning=f.issues.filter(x=>labels[x.code]).map(x=>labels[x.code]+(x.value==null?'':' '+fmt(x.value)+' / '+fmt(x.bound)+' '+x.unit))
   const peakHand=Math.max(0,...(inv.grip?.contacts??[]).filter(c=>c.id.startsWith('hand-')).map(c=>Math.hypot(...c.forceN)))
-  const warn=[quality[i]==='conditional'?'本帧可解，但继承了先前部分解或中断的状态。激活、疲劳与反力仅供条件比较。':'',f.provenance.migrated?'旧版本输入已按 V87 重算':'',
+  const warn=[quality[i]==='conditional'?'本帧可解，但继承了先前部分解、肩部支撑不足或中断的状态。激活、疲劳与反力仅供条件比较。':'',f.provenance.migrated?'旧版本输入已按 V88 重算':'',
    inv.redistributed?(inv.redistributed==='hands'?'掌面':'足底')+'接触力与募集联合调整':'',
    f.outputs.tension==='experimental'?'实验估算':'仅供诊断 · 不报告完整反力',...new Set(warning),
    full?'单手需求峰值 '+fmt(peakHand)+' / '+fmt(f.personal.profile.gripN)+' N':'局部屈肘 · 肘前绕行与伸肘滑轮估算',

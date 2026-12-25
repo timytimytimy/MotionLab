@@ -3,14 +3,15 @@ import {archivedCapacity} from '../../legacy/v71.js'
 import {cuffPaths,elbowGeometry,wristPaths,wristRotation} from './upper-paths.js'
 import {elasticLeg} from './leg/contractile.js'
 import {patellarTransfer,extensorIds} from './leg/patella.js'
-import {legStrength,areaScale,upperStrength} from './strength.js'
+import {hipDrive,voluntaryHip} from "./hip-dynamometry.js"
+import {calibration,legStrength,areaScale,upperStrength} from './strength.js'
 import offsets from './offsets.json' with {type:'json'}
 import {bodyProfile} from '../../human/body.js'
 import {Vector3,Quaternion} from 'three'
 const bind=bodyProfile().axes
 import {physics,elbowCapacity} from './physical.js'
 import {scaledLeg} from './leg/scaled.js'
-import {span} from '../../../packages/engine/paths.js'
+import {socket,socketForce,headPath,routeRadius,socketCone} from './socket.js'
 import {series} from '../../../packages/engine/system.js'
 import {anatomy} from './body-spec.js'
 import {bundles,groups,properties,problem} from './leg/index.js'
@@ -59,6 +60,15 @@ export function prepareLimb(f,s,o){
  const lateral=mul(cross(anterior,hum),side)
  const thorax=scale&&sub(add(f.joints.spine_05.world,new Vector3(...sub(bind['upper_arm_'+s].position,bind.spine_05.position))
   .applyQuaternion(new Quaternion(...f.joints.spine_05.orientation)).multiplyScalar(scale.shoulder).toArray()),S)
+ const socketFrame=scale&&socket(f.joints,s,scale.shoulder)
+ // Scapular origins follow the scapula. A clavicular origin also moves
+ // with the sternoclavicular joint. Thoracic origins stay on the chest.
+ function boneOrigin(bone,origin){
+  const k=bone+'_'+s
+  const offset=mul(sub(bind['upper_arm_'+s].position,bind[k].position),scale.shoulder)
+  const r=new Vector3(...add(offset,origin)).applyQuaternion(new Quaternion(...f.joints[k].orientation))
+  return sub(add(at(bone),r.toArray()),S)
+ }
  const arms=[],pathLengths=[],lines=[],muscles=[],strength=[],cuffs=[]
  const bend=Math.acos(Math.max(-1,Math.min(1,dot(hum,fore))))/rad
  const elbowMap=scale&&elbowGeometry(bend,scale)
@@ -74,17 +84,20 @@ export function prepareLimb(f,s,o){
   let insert=mul(hum,t)
   if(scale){
    if(['pectoralis_major_sternocostal','latissimus_dorsi'].includes(id))origin=add(origin,thorax)
+   else if(['pectoralis_major_clavicular','deltoid_anterior'].includes(id))origin=boneOrigin('clavicle',[x*side,y,z])
+   else origin=new Vector3(side*x,y,z).applyQuaternion(new Quaternion(...f.joints['scapula_'+s].orientation)).toArray()
    const [a,b]=offsets[id]??[0,0]
    insert=add(add(insert,anterior,a*scale.upper),lateral,b*scale.upper)
   }
   if(scale)attachments[id]=[['shoulder',...origin],['shoulder',...insert]]
-  let pull=unit(sub(origin,insert))
+  let pull=unit(sub(origin,insert)),lineOfAction
   // A line crossing the humeral head must follow a tangent on the
   // insertion side. The axis becomes indeterminate for a central path.
   const radial=sub(origin,mul(hum,dot(origin,hum)))
-  const radius=Math.min(.032*(scale?.shoulder??1),t*.8,norm(origin))
+  const radius=Math.min(scale?routeRadius(id)*scale.shoulder:.032,t*.8,norm(origin))
   if(o.unified){
-   const route=span(origin,insert,{center:[0,0,0],radius})
+   const route=headPath(origin,insert,radius)
+   if(scale)lineOfAction=route.line
    pull=route.pull;pathLengths.push(route.length)
   }else if(dot(origin,hum)<0&&norm(radial)>1e-6&&norm(cross(insert,pull))<radius){
    const k=radius/t
@@ -97,7 +110,7 @@ export function prepareLimb(f,s,o){
    pathLengths[pathLengths.length-1]+=elbowMap[id].length-t
   }
   arms.push([...cross(insert,pull),lever])
-  lines.push(pull);muscles.push([id,label]);strength.push(c)
+  lines.push(lineOfAction??pull);muscles.push([id,label]);strength.push(c)
  }
  for(const definition of anatomy.shoulder)line(...definition)
  if(scale){
@@ -107,7 +120,7 @@ export function prepareLimb(f,s,o){
    cuffs.push({...p,index:arms.length})
    attachments[p.id]=[['scapula',...p.origin],['humerus',...p.insert]]
    arms.push([...p.arm,0]);strength.push(p.F);pathLengths.push(p.length)
-   lines.push(p.pull);muscles.push([p.id,p.label])
+   lines.push(p.line);muscles.push([p.id,p.label])
   }
  }
  // Rotator cuff paths wrap around the humeral head. Paired axial arms
@@ -133,16 +146,22 @@ export function prepareLimb(f,s,o){
   anatomy.tendons[k].map((x,j)=>j===1||j===2?x*scaled.ratios[i]:x):anatomy.tendons[k],archivedCapacity*o.power,o.strain??.04)):null
  const lowerBlock={...leg,target,region,elastic,caps:elastic?caps.map((c,i)=>c*elastic[i].gain):caps,
   axes:['hip','adduction','knee','ankle'].map(tag),ids:bundles.map(tag)}
+ let hipTest
  if(scaled){
   const factors=legStrength(f.personal,o)
   const factor=i=>factors[i]*(restricted.includes(i)&&(!o.limb||o.limb==='both'||o.limb===s)?(o.limit??100)/100:1)
   // Strength changes active force, never passive material or tendon modulus.
   Object.assign(lowerBlock,elasticLeg(leg,scaled,1,factor,o.weighting,areaScale(f.personal,o.capacityMode)))
+  if(o.tests?.hip){
+   const measured=voluntaryHip(o.tests.hip,q[0],q[2])
+   hipTest=hipDrive(lowerBlock,calibration(f.personal,o.capacityMode).hipMVC.indices,measured)
+  }
  }
  if(o.unified&&o.weakSide===s)for(let i=0;i<strength.length;i++)strength[i]*=1-o.weakness
  const fit=scale&&upperStrength(f.personal,o)
  const armBlock={structural,pathLengths,ids:muscles.map(([id])=>tag(id)),axes:['shoulderX','shoulderY','shoulderZ','elbow'].map(tag),
   arms,region:arms.map(a=>a[3]?'elbow':'shoulder'),target:[...M('upper_arm'),elbowNm],caps:strength.map((v,i)=>v*(fit?fit.arm(muscles[i][0]):o.power))}
+ if(scale)armBlock.contact=socketCone(socketFrame,row('upper_arm').forceN,lines)
  const wristBlock={ids:Array.from({length:6},(_,i)=>tag('wrist'+i)),axes:['wristX','wristY'].map(tag),
   region:'hand',arms:[[.014,.011],[.015,-.014],[-.012,.013],[-.013,-.012],[.016,0],[-.012,0]],
   caps:mul([550,650,750,500,1050,450],o.power),target:[side*dot(M('hand'),cross(axis,fore)),dot(M('hand'),axis)]}
@@ -191,6 +210,7 @@ export function prepareLimb(f,s,o){
    names.push(group(id,paths[0].label,[id],paths.map(c=>c.index),arm))
   }
   joints.upper_arm=contact(row('upper_arm'),lines.flatMap((v,i)=>v?[[v,arm.forces[i]]]:[]))
+  if(scale)joints.upper_arm.socket={...socketFrame,...socketForce(socketFrame,joints.upper_arm.reactionN)}
   if(scale)joints.upper_arm.cuffN=cuffs.reduce((v,c)=>add(v,lines[c.index],arm.forces[c.index]),[0,0,0])
   joints.forearm=contact(row('forearm'),arms.flatMap((a,i)=>a[3]?[[mul(fore,-1),arm.forces[i]]]:[]))
   joints.hand=contact(row('hand'),wrist.forces.map(v=>[mul(fore,-1),v]))
@@ -203,7 +223,7 @@ export function prepareLimb(f,s,o){
   const fibers=lower.tissue&&Object.fromEntries(bundles.map((k,i)=>[k,lower.tissue[i]]))
   if(lower.tissue?.some(t=>t.outside||Math.abs(t.errorN)>.01))leg.limited.push('equilibrium')
   const deficits={leg:lower.unmet,arm:arm.unmet,wrist:wrist.unmet}
-  return {...(scale?{attachments,routing,patella,fibers}:{}),names,joints,q,target,armError:arm.error,limited:leg.limited,deficits,unmet:Math.max(...Object.values(deficits)),
+  return {...(scale?{attachments,routing,patella,fibers,hipTest}:{}),names,joints,q,target,armError:arm.error,limited:leg.limited,deficits,unmet:Math.max(...Object.values(deficits)),
    state:{lower:lower.state,arm:arm.state,wrist:wrist.state}}
  }
 }

@@ -53,7 +53,7 @@ export function historyQuality(frames){
  let uncertain=false
  return frames.map(f=>{
   if((f.provenance?.solve?.level??4)<3)return 'skipped'
-  if(f.error||f.validity==='partial'){
+  if(f.error||f.validity==='partial'||f.outputs?.shoulder==='unsupported'){
    uncertain=true
    return f.error?'invalid':'partial'
   }

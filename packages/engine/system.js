@@ -42,6 +42,15 @@ export function solveSystem(blocks,motor,prev,dt,options={}){
  // One lower activation bound per path, even if it crosses several axes.
  const axes=blocks.flatMap(b=>b.axes)
  const protectedRows=blocks.flatMap(b=>b.axes.map(k=>!!b.protectedAxes?.includes(k)))
+ if(options.project)problem.contacts=blocks.flatMap((b,i)=>b.contact?
+  [{rows:maps[i].rows,projection:b.contact}]:[])
+ if(blocks.some(b=>b.maxDrive)){
+  problem.maxDrive=ids.map(()=>1)
+  blocks.forEach((b,k)=>b.maxDrive?.forEach((a,i)=>{
+   const j=maps[k].rows[i]
+   problem.maxDrive[j]=Math.min(problem.maxDrive[j],a)
+  }))
+ }
  const drive=options.drive
  if(drive?.minimum){
   const selected=axes.map(k=>k===drive.axis||k.endsWith('.'+drive.axis))

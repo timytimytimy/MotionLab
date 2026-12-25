@@ -57,6 +57,10 @@ export function conclude(f){
  const motor=f.simulation.motor
  if(motor){
   if(f.personal.extrapolated)issue(f,'scaling-range','model',null,null,'','approximate','prior')
+  for(const s of ['l','r']){
+   const gap=motor[s]?.joints?.upper_arm?.socket?.deficitN
+   if(gap>.01)issue(f,'socket-support',s+'.shoulder',gap,.01,'N','approximate')
+  }
   if(motor.unmet>P.supportToleranceNm)issue(f,'moment-gap','muscle',motor.unmet,P.supportToleranceNm,'N·m','partial')
   for(const s of ['l','r'])for(const axis of motor[s]?.limited??[])issue(f,'path-domain',s+'.'+axis,null,null,'','partial')
   if(Math.abs(motor.spine?.wall?.error??0)>.1)issue(f,'wall-work','wall',motor.spine.wall.error,.1,'J','partial')
@@ -70,7 +74,7 @@ export function conclude(f){
  f.feasible=f.validity==='experimental'
  const trust=f.error?'invalid':!f.feasible?'partial':f.personal.extrapolated?'unknown':'experimental'
  f.outputs={net:f.error?'invalid':'experimental',contact:f.error?'invalid':'assumed',
-  tension:trust,reaction:trust,history:f.issues.some(x=>x.code==='history-interrupted')?'interrupted':'continuous'}
+  tension:trust,reaction:trust,...(motor?.spine?{shoulder:f.issues.some(x=>x.code==='socket-support')?'unsupported':trust}:{}),history:f.issues.some(x=>x.code==='history-interrupted')?'interrupted':'continuous'}
  return f
 }
 
