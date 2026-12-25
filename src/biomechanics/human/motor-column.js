@@ -25,7 +25,7 @@ function transfer(f,centres){
  const [,down,back]=net.forceN
  const moment=-net.momentNm[0]
  const cuts=centres.map(x=>[x[2],x[1]]),origin=[shoulder[2],shoulder[1]]
- const patches=f.personal?ribBridge(cuts,origin,down,back,moment):girdle(cuts,origin,down,moment)
+ const patches=f.personal?ribBridge(cuts,origin,down,back,moment,f.columnPose?.flex?.thoracic):girdle(cuts,origin,down,moment)
  return (i,t,at)=>{
   // Remove exactly the part included by the coarse shoulder cut,
   // then add the equivalent distributed rib load. At L5 both cancel.

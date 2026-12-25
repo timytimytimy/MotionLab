@@ -112,22 +112,33 @@ export function materialGirdle(cuts,[x,y],down,back,moment,size){
  return rows
 }
 
-// Minimum squared force at equal-compliance costovertebral supports.
-// No independent patch moments. Each signed force acts at its own cut.
-// All moments use a common origin until transported to a disc.
-export function ribBridge(cuts,[x,y],down,back,moment){
- const ribs=cuts.slice(5).map(([z,h])=>[z-x,h-y]),n=ribs.length
- const mean=k=>ribs.reduce((t,p)=>t+p[k],0)/n
+// Mannen et al. Tables 1–2, flexion-extension under 400 N follower load.
+// [region, count, neutral zone (deg), neutral/elastic stiffness (Nm/deg)].
+// Use the adjacent lower group at the thoracolumbar transition.
+const bands=[['lower',4,3.09,1.79,2.97],['middle',4,1.13,3.27,4.74],['upper',3,2.01,1.05,2.29]]
+export function ribCompliance(i,T){
+ const [region,n,width,nz,ez]=bands[i<10?0:i<14?1:2]
+ const angle=n*Math.abs(T)/12
+ const secant=angle>0?ez+(nz-ez)*Math.min(1,width/(2*angle)):nz
+ // n equal torsional springs in series. A common effective lever cancels
+ // in the normalized transfer weights. This is not absolute axial stiffness.
+ return {region,stiffness:n*secant}
+}
+// Minimum complementary energy, no free patch couples.
+export function ribBridge(cuts,[x,y],down,back,moment,T=0){
+ const ribs=cuts.slice(5).map(([z,h],j)=>[z-x,h-y,ribCompliance(j+5,T)])
+ const W=ribs.reduce((t,p)=>t+p[2].stiffness,0)
+ const mean=k=>ribs.reduce((t,p)=>t+p[k]*p[2].stiffness,0)/W
  const u=mean(0),v=mean(1)
- const I=ribs.reduce((t,[a,b])=>t+(a-u)**2+(b-v)**2,0)
+ const I=ribs.reduce((t,[a,b,r])=>t+r.stiffness*((a-u)**2+(b-v)**2),0)
  if(!(I>1e-12))throw RangeError('degenerate thoracic geometry')
  const rot=(moment-u*down+v*back)/I
  let force=0,shear=0,couple=0
  const rows=[]
  for(let i=cuts.length-1;i>=5;i--){
-  const [a,b]=ribs[i-5],fy=down/n+rot*(a-u),fz=back/n-rot*(b-v)
+  const [a,b,r]=ribs[i-5],fy=r.stiffness*(down/W+rot*(a-u)),fz=r.stiffness*(back/W-rot*(b-v))
   force+=fy;shear+=fz;couple+=a*fy-b*fz
-  rows[i]={force,shear,couple,local:{down:fy,back:fz,z:a,y:b}}
+  rows[i]={force,shear,couple,local:{down:fy,back:fz,z:a,y:b,...r}}
  }
  for(let i=0;i<5;i++)rows[i]={force:down,shear:back,couple:moment}
  return rows

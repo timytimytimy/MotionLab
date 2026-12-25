@@ -57,14 +57,15 @@ export function inertialPart(name,m,pos,q,radii){
 
 // Tangency points on a finite cylinder. Winding is the signed direction
 // about its axis, selected by anatomy. Zero chooses the shortest branch.
-export function cylinder(a,b,{center,axis,radius:r,height,winding=0}){
+export function cylinder(a,b,{center,axis,radius:r,height,winding=0,continuous=false}){
  const z=unit(axis),u=sub(a,center),v=sub(b,center),x=dot(u,z),y=dot(v,z)
  const U=add(u,z,-x),V=add(v,z,-y),A=norm(U),B=norm(V)
  if(!(r>0&&norm(axis)>1e-10))throw RangeError('wrap cylinder')
  if(A<=r||B<=r)return null
  const signed=Math.atan2(dot(z,cross(U,V)),dot(U,V))
  const alpha=Math.acos(r/A),beta=Math.acos(r/B)
- if(Math.abs(signed)<=alpha+beta)return null
+ // Preserve a prescribed posterior route past the antipode.
+ if(Math.abs(signed)<=alpha+beta&&!(continuous&&signed*winding<0&&Math.abs(signed)>Math.PI/2))return null
  const side=winding||Math.sign(signed)
  const arc=(side*signed<0?2*Math.PI:0)+side*signed-alpha-beta
  const left=Math.sqrt(A*A-r*r),right=Math.sqrt(B*B-r*r),run=left+r*arc+right

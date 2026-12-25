@@ -1,3 +1,4 @@
+import {contactCones} from './contact-cone.js'
 // Causal muscle sharing. Variables are increments above the activation
 // reachable by switching excitation off. Never clip an infeasible torque
 // into a seemingly balanced pose. Recovery and fatigue are scenario rates.
@@ -73,7 +74,7 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
    Math.min(v,E[j].reduce((s,x)=>s+Math.max(0,x),0))):v):b
   const w=reserve?(options.project?weights.map(()=>0):weights).concat(b.map(()=>options.project?1:2)):weights
   const g=reserve?(options.project?gradient.map(()=>0):gradient).concat(b.map(()=>0)):gradient
-  return recruit({E:mat,b:rhs,capacity,weights:w,gradient:g,R:[],bias:[]})
+  return recruit({E:mat,b:rhs,capacity,fixed,weights:w,gradient:g,R:[],bias:[]})
  }
  let result=solve(false)
  const reserve=!result.y
@@ -93,22 +94,14 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
  // reaction misses the support patch, reallocate tensions jointly. When
  // no contact-consistent allocation exists, expose the original residual.
  if(contacts?.length){
-  const cones=contacts.map(({rows,projection})=>{
-   const [[bound,linear],...rest]=projection.map(({offset,terms})=>{
-    const col=Array(capacity.length).fill(0)
-    let v=offset
-    for(const [k,i] of rows.entries()){
-     col[i]=terms[k]*capacity[i]/1000
-     v+=terms[k]*fixed[i]
-    }
-    return [v/1000,col]
-   })
-   return {bound,linear,bias:rest.map(x=>x[0]),A:rest.map(x=>x[1])}
-  })
+  const cones=contacts.flatMap(c=>contactCones({...c,reserveN:0},capacity,fixed))
   const x=result.x.slice(0,capacity.length)
   const misses=({bound,linear,bias,A})=>Math.hypot(...A.map((v,i)=>bias[i]+dot(v,x)))>bound+dot(linear,x)+1e-8
   if(cones.some(misses)){
-   const supported=recruit({E,b:reserve?E.map(r=>dot(r,x)):b,capacity,weights,gradient,R:[],bias:[],cones})
+   const fixedMoment={E,b:reserve?E.map(r=>dot(r,x)):b,capacity,weights,gradient,R:[],bias:[]}
+   let supported=recruit({...fixedMoment,cones})
+   if(!supported.y&&contacts.some(c=>c.reserveN))
+    supported=recruit({...fixedMoment,cones:contacts.flatMap(c=>contactCones(c,capacity,fixed))})
    if(supported.y)result=supported
   }
  }

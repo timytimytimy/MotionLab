@@ -1,3 +1,4 @@
+import {extensionLimit} from '../biomechanics/human/hip-envelope.js'
 import {preferContact} from '../../packages/engine/contact-choice.js'
 import {physiology,tissueLoads} from '../biomechanics/human/observables.js'
 import {explainCapacity} from '../../packages/engine/feasibility.js'
@@ -243,6 +244,24 @@ function recruitFrame(f,dt,history,task,policy,grip,joint){
    else f.simulation.inverse=saved
   }
  }
+ // Balanced moments do not guarantee a supported shoulder. Retry the
+ // free hand-wrench distribution, then verify every full-body equation.
+ if(joint&&f.equipment.bar){
+  const gap=r=>Math.max(...[r.l,r.r].map(l=>l.joints.upper_arm.socket.deficitN))
+  if(gap(b)>.01){
+   const saved=f.simulation.inverse
+   const next=distribute(f,true,history,dt,{task,...policy,bearings:true})
+   if(next){
+    f.simulation.inverse=next
+    const test=step(f,{task,...policy},history,dt)
+    if(gap(test)<=.01&&test.unmet<=Math.max(physics.supportToleranceNm,b.unmet+1e-6)&&
+      Math.abs(test.spine.wall.error)<=Math.max(.1,Math.abs(b.spine.wall.error)+1e-6)){
+     b=f.simulation.motor=test
+     next.shoulderRetry=true
+    }else f.simulation.inverse=saved
+   }
+  }
+ }
  if(![...b.forces,b.unmet].every(Number.isFinite))throw Error('募集结果异常')
 }
 
@@ -262,6 +281,7 @@ function project(f,deferred){
  if(!motor)return f
  const b={...motor,series:deferred.get(motor)()}
  if(motor.spine)b.spine={...motor.spine,...deferred.get(motor.spine)()}
+ if(b.spine)b.hipCurve={l:extensionLimit(b,"l",recruit),r:extensionLimit(b,"r",recruit)}
  if(b.spine&&b.unmet>physics.supportToleranceNm)b.diagnosis=explainCapacity(b,recruit,k=>k.includes('/')||k==='abdominalWall',physics.supportToleranceNm,sections)
  return {...f,simulation:{...f.simulation,motor:b,tissues:tissueLoads(f,b)}}
 }

@@ -1,3 +1,4 @@
+import {resolveCapsule} from './capsule.js'
 // Neutral humeral sphere and glenoid patch from the same rig as the
 // kinematics. Reproduce in experiments/v88/anatomy.py. Distances are m.
 import {Quaternion,Vector3} from 'three'
@@ -14,7 +15,7 @@ export function socket(joints,s,size){
  const a=unit(cross(n,[0,sign,0])),u=mul(cross(a,n),sign)
  // Ellipse of surface normals at the rim of a spherical cap.
  const slopes=half.map(x=>x/Math.sqrt(ballRadius**2-x*x))
- return {axis:turn(n),apAxis:turn(a),up:turn(u),slopes,radius:ballRadius*size}
+ return {size,axis:turn(n),apAxis:turn(a),up:turn(u),slopes,radius:ballRadius*size}
 }
 // The wrap is carried by the distal bone. Its force plus the distal
 // insertion equals the tangent at the proximal exit, not the insertion.
@@ -29,7 +30,7 @@ export function socketForce(g,f){
  const rim=Math.hypot(ap/g.slopes[0],superior/g.slopes[1])
  const length=Math.hypot(...f)
  const point=length>1e-8?mul(f,-g.radius/length):null
- return {axial,ap,superior,point,rimRatio:axial>0?rim/axial:null,deficitN:Math.max(0,rim-axial)}
+ return {axial,ap,superior,point,rimRatio:axial>0?rim/axial:null,...resolveCapsule(g,axial,ap,superior)}
 }
 // The reaction on the humerus is net - muscle. Project to a cone in
 // the moving scapular basis, including the ellipse's unequal rim radii.

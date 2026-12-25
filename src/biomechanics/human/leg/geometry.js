@@ -14,6 +14,10 @@ const routesByBone=Object.entries(data.paths).map(([name,[nodes,objects]])=>{
  if(brim&&(nodes[1][0]!=='pelvis'||nodes[2][0]!=='femur_r'))throw Error('brim topology')
  return [name,brim?nodes.filter((_,i)=>i!==1):nodes,objects]
 })
+// Posterior ischial tendons cannot pass through the proximal femur.
+// The transverse cylindrical guide uses the fitted head radius. Lateral
+// motion remains free, and its load is carried on the femoral body.
+const ischial=new Set(['bflh','semimem','semiten','addmagIsch'])
 const rad=Math.PI/180
 const zero=[0,0,0]
 const factor={pelvis:'hip',femur_r:'thigh',tibia_r:'shin',patella_r:'shin',calcn_r:'h',toes_r:'h'}
@@ -87,6 +91,8 @@ function routes(q,s,details=false,axis){
    return {key,bone,center:T(mul(p,scale)),axis:unit(sub(T(axis),T(zero))),radius:r*scale,
     height:height*scale,winding:windings[key]??0}
   }).reverse()
+  if(ischial.has(name))wraps.unshift({key:'femoral_head',bone:'femur_r',center:zero,
+   axis:[0,0,1],radius:.02303131741*s.thigh,height:Infinity,winding:1,continuous:true})
   if(wraps.length)for(let i=0;i<pieces.length;i++){
    if(nodes[i][0]===nodes[i+1][0])continue
    const piece=routedSpan(points[i],points[i+1],wraps)

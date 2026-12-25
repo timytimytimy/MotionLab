@@ -1,3 +1,4 @@
+import {capsuleReserve} from './capsule.js'
 import {loadAxes} from './load-axes.js'
 import {archivedCapacity} from '../../legacy/v71.js'
 import {cuffPaths,elbowGeometry,wristPaths,wristRotation} from './upper-paths.js'
@@ -161,7 +162,10 @@ export function prepareLimb(f,s,o){
  const fit=scale&&upperStrength(f.personal,o)
  const armBlock={structural,pathLengths,ids:muscles.map(([id])=>tag(id)),axes:['shoulderX','shoulderY','shoulderZ','elbow'].map(tag),
   arms,region:arms.map(a=>a[3]?'elbow':'shoulder'),target:[...M('upper_arm'),elbowNm],caps:strength.map((v,i)=>v*(fit?fit.arm(muscles[i][0]):o.power))}
- if(scale)armBlock.contact=socketCone(socketFrame,row('upper_arm').forceN,lines)
+ if(scale){
+  armBlock.contact=socketCone(socketFrame,row('upper_arm').forceN,lines)
+  armBlock.reserveN=capsuleReserve(socketFrame)
+ }
  const wristBlock={ids:Array.from({length:6},(_,i)=>tag('wrist'+i)),axes:['wristX','wristY'].map(tag),
   region:'hand',arms:[[.014,.011],[.015,-.014],[-.012,.013],[-.013,-.012],[.016,0],[-.012,0]],
   caps:mul([550,650,750,500,1050,450],o.power),target:[side*dot(M('hand'),cross(axis,fore)),dot(M('hand'),axis)]}

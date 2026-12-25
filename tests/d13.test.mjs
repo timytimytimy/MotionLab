@@ -30,9 +30,9 @@ test('squat keeps signed upper thoracic load, balanced supports and explicit una
  const run=recordTrial(squat,squat.makePreset(squat.initial),{},100)
  const rows=[...analyzeTrial(squat,run)]
  assert.equal(rows.length,61)
- // V88 resolves the same load through individual costovertebral forces.
+ // V89 weights costovertebral reactions by regional stiffness.
  // Independently checked by the MuJoCo RNE + least-squares reconstruction.
- assert.ok(Math.abs(rows[0].simulation.motor.ledger.find(x=>x.axis==='T3/T4').target-5.35305477)<1e-5)
+ assert.ok(Math.abs(rows[0].simulation.motor.ledger.find(x=>x.axis==='T3/T4').target-4.42223700)<1e-5)
  const peak=Math.max(...rows.map(f=>f.personalQ.l[0]))
  assert.ok(peak>123&&peak<124)
  for(const f of rows){

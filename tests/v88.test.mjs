@@ -68,7 +68,8 @@ test('mirrored glenoid axes, surface point and anisotropic support',()=>{
   const h=socketForce(g,f)
   near(h.rimRatio,1);near(norm(h.point),ballRadius)
   near(h.ap,100*g.slopes[0])
-  assert.ok(socketForce(g,add(f,g.apAxis)).deficitN>0)
+  assert.ok(socketForce(g,add(f,g.apAxis)).geometricGapN>0)
+  assert.ok(socketForce(g,add(f,g.apAxis,50)).deficitN>0)
   assert.equal(socketForce(g,[0,0,0]).point,null)
  }
 })
@@ -95,7 +96,7 @@ test('V87 migration, L4 tissue labels and honest socket warnings',()=>{
  const f=rows.find(f=>f.outputs.shoulder==='unsupported')
  assert.ok(f.issues.some(x=>x.code==='socket-support'))
  assert.match(detail(f,'l',true),/关节盂支撑范围/)
- assert.match(detail(rows[0],'l',true),/胸廓各层传力/)
+ assert.match(detail(rows[0],'l',true),/胸廓分区传力/)
 })
 import {historyQuality} from '../src/simulation/demand.js'
 test('unsupported shoulder contact marks subsequent estimates conditional',()=>{

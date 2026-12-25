@@ -1,3 +1,4 @@
+import {contactCones} from '../../../packages/engine/contact-cone.js'
 import {solveSystem} from '../../../packages/engine/system.js'
 import {recruitDynamic,add,sub,mul,cross,norm,unit,dot} from '../../../packages/engine/motor.js'
 import {recruit} from '../../../packages/optimizer-clarabel/recruit.js'
@@ -80,7 +81,7 @@ export function distribute(f,hands,history,dt,options){
  // A grasp already above its envelope has to remain reportable even
  // when the muscle system also lacks force. No infeasible cone on retry.
  if(hands&&inv.grip.contacts.some(c=>c.id.startsWith('hand-')&&
-    (norm(c.forceN)>f.personal.profile.gripN||norm(c.coupleNm??zero)>f.personal.profile.gripN*physics.bar.shaft/2)))return
+    (gripUse(c).force>f.personal.profile.gripN+1e-5||gripUse(c).twist>f.personal.profile.gripN*physics.bar.shaft/2+1e-5)))return
  const model=space(inv,hands,f.personal.profile.gripN,f.personal.scale.h)
  if(!model)return
  const {trial,columns,eq,rhs,constraints,weights,caps}=model
@@ -93,7 +94,16 @@ export function distribute(f,hands,history,dt,options){
  }
  const at=x=>blocks(recut(f,trial(x),true))
  const base=at(columns.map(()=>0)),targets=base.flatMap(b=>b.target)
- const cols=columns.map(x=>sub(at(x).flatMap(b=>b.target),targets))
+ const moving=columns.map(at)
+ const cols=moving.map(bs=>sub(bs.flatMap(b=>b.target),targets))
+ // Each mobile support changes both the external torque target and the
+ // contact reaction. Zero-hand base and unit columns use identical frames.
+ const bearings=options.bearings?base.flatMap((b,i)=>{
+  if(!b.contact)return []
+  const offset=base.slice(0,i).reduce((t,o)=>t+o.ids.length,0)
+  return [{rows:b.ids.map((_,j)=>j+offset),projection:b.contact,reserveN:b.reserveN,
+   delta:moving.map(bs=>bs[i].contact.map((r,j)=>r.offset-b.contact[j].offset))}]
+ }):[]
  const ids=base.flatMap(b=>b.ids),indices=history&&ids.map(k=>history.ids.indexOf(k))
  const prev=history&&{ids,lengths:indices.map(i=>history.lengths?.[i]),a:indices.map(i=>history.a[i]),fatigue:indices.map(i=>history.fatigue[i])}
  let candidate
@@ -101,13 +111,16 @@ export function distribute(f,hands,history,dt,options){
   const n=p.capacity.length,extra=p.E[0].length-n
   const insert=(a,b)=>[...a.slice(0,n),...b,...a.slice(n)]
   const pad=row=>[...Array(n).fill(0),...row,...Array(extra).fill(0)]
+  const supports=constraints.map(c=>({...c,linear:c.linear&&pad(c.linear),A:c.A.map(pad)}))
+  if(bearings.length&&!extra)
+   for(const c of bearings)supports.push(...contactCones(c,p.capacity,p.fixed,c.delta))
   const sol=recruit({...p,capacity:p.capacity.concat(caps),
    E:[...p.E.map((row,j)=>insert(row,cols.map(x=>-x[j]/100))),...eq.map(pad)],
    b:p.b.concat(rhs),weights:insert(p.weights,weights),gradient:insert(p.gradient,weights.map(()=>0)),
-   cones:constraints.map(c=>({...c,linear:c.linear&&pad(c.linear),A:c.A.map(pad)}))})
+   cones:supports})
   if(sol.y){
    const x=sol.x.slice(n,n+columns.length)
-   candidate=recut(f,trial(x))
+   if(!bearings.length||!extra)candidate=recut(f,trial(x))
    sol.y.length=n
   }
   return sol
