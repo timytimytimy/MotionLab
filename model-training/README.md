@@ -9,7 +9,7 @@
 - [足底支撑](handbook/cpu-v42.md)已按物理子步核对，[冲量复算](handbook/cpu-v48.md)显示需区分激活时序与接触误差，[四段足](handbook/cpu-v49.md)已完成独立夹具对照，[拇趾路径](handbook/cpu-v50.md)可独立计算，[足底传力](handbook/cpu-v51.md)也受接触参考量影响，需分开验证。
 - [416 路激励回放](handbook/cpu-v39.md)已验证按名称控制和逐步时序，[肩带 20 路已接入](handbook/cpu-v40.md)。[对侧响应](handbook/cpu-v41.md)主要来自胸廓转动，[100 Hz 在线接口](handbook/cpu-v46.md)已与旧回放交叉核验，[激活积分对照](handbook/cpu-v47.md)发现支撑力仍受肌力取样时刻影响。
 - [拇指与食指传力](handbook/cpu-v36.md)先分离肌头起点与关节轴心，再决定能否复用供体。[5 kg 回放](handbook/cpu-v37.md)显示仅换轴心后杠片重新接地。
-- [落地短杠](handbook/cpu-v31.md)在相同控制下，替换惯量后穿透明显增大。[交叉实验](handbook/cpu-v38.md)定位到惯量改变了接触力与压入深度关系。[骨杠对照](handbook/cpu-v44.md)确认双替换存在骨顶点越界，[实测压入对照](handbook/cpu-v45.md)显示仅换惯量无法复现曲线。[原生材料换算](handbook/cpu-v52.md)已验证单点线性算例，整指泛化未通过。
+- [落地短杠](handbook/cpu-v31.md)在相同控制下，替换惯量后穿透明显增大。[交叉实验](handbook/cpu-v38.md)定位到惯量改变了接触力与压入深度关系。[骨杠对照](handbook/cpu-v44.md)确认双替换存在骨顶点越界，[实测压入对照](handbook/cpu-v45.md)显示仅换惯量无法复现曲线。[原生材料换算](handbook/cpu-v52.md)已验证单点线性算例，整指泛化未通过。[固定握把](handbook/cpu-v53.md)已分离起始穿透和接触后受力。
 - [膝耦合](handbook/cpu-v34.md)在三个角度都出现偏差。仅取消从属限位不能修复软约束漂移。
 - [真人数据](handbook/cpu-v33.md)加入骨盆点后最大速度下降，胸廓误差上升，六次均保留在开发集。[双力台](handbook/cpu-v43.md)现可按侧复核。
 - [肩部路径](handbook/cpu-v32.md)和[72 路来源](handbook/cpu-v35.md)仍需解剖及力学交叉验证。
