@@ -48,7 +48,7 @@ test('one-axis envelope and strain energy are signed and bounded',()=>{
  assert.equal(tendonState(-10,200,.2),null)
 })
 test('shared paths have one actuator and leave overload visible',()=>{
- const t=recordTrial(deadlift,deadlift.makePreset(deadlift.initial),{},100)
+ const t=recordTrial(deadlift,deadlift.makePreset(deadlift.initial),{},100,61,{backLimit:50})
  const seed=staticSeed(deadlift,t,8)
  assert.ok(seed.unmet>1)
  for(const id of ['l.psoas','l.latissimus_dorsi']){

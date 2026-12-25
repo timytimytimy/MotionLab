@@ -47,6 +47,13 @@ export function girdle(cuts,shoulder,load,moment,spread=.105){
 // Composite cross-section: constant nucleus pressure and nonlinear
 // annulus in axial strain, plus tension-only axial fiber projections.
 // Solve the two resultants with Newton iterations on strain and curvature.
+// Full-compression kern for the elliptical section. The nucleus has
+// uniform pressure and the annulus carries the bending gradient.
+export function discCore(j,size=1){
+ const b=(17-7*j/16)*size/1000,ratio=.6
+ return b*(1-ratio**4)*35/(4*(60*ratio**2+35*(1-ratio**2)))
+}
+
 export function discSection(j,N,M,flex=0,size=1){
  if(!(Number.isFinite(size)&&size>0))throw RangeError("disc scale")
  const a=(24-10*j/16)*size,b=(17-7*j/16)*size,A=Math.PI*a*b

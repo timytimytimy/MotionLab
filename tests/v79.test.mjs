@@ -39,14 +39,14 @@ test('V78 input preserves strength controls and rejects historical path gains',(
  t.spec.environment.pathScale=2.5
  assert.throws(()=>compileTrial(pull,t))
 })
-test('pressure work closes at lockout without hiding bilateral deficits at lift-off',()=>{
+test('pressure work closes at lockout and distributed contact supports lift-off',()=>{
  const t=recordTrial(pull,pull.makePreset('standard'),{},100,61)
  const it=analyzeTrial(pull,t)
  for(let j=0;j<=30;j++){
   const b=it.next().value.simulation.motor
   if(j===8){
-   assert.deepEqual(b.diagnosis.outside,['l.hip','r.hip'])
-   assert.equal(b.diagnosis.cause,'both')
+   assert.ok(b.unmet<.1)
+   assert.ok(b.spine.discs.some(d=>Math.abs(d.bearingNm)>1))
   }
   if(j===30){
    assert.ok(b.unmet<.1)

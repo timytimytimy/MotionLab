@@ -7,7 +7,8 @@ import labels from './trunk-groups.json' with {type:'json'}
 import {sample,levels,stress,tissue} from './column.js'
 import {transferReport} from './transfer-report.js'
 import {addWall} from './wall.js'
-import {girdle,ribBridge} from './section-load.js'
+import {ribFreedom,ribUpdate} from './rib-equilibrium.js'
+import {discCore,girdle,ribBridge} from './section-load.js'
 import {equilibrium} from './reactions.js'
 import {cavity,pressureTarget} from './spine.js'
 import {add,sub,cross,mul,dot,motor} from './motor.js'
@@ -116,6 +117,11 @@ export function prepareTrunk(f,o,limbs=[]){
    block.floor.push(0)
   })
  }
+ if(f.personal)block.bearings=rows.map(({cut,angle,parts,lift,sup},j)=>({
+  site:cut.rib,angle,bias:cut.fy*Math.cos(angle)+cut.fz*Math.sin(angle)+parts.tension-lift,
+  normal:sup.map(v=>-v),preload:parts.disc,core:discCore(j,size)
+ }))
+ if(block.bearings)block.transfer=()=>ribFreedom(block.bearings)
  return {block,finish}
  function finish(solved){
   const {forces}=solved
@@ -142,10 +148,14 @@ function discReport(rows,centres,solved,L,T,inverse,kg,size){
  return ()=>{
   const {forces}=solved
   const discs=rows.map(({cut,parts,name,angle,ant,sup,lift,pressure,arms},i)=>{
+   cut=ribUpdate(cut,solved.transfer?.[i])
    const compression=cut.fy*Math.cos(angle)+cut.fz*Math.sin(angle)+parts.tension-lift-dot(sup,forces)
    const shear=cut.fy*Math.sin(angle)-cut.fz*Math.cos(angle)+dot(ant,forces)
-   return {name,...cut,compression,shear,tissues:parts,passive:parts.passive,pressure,muscle:dot(arms,forces),
-    error:solved.error[i],stress:compression>0?stress(i,compression,parts.disc,(i<5?L/5:T/12)*rad,size):null}
+   const bearingNm=solved.offsets?.[i]??0
+   const discNm=parts.disc+bearingNm
+   return {name,...cut,compression,shear,tissues:parts,bearingNm,discNm,coreM:discCore(i,size),
+    passive:parts.passive,pressure,muscle:dot(arms,forces),
+    error:solved.error[i],stress:compression>0?stress(i,compression,discNm,(i<5?L/5:T/12)*rad,size):null}
   })
   const transfer=inverse?transferReport(inverse,kg,centres,discs):undefined
   return {discs,transfer}

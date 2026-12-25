@@ -7,6 +7,7 @@ import {connectInverse} from '../src/biomechanics/human/inverse.js'
 import {geometry} from '../src/biomechanics/human/leg/geometry.js'
 import {elbowPaths,nativeElbowPaths} from '../src/biomechanics/human/leg/scaled.js'
 import {gripUse} from '../src/biomechanics/human/distribute.js'
+import squat from '../src/motions/squat/index.js'
 import bench from '../src/motions/bench/index.js'
 import pull from '../src/motions/deadlift/index.js'
 import {compileHuman} from '../src/simulation/contract.js'
@@ -66,7 +67,7 @@ test('generated timing is explicit, V69 input retains its failures and timestamp
  raw.spec.environment.gravity=10
  assert.throws(()=>[...analyzeTrial(pull,raw)])
 })
-for(const [m,name,kind] of [[bench,'neutralScapula','hands'],[pull,'left','feet']]){
+for(const [m,name,kind] of [[bench,'neutralScapula','hands'],[squat,'left','feet']]){
  test('redistribution preserves wrench and capacity for '+kind,()=>{
   const t=recordTrial(m,m.makePreset(name),kind==='hands'?{power:.86}:long,100)
   let n=0
@@ -77,6 +78,12 @@ for(const [m,name,kind] of [[bench,'neutralScapula','hands'],[pull,'left','feet'
    assert.ok(d.closure.balanced&&d.grip.residual.balanced&&d.residual.balanced)
    if(d.redistributed!==kind)continue
    n++
+   if(kind==='feet')for(const c of d.contacts){
+    assert.equal(c.patches.length,2)
+    const [a,b]=c.patches
+    for(let j=0;j<3;j++)near(c.forceN[j],a.forceN[j]+b.forceN[j])
+    for(const {forceN:[x,y,z]} of c.patches)assert.ok(Math.abs(x)+Math.abs(z)<=.5*y+1e-5)
+   }
    for(const c of d.grip.contacts.filter(c=>c.id.startsWith('hand-'))){
     const u=gripUse(c)
     assert.ok(u.force<=550.00001&&u.twist<=550*.0145+1e-5)

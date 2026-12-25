@@ -138,7 +138,7 @@ export function motorPanel({$,motion,model,signal,pause,draw,jump}){
   if(search.checked&&!b.response)text.push('比较 '+session.attempts+' 组，排除 '+session.rejected+' 组 · 评分 '+fmt(session.baseline,1)+' → '+fmt(session.score,1))
   summary.textContent=text.join('\n')
   detail.textContent=['伸展需求 '+fmt(r.moment,1)+' N·m　缺口 '+fmt(r.error,2),
-   '肌肉 '+fmt(r.muscle,1)+'　被动 '+fmt(r.passive,1)+'　腹压 '+fmt(r.pressure,1),
+   '肌肉 '+fmt(r.muscle,1)+'　被动 '+fmt(r.passive,1)+'　腹压 '+fmt(r.pressure,1)+'　偏心支撑 '+fmt(r.bearingNm??0,1),
    Math.abs(r.error)>.1?'本节段未平衡，反力暂不报告':'压缩 '+fmt(r.compression)+' N　剪切 '+fmt(r.shear)+' N',
    r.stress&&Math.abs(r.error)<=.1?'前 / 后区 '+fmt(r.stress.front,2)+' / '+fmt(r.stress.rear,2)+' MPa':'',
    '本侧缺口 N·m　下肢 '+fmt(a.deficits.leg,1)+'　肩肘 '+fmt(a.deficits.arm,1)+'　腕 '+fmt(a.deficits.wrist,1),

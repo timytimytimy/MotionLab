@@ -9,7 +9,7 @@ export function capacityReport(block,solved){
    min+=arm*(arm<0?hi:lo)
    max+=arm*(arm<0?lo:hi)
   }
-  const target=block.target[j],gap=Math.max(0,min-target,target-max)
+  const target=block.target[j]+(solved.transfer?.[j]?.[2]??0)-(solved.offsets?.[j]??0),gap=Math.max(0,min-target,target-max)
   return {axis,target,min,max,gap,error:solved.error[j]}
  })
 }

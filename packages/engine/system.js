@@ -44,6 +44,9 @@ export function solveSystem(blocks,motor,prev,dt,options={}){
  const protectedRows=blocks.flatMap(b=>b.axes.map(k=>!!b.protectedAxes?.includes(k)))
  if(options.project)problem.contacts=blocks.flatMap((b,i)=>b.contact?
   [{rows:maps[i].rows,start:maps[i].start,count:b.target.length,projection:b.contact,reserveN:b.reserveN}]:[])
+ if(options.project)problem.bearings=blocks.flatMap((b,i)=>
+  (b.bearings??[]).map((r,j)=>({...r,rows:maps[i].rows,axis:maps[i].start+j})))
+ problem.transfer=blocks.find(b=>b.transfer)?.transfer
  if(blocks.some(b=>b.maxDrive)){
   problem.maxDrive=ids.map(()=>1)
   blocks.forEach((b,k)=>b.maxDrive?.forEach((a,i)=>{
@@ -61,17 +64,19 @@ export function solveSystem(blocks,motor,prev,dt,options={}){
   const {rows,start}=maps[k]
   const project=a=>rows.map(i=>a[i])
   const forces=project(res.forces),error=res.error.slice(start,start+b.target.length)
+  const transfer=b.transfer?res.transfer:null
+  const offsets=b.target.map((_,i)=>res.offsets?.[start+i]??0)
   const tissue=b.tissues?project(res.tissue):undefined
   const passive=tissue?tissue.map(x=>x.passiveN):project(problem.passive)
   for(const [i,t] of b.target.entries()){
    const arms=b.arms.map(a=>a[i])
    const terms=arms.flatMap((r,j)=>r?[{id:b.ids[j],length:b.pathLengths?.[j],arm:r,active:r*(forces[j]-passive[j]),passive:r*passive[j]}]:[])
    const preload=dot(arms,passive),muscle=dot(arms,forces)-preload
-   ledger.push({axis:b.axes[i],target:t,preload,muscle,error:error[i],terms})
+   ledger.push({axis:b.axes[i],target:t-offsets[i]+(transfer?.[i]?.[2]??0),bearingNm:offsets[i],preload,muscle,error:error[i],terms})
   }
   tissue?.forEach((v,i)=>extensions.push({id:b.ids[i],m:v.extension,strain:v.strain}))
   b.elastic?.forEach((v,i)=>extensions.push({id:b.ids[i],m:(forces[i]-passive[i])*v.compliance,gain:v.gain}))
-  return {forces,tissue,error,a:project(res.a),fatigue:project(res.fatigue),unmet:Math.max(...error.map(Math.abs)),
+  return {forces,tissue,error,offsets,transfer,a:project(res.a),fatigue:project(res.fatigue),unmet:Math.max(...error.map(Math.abs)),
    state:{a:project(res.state.a),fatigue:project(res.state.fatigue)}}
  })
  const floorGap=Math.max(0,...problem.floor.map((v,i)=>v+problem.passive[i]-res.forces[i]))

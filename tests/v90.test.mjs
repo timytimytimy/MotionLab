@@ -59,7 +59,7 @@ test('specified grip observation survives inverse dynamics and contact retries',
 })
 test('a shared back muscle cannot mask a shoulder deficit when the trunk hits a bound',()=>{
  const p={height:1.68,kg:80,thigh:1.1,shin:.95,torso:.93,upper:.94,lower:.93,hip:1.08,shoulder:1.05}
- const t=recordTrial(deadlift,deadlift.makePreset('low'),p,100,61,{capacityMode:'size',weighting:'volume'})
+ const t=recordTrial(deadlift,deadlift.makePreset('low'),p,100,61,{backLimit:50,capacityMode:'size',weighting:'volume'})
  const rows=[...analyzeTrial(deadlift,t)].map(f=>f.simulation.motor)
  assert.ok(rows.some(b=>b.unmet>.1))
  for(const b of rows)for(const a of [b.l,b.r])

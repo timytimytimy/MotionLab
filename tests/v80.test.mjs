@@ -50,10 +50,10 @@ test('synthetic multi-angle recovery and independent third angle',()=>{
  assert.ok(analyzeTrial(squat,t).next().value.simulation.motor)
 })
 test('torque comparison survives partial recruitment and rejects incomparable pairs',()=>{
- const t=recordTrial(pull,pull.makePreset('standard'),{},100)
+ const t=recordTrial(pull,pull.makePreset('standard'),{},100,61,{backLimit:50})
  const rows=[...analyzeTrial(pull,t)]
  const b=rows[8].simulation.motor
- assert.deepEqual(b.diagnosis.regions,{lumbar:false,caudal:true,thorax:true})
+ assert.deepEqual(b.diagnosis.regions,{lumbar:false,caudal:false,thorax:false})
  const r=b.spine.transfer
  assert.ok(Math.abs(r.arm-.3841745)<1e-6)
  assert.ok(Math.abs(r.weight+r.support+r.inertia+r.trunk-b.spine.discs[0].moment)<1e-6)

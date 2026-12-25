@@ -38,7 +38,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  const probe=perturbPanel(motion,full,signal,pause)
  const host=document.createElement('details')
  host.id='personal'
- host.innerHTML=`<summary>个体与轨迹 <small>V90 · 分层求解</small></summary>
+ host.innerHTML=`<summary>个体与轨迹 <small>V91 · 分层求解</small></summary>
  <div class="solvePlan">
  <label>求解层级<select name="level" aria-label="求解层级">
  <option value="1">L1 · 运动学</option><option value="2">L2 · 净力矩</option>
@@ -331,7 +331,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   const labels={'socket-support':'关节盂支撑不足，肩反力仅供诊断','pressure-limited':'腹压受边界能力限制','drive-gap':'激活下限未满足','wall-work':'腹壁虚功未闭合','history-interrupted':'历史曾中断，后续疲劳仅供参考','grip-limit':'单手需求超限','couple-limit':'握杠力偶超限','activation-floor':'腹壁支撑或最低激活无法达到','v1-controls-unknown':'旧版轨迹未记录能力限制','scaling-range':'体型超出验证范围','path-domain':'路径超界'}
   const warning=f.issues.filter(x=>labels[x.code]).map(x=>labels[x.code]+(x.value==null?'':' '+fmt(x.value)+' / '+fmt(x.bound)+' '+x.unit))
   const peakHand=Math.max(0,...(inv.grip?.contacts??[]).filter(c=>c.id.startsWith('hand-')).map(c=>Math.hypot(...c.forceN)))
-  const warn=[quality[i]==='conditional'?'本帧可解，但继承了先前部分解、肩部支撑不足或中断的状态。激活、疲劳与反力仅供条件比较。':'',f.provenance.migrated?'旧版本输入已按 V90 重算':'',
+  const warn=[quality[i]==='conditional'?'本帧可解，但继承了先前部分解、肩部支撑不足或中断的状态。激活、疲劳与反力仅供条件比较。':'',f.provenance.migrated?'旧版本输入已按 V91 重算':'',
    inv.redistributed?(inv.redistributed==='hands'?'掌面':'足底')+'接触力与募集联合调整':'',
    f.outputs.tension==='experimental'?'实验估算':'仅供诊断 · 不报告完整反力',...new Set(warning),
    full?'单手需求峰值 '+fmt(peakHand)+' / '+fmt(f.personal.profile.gripN)+' N':'局部屈肘 · 肘前绕行与伸肘滑轮估算',
@@ -378,7 +378,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   select.onchange=()=>{
    const ledger=b.ledger.find(r=>r.axis===select.value)
    const u=ledger.axis==='abdominalWall'?' J':' N·m'
-   select.nextElementSibling.innerHTML=activity(f.simulation.physiology?.axes[ledger.axis])+'<p>'+(ledger.axis==='abdominalWall'?'腹壁虚功 ':'轴力矩 ')+fmt(ledger.target)+u+' · 残差 '+fmt(ledger.error,3)+u+' · 附着点为参考骨局部坐标或肩中心相对坐标，单位 mm。— 表示无独立路径。</p>'+
+   select.nextElementSibling.innerHTML=activity(f.simulation.physiology?.axes[ledger.axis])+'<p>'+(ledger.axis==='abdominalWall'?'腹壁虚功 ':'肌束需求 ')+fmt(ledger.target)+u+(ledger.bearingNm?' · 偏心支撑 '+fmt(ledger.bearingNm,2)+u:'')+' · 残差 '+fmt(ledger.error,3)+u+' · 附着点为参考骨局部坐标或肩中心相对坐标，单位 mm。— 表示无独立路径。</p>'+
     ledger.terms.map(x=>{
      const id=x.id.replace(/^[lr]\./,''),pair=a.attachments?.[id],route=a.routing?.[id]
      const fiber=a.fibers?.[id],series=b.series?.[x.id]

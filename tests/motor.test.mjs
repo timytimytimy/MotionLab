@@ -35,7 +35,7 @@ for(const id of ['bench','squat','deadlift','sumo-deadlift'])test(id+' causal in
    }
   }
   for(const c of b.spine.discs){
-   assert.ok(Math.abs(c.moment-c.muscle-c.passive-c.pressure-c.error)<1e-5)
+   assert.ok(Math.abs(c.moment-c.muscle-c.passive-c.pressure-(c.bearingNm??0)-c.error)<1e-5)
    assert.ok(Number.isFinite(c.compression+c.shear))
   }
  }

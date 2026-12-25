@@ -25,7 +25,7 @@ export function seedModel(f,task,trial){
   // Transport the original total moment to the coarser hinge. Never fill
   // a recruitment deficit. Its signed error remains in the initial torque.
   const shift=disc?-f.simulation.inverse.rows[link].momentNm[0]-disc.moment:0
-  axes.push({name,terms:row.terms,external:disc?disc.pressure+disc.passive+shift:0})
+  axes.push({name,terms:row.terms,external:disc?disc.pressure+disc.passive+(disc.bearingNm??0)+shift:0})
   // Diagonal short-range stiffness; damping time is a model assumption.
   let stiffness=0
   for(const {id,arm,active} of row.terms){

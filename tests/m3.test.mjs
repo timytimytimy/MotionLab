@@ -57,7 +57,8 @@ test('wrist excursion agrees with instantaneous arms bilaterally and cuff has fo
 test('peak V70 frame, same geometry and F0 across both objectives, tendon virtual work',()=>{
  function run(weighting){
   const t=recordTrial(squat,squat.makePreset('left'),long,100,61,{weighting})
-  for(const f of analyzeTrial(squat,t)){
+  // Hold the V70 wrench fixed so the two cost functions see identical demand.
+  for(const f of analyzeTrial(squat,t,{joint:false})){
    assert.ok(!f.error&&f.simulation.inverse.closure.balanced)
    const {fibers,patella,target}=f.simulation.motor.l
    for(const v of Object.values(fibers))near(v.errorN,0,.001)

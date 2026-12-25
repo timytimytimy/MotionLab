@@ -119,7 +119,7 @@ test('contact-independent airway limits invalidate L3 history and retain L2',()=
  assert.throws(()=>controls({breathing:[1,-1,1]}))
 })
 test('partial frame keeps muscles and withholds tissue display',()=>{
- const t=recordTrial(pull,pull.makePreset(pull.initial),{},100,9)
+ const t=recordTrial(pull,pull.makePreset(pull.initial),{},100,9,{backLimit:50})
  const f=[...analyzeTrial(pull,t)].find(f=>f.validity==='partial')
  assert(f.simulation.motor.forces.length>0)
  assert.match(detail(f,'l',true),/部分解/)

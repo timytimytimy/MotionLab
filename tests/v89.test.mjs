@@ -47,8 +47,8 @@ test('deep posterior routes agree with OpenSim station and tangent audit',()=>{
    assert.ok(g[id].settled&&g[id].arms[0]<0)
   }
   if(x===150){
-   near(g.bflh.length,.490180972,.0003)
-   near(-g.bflh.arms[0],.022870316,.0005)
+   near(g.bflh.length,.517255251,.0003)
+   near(-g.bflh.arms[0],.050482291,.0005)
   }
  }
 })

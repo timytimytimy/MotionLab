@@ -15,9 +15,18 @@ const routesByBone=Object.entries(data.paths).map(([name,[nodes,objects]])=>{
  return [name,brim?nodes.filter((_,i)=>i!==1):nodes,objects]
 })
 // Posterior ischial tendons cannot pass through the proximal femur.
-// The transverse cylindrical guide uses the fitted head radius. Lateral
+// The ischial adductor uses the fitted femoral head radius. Lateral
 // motion remains free, and its load is carried on the femoral body.
 const ischial=new Set(['bflh','semimem','semiten','addmagIsch'])
+// Medial view of the posterior adductor magnus mesh (experiments/v91).
+// The deep tendon centre sits half a thickness above that bed. The
+// superficial conjoint tendon clears the full deep tendon. The two
+// proximal thicknesses use the lower ends of ultrasound ranges in m.
+const posteriorBed=.0438,deep=.005,conjoint=.004
+function clearance(name,s){
+ if(name==='addmagIsch')return .02303131741*s.thigh
+ return (posteriorBed+(name==='semimem'?deep/2:deep+conjoint/2))*s.hip
+}
 const rad=Math.PI/180
 const zero=[0,0,0]
 const factor={pelvis:'hip',femur_r:'thigh',tibia_r:'shin',patella_r:'shin',calcn_r:'h',toes_r:'h'}
@@ -92,7 +101,7 @@ function routes(q,s,details=false,axis){
     height:height*scale,winding:windings[key]??0}
   }).reverse()
   if(ischial.has(name))wraps.unshift({key:'femoral_head',bone:'femur_r',center:zero,
-   axis:[0,0,1],radius:.02303131741*s.thigh,height:Infinity,winding:1,continuous:true})
+   axis:[0,0,1],radius:clearance(name,s),height:Infinity,winding:1,continuous:true})
   if(wraps.length)for(let i=0;i<pieces.length;i++){
    if(nodes[i][0]===nodes[i+1][0])continue
    const piece=routedSpan(points[i],points[i+1],wraps)

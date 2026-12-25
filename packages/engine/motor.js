@@ -1,3 +1,4 @@
+import {bearingSolve} from './bearing.js'
 import {contactCones} from './contact-cone.js'
 // Causal muscle sharing. Variables are increments above the activation
 // reachable by switching excitation off. Never clip an infeasible torque
@@ -25,7 +26,7 @@ export function activationBounds(p,dt){
  return [lower,(a+b)/2]
 }
 
-export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,cost,region,tissues,minDrive,maxDrive,contacts},prev,dt,options={}){
+export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,cost,region,tissues,minDrive,maxDrive,contacts,bearings,transfer},prev,dt,options={}){
  if(!Number.isFinite(dt)||dt<=0)throw RangeError("dt")
  const fatigue=caps.map((_,i)=>prev?.fatigue[i]??options.initialFatigue?.[i]??0)
  const available=caps.map((c,i)=>c*(1-fatigue[i]))
@@ -79,6 +80,9 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
   return recruit({E:mat,b:rhs,capacity,fixed,weights:w,gradient:g,R:[],bias:[],cones})
  }
  let result=solve(false)
+ if(!result.y&&bearings?.length){
+  result=bearingSolve(recruit,{E,b,capacity,fixed,weights,gradient,contacts,bearings,transfer})??result
+ }
  const reserve=!result.y
  if(reserve){
   // First project the requested moment onto the attainable set.
@@ -99,7 +103,7 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
  // Retain every projected torque and pressure equation. If the selected
  // reaction misses the support patch, reallocate tensions jointly. When
  // no contact-consistent allocation exists, expose the original residual.
- if(contacts?.length){
+ if(contacts?.length&&!result.offsets){
   const cones=contacts.flatMap(c=>contactCones({...c,reserveN:0},capacity,fixed))
   const x=result.x.slice(0,capacity.length)
   const misses=({bound,linear,bias,A})=>Math.hypot(...A.map((v,i)=>bias[i]+dot(v,x)))>bound+dot(linear,x)+1e-8
@@ -132,7 +136,7 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
  }
  const forces=add(fixed,result.y)
  options.audit?.({E,b,weights,gradient,capacity,forces,fixed,reserve})
- const error=target.map((x,j)=>x-dot(arms.map(r=>r[j]),forces))
+ const error=target.map((x,j)=>x+(result.demandShift?.[j]??0)-(result.offsets?.[j]??0)-dot(arms.map(r=>r[j]),forces))
  const a=base.map((v,i)=>v+result.y[i]/Math.max(1e-10,available[i]))
  const tissue=tissues?.map((u,i)=>u?.read(forces[i],1-fatigue[i],prev?.lengths?.[i],dt))
  tissue?.forEach((v,i)=>{if(v)a[i]=v.activation})
@@ -146,5 +150,5 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
   return Math.max(0,Math.min(1,f+dt*(F*a[i]*(1-f)-R*f)))
  })
  if(![...forces,...a,...error].every(Number.isFinite))throw Error('动态募集数值错误')
- return {range:{min:fixed,span:capacity},forces,tissue,a,error,unmet:Math.max(...error.map(Math.abs)),fatigue,state:{a,fatigue:next,...(tissue?{lengths:tissue.map(x=>x?.normalized)}:{})}}
+ return {transfer:result.transfer,offsets:result.offsets,range:{min:fixed,span:capacity},forces,tissue,a,error,unmet:Math.max(...error.map(Math.abs)),fatigue,state:{a,fatigue:next,...(tissue?{lengths:tissue.map(x=>x?.normalized)}:{})}}
 }
