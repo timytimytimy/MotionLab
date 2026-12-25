@@ -48,7 +48,7 @@ def fixture(geo, rot):
     return m
 
 
-def reaction(m, k, depth):
+def reaction(m, k, depth, *, observe=None):
     if not np.isfinite(depth) or depth <= 0:
         raise ValueError("depth")
     d = mj.MjData(m)
@@ -76,6 +76,8 @@ def reaction(m, k, depth):
             continue
         if pad not in c.geom or c.efc_address < 0:
             raise ValueError((k, depth, c.geom))
+        if observe is not None:
+            observe(d,i)
         f = np.empty(6)
         mj.mj_contactForce(m, d, i, f)
         force += (1 if c.geom[1] == tip else -1) * (f[:3] @ c.frame.reshape(3, 3) @ n)
