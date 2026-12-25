@@ -1,0 +1,65 @@
+{
+  "dimensions": {
+    "module": [
+      "shoulder",
+      "hand",
+      "trunk",
+      "hip",
+      "knee",
+      "foot"
+    ],
+    "variant": [
+      "high_bar",
+      "low_bar",
+      "bench",
+      "conventional",
+      "sumo"
+    ],
+    "phase": [
+      "start",
+      "bearing",
+      "transition",
+      "finish",
+      "release"
+    ],
+    "side": [
+      "l",
+      "r"
+    ],
+    "load": [
+      "unloaded",
+      "light",
+      "20kg"
+    ],
+    "layer": [
+      "structure",
+      "active",
+      "reach",
+      "loaded",
+      "external"
+    ]
+  },
+  "minimum_cells": 4500,
+  "fields": [
+    "module",
+    "variant",
+    "phase",
+    "side",
+    "load",
+    "layer",
+    "muscle",
+    "axis",
+    "metric",
+    "body_hash",
+    "required",
+    "limit",
+    "op",
+    "unit",
+    "value",
+    "status",
+    "evidence",
+    "sha256",
+    "reason"
+  ],
+  "training_authorized": false
+}
