@@ -4,6 +4,11 @@
 
 **2026-12-25　首个独立交付为[人体模型完整性验收](handbook/body-acceptance.md)。尚未签收，六组均未完成物理验证。** W0 在 1.1 并行准备资产。 目前没有项目 GPU 训练成绩。已校验公开检查点。KIT 目录可读，已获批并核验五条训练样本，云机尚未启用。
 
+## 第一阶段开发 · 2026-12-26 · CPU 63
+
+- [x] [新初始化三步长、扰动减半和动量交叉核对](handbook/cpu-v63.md)。67 模块 242 项软件测试通过。
+- [ ] 模型梯度同号仅 8/16，禁止策略更新。
+
 ## 第一阶段开发 · 2026-12-26 · CPU 61–62
 
 - [x] [436 路激活与 WM 试验](handbook/cpu-v61.md)发现臀大肌无响应。[全身不动点及双向替换](handbook/cpu-v62.md)确认起点错误，三步长复测恢复。
@@ -422,7 +427,7 @@
 | [W1b 人体](handbook/03-body.md) | [5 kg 台架](handbook/cpu-v31.md)和[三角度膝耦合](handbook/cpu-v34.md)未通过 | 背部失效、足部滑移及负重姿态复验 |
 | [W1c 策略](handbook/04-policy.md) | [无参考接口短回放](handbook/cpu-v59.md)，未训练 | 教师跟踪、学生接管、隐藏参考泄漏测试 |
 | [W1d 奖励](handbook/05-reward.md) | [子步否决与终局](handbook/cpu-v58.md)已接入，标定未通过 | 物理回放的达深、锁定、丢杠与终止联测 |
-| [W1e 徒手](handbook/06-learning.md) | 未训练 | 动力学方向检验、物理 PPO 对照和自主完整重复 |
+| [W1e 徒手](handbook/06-learning.md) | [小型 WM 方向检查未通过](handbook/cpu-v63.md)，RL 未训练 | 动力学方向检验、物理 PPO 对照和自主完整重复 |
 | [W2 等效负重](handbook/07-load.md) | 未开发 | 逐档承重与隔离的 15 kg 插值报告 |
 | [W3 自由杠](handbook/08-bar.md) | 未开发 | 无辅助 P0、撤支撑、冲量与扰动复测 |
 | [W4 干预](handbook/09-intervention.md) | 未实验 | 冻结 B0、假干预、配对与缺失统计 |
