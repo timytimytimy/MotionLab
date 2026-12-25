@@ -1,0 +1,3 @@
+mode,ms,step,initial_fiber_mm,start_activation_delta,dz,dimpulse,min_N,max_slip_mm
+legacy,0.5,1,156.992514,0,0,0,350.858767,0.0825928848
+legacy,0.5,8,156.992514,0,0,0,350.858767,0.0825928848

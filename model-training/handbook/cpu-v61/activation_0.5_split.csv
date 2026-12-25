@@ -1,0 +1,2 @@
+ms,method,windows,state_dim,shoulder_compliant,min_impulse_Ns,fiber_change_mm,activation_delta,max_gradient_error,status
+0.5,split,3,1143,4,1.51836155,16.2120137,0,1.10008919e-10,diagnostic_only

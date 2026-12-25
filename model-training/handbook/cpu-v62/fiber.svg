@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="830" height="420" viewBox="0 0 830 420"><rect width="830" height="420" fill="#122336"/><g fill="#eaf4fb" font-size="16" font-family="Noto Sans CJK SC,sans-serif"><text x="30" y="41" font-size="22">只修正臀大肌六束的初始长度，支撑力响应就恢复了</text><text x="30" y="78">首个 10 ms 双足总冲量对兴奋的方向导数（N·s / 单位兴奋）</text>
+<text x="30" y="124">旧初始化</text>
+<rect x="225" y="105" width="175" height="26" fill="#34485d" rx="4"/><rect x="225" y="105" width="0.0" height="26" fill="#146956" rx="4"/><text x="311" y="124" text-anchor="middle">0.000</text>
+<text x="311" y="98" text-anchor="middle">1 ms</text>
+<rect x="419" y="105" width="175" height="26" fill="#34485d" rx="4"/><rect x="419" y="105" width="0.0" height="26" fill="#146956" rx="4"/><text x="505" y="124" text-anchor="middle">0.000</text>
+<text x="505" y="98" text-anchor="middle">0.5 ms</text>
+<rect x="613" y="105" width="175" height="26" fill="#34485d" rx="4"/><rect x="613" y="105" width="0.0" height="26" fill="#146956" rx="4"/><text x="699" y="124" text-anchor="middle">0.000</text>
+<text x="699" y="98" text-anchor="middle">0.25 ms</text>
+<text x="30" y="173">只改其余 410 路</text>
+<rect x="225" y="154" width="175" height="26" fill="#34485d" rx="4"/><rect x="225" y="154" width="0.0" height="26" fill="#146956" rx="4"/><text x="311" y="173" text-anchor="middle">0.000</text>
+<rect x="419" y="154" width="175" height="26" fill="#34485d" rx="4"/><rect x="419" y="154" width="0.0" height="26" fill="#146956" rx="4"/><text x="505" y="173" text-anchor="middle">0.000</text>
+<rect x="613" y="154" width="175" height="26" fill="#34485d" rx="4"/><rect x="613" y="154" width="0.0" height="26" fill="#146956" rx="4"/><text x="699" y="173" text-anchor="middle">0.000</text>
+<text x="30" y="222">只改臀大肌六束</text>
+<rect x="225" y="203" width="175" height="26" fill="#34485d" rx="4"/><rect x="225" y="203" width="164.472484" height="26" fill="#146956" rx="4"/><text x="311" y="222" text-anchor="middle">1.935</text>
+<rect x="419" y="203" width="175" height="26" fill="#34485d" rx="4"/><rect x="419" y="203" width="166.66272915" height="26" fill="#146956" rx="4"/><text x="505" y="222" text-anchor="middle">1.961</text>
+<rect x="613" y="203" width="175" height="26" fill="#34485d" rx="4"/><rect x="613" y="203" width="167.71150590000002" height="26" fill="#146956" rx="4"/><text x="699" y="222" text-anchor="middle">1.973</text>
+<text x="30" y="271">改全部纤维</text>
+<rect x="225" y="252" width="175" height="26" fill="#34485d" rx="4"/><rect x="225" y="252" width="163.83284455" height="26" fill="#146956" rx="4"/><text x="311" y="271" text-anchor="middle">1.927</text>
+<rect x="419" y="252" width="175" height="26" fill="#34485d" rx="4"/><rect x="419" y="252" width="165.97590705000002" height="26" fill="#146956" rx="4"/><text x="505" y="271" text-anchor="middle">1.953</text>
+<rect x="613" y="252" width="175" height="26" fill="#34485d" rx="4"/><rect x="613" y="252" width="167.00212225" height="26" fill="#146956" rx="4"/><text x="699" y="271" text-anchor="middle">1.965</text>
+<text x="30" y="320">全部重算并重新募集</text>
+<rect x="225" y="301" width="175" height="26" fill="#34485d" rx="4"/><rect x="225" y="301" width="164.1114839" height="26" fill="#146956" rx="4"/><text x="311" y="320" text-anchor="middle">1.931</text>
+<rect x="419" y="301" width="175" height="26" fill="#34485d" rx="4"/><rect x="419" y="301" width="166.26288065" height="26" fill="#146956" rx="4"/><text x="505" y="320" text-anchor="middle">1.956</text>
+<rect x="613" y="301" width="175" height="26" fill="#34485d" rx="4"/><rect x="613" y="301" width="167.2928061" height="26" fill="#146956" rx="4"/><text x="699" y="320" text-anchor="middle">1.968</text>
+<text x="30" y="373">各列为不同物理步长。正负扰动仅施加在第一条指令，之后同序列回放。</text><text x="30" y="399">最后一行改变了初始募集。仅验证单个徒手起点，未验证负重表现。</text></g></svg>

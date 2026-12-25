@@ -109,6 +109,7 @@ def integrate(
         raise ValueError("unbound task monitor")
     free = "chart" if preserve_chart else True
     b = Body(folder, lib, free)
+    b.fiber_start = getattr(excitation, "fiber_start", "legacy")
 
     def hook(spec):
         wrist(spec)
@@ -139,6 +140,8 @@ def integrate(
         act = extra.recruit_all(b, m, d, P, ex, L)
     else:
         act, _ = b.recruit(d, arms(m, d, P)[b.ids], L, P)
+    if b.fiber_start == "final":
+        b.fiber_start = "static"
     state, _ = b.equilibrate(L, act)
     h = m.opt.timestep = 0.001 * ms
     m.opt.cone = int(getattr(mj.mjtCone, "mjCONE_" + cone.upper()))

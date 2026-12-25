@@ -21,6 +21,7 @@ def identity(m, live):
                 osim.GetVersion(),
                 live.names,
                 live.method,
+                live.fiber_start,
                 live.windows,
                 m.opt.timestep,
                 m.opt.cone,

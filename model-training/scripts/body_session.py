@@ -42,7 +42,17 @@ class Live:
 
 
 class Session:
-    def __init__(self, folder, lib, ms, windows, *, method="euler", squat=False):
+    def __init__(
+        self,
+        folder,
+        lib,
+        ms,
+        windows,
+        *,
+        method="euler",
+        squat=False,
+        fiber_start="legacy",
+    ):
         if method not in ("euler", "rk4", "split", "left_half"):
             raise ValueError("integrator")
         self.method = method
@@ -50,6 +60,9 @@ class Session:
             raise ValueError("clock")
         if type(squat) is not bool:
             raise ValueError("squat mode")
+        if fiber_start not in ("legacy", "static", "final"):
+            raise ValueError("fiber initialization")
+        self.fiber_start = fiber_start
         self.squat = squat
         self.args = folder, lib, ms, windows
         self.run = None
@@ -78,6 +91,7 @@ class Session:
             self.clock = Clock()
         self.live = Live(j, windows, self.method)
         self.live.library = lib
+        self.live.fiber_start = self.fiber_start
         if snapshot is not None and not self.squat:
             raise ValueError("squat only")
         self.live.resume = snapshot

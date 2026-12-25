@@ -53,6 +53,10 @@ class Body:
         self.calibrated = None
 
     def equilibrate(self, L, a):
+        if getattr(self, "fiber_start", "legacy") == "static":
+            from fiber_fixedpoint import stationary
+
+            return stationary(self.case, L, a)
         state = self.case.t["lopt"].copy()
         for _ in range(250):
             state, F, _ = self.case.step(L, state, a, 0.001)

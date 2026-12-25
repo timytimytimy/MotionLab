@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="824" height="380"><rect width="100%" height="100%" fill="#132336"/><g fill="#eaf4fb" font-family="Noto Sans CJK SC,sans-serif" font-size="16"><text x="26" y="41" font-size="21">世界模型能否预测肌肉兴奋增加后的变化方向？</text>
+<text x="88" y="84" text-anchor="middle">肌群</text>
+<text x="249" y="84" text-anchor="middle">10 ms 高度</text>
+<text x="410" y="84" text-anchor="middle">10 ms 冲量</text>
+<text x="571" y="84" text-anchor="middle">80 ms 高度</text>
+<text x="732" y="84" text-anchor="middle">80 ms 冲量</text>
+<text x="88" y="125" text-anchor="middle">股四头肌</text>
+<rect x="177" y="100" width="144" height="37" fill="#176662" rx="5"/><text x="249" y="125" text-anchor="middle">同向</text>
+<rect x="338" y="100" width="144" height="37" fill="#a53637" rx="5"/><text x="410" y="125" text-anchor="middle">反向</text>
+<rect x="499" y="100" width="144" height="37" fill="#176662" rx="5"/><text x="571" y="125" text-anchor="middle">同向</text>
+<rect x="660" y="100" width="144" height="37" fill="#a53637" rx="5"/><text x="732" y="125" text-anchor="middle">反向</text>
+<text x="88" y="172" text-anchor="middle">臀大肌</text>
+<rect x="177" y="147" width="144" height="37" fill="#475365" rx="5"/><text x="249" y="172" text-anchor="middle">无方向</text>
+<rect x="338" y="147" width="144" height="37" fill="#475365" rx="5"/><text x="410" y="172" text-anchor="middle">无方向</text>
+<rect x="499" y="147" width="144" height="37" fill="#475365" rx="5"/><text x="571" y="172" text-anchor="middle">无方向</text>
+<rect x="660" y="147" width="144" height="37" fill="#475365" rx="5"/><text x="732" y="172" text-anchor="middle">无方向</text>
+<text x="88" y="219" text-anchor="middle">比目鱼肌</text>
+<rect x="177" y="194" width="144" height="37" fill="#a53637" rx="5"/><text x="249" y="219" text-anchor="middle">反向</text>
+<rect x="338" y="194" width="144" height="37" fill="#a53637" rx="5"/><text x="410" y="219" text-anchor="middle">反向</text>
+<rect x="499" y="194" width="144" height="37" fill="#176662" rx="5"/><text x="571" y="219" text-anchor="middle">同向</text>
+<rect x="660" y="194" width="144" height="37" fill="#a53637" rx="5"/><text x="732" y="219" text-anchor="middle">反向</text>
+<text x="88" y="266" text-anchor="middle">前锯肌中束</text>
+<rect x="177" y="241" width="144" height="37" fill="#a53637" rx="5"/><text x="249" y="266" text-anchor="middle">反向</text>
+<rect x="338" y="241" width="144" height="37" fill="#176662" rx="5"/><text x="410" y="266" text-anchor="middle">同向</text>
+<rect x="499" y="241" width="144" height="37" fill="#176662" rx="5"/><text x="571" y="266" text-anchor="middle">同向</text>
+<rect x="660" y="241" width="144" height="37" fill="#176662" rx="5"/><text x="732" y="266" text-anchor="middle">同向</text>
+<text x="26" y="321">单个站立起点，首步双侧扰动，后续动作相同。高度指骨盆根节点，冲量为双足合计。</text><text x="26" y="352">当前初始化下的失败诊断。未达到多起点要求，禁止用于策略更新。</text></g></svg>
