@@ -73,6 +73,29 @@ def assets():
     return dict(revision=rev, files=len(files), local_checkpoint_sha256=digest)
 
 
+def check_timeline(data, names, failed, alive):
+    """Pinned ms-eval records the state BEFORE each step, including the last transition."""
+    import numpy as np
+    start, length, frames = data["clip_start"], data["clip_len"], data["f"]
+    check(all(a.dtype.kind == "i" for a in (start, length, frames))
+          and start.shape == length.shape == (len(names),) and frames.shape == alive.shape,
+          "invalid clip index arrays")
+    ref = data["ref_qpos"]
+    check(ref.ndim == 2 and ref.shape[1] >= 7 and np.isfinite(ref).all()
+          and (length >= 2).all() and (length <= len(ref)).all()
+          and np.array_equal(start, np.cumsum(length, dtype=np.int64) - length)
+          and length.sum() == len(ref), "bad reference layout")
+    counts = alive.sum(axis=0)
+    check(counts.max() == len(alive), "trailing inactive rows")
+    for i, name in enumerate(names):
+        n = counts[i]
+        # A termination can coincide with the final time limit.
+        check(n <= length[i] - 1 and (name in failed or n == length[i] - 1),
+              f"unexpected duration for {name}")
+        check(np.array_equal(frames[:n, i], start[i] + np.arange(n)),
+              f"wrong reference frames for {name}")
+
+
 def evaluate(log, rollout):
     import numpy as np
     raw = log.read_text(errors="replace")
@@ -90,6 +113,8 @@ def evaluate(log, rollout):
     res = matches[0]
     with np.load(rollout, allow_pickle=False) as data:
         names = data["names"].tolist()
+        check(isinstance(res["failed"], list) and all(isinstance(x, str) for x in res["failed"]),
+              "invalid failed clip names")
         check(len(names) == len(set(names)) == 108, "expected 108 unique evaluation clips")
         check(names == expected_names(), "wrong clips or order for pinned KIT test list")
         check(abs(float(data["fps"].item()) - 100) < 0.01, "expected 100 Hz")
@@ -100,6 +125,7 @@ def evaluate(log, rollout):
               and alive[0].all() and not (alive[1:] & ~alive[:-1]).any(), "bad episode masks")
         check(q.ndim == 3 and q.shape[-1] >= 7 and q.shape[:2] == act.shape[:2] and np.isfinite(q).all()
               and np.isfinite(act).all(), "invalid rollout")
+        check_timeline(data, names, set(res["failed"]), alive)
     score, failures = float(res["norm_return"]), res["n_failed"]
     check(len(res["failed"]) == len(set(res["failed"])) == failures
           and set(res["failed"]) <= set(names), "failure list mismatch")
@@ -117,8 +143,9 @@ def smoke(log):
     active = [r for r in rows if int(r["iteration"]) > 500]
     check(active and int(active[-1]["iteration"]) >= 600, "no complete post-warmup smoke run")
     check(all(float(r["nonfinite"]) == 0 for r in rows), "nonfinite updates")
+    check(all(math.isfinite(float(r["wm_loss"])) for r in rows), "nonfinite wm_loss")
     for row in active:
-        for key in ("wm_loss", "pi_loss", "v_loss", "pi_gradnorm", "sim_rew", "imag_rew"):
+        for key in ("pi_loss", "v_loss", "pi_gradnorm", "sim_rew", "imag_rew"):
             check(math.isfinite(float(row[key])), f"nonfinite {key}")
     check(any(float(r["pi_gradnorm"]) > 0 for r in active), "no actor gradient")
     return dict(iteration=int(active[-1]["iteration"]), actor_gradient=True)

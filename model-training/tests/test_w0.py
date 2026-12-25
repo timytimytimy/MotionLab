@@ -35,10 +35,36 @@ class Checks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "overlap"):
             w0.indices()
 
-    def test_eval(self):
+    def rollout(self):
         names = [f"{i % 3}/test{i}" for i in range(108)]
-        data = dict(names=names, fps=100, qpos=np.zeros((3, 108, 7)),
-                    act=np.zeros((3, 108, 354)), alive=np.ones((3, 108), bool))
+        starts = np.arange(108) * 4
+        return dict(names=names, fps=100, qpos=np.zeros((3, 108, 7)),
+                    act=np.zeros((3, 108, 354)), alive=np.ones((3, 108), bool),
+                    clip_start=starts, clip_len=np.full(108, 4),
+                    f=starts + np.arange(3)[:, None], ref_qpos=np.zeros((432, 7)))
+
+    def test_timeline(self):
+        data = self.rollout()
+        data["alive"][2, 0] = False
+        data["f"][2, 0] = 0  # The restarted clip is no longer being evaluated.
+        np.savez(self.npz, **data)
+        self.log.write_text(json.dumps(dict(norm_return=0.9, n_failed=0, failed=[])))
+        with self.assertRaisesRegex(ValueError, "duration"):
+            w0.evaluate(self.log, self.npz)
+        self.log.write_text(json.dumps(dict(norm_return=0.9, n_failed=1, failed=["0/test0"])))
+        self.assertEqual(w0.evaluate(self.log, self.npz)["n_failed"], 1)
+        data["f"][1, 1] += 1
+        np.savez(self.npz, **data)
+        with self.assertRaisesRegex(ValueError, "reference frames"):
+            w0.evaluate(self.log, self.npz)
+        data["clip_start"][2] += 1
+        np.savez(self.npz, **data)
+        with self.assertRaisesRegex(ValueError, "reference layout"):
+            w0.evaluate(self.log, self.npz)
+
+    def test_eval(self):
+        data = self.rollout()
+        names = data["names"]
         res = dict(norm_return=0.903, n_failed=0, failed=[])
         self.log.write_text("upstream log\n" + json.dumps(res))
         np.savez(self.npz, **data)
@@ -53,6 +79,14 @@ class Checks(unittest.TestCase):
             self.log.write_text(json.dumps(res | bad))
             with self.assertRaises(ValueError):
                 w0.evaluate(self.log, self.npz)
+
+    def test_warmup_loss(self):
+        rows = ["iteration,nonfinite,wm_loss,pi_gradnorm,pi_loss,v_loss,sim_rew,imag_rew"]
+        for i in range(50, 601, 50):
+            rows.append(f"{i},0,1,1,1,1,1,1")
+        self.log.write_text("\n".join(rows).replace("50,0,1,", "50,0,nan,", 1))
+        with self.assertRaisesRegex(ValueError, "nonfinite wm_loss"):
+            w0.smoke(self.log)
 
     def test_smoke(self):
         keys = "iteration nonfinite wm_loss pi_loss v_loss pi_gradnorm sim_rew imag_rew".split()

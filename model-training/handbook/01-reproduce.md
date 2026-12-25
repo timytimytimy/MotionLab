@@ -26,6 +26,16 @@
 
 **实查。** 上游 [训练清单](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/data/musclemimic/kit_kinesis_train.txt) 与 [测试清单](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/data/musclemimic/kit_kinesis_test.txt) 共有 972/108 条，路径不相交，但两侧各 21 个受试者目录全部重叠。W0 保留该划分，仅报告未见片段。目录统计不能代替真实身份核验。公开 [KIT 条款](https://huggingface.co/datasets/amathislab/musclemimic-retargeted) 与[权重说明](https://huggingface.co/Beanpow/muscle-supermimic)分别管理，分开记录代码、人体、样本和权重授权。
 
+## 三项容易混淆的验收
+
+| 要证明的能力 | 最小证据 | 仍未证明的部分 |
+| --- | --- | --- |
+| 跟踪复现 | 1.2 的 108 条完整回放、日志、设备与权重指纹 | 不能推出自主深蹲，也没有验证预训练 WM 可迁移 |
+| 短训练与推理重载 | 1.3 通过全部训练检查，最后一个档能重新运行评估 | [ms-eval](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/src/muscle_supermimic/tasks/tracking/scripts/evaluate.py) 传入 actor-only 选项。[runner.load](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/src/muscle_supermimic/rl/supermimic/runner.py) 加载 pi 后即返回，未恢复 WM、Critic 或优化器 |
+| 断点续训 | 同任务独立进程完整加载，再追加一个更新并检查计数、学习率和梯度 | 缓冲、模拟状态或随机流缺失时只能称为续训，不能声称逐步复现 |
+
+前两项是 W0 的放行条件。第三项在首次长训前单独验收。W1c 改任务时只迁移形状和字段都兼容的参数，逐项列出缺失和多余键，禁止将短跑新档覆盖原权重。若预训练档只能恢复策略，记录为“仅策略迁移”，重新采样预热 WM，再做方向检验。
+
 ## 实施路线
 
 ### 1.1 准备文件，可以在 CPU 机器进行
@@ -88,6 +98,8 @@ uv run --frozen python "$CHECK" eval "$RUN/eval.log" "$RUN/kit.npz"
 
 **回放核查。** eval 校验测试名称及次序、活跃掩码、失败清单和汇总一致性。上游评测会重置已完成的环境。只统计 alive 为真的帧，不能把重置后记录的片段接到前一次动作。kit.npz 仅用于检查回放，不含完整兴奋指令和物理子步接触，不能拿来直接监督世界模型。
 
+**时间轴验收。** [片段索引](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/src/muscle_supermimic/tasks/tracking/mdp/motion.py)把最后一帧计入片长，[终止条件](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/src/muscle_supermimic/tasks/tracking/mdp/terminations.py)在到达末帧的转移结束。脚本按步前记录检查 f、clip_start、clip_len 与 ref_qpos。成功片段的有效步数必须等于帧数减一，提前结束必须出现在失败清单。最后一步也可同时触发失败，故长度完整不能反推成功。重置后的无效行不计入该片段。日志与回放必须来自同一 RUN，不凭轨迹反算跟踪分数。
+
 **参考值。** 模型卡在 108 条留出动作上报告 Warp 平均归一化回报 0.903，失败 0。W0 工程初筛设为回报偏差 ≤0.02、失败 ≤2、100 Hz、354 维激活且数值有限，记录差异再判断是否能作正式复现。0.903 是跟踪回报。原作者在较早提交上加载过该权重。若新提交偏差大，先在独立检出目录复核模型卡所列 913d0a5、求解器和设备，不用调松终止阈值。不要选用名称相近的无 sgc100 的 12000 步旧档，作者记录该次训练后来梯度爆炸。
 
 ### 1.3 验证训练链路
@@ -111,7 +123,7 @@ uv run --frozen ms-eval --task "$TASK" --device cuda:0 \
   2>&1 | tee "$RUN/reload.log"
 ~~~
 
-**通过标准。** 600 轮完整结束、预热后有非零有限 Actor 梯度、无 nonfinite、物理与想象回报有限、最终档能重载。短跑新模型不要求达到预训练档分数。若超时，检查最后 iteration、设备和编译日志。若显存不足先降 pi-batch 至 1024、并行环境 512，再减 wm-batch 并记为新配置。若脚本找不到唯一目录，以 train.log 打印的真实路径核实，不能取其他实验的最后一档。检查持久盘已有 RUN、训练目录和权重指纹，关停计费资源。
+**通过标准。** 600 轮完整结束、预热后有非零有限 Actor 梯度、无 nonfinite、物理与想象回报有限、最终档能重载部署策略。预热期每个日志点也检查 WM 损失有限，策略梯度只在预热结束后检查。短跑新模型不要求达到预训练档分数。若超时，检查最后 iteration、设备和编译日志。若显存不足先降 pi-batch 至 1024、并行环境 512，再减 wm-batch 并记为新配置。若脚本找不到唯一目录，以 train.log 打印的真实路径核实，不能取其他实验的最后一档。检查持久盘已有 RUN、训练目录和权重指纹，关停计费资源。
 
 ## 关机与恢复
 
@@ -121,6 +133,6 @@ uv run --frozen ms-eval --task "$TASK" --device cuda:0 \
 
 ## 交付与停止条件
 
-提交配置指纹、108 条评估、训练表、重载日志和真实卡时。1.2 或 1.3 失败先排版本与资源，暂停长租。
+将 RUN、OUT、权重指纹、KIT 汇总、训练检查、重载结果和账单写入[进度记录](../PROGRESS.md)。只登记受控存储索引。1.2 或 1.3 失败先排版本与资源，暂停长租。
 
 [总设计与路线图](../README.md) · 下一步 [W1a 力量举数据与冷启动](02-data.md)
