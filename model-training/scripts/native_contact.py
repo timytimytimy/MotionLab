@@ -146,6 +146,8 @@ def native(
     if excitation is not None:
         if abs(ticks * ms - steps) > 1e-10:
             raise ValueError("nonintegral control window")
+        if getattr(excitation, "joint", extra) is not extra:
+            raise ValueError("drive bound to another shoulder bank")
         excitation.bind(m, b.ids, b.case.names, act, h, ticks)
     for k in range(ticks + 1):
         err = tangent(ex, d)

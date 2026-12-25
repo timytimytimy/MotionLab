@@ -1,0 +1,4 @@
+first_torque_ms,first_r_Nm,first_l_Nm,peak_r_Nm,peak_l_Nm,scap_r_deg,scap_l_deg,scap_r_mm,scap_l_mm,step_ms,channel,changed,peak_activation_delta,first_ms,root_delta_mm
+,0,0,0,0,0,0,0,0,0.5,hold,0,0,,0
+10.5,4.00431762,0,18.5048388,3.66150478,0.410225677,0.372642234,1.04365193,0.847337524,0.5,probe_TrapeziusScapula_M_r,1,0.623908415,10.5,0.0271687311
+10.5,0,4.0042369,3.65564414,18.5030799,0.372605543,0.410192821,0.847319446,1.04353695,0.5,probe_TrapeziusScapula_M_l,1,0.623908415,10.5,0.0271410054
