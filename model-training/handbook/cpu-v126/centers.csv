@@ -1,0 +1,6 @@
+rep,frames,mean_mm,worst_mm,worst_frame,model_drift_mm,penetration_mm,at_limit,flex_extension,lat_bending,axial_rotation,hip_flexion_l,hip_adduction_l,hip_rotation_l,knee_angle_l,ankle_angle_l,subtalar_angle_l,hip_flexion_r,hip_adduction_r,hip_rotation_r,knee_angle_r,ankle_angle_r,subtalar_angle_r,decision
+1,205,3.38058695,14.0545446,238,11.759713,4.36062435,76,0,0,0,72,0,0,0,0,4,0,0,0,0,0,0,review
+2,197,3.07514578,14.7656767,670,10.3555967,5.00842389,56,0,0,0,56,0,0,0,0,0,0,0,0,0,0,0,review
+3,193,3.27456645,12.1621609,1050,11.3946722,7.04243911,58,0,0,0,58,0,0,0,0,0,0,0,0,0,0,0,review
+4,196,3.37485958,12.9479713,1493,11.49864,5.29320902,64,0,0,0,64,0,0,0,0,0,0,0,0,0,0,0,review
+5,191,3.31787791,14.5054486,1908,10.7305254,5.50360251,58,0,0,0,58,0,0,0,0,0,0,0,0,0,0,0,review

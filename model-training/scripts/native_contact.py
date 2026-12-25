@@ -119,6 +119,12 @@ def integrate(
     ex = Exact(folder, free_shoulders=free, probe_hook=hook)
     m = ex.m
     install(ex)
+    if getattr(excitation, "lumbar_image", False):
+        from lumbar_image import install_image
+
+        if task_monitor is None or not preserve_chart:
+            raise ValueError("source domain monitor required")
+        install_image(m, folder)
     if (
         m.neq != (45 if preserve_chart else 35)
         or m.nu != 416

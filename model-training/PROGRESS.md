@@ -1,5 +1,11 @@
 # 模型训练进度
 
+## CPU 126 · [光学回放和腰椎源域](handbook/cpu-v126.md)
+
+- [x] 冻结两包通过校验，修复只认 C3D 的输入错误。完成同人 5 次、982 帧的四组对照和 100 Hz 速度往返检查。
+- [x] 保留限位开关，修正 6 帧错误腰椎限位。原生三步长短回放逐元素一致。95 个测试模块共 318 项通过，0 跳过。
+- [ ] 足部测量加入离线拟合后，背部方向误差高于初始方案。禁止导入训练。仍缺同版人体签收、负重接触标定、D0 质量、W0 复现及环境联验。
+
 ## CPU 124–125 · [正式 RL 前统一复核](handbook/pre-rl-review.md)
 
 - [x] 全新进程复跑 93 模块，311 项通过，无跳过。独立核对左右准入与 24 条静力记录。两次图谱分析的两个 CSV 逐字节一致。
@@ -531,7 +537,7 @@
 | --- | --- | --- |
 | [首项交付 · 人体](handbook/body-acceptance.md) | [上背承重](handbook/cpu-v105.md)未闭合 | 六模块证据、五个变体的整体验收和结论边界 |
 | [W0 复现](handbook/01-reproduce.md) | [公开权重和五条 KIT 开发回放](handbook/cpu-v20.md)已核验 | 资产、KIT 评估、短训练及推理重载四份记录 |
-| [W1a 数据](handbook/02-data.md) | [两人六次开发回放](handbook/cpu-v57.md)均拒绝训练，[足部刚体假设](handbook/cpu-v95.md)有偏差，[光学包](handbook/pre-rl-review.md)尚缺 | D0 五次独立重复、点名映射、质检与拒绝表 |
+| [W1a 数据](handbook/02-data.md) | [两人六次开发回放](handbook/cpu-v57.md)均拒绝训练，[足部刚体假设](handbook/cpu-v95.md)有偏差，[五次 TRC 回放](handbook/cpu-v126.md)未放行 | D0 五次独立重复、点名映射、质检与拒绝表 |
 | [W1b 人体](handbook/03-body.md) | [5 kg 台架](handbook/cpu-v31.md)和[三角度膝耦合](handbook/cpu-v34.md)未通过 | 背部失效、足部滑移及负重姿态复验 |
 | [W1c 策略](handbook/04-policy.md) | [438 路无参考接口短回放](handbook/cpu-v112.md)，未训练 | 教师跟踪、学生接管、隐藏参考泄漏测试 |
 | [W1d 奖励](handbook/05-reward.md) | [逐步姿态](handbook/cpu-v99.md)及[锁定反例](handbook/cpu-v98.md)已接入，标定未通过 | 物理回放的达深、锁定、丢杠与终止联测 |

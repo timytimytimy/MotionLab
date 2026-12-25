@@ -24,6 +24,11 @@ class Archive(unittest.TestCase):
         with self.assertRaises(ValueError):
             inspect(self.path, "bad")
 
+    def test_optical(self):
+        h = self.pack(["1/Squat.trc", "2/Walk.trc", "__MACOSX/._Squat.trc"])
+        x = inspect(self.path, h)
+        self.assertEqual((x["trc"], x["squat_trc"], x["c3d"]), (2, 1, 0))
+
     def test_mix(self):
         (self.root / "02_markerbased_data.zip").touch()
         with self.assertRaisesRegex(ValueError, "isolate"):

@@ -53,6 +53,7 @@ class Session:
         squat=False,
         fiber_start="legacy",
         include_levator=False,
+        lumbar_image=False,
     ):
         if method not in ("euler", "rk4", "split", "left_half"):
             raise ValueError("integrator")
@@ -67,6 +68,9 @@ class Session:
         if type(include_levator) is not bool:
             raise ValueError("shoulder layout")
         self.include_levator = include_levator
+        if type(lumbar_image) is not bool or (lumbar_image and not squat):
+            raise ValueError("lumbar image requires squat domain monitor")
+        self.lumbar_image = lumbar_image
         self.squat = squat
         self.args = folder, lib, ms, windows
         self.run = None
@@ -96,6 +100,7 @@ class Session:
             self.clock = Clock()
         self.live = Live(j, windows, self.method)
         self.live.library = lib
+        self.live.lumbar_image = self.lumbar_image
         self.live.fiber_start = self.fiber_start
         if snapshot is not None and not self.squat:
             raise ValueError("squat only")

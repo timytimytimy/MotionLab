@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="435" font-family="DejaVu Sans" fill="#192d45">
+<rect width="920" height="435" fill="#f7fafc"/>
+<text x="26" y="39" font-size="24" font-weight="bold">Squat replay   /   5 repetitions, 982 frames</text>
+<text x="26" y="69" font-size="15">One subject. Each dot is a peak for one repetition. Labels show the median in mm.</text>
+<text x="26" y="157" font-size="16">Skin proxies</text>
+<text x="26" y="215" font-size="16">Joint centers</text>
+<text x="26" y="273" font-size="16">+ Pelvis markers</text>
+<text x="26" y="331" font-size="16">+ Foot tracking</text>
+<text x="210" y="111" font-weight="bold">Horizontal marker error</text>
+<path d="M210 150h270" stroke="#d7dfe7"/>
+<circle cx="460.3" cy="136" r="3.5" fill="#a04e34"/>
+<circle cx="436.2" cy="143" r="3.5" fill="#a04e34"/>
+<circle cx="456.6" cy="150" r="3.5" fill="#a04e34"/>
+<circle cx="465.3" cy="157" r="3.5" fill="#a04e34"/>
+<circle cx="428.7" cy="164" r="3.5" fill="#a04e34"/>
+<text x="496" y="156" font-size="16" fill="#a04e34">41.1</text>
+<path d="M210 208h270" stroke="#d7dfe7"/>
+<circle cx="303.1" cy="194" r="3.5" fill="#3464a2"/>
+<circle cx="291.9" cy="201" r="3.5" fill="#3464a2"/>
+<circle cx="307.9" cy="208" r="3.5" fill="#3464a2"/>
+<circle cx="304.4" cy="215" r="3.5" fill="#3464a2"/>
+<circle cx="289.8" cy="222" r="3.5" fill="#3464a2"/>
+<text x="496" y="214" font-size="16" fill="#3464a2">15.5</text>
+<path d="M210 266h270" stroke="#d7dfe7"/>
+<circle cx="305.6" cy="252" r="3.5" fill="#7257a5"/>
+<circle cx="293.9" cy="259" r="3.5" fill="#7257a5"/>
+<circle cx="309.8" cy="266" r="3.5" fill="#7257a5"/>
+<circle cx="302.4" cy="273" r="3.5" fill="#7257a5"/>
+<circle cx="290.8" cy="280" r="3.5" fill="#7257a5"/>
+<text x="496" y="272" font-size="16" fill="#7257a5">15.4</text>
+<path d="M210 324h270" stroke="#d7dfe7"/>
+<circle cx="227.1" cy="310" r="3.5" fill="#007e79"/>
+<circle cx="221.8" cy="317" r="3.5" fill="#007e79"/>
+<circle cx="218.8" cy="324" r="3.5" fill="#007e79"/>
+<circle cx="222.3" cy="331" r="3.5" fill="#007e79"/>
+<circle cx="222.5" cy="338" r="3.5" fill="#007e79"/>
+<text x="496" y="330" font-size="16" fill="#007e79">2.0</text>
+<text x="560" y="111" font-weight="bold">Floor penetration</text>
+<path d="M560 150h270" stroke="#d7dfe7"/>
+<circle cx="792.5" cy="136" r="3.5" fill="#a04e34"/>
+<circle cx="801.8" cy="143" r="3.5" fill="#a04e34"/>
+<circle cx="781.8" cy="150" r="3.5" fill="#a04e34"/>
+<circle cx="790.7" cy="157" r="3.5" fill="#a04e34"/>
+<circle cx="787.8" cy="164" r="3.5" fill="#a04e34"/>
+<text x="846" y="156" font-size="16" fill="#a04e34">21.4</text>
+<path d="M560 208h270" stroke="#d7dfe7"/>
+<circle cx="607.1" cy="194" r="3.5" fill="#3464a2"/>
+<circle cx="614.1" cy="201" r="3.5" fill="#3464a2"/>
+<circle cx="636.1" cy="208" r="3.5" fill="#3464a2"/>
+<circle cx="617.2" cy="215" r="3.5" fill="#3464a2"/>
+<circle cx="619.4" cy="222" r="3.5" fill="#3464a2"/>
+<text x="846" y="214" font-size="16" fill="#3464a2">5.3</text>
+<path d="M560 266h270" stroke="#d7dfe7"/>
+<circle cx="604.2" cy="252" r="3.5" fill="#7257a5"/>
+<circle cx="610.7" cy="259" r="3.5" fill="#7257a5"/>
+<circle cx="633.3" cy="266" r="3.5" fill="#7257a5"/>
+<circle cx="612.6" cy="273" r="3.5" fill="#7257a5"/>
+<circle cx="615.2" cy="280" r="3.5" fill="#7257a5"/>
+<text x="846" y="272" font-size="16" fill="#7257a5">4.9</text>
+<path d="M560 324h270" stroke="#d7dfe7"/>
+<circle cx="583.9" cy="310" r="3.5" fill="#007e79"/>
+<circle cx="571.3" cy="317" r="3.5" fill="#007e79"/>
+<circle cx="573.1" cy="324" r="3.5" fill="#007e79"/>
+<circle cx="576.4" cy="331" r="3.5" fill="#007e79"/>
+<circle cx="567.4" cy="338" r="3.5" fill="#007e79"/>
+<text x="846" y="330" font-size="16" fill="#007e79">1.2</text>
+<text x="26" y="406" font-size="14">Offline kinematics only. Foot tracking uses marker observations and cannot validate contact forces.</text></svg>

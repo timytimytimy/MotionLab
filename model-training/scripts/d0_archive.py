@@ -26,7 +26,7 @@ def inspect(path, expected):
             raise ValueError("published checksum mismatch")
         raw.seek(0)
         members = set()
-        c3d = 0
+        c3d = trc = squats = 0
         count = 0
         with zipfile.ZipFile(raw) as z:
             for item in z.infolist():
@@ -50,15 +50,26 @@ def inspect(path, expected):
                 ):
                     continue
                 count += 1
-                if key.suffix.lower() == ".c3d":
+                if key.suffix.lower() in (".c3d", ".trc"):
                     if item.file_size < 512:
                         raise ValueError("truncated motion")
-                    c3d += 1
+                    if key.suffix.lower() == ".c3d":
+                        c3d += 1
+                    else:
+                        trc += 1
+                        squats += int(key.name == "Squat.trc")
             if count == 0:
                 raise ValueError("empty archive")
             if z.testzip() is not None:
                 raise ValueError("CRC error")
-    return dict(md5=md.hexdigest(), sha256=sha.hexdigest(), files=count, c3d=c3d)
+    return dict(
+        md5=md.hexdigest(),
+        sha256=sha.hexdigest(),
+        files=count,
+        c3d=c3d,
+        trc=trc,
+        squat_trc=squats,
+    )
 
 
 def audit(root):
@@ -68,7 +79,8 @@ def audit(root):
     result = {
         name: inspect(root / name, expected) for name, expected in current.items()
     }
-    if not result["02_marker_based_data.zip"]["c3d"]:
+    optical = result["02_marker_based_data.zip"]
+    if (optical["trc"], optical["squat_trc"], optical["c3d"]) != (99, 19, 0):
         raise ValueError("missing optical files")
     return dict(record="18399031", assets=result, approved_for_training=False)
 
