@@ -36,11 +36,15 @@ def spline(elem, sign=1.0):
 
 
 class Exact:
-    def __init__(self, folder, shaft=False):
+    def __init__(self, folder, shaft=False, *, free_shoulders=False):
         arm, leg = [ET.parse(checked(folder, g)) for g in ("arm", "leg")]
         self.curves = {}
 
         def add(spec):
+            if free_shoulders:
+                from body_variant import release
+
+                release(spec)
             for side in "rl":
                 suffix = "_" + side
                 reflect = (
@@ -112,7 +116,8 @@ class Exact:
             for i in independent(self.m)
             if not self.m.joint(i).name.startswith("wrist_hand_")
         ]
-        if len(self.names) != 74:
+        self.source_ranges = {n: self.m.joint(n).range.copy() for n in self.names}
+        if len(self.names) != (84 if free_shoulders else 74):
             raise ValueError("chart")
 
     def forward(self, d, q):

@@ -10,7 +10,7 @@ from grip_audit import duplicates
 from grip_jig import hand_spec
 
 
-def model(side="r", mass=5, *, wrist=False):
+def model(side="r", mass=5, *, wrist=False, chart=None):
     s = hand_spec(side, True, wrist=wrist)
     s.body("Full Body").add_joint(
         name="carriage", type=mj.mjtJoint.mjJNT_SLIDE, axis=[0, 0, 1], limited=False
@@ -42,13 +42,20 @@ def model(side="r", mass=5, *, wrist=False):
             contype=0,
             conaffinity=8,
         )
+    if chart is not None:
+        chart.install(s)
     m = s.compile()
     m.geom_contype[duplicates(m)] = 0
-    assert m.nv == 27 + 2 * int(wrist) and m.joint("carriage").id == 0
+    assert (
+        m.nv == 27 + 2 * int(wrist) + 2 * int(chart is not None)
+        and m.joint("carriage").id == 0
+    )
+    if chart is not None:
+        chart.bind(m)
     return m
 
 
-def initial(m, side, level):
+def initial(m, side, level, *, centre=None):
     d = mj.MjData(m)
     for i in range(1, m.nv - 6):
         n = m.joint(i).name
@@ -61,6 +68,9 @@ def initial(m, side, level):
     p = w.xpos + R @ [0, -0.075, -0.035 if side == "r" else 0.035]
     d.qpos[0] = 0.1 - p[2]
     d.qpos[-7:-4] = [p[0], p[1], 0.1]
+    if centre is not None:
+        # The shaft axis at initialization is world X. Preserve height and depth.
+        d.qpos[-7] += centre(m, d, p)
     d.qpos[-4:] = [2**-0.5, 0, 2**-0.5, 0]
     for n in [f"{k}{i}" for k in ("FDP", "FDS") for i in range(2, 6)] + ["FPL", "OP"]:
         d.ctrl[m.actuator(n + ("_left" if side == "l" else "")).id] = level
@@ -73,15 +83,23 @@ def lift(t):
     return 0.10 * x**3 * (10 - 15 * x + 6 * x * x)
 
 
-def rigid(m, d, acc):
+def rigid(m, d, acc, chart=None):
     h = m.opt.timestep
     M = np.empty((m.nv, m.nv))
     mj.mj_fullM(m, M, d.qM)
     # Eliminate the prescribed proximal speed, retaining inertia coupling.
     v = d.qvel[1:]
-    rhs = M[1:, 1:] @ v + h * (d.qfrc_passive + d.qfrc_actuator - d.qfrc_bias)[1:]
+    force = d.qfrc_passive + d.qfrc_actuator - d.qfrc_bias
+    damping = np.diag(m.dof_damping)
+    if chart is not None:
+        P, curvature = chart.basis()
+        force = P.T @ (force - M @ curvature)
+        M = P.T @ M @ P
+        damping = P.T @ damping @ P
+        v = chart.speed[1:]
+    rhs = M[1:, 1:] @ v + h * force[1:]
     rhs -= h * M[1:, 0] * acc
-    M = M[1:, 1:] + np.diag(m.dof_damping[1:] * h)
+    M = M[1:, 1:] + h * damping[1:, 1:]
     J = []
     gaps = []
     for c in d.contact:
@@ -93,7 +111,11 @@ def rigid(m, d, acc):
     # Velocity bounds for all finger and optional wrist joints, no soft stops.
     idx = np.arange(1, m.nv - 6)
     limits = m.jnt_range[idx] - d.qpos[idx, None]
-    eye = np.eye(m.nv - 1)[: len(idx)]
+    if chart is not None:
+        J = [j @ P for j in J]
+        idx = np.arange(1, P.shape[1] - 6)
+        limits = chart.limits(d)
+    eye = np.eye(len(v))[: len(idx)]
     blocks = [eye, -eye]
     bounds = [limits[:, 1] / h, -limits[:, 0] / h]
     cones = [cl.NonnegativeConeT(2 * len(idx))]
@@ -119,7 +141,10 @@ def rigid(m, d, acc):
     forces = []
     for c, z in zip(d.contact, np.array(sol.z[2 * len(idx) :]).reshape(-1, 3)):
         forces.append((z * [1, *c.friction[:2]]) @ c.frame.reshape(3, 3) / h)
-    mj.mj_integratePos(m, d.qpos, d.qvel, h)
+    if chart is None:
+        mj.mj_integratePos(m, d.qpos, d.qvel, h)
+    else:
+        chart.advance(d, h)
     d.act[:] = np.clip(d.act + h * d.act_dot, 0, 1)
     d.time += h
     return forces
@@ -137,12 +162,19 @@ def run(
     release=False,
     feedback=None,
     wrench_observer=None,
+    chart=None,
+    swept=False,
+    centre=None,
 ):
     m.opt.timestep = h = ms / 1000
     # Near pairs only. The hard solve uses the full signed distance, not margin.
     m.geom("ground").margin[0] = 9.81 * h * h if hard else 0
     m.opt.cone = int(ellipse)
-    d = initial(m, side, level)
+    d = initial(m, side, level, centre=centre)
+    if chart is not None:
+        if not hard:
+            raise ValueError("chart requires reduced solve")
+        chart.reset(d)
     z0 = d.qpos[0]
     load = m.body("load").id
     peak = 0.0
@@ -173,11 +205,16 @@ def run(
             # Feed forward gravity and desired carriage acceleration only.
             d.qfrc_applied[0] = m.body_subtreemass[m.jnt_bodyid[0]] * (9.81 + acc)
         if hard:
+            if swept:
+                # Broad phase only. Contact constraints still see the signed geometric gap.
+                radius = np.hypot(0.125, 0.1)
+                closing = max(0.0, -old_v) + radius * np.linalg.norm(d.qvel[-3:])
+                m.geom("ground").margin[0] = h * (closing + 9.81 * h)
             mj.mj_forward(m, d)
             if feedback is not None and t % 10 == 0:
                 feedback(m, d)
             d.qvel[0] = next_v
-            f = rigid(m, d, acc)
+            f = rigid(m, d, acc, chart)
         else:
             mj.mj_step(m, d)
             f = []
@@ -235,6 +272,8 @@ def run(
         )
         if t % 20 == 0:
             row = [t, low * 1000, hand, ground, peak]
+            if chart is not None:
+                row.extend(np.rad2deg(chart.q).tolist())
             if m.nv == 29:
                 row.extend(np.rad2deg(d.qpos[1:3]).tolist())
             frames.append(row)

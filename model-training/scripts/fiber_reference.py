@@ -11,7 +11,7 @@ from dn_case import Case
 from joint_source import digest
 
 
-def compare(folder, library):
+def prepare(folder, library):
     path = folder / "rl9.osim"
     if (
         digest(path)
@@ -58,6 +58,14 @@ def compare(folder, library):
             k = 4 * preset + 2
             mi[k], mf[k] = mi[2], mf[2]
     default.ft[12], default.ft[13] = mi.ctypes.data, mf.ctypes.data
+    # Keep ctypes backing arrays alive across callers.
+    aligned.slack = slack
+    default.buffers_reference = (slack, mi, mf)
+    return o, s, muscles, ids, c, aligned, default
+
+
+def compare(folder, library):
+    o, s, muscles, ids, c, aligned, default = prepare(folder, library)
     for deg in (10, 50, 90):
         for side in "rl":
             for n, x in [("knee_angle", deg), ("hip_flexion", 20)]:
@@ -89,7 +97,7 @@ def compare(folder, library):
                         mode=mode,
                         ms=step + 1,
                         name=a.getName(),
-                        slack_delta_mm=1000 * (slack[i] - c.t["lslack"][i]),
+                        slack_delta_mm=1000 * (aligned.slack[i] - c.t["lslack"][i]),
                         ref_N=a.getTendonForce(s),
                         model_N=F[i],
                         fiber_change_mm=1000 * (fibers[i] - initial[i]),

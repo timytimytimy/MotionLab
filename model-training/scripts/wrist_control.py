@@ -10,7 +10,7 @@ from muscle_qp import allocate
 from standing_cpu import torque_map
 
 
-def control(m, side):
+def control(m, side, chart=None, reaction=None):
     keys = ["ECRB", "ECRL", "ECU", "FCR", "FCU"]
     ids = np.array([m.actuator(k + ("_left" if side == "l" else "")).id for k in keys])
     if {m.joint(i).name for i in [1, 2]} != {"flexion_" + side, "deviation_" + side}:
@@ -26,6 +26,11 @@ def control(m, side):
             - A @ d.ctrl
             + A[:, ids] @ d.ctrl[ids]
         )
+        if reaction is not None:
+            target -= reaction
+        if chart is not None:
+            P, _ = chart.basis()
+            A, target = P.T @ A, P.T @ target
         d.ctrl[ids] = allocate(A[1:3, ids], target[1:3], np.zeros(len(ids)))
 
     return recruit

@@ -12,9 +12,16 @@ from joint_source import armature
 
 
 class SourceReach:
-    def __init__(self, folder):
+    def __init__(self, folder, derived=False):
         ex = Exact(folder, shaft=True)
         self.m = ex.m
+        if derived:
+            from source_envelope import envelope
+
+            # Retain master bounds for the IK inputs, including both wrist inputs.
+            for r in envelope(ex):
+                if r["master"].startswith("knee"):
+                    self.m.joint(r["name"]).range[:] = r["image"]
         self.curves = [
             (self.m.joint(k).qposadr[0], self.m.joint(n).qposadr[0], f)
             for k, (n, f) in ex.curves.items()
@@ -37,8 +44,8 @@ class SourceReach:
             q[i] = v
 
 
-def run(folder):
-    source = SourceReach(folder)
+def run(folder, derived=False):
+    source = SourceReach(folder, derived)
     m = source.m
     distance = pairs(m)
     stats = {}
@@ -62,5 +69,5 @@ def run(folder):
 
 
 if __name__ == "__main__":
-    for r in run(Path(sys.argv[1])):
+    for r in run(Path(sys.argv[1]), "derived" in sys.argv):
         print(json.dumps(r), flush=True)
