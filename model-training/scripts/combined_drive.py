@@ -32,6 +32,7 @@ class Combined:
             names, self.u[:, [self.names.index(n) for n in names]], self.period_s
         )
         self.base.bind(m, ids, names, initial, h, ticks)
+        self.base_indices = [self.names.index(n) for n in names]
         self.indices = [self.names.index(n) for n in keys]
         self.parts = [None] * 20
         for ix, bank in self.joint.banks:
@@ -49,10 +50,15 @@ class Combined:
         np.testing.assert_array_equal(observed, self.joint.codes)
         self.history = [np.r_[initial, observed]]
 
-    def advance(self, k, activation):
+    def advance(self, k, activation, *, command=None):
         current = self.history[-1][416:]
-        cmd = self.u[k // self.base.repeat, self.indices]
-        new = self.base.advance(k, activation)
+        row = self.u[k // self.base.repeat] if command is None else np.asarray(command)
+        if row.shape != (436,) or not np.all((0 <= row) & (row <= 1)):
+            raise ValueError("command")
+        cmd = row[self.indices]
+        new = self.base.advance(
+            k, activation, command=None if command is None else row[self.base_indices]
+        )
         values = []
         for (a, s), v, u in zip(self.parts, current, cmd, strict=True):
             if a.getActivation(s) != v:

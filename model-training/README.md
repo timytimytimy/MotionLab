@@ -7,7 +7,7 @@
 ![接触、膝耦合与数据重定向](handbook/preflight.svg)
 
 - [足底支撑](handbook/cpu-v42.md)已按物理子步核对，进入任务联测前还需标定深度、锁定和脚滑。
-- [416 路激励回放](handbook/cpu-v39.md)已验证按名称控制和逐步时序，[肩带 20 路已接入](handbook/cpu-v40.md)。[对侧响应](handbook/cpu-v41.md)主要来自胸廓转动，闭环前核对支撑和身体坐标。
+- [416 路激励回放](handbook/cpu-v39.md)已验证按名称控制和逐步时序，[肩带 20 路已接入](handbook/cpu-v40.md)。[对侧响应](handbook/cpu-v41.md)主要来自胸廓转动，[100 Hz 在线接口](handbook/cpu-v46.md)已与旧回放交叉核验，仍需标定激活时间响应。
 - [拇指与食指传力](handbook/cpu-v36.md)先分离肌头起点与关节轴心，再决定能否复用供体。[5 kg 回放](handbook/cpu-v37.md)显示仅换轴心后杠片重新接地。
 - [落地短杠](handbook/cpu-v31.md)在相同控制下，替换惯量后穿透明显增大。[交叉实验](handbook/cpu-v38.md)定位到惯量改变了接触力与压入深度关系。[骨杠对照](handbook/cpu-v44.md)确认双替换存在骨顶点越界，[实测压入对照](handbook/cpu-v45.md)显示仅换惯量无法复现曲线。
 - [膝耦合](handbook/cpu-v34.md)在三个角度都出现偏差。仅取消从属限位不能修复软约束漂移。

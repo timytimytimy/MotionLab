@@ -53,14 +53,19 @@ class Excitation:
         self.tick = 0
         self.history = [initial.copy()]
 
-    def advance(self, k, activation):
+    def advance(self, k, activation, *, command=None):
         if (
             k != self.tick
             or k >= len(self.commands) * self.repeat
             or not np.array_equal(activation, self.history[-1])
         ):
             raise ValueError("state or clock")
-        cmd = self.commands[k // self.repeat, self.indices]
+        row = (
+            self.commands[k // self.repeat] if command is None else np.asarray(command)
+        )
+        if row.shape != (416,) or not np.all((0 <= row) & (row <= 1)):
+            raise ValueError("command")
+        cmd = row[self.indices]
         rate = np.array(
             [
                 mj.mju_muscleDynamics(u, a, p)

@@ -73,7 +73,17 @@ def tangent(ex, d):
     return err
 
 
-def native(
+def native(*args, **kwargs):
+    run = integrate(*args, **kwargs)
+    try:
+        next(run)
+    except StopIteration as done:
+        return done.value
+    run.close()
+    raise ValueError("use integrate for interactive runs")
+
+
+def integrate(
     folder,
     lib,
     ms,
@@ -88,6 +98,7 @@ def native(
     initial_pose=None,
     preserve_chart=False,
     excitation=None,
+    interactive=False,
 ):
     free = "chart" if preserve_chart else True
     b = Body(folder, lib, free)
@@ -150,6 +161,13 @@ def native(
             raise ValueError("drive bound to another shoulder bank")
         excitation.bind(m, b.ids, b.case.names, act, h, ticks)
     for k in range(ticks + 1):
+        if interactive:
+            stop = abs(d.qpos[2] - z0) > 0.15
+            if stop or k == ticks or k % excitation.repeat == 0:
+                command = yield (k, d, stop, k == ticks)
+                if stop or k == ticks:
+                    return
+                excitation.accept(command)
         err = tangent(ex, d)
         mj.mj_step1(m, d)
         b.routes.apply(m, d)
