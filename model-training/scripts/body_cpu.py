@@ -41,8 +41,8 @@ def inventory(full):
     }
 
 
-def fixture(full=True):
-    spec = mj.MjSpec.from_file(str(SOURCE))
+def fixture(full=True, *, source=SOURCE):
+    spec = mj.MjSpec.from_file(str(source))
     spec.nkey = 0
     for key in list(spec.keys):
         spec.delete(key)

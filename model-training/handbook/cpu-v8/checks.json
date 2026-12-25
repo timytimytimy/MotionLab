@@ -1,0 +1,863 @@
+{
+  "rectus": [
+    [
+      {
+        "q": -0.7208146800994873,
+        "side": "r",
+        "nodes": 2,
+        "length": 0.23453835137705242,
+        "direct": 0.23453835137705242,
+        "clearance": -5.278211201442673e-11,
+        "outside": []
+      },
+      {
+        "q": -0.7208146796226502,
+        "side": "r",
+        "nodes": 4,
+        "length": 0.24253480660755475,
+        "direct": 0.2345383514936566,
+        "clearance": 6.963164767004315e-11,
+        "outside": []
+      }
+    ],
+    [
+      {
+        "q": -0.7192333111763,
+        "side": "r",
+        "nodes": 4,
+        "length": 0.24271030814402839,
+        "direct": 0.2349249687093216,
+        "clearance": 0.000406394705337515,
+        "outside": []
+      },
+      {
+        "q": -0.7192333106994628,
+        "side": "r",
+        "nodes": 4,
+        "length": 0.45446253197387876,
+        "direct": 0.23492496882587385,
+        "clearance": 0.00040639482800731985,
+        "outside": []
+      }
+    ],
+    [
+      {
+        "q": -0.718304334640503,
+        "side": "r",
+        "nodes": 4,
+        "length": 0.45440090461329297,
+        "direct": 0.2351520068758481,
+        "clearance": 0.0006455256674510051,
+        "outside": []
+      },
+      {
+        "q": -0.7183043341636659,
+        "side": "r",
+        "nodes": 4,
+        "length": 0.24282284453325823,
+        "direct": 0.2351520069923698,
+        "clearance": 0.0006455257902695521,
+        "outside": []
+      }
+    ],
+    [
+      {
+        "q": -0.7208146800994873,
+        "side": "l",
+        "nodes": 2,
+        "length": 0.2345383513770524,
+        "direct": 0.23453835137705237,
+        "clearance": -5.278209813663892e-11,
+        "outside": []
+      },
+      {
+        "q": -0.7208146796226502,
+        "side": "l",
+        "nodes": 4,
+        "length": 0.24253480660755455,
+        "direct": 0.23453835149365654,
+        "clearance": 6.963166154783096e-11,
+        "outside": []
+      }
+    ],
+    [
+      {
+        "q": -0.7192333111763,
+        "side": "l",
+        "nodes": 4,
+        "length": 0.24271030814402833,
+        "direct": 0.23492496870932159,
+        "clearance": 0.00040639470533754274,
+        "outside": []
+      },
+      {
+        "q": -0.7192333106994628,
+        "side": "l",
+        "nodes": 4,
+        "length": 0.4544625319738792,
+        "direct": 0.2349249688258738,
+        "clearance": 0.000406394828007306,
+        "outside": []
+      }
+    ],
+    [
+      {
+        "q": -0.718304334640503,
+        "side": "l",
+        "nodes": 4,
+        "length": 0.4544009051680368,
+        "direct": 0.23515200687584806,
+        "clearance": 0.000645525667451019,
+        "outside": []
+      },
+      {
+        "q": -0.7183043341636659,
+        "side": "l",
+        "nodes": 4,
+        "length": 0.24282284453325803,
+        "direct": 0.23515200699236974,
+        "clearance": 0.000645525790269566,
+        "outside": []
+      }
+    ]
+  ],
+  "domain": [
+    {
+      "p": 0,
+      "count": 401,
+      "bounds": [
+        -0.1954769,
+        0.06352998
+      ],
+      "max_step": 0.00010740072552145596,
+      "max_nodes": 2.0
+    },
+    {
+      "p": 1,
+      "count": 401,
+      "bounds": [
+        -0.1954769,
+        0.06352998
+      ],
+      "max_step": 0.00011044959760297957,
+      "max_nodes": 2.0
+    },
+    {
+      "p": 2,
+      "count": 401,
+      "bounds": [
+        -0.1954769,
+        0.06352998
+      ],
+      "max_step": 0.00011253245317210947,
+      "max_nodes": 2.0
+    },
+    {
+      "p": 3,
+      "count": 401,
+      "bounds": [
+        -0.1954769,
+        0.06352998
+      ],
+      "max_step": 0.00010957808116734968,
+      "max_nodes": 2.0
+    },
+    {
+      "p": 4,
+      "count": 401,
+      "bounds": [
+        -0.1954769,
+        0.06352998
+      ],
+      "max_step": 0.0001050765794742281,
+      "max_nodes": 2.0
+    }
+  ],
+  "work": [
+    {
+      "p": 0,
+      "power_error_W": 1.7763568394002505e-14,
+      "speed_error": 5.551115123125783e-17,
+      "gradient_error_m": 1.5120686647218662e-10
+    },
+    {
+      "p": 1,
+      "power_error_W": 3.552713678800501e-14,
+      "speed_error": 2.7755575615628914e-17,
+      "gradient_error_m": 1.712201352921383e-10
+    },
+    {
+      "p": 2,
+      "power_error_W": 5.684341886080802e-14,
+      "speed_error": 4.163336342344337e-17,
+      "gradient_error_m": 7.008509397832263e-11
+    },
+    {
+      "p": 3,
+      "power_error_W": 1.2789769243681803e-13,
+      "speed_error": 4.163336342344337e-17,
+      "gradient_error_m": 8.303002729803666e-11
+    },
+    {
+      "p": 4,
+      "power_error_W": 1.4210854715202004e-13,
+      "speed_error": 3.469446951953614e-17,
+      "gradient_error_m": 7.738592232298114e-11
+    }
+  ],
+  "stance": [
+    {
+      "mode": "shoulder",
+      "ms": 2,
+      "kg": 40,
+      "result": "held",
+      "duration_s": 2.0000000000000013,
+      "end_speed_m_s": 0.04851679943163041,
+      "peak_sampled_speed_m_s": 0.09043985211037056,
+      "max_root_drift_m": 0.04529217360071924,
+      "min_sampled_foot_N": 481.6527164580426,
+      "max_sampled_overlap_m": 0.003001084287009577,
+      "speed_peak": [
+        0.11800000000000009,
+        0.09048235631884274,
+        1285.3599617286345,
+        -0.026272362095421723
+      ],
+      "normal_peak": [
+        0.1320000000000001,
+        0.07945871579082948,
+        1309.645391412298,
+        -0.023107669276406465
+      ],
+      "normal_impulse_Ns": 2436.1222712423596
+    },
+    {
+      "mode": "abdomen",
+      "ms": 2,
+      "kg": 40,
+      "result": "held",
+      "duration_s": 2.0000000000000013,
+      "end_speed_m_s": 0.029314972538217077,
+      "peak_sampled_speed_m_s": 0.09049814013269489,
+      "max_root_drift_m": 0.008029858377936743,
+      "min_sampled_foot_N": 482.3903554322093,
+      "max_sampled_overlap_m": 0.004451127331040555,
+      "speed_peak": [
+        0.11600000000000009,
+        0.09204809747709695,
+        1306.1981107688634,
+        -0.02560404234650074
+      ],
+      "normal_peak": [
+        0.1240000000000001,
+        0.08682812876105987,
+        1324.6397687641331,
+        -0.023572776437054636
+      ],
+      "normal_impulse_Ns": 2437.816575236069
+    },
+    {
+      "mode": "both",
+      "ms": 2,
+      "kg": 40,
+      "result": "held",
+      "duration_s": 2.0000000000000013,
+      "end_speed_m_s": 0.04503121612378573,
+      "peak_sampled_speed_m_s": 0.09167828463240286,
+      "max_root_drift_m": 0.04388732288790049,
+      "min_sampled_foot_N": 481.65303065823247,
+      "max_sampled_overlap_m": 0.0030050460816351335,
+      "speed_peak": [
+        0.11800000000000009,
+        0.0919638692811851,
+        1287.4878858814761,
+        -0.025962664051004527
+      ],
+      "normal_peak": [
+        0.1320000000000001,
+        0.07804799105312067,
+        1316.7256000447737,
+        -0.02359620798471879
+      ],
+      "normal_impulse_Ns": 2436.349625850434
+    },
+    {
+      "mode": "unified",
+      "ms": 2,
+      "kg": 40,
+      "result": "held",
+      "duration_s": 2.0000000000000013,
+      "end_speed_m_s": 0.048401807032622486,
+      "peak_sampled_speed_m_s": 0.09557019811267972,
+      "max_root_drift_m": 0.044795776591115395,
+      "min_sampled_foot_N": 476.56735634838446,
+      "max_sampled_overlap_m": 0.0030081403915316607,
+      "speed_peak": [
+        0.11800000000000009,
+        0.09580441343123867,
+        1281.8206398723464,
+        -0.025678380733112315
+      ],
+      "normal_peak": [
+        0.1320000000000001,
+        0.08110116656651734,
+        1314.8224777510163,
+        -0.022825982094968878
+      ],
+      "normal_impulse_Ns": 2436.1396657404257
+    },
+    {
+      "mode": "unified",
+      "ms": 2,
+      "kg": 0,
+      "result": "held",
+      "duration_s": 2.0000000000000013,
+      "end_speed_m_s": 0.028352094559540218,
+      "peak_sampled_speed_m_s": 0.06351802053738703,
+      "max_root_drift_m": 0.004683388058430926,
+      "min_sampled_foot_N": 385.89904214487694,
+      "max_sampled_overlap_m": 0.0006841150927594207,
+      "speed_peak": [
+        0.7120000000000005,
+        0.06409216888494075,
+        823.0320979575242,
+        -0.00415435256714114
+      ],
+      "normal_peak": [
+        0.6260000000000004,
+        0.027074507845377165,
+        878.0711840512918,
+        -0.0027612646442092678
+      ],
+      "normal_impulse_Ns": 1653.5729686296816
+    },
+    {
+      "mode": "unified",
+      "ms": 2,
+      "kg": 5,
+      "result": "held",
+      "duration_s": 2.0000000000000013,
+      "end_speed_m_s": 0.0048275326488384195,
+      "peak_sampled_speed_m_s": 0.06062115298278769,
+      "max_root_drift_m": 0.007050210567804831,
+      "min_sampled_foot_N": 397.2325814203153,
+      "max_sampled_overlap_m": 0.0006463986788937844,
+      "speed_peak": [
+        0.6420000000000005,
+        0.062488200632149236,
+        877.1247646467637,
+        -0.008974079477814267
+      ],
+      "normal_peak": [
+        0.7740000000000006,
+        0.039311056872645724,
+        913.2669427049586,
+        -0.005594154848897764
+      ],
+      "normal_impulse_Ns": 1751.5453649590563
+    },
+    {
+      "mode": "unified",
+      "ms": 1,
+      "kg": 40,
+      "result": "held",
+      "duration_s": 1.9999999999998905,
+      "end_speed_m_s": 0.04943105237916495,
+      "peak_sampled_speed_m_s": 0.09237913227918464,
+      "max_root_drift_m": 0.04435396866058253,
+      "min_sampled_foot_N": 476.56735634838446,
+      "max_sampled_overlap_m": 0.0029861226205129127,
+      "speed_peak": [
+        0.1210000000000001,
+        0.09238206235292766,
+        1281.7938325510222,
+        -0.025521924994401136
+      ],
+      "normal_peak": [
+        0.1320000000000001,
+        0.08204587447549504,
+        1303.0332203812754,
+        -0.022850828613304053
+      ],
+      "normal_impulse_Ns": 2436.207132661148
+    },
+    {
+      "mode": "unified",
+      "ms": 1,
+      "kg": 0,
+      "result": "held",
+      "duration_s": 1.9999999999998905,
+      "end_speed_m_s": 0.003764370380160581,
+      "peak_sampled_speed_m_s": 0.04123345889661461,
+      "max_root_drift_m": 0.003996625272247134,
+      "min_sampled_foot_N": 385.89904214487694,
+      "max_sampled_overlap_m": 0.0006480465004252423,
+      "speed_peak": [
+        0.8330000000000006,
+        0.0426239952182099,
+        831.1506046324789,
+        -0.0059270822727775915
+      ],
+      "normal_peak": [
+        0.6290000000000004,
+        0.01971961877558252,
+        860.6536871964253,
+        -0.003799550012944952
+      ],
+      "normal_impulse_Ns": 1653.3150356383314
+    },
+    {
+      "mode": "unified",
+      "ms": 1,
+      "kg": 5,
+      "result": "held",
+      "duration_s": 1.9999999999998905,
+      "end_speed_m_s": 0.018287631752413287,
+      "peak_sampled_speed_m_s": 0.03278027520781895,
+      "max_root_drift_m": 0.00699948276021338,
+      "min_sampled_foot_N": 397.2325814203153,
+      "max_sampled_overlap_m": 0.0006276668872821946,
+      "speed_peak": [
+        0.9580000000000007,
+        0.03293278518409794,
+        875.6302483239535,
+        -0.01205943637131428
+      ],
+      "normal_peak": [
+        0.22600000000000017,
+        0.02661865966204425,
+        902.0920661153249,
+        -0.005852489667996963
+      ],
+      "normal_impulse_Ns": 1751.5709056113487
+    },
+    {
+      "mode": "sides",
+      "ms": 2,
+      "kg": 40,
+      "result": "held",
+      "duration_s": 2.0000000000000013,
+      "end_speed_m_s": 0.0476478485315738,
+      "peak_sampled_speed_m_s": 0.09559510772071182,
+      "max_root_drift_m": 0.04430862111333505,
+      "min_sampled_foot_N": 476.5679639720674,
+      "max_sampled_overlap_m": 0.0030030512762049336,
+      "speed_peak": [
+        0.11800000000000009,
+        0.09582448870088571,
+        1281.7211317698016,
+        -0.02567419754713835
+      ],
+      "normal_peak": [
+        0.1320000000000001,
+        0.0811187308348401,
+        1314.9532898569034,
+        -0.022839281253738908
+      ],
+      "normal_impulse_Ns": 2436.158545711368
+    },
+    {
+      "mode": "sides",
+      "ms": 2,
+      "kg": 0,
+      "result": "held",
+      "duration_s": 2.0000000000000013,
+      "end_speed_m_s": 0.029157544999139123,
+      "peak_sampled_speed_m_s": 0.0632298812177585,
+      "max_root_drift_m": 0.004739812774614306,
+      "min_sampled_foot_N": 385.89964976856,
+      "max_sampled_overlap_m": 0.0006837553023019936,
+      "speed_peak": [
+        0.7120000000000005,
+        0.06377986918829086,
+        823.3020206040258,
+        -0.004178023549289223
+      ],
+      "normal_peak": [
+        0.6260000000000004,
+        0.026965773560639044,
+        877.99068303193,
+        -0.002695695156014464
+      ],
+      "normal_impulse_Ns": 1653.5078998472268
+    },
+    {
+      "mode": "sides",
+      "ms": 2,
+      "kg": 5,
+      "result": "held",
+      "duration_s": 2.0000000000000013,
+      "end_speed_m_s": 0.02682916175964342,
+      "peak_sampled_speed_m_s": 0.06064024987248063,
+      "max_root_drift_m": 0.007116309457789618,
+      "min_sampled_foot_N": 397.2331890439983,
+      "max_sampled_overlap_m": 0.0006468154045034535,
+      "speed_peak": [
+        0.6420000000000005,
+        0.06246530330653273,
+        876.9493381338795,
+        -0.008865866264131573
+      ],
+      "normal_peak": [
+        0.7740000000000006,
+        0.03928609977465868,
+        913.4800922590127,
+        -0.005534760285833312
+      ],
+      "normal_impulse_Ns": 1751.5469978749052
+    },
+    {
+      "mode": "sides",
+      "ms": 1,
+      "kg": 40,
+      "result": "held",
+      "duration_s": 1.9999999999998905,
+      "end_speed_m_s": 0.049443231417027396,
+      "peak_sampled_speed_m_s": 0.09235181699934927,
+      "max_root_drift_m": 0.04433981008144883,
+      "min_sampled_foot_N": 476.5679639720674,
+      "max_sampled_overlap_m": 0.0029819427601308762,
+      "speed_peak": [
+        0.1210000000000001,
+        0.09235482829754325,
+        1281.6970792781399,
+        -0.025520207691644165
+      ],
+      "normal_peak": [
+        0.1320000000000001,
+        0.08203158341925158,
+        1303.012542238143,
+        -0.022856523695147235
+      ],
+      "normal_impulse_Ns": 2436.200429207969
+    },
+    {
+      "mode": "sides",
+      "ms": 1,
+      "kg": 0,
+      "result": "held",
+      "duration_s": 1.9999999999998905,
+      "end_speed_m_s": 0.0051527155366285484,
+      "peak_sampled_speed_m_s": 0.041390387555180576,
+      "max_root_drift_m": 0.003954806944110825,
+      "min_sampled_foot_N": 385.89964976856,
+      "max_sampled_overlap_m": 0.0006549473571808261,
+      "speed_peak": [
+        0.8330000000000006,
+        0.042724698274826035,
+        831.0176937016245,
+        -0.005834463319055064
+      ],
+      "normal_peak": [
+        0.6290000000000004,
+        0.018484242752562614,
+        859.1560111314247,
+        -0.003594453622943387
+      ],
+      "normal_impulse_Ns": 1653.3440876043246
+    },
+    {
+      "mode": "sides",
+      "ms": 1,
+      "kg": 5,
+      "result": "held",
+      "duration_s": 1.9999999999998905,
+      "end_speed_m_s": 0.01721119016210836,
+      "peak_sampled_speed_m_s": 0.0332920685301739,
+      "max_root_drift_m": 0.007077115875099154,
+      "min_sampled_foot_N": 397.2331890439983,
+      "max_sampled_overlap_m": 0.0006257851495242023,
+      "speed_peak": [
+        0.9580000000000007,
+        0.033497641505396,
+        875.9272077730895,
+        -0.012154688041409826
+      ],
+      "normal_peak": [
+        0.22600000000000017,
+        0.026623159419931947,
+        902.1198000742788,
+        -0.005871915705582672
+      ],
+      "normal_impulse_Ns": 1751.5717731145244
+    }
+  ],
+  "reach": [
+    {
+      "donor_min_mm": -0.00025065279302127763,
+      "stance": true,
+      "avoid": true,
+      "shin_gap_mm": 26.978471509867987,
+      "flex": true,
+      "height_m": 0.225,
+      "success": false,
+      "peak_foot_mm": 0.2513176626812091,
+      "peak_grip_mm": 0.5958488431838019,
+      "axis_deg": 0.04289972011635468,
+      "max_range_excess": 0.0,
+      "xbar": 0.05183600283692734,
+      "worst_pair": [
+        "radius_r_coll",
+        "r_femur2_col"
+      ],
+      "peak_contact_mm": 63.309989012319875,
+      "max_angle_step_rad": null,
+      "blockers": [
+        "solver",
+        "inspect_overlap",
+        "outside_length_support",
+        "loaded_contact_unverified"
+      ]
+    },
+    {
+      "donor_min_mm": -7.93809462606987e-12,
+      "stance": true,
+      "avoid": true,
+      "shin_gap_mm": 16.66951452892347,
+      "flex": true,
+      "height_m": 0.23500000000000001,
+      "success": true,
+      "peak_foot_mm": 0.21355499677285536,
+      "peak_grip_mm": 0.5821344128921145,
+      "axis_deg": 0.04287074092567605,
+      "max_range_excess": 1.5892533229851973e-05,
+      "xbar": 0.05183600283692734,
+      "worst_pair": [
+        "radius_r_coll",
+        "r_femur2_col"
+      ],
+      "peak_contact_mm": 56.430771405807,
+      "max_angle_step_rad": 0.10594336534135262,
+      "blockers": [
+        "inspect_overlap",
+        "outside_length_support",
+        "joint_limit",
+        "loaded_contact_unverified"
+      ]
+    },
+    {
+      "donor_min_mm": -1.1102230246251565e-13,
+      "stance": true,
+      "avoid": true,
+      "shin_gap_mm": 14.55303869065451,
+      "flex": true,
+      "height_m": 0.245,
+      "success": true,
+      "peak_foot_mm": 0.21119337783577247,
+      "peak_grip_mm": 0.5810789607922989,
+      "axis_deg": 0.04286157196238382,
+      "max_range_excess": 0.0,
+      "xbar": 0.05183600283692734,
+      "worst_pair": [
+        "radius_r_coll",
+        "r_femur2_col"
+      ],
+      "peak_contact_mm": 56.104741463860016,
+      "max_angle_step_rad": 0.022028496978036438,
+      "blockers": [
+        "inspect_overlap",
+        "outside_length_support",
+        "loaded_contact_unverified"
+      ]
+    },
+    {
+      "donor_min_mm": -3.3306690738754696e-13,
+      "stance": true,
+      "avoid": true,
+      "shin_gap_mm": 12.485275804657109,
+      "flex": true,
+      "height_m": 0.255,
+      "success": true,
+      "peak_foot_mm": 0.2087685135658724,
+      "peak_grip_mm": 0.5801055856386412,
+      "axis_deg": 0.042915819252930705,
+      "max_range_excess": 0.0,
+      "xbar": 0.05183600283692734,
+      "worst_pair": [
+        "radius_r_coll",
+        "r_femur2_col"
+      ],
+      "peak_contact_mm": 55.756873593427535,
+      "max_angle_step_rad": 0.02179493870067173,
+      "blockers": [
+        "inspect_overlap",
+        "outside_length_support",
+        "loaded_contact_unverified"
+      ]
+    },
+    {
+      "donor_min_mm": -4.773959005888173e-12,
+      "stance": true,
+      "avoid": true,
+      "shin_gap_mm": 10.473900399895737,
+      "flex": true,
+      "height_m": 0.265,
+      "success": true,
+      "peak_foot_mm": 0.20637018650814806,
+      "peak_grip_mm": 0.5791131773219752,
+      "axis_deg": 0.04293566809030253,
+      "max_range_excess": 0.0,
+      "xbar": 0.05183600283692734,
+      "worst_pair": [
+        "radius_r_coll",
+        "r_femur2_col"
+      ],
+      "peak_contact_mm": 55.34393615245692,
+      "max_angle_step_rad": 0.021538784431200497,
+      "blockers": [
+        "inspect_overlap",
+        "outside_length_support",
+        "loaded_contact_unverified"
+      ]
+    },
+    {
+      "donor_min_mm": -2.7200464103316335e-12,
+      "stance": true,
+      "avoid": true,
+      "shin_gap_mm": 5.771611215211414,
+      "flex": true,
+      "height_m": 0.275,
+      "success": true,
+      "peak_foot_mm": 0.2039937075250713,
+      "peak_grip_mm": 0.5781521356137825,
+      "axis_deg": 0.04296415400736045,
+      "max_range_excess": 0.0,
+      "xbar": 0.05183600283692734,
+      "worst_pair": [
+        "radius_r_coll",
+        "r_femur2_col"
+      ],
+      "peak_contact_mm": 54.81480821802862,
+      "max_angle_step_rad": 0.021259664727972805,
+      "blockers": [
+        "inspect_overlap",
+        "outside_length_support",
+        "loaded_contact_unverified"
+      ]
+    },
+    {
+      "donor_min_mm": -1.3933298959045715e-11,
+      "stance": true,
+      "avoid": true,
+      "shin_gap_mm": 0.9835640377001755,
+      "flex": true,
+      "height_m": 0.28500000000000003,
+      "success": true,
+      "peak_foot_mm": 0.20164544680335497,
+      "peak_grip_mm": 0.5772264175032042,
+      "axis_deg": 0.042996715257970095,
+      "max_range_excess": 0.0,
+      "xbar": 0.05183600283692734,
+      "worst_pair": [
+        "radius_r_coll",
+        "r_femur2_col"
+      ],
+      "peak_contact_mm": 54.11317644864199,
+      "max_angle_step_rad": 0.020957539297008276,
+      "blockers": [
+        "inspect_overlap",
+        "outside_length_support",
+        "loaded_contact_unverified"
+      ]
+    },
+    {
+      "donor_min_mm": -1.4988010832439613e-12,
+      "stance": true,
+      "avoid": true,
+      "shin_gap_mm": 2.280287070277609e-09,
+      "flex": true,
+      "height_m": 0.29500000000000004,
+      "success": true,
+      "peak_foot_mm": 0.2012560222121628,
+      "peak_grip_mm": 0.576479501087153,
+      "axis_deg": 0.0430043716153709,
+      "max_range_excess": 0.0,
+      "xbar": 0.05183600283692734,
+      "worst_pair": [
+        "radius_r_coll",
+        "r_femur2_col"
+      ],
+      "peak_contact_mm": 52.613213237512205,
+      "max_angle_step_rad": 0.015214774936299537,
+      "blockers": [
+        "inspect_overlap",
+        "outside_length_support",
+        "loaded_contact_unverified"
+      ]
+    },
+    {
+      "donor_min_mm": 2.220446049250313e-13,
+      "stance": true,
+      "avoid": true,
+      "shin_gap_mm": 2.1170565300820954e-11,
+      "flex": true,
+      "height_m": 0.305,
+      "success": true,
+      "peak_foot_mm": 0.20410058263777375,
+      "peak_grip_mm": 0.5754050925281597,
+      "axis_deg": 0.04309470309407235,
+      "max_range_excess": 0.0,
+      "xbar": 0.05183600283692734,
+      "worst_pair": [
+        "radius_r_coll",
+        "r_femur2_col"
+      ],
+      "peak_contact_mm": 51.00569420162263,
+      "max_angle_step_rad": 0.019374386823824086,
+      "blockers": [
+        "inspect_overlap",
+        "loaded_contact_unverified"
+      ]
+    },
+    {
+      "donor_min_mm": -3.885780586188048e-13,
+      "stance": true,
+      "avoid": true,
+      "shin_gap_mm": 3.935046732905789e-11,
+      "flex": true,
+      "height_m": 0.315,
+      "success": true,
+      "peak_foot_mm": 0.20668843778143994,
+      "peak_grip_mm": 0.5742614753130817,
+      "axis_deg": 0.04317340928198507,
+      "max_range_excess": 0.0,
+      "xbar": 0.05183600283692734,
+      "worst_pair": [
+        "radius_r_coll",
+        "r_femur2_col"
+      ],
+      "peak_contact_mm": 48.58562534912563,
+      "max_angle_step_rad": 0.018821792327254006,
+      "blockers": [
+        "inspect_overlap",
+        "outside_length_support",
+        "loaded_contact_unverified"
+      ]
+    },
+    {
+      "donor_min_mm": -3.552713678800501e-12,
+      "stance": true,
+      "avoid": true,
+      "shin_gap_mm": 1.395827897709978e-10,
+      "flex": true,
+      "height_m": 0.325,
+      "success": true,
+      "peak_foot_mm": 0.2091677306377589,
+      "peak_grip_mm": 0.5730839844292709,
+      "axis_deg": 0.0432089587918254,
+      "max_range_excess": 0.0,
+      "xbar": 0.05183600283692734,
+      "worst_pair": [
+        "radius_r_coll",
+        "r_femur2_col"
+      ],
+      "peak_contact_mm": 45.409631113099096,
+      "max_angle_step_rad": 0.018467615380426183,
+      "blockers": [
+        "inspect_overlap",
+        "outside_length_support",
+        "loaded_contact_unverified"
+      ]
+    }
+  ]
+}

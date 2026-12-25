@@ -1,0 +1,559 @@
+channel,after_site_index,object,body,type,side_site,radius_mm,clearance_mm,reference_range
+rect_abd_r,0,Cylinder_abdomen,torso,cylinder,Abs_sidesite,90.0,-38.8905,
+rect_abd_l,0,Cylinder_abdomen,torso,cylinder,Abs_sidesite,90.0,-38.8905,
+IL_L1_r,0,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_IL_L1_r_1_sidesite,70.0,13.39659,
+IL_L2_r,0,back_cylinder_l,torso,cylinder,back_cylinder_l_IL_L2_r_1_sidesite,166.0,-58.2461,
+IL_L2_r,,Cylinder,,WrapCylinder,,,,-1 -1
+IL_L3_r,0,back_cylinder_l,torso,cylinder,back_cylinder_l_IL_L3_r_1_sidesite,166.0,-45.47031,
+IL_L3_r,,Cylinder,,WrapCylinder,,,,-1 -1
+IL_L4_r,0,back_cylinder_l,torso,cylinder,back_cylinder_l_IL_L4_r_1_sidesite,166.0,-40.21624,
+IL_L4_r,,Cylinder,,WrapCylinder,,,,-1 -1
+IL_L1_l,0,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_IL_L1_l_1_sidesite,70.0,13.39659,
+IL_L2_l,0,back_cylinder_l,torso,cylinder,back_cylinder_l_IL_L2_l_1_sidesite,166.0,-58.2461,
+IL_L2_l,,Cylinder,,WrapCylinder,,,,-1 -1
+IL_L3_l,0,back_cylinder_l,torso,cylinder,back_cylinder_l_IL_L3_l_1_sidesite,166.0,-45.47031,
+IL_L3_l,,Cylinder,,WrapCylinder,,,,-1 -1
+IL_L4_l,0,back_cylinder_l,torso,cylinder,back_cylinder_l_IL_L4_l_1_sidesite,166.0,-40.21624,
+IL_L4_l,,Cylinder,,WrapCylinder,,,,-1 -1
+IL_R5_r,0,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_IL_R5_r_1_sidesite,70.0,17.16274,
+IL_R6_r,0,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_IL_R6_r_1_sidesite,70.0,17.41728,
+IL_R5_l,0,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_IL_R5_l_1_sidesite,70.0,17.16274,
+IL_R6_l,0,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_IL_R6_l_1_sidesite,70.0,17.41728,
+LTpT_T1_r,0,Chest_r_ellipsoid,torso,sphere,Chest_r_ellipsoid_LTpT_T1_r_1_sidesite,73.0,59.48213,
+LTpT_T2_r,0,Chest_r_ellipsoid,torso,sphere,Chest_r_ellipsoid_LTpT_T2_r_1_sidesite,73.0,92.08618,
+LTpT_T3_r,1,Chest_r_ellipsoid,torso,sphere,Chest_r_ellipsoid_LTpT_T3_r_2_sidesite,73.0,62.48255,
+LTpT_T4_r,1,Chest_r_ellipsoid,torso,sphere,Chest_r_ellipsoid_LTpT_T4_r_2_sidesite,73.0,62.45056,
+LTpT_T5_r,1,Chest_r_ellipsoid,torso,sphere,Chest_r_ellipsoid_LTpT_T5_r_2_sidesite,73.0,62.46888,
+LTpT_R12_r,0,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_LTpT_R12_r_1_sidesite,70.0,38.83581,
+LTpT_R12_r,1,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_LTpT_R12_r_2_sidesite,70.0,31.6147,
+LTpT_R12_r,3,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_LTpT_R12_r_4_sidesite,70.0,-1.11189,
+LTpT_T1_l,0,Chest_l_ellipsoid,torso,sphere,Chest_l_ellipsoid_LTpT_T1_l_1_sidesite,73.0,59.48213,
+LTpT_T2_l,0,Chest_l_ellipsoid,torso,sphere,Chest_l_ellipsoid_LTpT_T2_l_1_sidesite,73.0,92.08618,
+LTpT_T3_l,1,Chest_l_ellipsoid,torso,sphere,Chest_l_ellipsoid_LTpT_T3_l_2_sidesite,73.0,62.48255,
+LTpT_T4_l,1,Chest_l_ellipsoid,torso,sphere,Chest_l_ellipsoid_LTpT_T4_l_2_sidesite,73.0,62.45056,
+LTpT_T5_l,1,Chest_l_ellipsoid,torso,sphere,Chest_l_ellipsoid_LTpT_T5_l_2_sidesite,73.0,62.46888,
+LTpT_R12_l,0,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_LTpT_R12_l_1_sidesite,70.0,38.83581,
+LTpT_R12_l,1,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_LTpT_R12_l_2_sidesite,70.0,31.6147,
+LTpT_R12_l,3,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_LTpT_R12_l_4_sidesite,70.0,-1.11189,
+LTpL_L1_r,0,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_LTpL_L1_r_1_sidesite,70.0,14.46786,
+LTpL_L1_l,0,back_cylinder_s,lumbar5,cylinder,back_cylinder_s_LTpL_L1_l_1_sidesite,70.0,14.46786,
+DELT1,1,DELT1hh_ellipsoid_DELT1,humerus_r,sphere,DELT1hh_ellipsoid_DELT1_2_sidesite,29.726,19.645,
+DELT1,,delt2hum,,WrapCylinder,,,,-1 -1
+DELT1,,DELT1hh,,WrapEllipsoid,,,,2 3
+DELT2,0,delt2hum_cylinder,humerus_r,cylinder,delt2hum_cylinder_DELT2_1_sidesite,10.9,-5.65556,
+DELT2,1,Deltoid2_ellipsoid_DELT2,scapula_r,sphere,Deltoid2_ellipsoid_DELT2_2_sidesite,29.7339,10.87839,
+DELT2,,Deltoid2,,WrapEllipsoid,,,,-1 -1
+DELT2,,delt2hum,,WrapCylinder,,,,-1 -1
+DELT2,,DELT_TMAJ_LAT_PEC_CORBhh,,WrapSphere,,,,-1 -1
+DELT3,0,Delt3_torus,scapula_r,sphere,Delt3_torus_DELT3_1_sidesite,40.0,16.11578,
+DELT3,1,delt3hum_ellipsoid_DELT3,humerus_r,sphere,delt3hum_ellipsoid_DELT3_2_sidesite,12.5,2.57066,
+DELT3,,Delt3,,WrapTorus,,,,1 2
+DELT3,,delt3hum,,WrapEllipsoid,,,,-1 -1
+DELT3,,DELT_TMAJ_LAT_PEC_CORBhh,,WrapSphere,,,,-1 -1
+SUPSP,0,SUPSP_ellipsoid_SUPSP,humerus_r,sphere,SUPSP_ellipsoid_SUPSP_1_sidesite,20.2151,3.90141,
+SUPSP,,SUPSP,,WrapEllipsoid,,,,-1 -1
+INFSP,0,infsp_new_cylinder,humerus_r,cylinder,infsp_new_sidesite,23.5,-4.12713,
+INFSP,,INFSP,,WrapTorus,,,,-1 -1
+INFSP,,INFSP_and_TMIN_hum_head,,WrapEllipsoid,,,,-1 -1
+SUBSC,0,SUBSCAP_ellipsoid_SUBSC,humerus_r,sphere,SUBSCAP_ellipsoid_SUBSC_1_sidesite,17.1729,0.36864,
+SUBSC,,SUBSCAP,,WrapEllipsoid,,,,-1 -1
+TMIN,,TMIN,,WrapEllipsoid,,,,1 2
+TMIN,,INFSP_and_TMIN_hum_head,,WrapEllipsoid,,,,1 2
+TMIN,,TMINhum,,WrapCylinder,,,,1 2
+TMAJ,0,TMAJ_LAThum_cylinder,humerus_r,cylinder,TMAJ_LAThum_cylinder_TMAJ_1_sidesite,7.0,2.90383,
+TMAJ,1,LAT_TMAJ2hh_sphere,humerus_r,sphere,LAT_TMAJ2hh_sphere_TMAJ_2_sidesite,30.0,33.02317,
+TMAJ,,TMAJ_LAThum,,WrapCylinder,,,,-1 -1
+TMAJ,,LAT_TMAJhh,,WrapCylinder,,,,1 2
+TMAJ,,LAT_TMAJ2hh,,WrapSphere,,,,-1 -1
+PECM1,1,PEC1hh_ellipsoid_PECM1,humerus_r,sphere,PEC1hh_ellipsoid_PECM1_2_sidesite,22.1545,5.41996,
+PECM1,,Thorax,,WrapEllipsoid,,,,-1 -1
+PECM1,,PEC12hum,,WrapCylinder,,,,2 3
+PECM1,,PEC1hh,,WrapEllipsoid,,,,-1 -1
+PECM2,0,PEC12hum_cylinder,humerus_r,cylinder,PEC12hum_cylinder_PECM2_1_sidesite,9.0,4.96694,
+PECM2,1,TMAJ_LAT_PEC_CORBhh_sphere,humerus_r,sphere,,30.0,47.61013,
+PECM2,2,thorax_ellipsoid_PECM2,thorax,sphere,thorax_ellipsoid_PECM2_3_sidesite,80.0,35.21089,
+PECM2,,Thorax,,WrapEllipsoid,,,,-1 -1
+PECM2,,PEC12hum,,WrapCylinder,,,,2 3
+PECM2,,TMAJ_LAT_PEC_CORBhh,,WrapSphere,,,,-1 -1
+PECM2,,PEC23hh,,WrapSphere,,,,-1 -1
+PECM3,1,PEC23hh_sphere,humerus_r,sphere,,20.0,33.34404,
+PECM3,2,thorax_ellipsoid_PECM3,thorax,sphere,thorax_ellipsoid_PECM3_3_sidesite,80.0,21.94147,
+PECM3,,Thorax,,WrapEllipsoid,,,,-1 -1
+PECM3,,PEC3hum,,WrapCylinder,,,,2 3
+PECM3,,PEC23hh,,WrapSphere,,,,-1 -1
+LAT1,0,TMAJ_LAThum_cylinder,humerus_r,cylinder,TMAJ_LAThum_cylinder_LAT1_1_sidesite,7.0,2.15713,
+LAT1,1,delt2hum_cylinder,humerus_r,cylinder,LAT_TMAJ2hh_sphere_LAT1_2_sidesite,10.9,4.44461,
+LAT1,,TMAJ_LAThum,,WrapCylinder,,,,-1 -1
+LAT1,,LAT_TMAJhh,,WrapCylinder,,,,1 2
+LAT1,,LAT_TMAJ2hh,,WrapSphere,,,,-1 -1
+LAT2,0,TMAJ_LAThum_cylinder,humerus_r,cylinder,TMAJ_LAThum_cylinder_LAT2_1_sidesite,7.0,1.74549,
+LAT2,1,delt2hum_cylinder,humerus_r,cylinder,,10.9,7.92363,
+LAT2,,TMAJ_LAThum,,WrapCylinder,,,,-1 -1
+LAT2,,LAT_TMAJhh,,WrapCylinder,,,,1 2
+LAT2,,LAT_TMAJ2hh,,WrapSphere,,,,-1 -1
+LAT3,0,TMAJ_LAThum_cylinder,humerus_r,cylinder,TMAJ_LAThum_cylinder_LAT3_1_sidesite,7.0,4.14033,
+LAT3,1,delt2hum_cylinder,humerus_r,cylinder,LAT_TMAJ2hh_sphere_LAT3_2_sidesite,10.9,9.48847,
+LAT3,,TMAJ_LAThum,,WrapCylinder,,,,-1 -1
+LAT3,,LAT_TMAJhh,,WrapCylinder,,,,1 2
+LAT3,,LAT_TMAJ2hh,,WrapSphere,,,,-1 -1
+CORB,1,TMAJ_LAT_PEC_CORBhh_sphere,humerus_r,sphere,,30.0,12.21062,
+CORB,,CORBhum,,WrapCylinder,,,,-1 -1
+CORB,,TMAJ_LAT_PEC_CORBhh,,WrapSphere,,,,-1 -1
+TRIlong,0,TRIlonghh_ellipsoid_TRIlong,humerus_r,sphere,,20.0,22.48882,
+TRIlong,4,TRI_cylinder,humerus_r,cylinder,TRI_cylinder_TRIlong_4_sidesite,16.0,21.54805,
+TRIlong,,TRI,,WrapCylinder,,,,-1 -1
+TRIlong,,TRIlonghh,,WrapEllipsoid,,,,-1 -1
+TRIlong,,TRIlongglen,,WrapCylinder,,,,-1 -1
+TRIlat,3,TRI_cylinder,humerus_r,cylinder,TRI_cylinder_TRIlat_4_sidesite,16.0,21.54805,
+TRIlat,,TRI,,WrapCylinder,,,,-1 -1
+TRImed,3,TRI_cylinder,humerus_r,cylinder,TRI_cylinder_TRImed_4_sidesite,16.0,21.54805,
+TRImed,,TRI,,WrapCylinder,,,,-1 -1
+ANC,0,ANC_ellipsoid_ANC,humerus_r,sphere,ANC_ellipsoid_ANC_1_sidesite,18.0029,5.03408,
+ANC,,ANC,,WrapEllipsoid,,,,-1 -1
+SUP,1,SUP_cylinder,radius_r,cylinder,SUP_cylinder_SUP_2_sidesite,8.0,3.27106,
+SUP,,SUP,,WrapCylinder,,,,-1 -1
+BIClong,1,BIClong_ellipsoid_BIClong,humerus_r,sphere,BIClong_ellipsoid_BIClong_2_sidesite,20.0,5.10685,
+BIClong,7,Elbow_BIC_BRD_ellipsoid_BIClong,humerus_r,sphere,Elbow_BIC_BRD_ellipsoid_BIClong_7_sidesite,15.0371,29.92937,
+BIClong,,Elbow_BIC_BRD,,WrapEllipsoid,,,,-1 -1
+BIClong,,BIClong,,WrapEllipsoid,,,,2 5
+BICshort,4,Elbow_BIC_BRD_ellipsoid_BICshort,humerus_r,sphere,Elbow_BIC_BRD_ellipsoid_BICshort_5_sidesite,16.2859,26.49045,
+BICshort,,Elbow_BIC_BRD,,WrapEllipsoid,,,,-1 -1
+BRA,0,TRI_cylinder,humerus_r,cylinder,TRI_site_BRA_side,16.0,34.1273,
+BRD,0,ElbowBICBRD_ellipsoid_wrap,humerus_r,cylinder,Elbow_BIC_BRD_ellipsoid_BICshort_5_sidesite,15.0,80.46905,
+BRD,,Elbow_BIC_BRD,,WrapEllipsoid,,,,-1 -1
+ECRL,0,Elbow_PT_ECRL_wrap,humerus_r,sphere,Elbow_PT_ECRL_site_ECRL_side,27.0,12.38159,
+ECRL,2,ECRL_torus_wrap,lunate_r,sphere,ECRL_torus_site_ECRL_side,8.0,3.58693,
+ECRL,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+ECRL,,ECRL,,WrapTorus,,,,-1 -1
+ECRB,2,ECRB_torus_wrap,lunate_r,sphere,ECRB_torus_site_ECRB_side,2.0,8.11957,
+ECRB,,ECRB,,WrapTorus,,,,-1 -1
+ECU,4,ECU_torus_wrap,radius_r,sphere,ECU_torus_site_ECU_side,3.0,11.84958,
+ECU,,ECU,,WrapTorus,,,,-1 -1
+FCR,0,Elbow_PT_FCU_wrap,humerus_r,sphere,Elbow_PT_FCU_site_FCU_side,15.0,8.5875,
+FCR,1,FCR_torus_wrap,lunate_r,sphere,FCR_torus_site_FCR_side,1.5,12.54988,
+FCR,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+FCR,,FCR,,WrapTorus,,,,-1 -1
+FCU,0,Elbow_PT_FCU_wrap,humerus_r,sphere,Elbow_PT_FCU_site_FCU_side,15.0,5.30369,
+FCU,,FCU,,WrapTorus,,,,-1 -1
+FCU,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+PL,0,Elbow_PT_FCU_wrap,humerus_r,sphere,Elbow_PT_FCU_site_FCU_side,15.0,7.77191,
+PL,,PL,,WrapEllipsoid,,,,-1 -1
+PL,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+PT,0,Elbow_PT_FCU_wrap,humerus_r,sphere,Elbow_PT_FCU_site_FCU_side,15.0,8.34566,
+PT,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+PQ,0,PQ2_wrap,ulna_r,cylinder,PQ2_site_PQ_side,7.0,0.20451,
+PQ,,PQ2,,WrapCylinder,,,,-1 -1
+PQ,,PQ1,,WrapCylinder,,,,-1 -1
+FDS5,0,Elbow_PT_FCU_wrap,humerus_r,sphere,Elbow_PT_FCU_site_FCU_side,15.0,7.09072,
+FDS5,1,FDS_ellipsoid_wrap,lunate_r,cylinder,FDS_ellipsoid_site_FDS5_side,13.0,20.21151,
+FDS5,,FDS,,WrapEllipsoid,,,,-1 -1
+FDS5,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+FDS5,,_5rdmcp_FDS,,WrapCylinder,,,,4 5
+FDS5,,Fifthpm_FDS,,WrapCylinder,,,,6 7
+FDS4,0,Elbow_PT_FCU_wrap,humerus_r,sphere,Elbow_PT_FCU_site_FCU_side,15.0,6.63261,
+FDS4,1,FDS_ellipsoid_wrap,lunate_r,cylinder,FDS_ellipsoid_site_FDS4_side,13.0,19.82347,
+FDS4,,FDS,,WrapEllipsoid,,,,-1 -1
+FDS4,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+FDS4,,_4rdmcp_FDS,,WrapCylinder,,,,4 5
+FDS4,,Fourthpm_FDS,,WrapCylinder,,,,6 7
+FDS3,1,FDS_ellipsoid_wrap,lunate_r,cylinder,FDS_ellipsoid_site_FDS3_side,13.0,20.88379,
+FDS3,,FDS,,WrapEllipsoid,,,,-1 -1
+FDS3,,_3rdmcp_FDS,,WrapCylinder,,,,5 6
+FDS3,,Thirdpm_FDS,,WrapCylinder,,,,7 8
+FDS2,1,FDS_ellipsoid_wrap,lunate_r,cylinder,FDS_ellipsoid_site_FDS2_side,13.0,20.88097,
+FDS2,,FDS,,WrapEllipsoid,,,,-1 -1
+FDS2,,_2rdmcp_FDS,,WrapCylinder,,,,5 6
+FDS2,,Secondpm_FDS,,WrapCylinder,,,,7 8
+FDP5,1,FDP_ellipsoid_wrap,lunate_r,cylinder,FDP_ellipsoid_site_FDP5_side,13.0,20.74887,
+FDP5,,FDP,,WrapEllipsoid,,,,-1 -1
+FDP5,,_5rdmcp_FDP,,WrapCylinder,,,,4 5
+FDP5,,Fifthpm_FDP,,WrapCylinder,,,,6 7
+FDP5,,Fifthmd_flex,,WrapCylinder,,,,8 9
+FDP4,1,FDP_ellipsoid_wrap,lunate_r,cylinder,FDP_ellipsoid_site_FDP4_side,13.0,21.78906,
+FDP4,3,4thmcp_ellipsoid_wrap,fourthmc_r,cylinder,4thmcp_ellipsoid_site_FDP4_side,6.5,6.4003,
+FDP4,,FDP,,WrapEllipsoid,,,,-1 -1
+FDP4,,_4rdmcp_FDP,,WrapCylinder,,,,4 5
+FDP4,,Fourthpm_FDP,,WrapCylinder,,,,6 7
+FDP4,,Fourthmd_flex,,WrapCylinder,,,,8 9
+FDP3,1,FDP_ellipsoid_wrap,lunate_r,cylinder,FDP_ellipsoid_site_FDP3_side,13.0,22.39744,
+FDP3,,FDP,,WrapEllipsoid,,,,-1 -1
+FDP3,,_3rdmcp_FDP,,WrapCylinder,,,,5 6
+FDP3,,Thirdpm_FDP,,WrapCylinder,,,,7 8
+FDP3,,Thirdmd_flex,,WrapCylinder,,,,9 10
+FDP2,1,FDP_ellipsoid_wrap,lunate_r,cylinder,FDP_ellipsoid_site_FDP2_side,13.0,23.05381,
+FDP2,4,2ndmcp_ellipsoid_wrap,secondmc_r,cylinder,2ndmcp_ellipsoid_site_FDP2_side,6.5,8.84078,
+FDP2,,FDP,,WrapEllipsoid,,,,-1 -1
+FDP2,,_2rdmcp_FDP,,WrapCylinder,,,,4 5
+FDP2,,Secondpm_FDP,,WrapCylinder,,,,6 7
+FDP2,,Secondmd_flex,,WrapCylinder,,,,8 9
+EDC5,2,EDCL_torus_wrap,lunate_r,sphere,EDCL_torus_site_EDC5_side,4.0,16.77476,
+EDC5,3,5thmcp_ellipsoid_wrap,fifthmc_r,cylinder,5thmcp_ellipsoid_site_EDC5_side,6.5,2.83746,
+EDC5,5,Fifthpm_wrap,5proxph_r,cylinder,Fifthpm_site_EDC5_side,4.0,3.83611,
+EDC5,7,Fifthmd_wrap,5midph_r,cylinder,Fifthmd_site_EDC5_side,3.0,0.56207,
+EDC5,,EDCL,,WrapTorus,,,,3 4
+EDC5,,_5rdmcp_ext,,WrapCylinder,,,,5 6
+EDC5,,Fifthpm_ext,,WrapCylinder,,,,7 8
+EDC5,,Fifthmd_ext,,WrapCylinder,,,,9 10
+EDC4,2,EDCR_torus_wrap,lunate_r,sphere,EDCR_torus_site_EDC4_side,3.0,14.50686,
+EDC4,3,4thmcp_ellipsoid_wrap,fourthmc_r,cylinder,4thmcp_ellipsoid_site_EDC4_side,6.5,3.6631,
+EDC4,5,Fourthpm_wrap,4proxph_r,cylinder,Fourthpm_site_EDC4_side,4.0,1.12585,
+EDC4,7,Fourthmd_wrap,4midph_r,cylinder,Fourthmd_site_EDC4_side,3.0,3.42586,
+EDC4,,EDCR,,WrapTorus,,,,-1 -1
+EDC4,,_4rdmcp_ext,,WrapCylinder,,,,5 6
+EDC4,,Fourthpm_ext,,WrapCylinder,,,,7 8
+EDC4,,Fourthmd_ext,,WrapCylinder,,,,9 10
+EDC3,2,EDCM_torus_wrap,lunate_r,sphere,EDCM_torus_site_EDC3_side,3.5,12.98543,
+EDC3,3,3rdmcp_ellipsoid_wrap,thirdmc_r,cylinder,3rdmcp_ellipsoid_site_EDC3_side,6.5,4.80046,
+EDC3,5,Thirdpm_wrap,3proxph_r,cylinder,Thirdpm_site_EDC3_side,4.0,2.77317,
+EDC3,7,Thirdmd_wrap,3midph_r,cylinder,Thirdmd_site_EDC3_side,3.0,0.8958,
+EDC3,,EDCM,,WrapTorus,,,,1 4
+EDC3,,Thirdmd_ext,,WrapCylinder,,,,9 10
+EDC3,,Thirdpm_ext,,WrapCylinder,,,,7 8
+EDC3,,_3rdmcp_ext,,WrapCylinder,,,,5 6
+EDC2,2,EDCI_torus_wrap,lunate_r,sphere,EDCI_torus_site_EDC2_side,3.5,16.10804,
+EDC2,3,2ndmcp_ellipsoid_wrap,secondmc_r,cylinder,2ndmcp_ellipsoid_site_EDC2_side,6.5,1.40743,
+EDC2,5,Secondpm_wrap,2proxph_r,cylinder,Secondpm_site_EDC2_side,4.2,2.26527,
+EDC2,7,Secondmd_wrap,2midph_r,cylinder,Secondmd_site_EDC2_side,3.0,1.40318,
+EDC2,,EDCI,,WrapTorus,,,,3 4
+EDC2,,_2rdmcp_ext,,WrapCylinder,,,,5 6
+EDC2,,Secondpm_ext,,WrapCylinder,,,,7 8
+EDC2,,Secondmd_ext,,WrapCylinder,,,,9 10
+EDM,3,EDM_ellipsoid_wrap,lunate_r,cylinder,EDM_ellipsoid_site_EDM_side,14.0,1.18545,
+EDM,5,5thmcp_ellipsoid_wrap,fifthmc_r,cylinder,5thmcp_ellipsoid_site_EDC5_side,6.5,2.6195,
+EDM,6,Fifthpm_wrap,5proxph_r,cylinder,,4.0,0.48918,
+EDM,7,Fifthmd_wrap,5midph_r,cylinder,Fifthmd_site_EDC5_side,3.0,0.15443,
+EDM,,EDM,,WrapEllipsoid,,,,4 5
+EDM,,Fifthmd_ext,,WrapCylinder,,,,10 11
+EDM,,Fifthpm_ext,,WrapCylinder,,,,8 9
+EDM,,_5rdmcp_ext,,WrapCylinder,,,,6 7
+EIP,2,ExtensorEllipse_ellipsoid_wrap,lunate_r,sphere,ExtensorEllipse_ellipsoid_site_EIP_side,23.7409,7.61766,
+EIP,4,2ndmcp_ellipsoid_wrap,secondmc_r,cylinder,2ndmcp_ellipsoid_site_EIP_side,6.5,3.18448,
+EIP,6,Secondpm_wrap,2proxph_r,cylinder,Secondpm_site_EIP_side,4.2,3.76898,
+EIP,8,Secondmd_wrap,2midph_r,cylinder,Secondmd_site_EIP_side,3.0,1.08422,
+EIP,,Extensor_ellipse,,WrapEllipsoid,,,,-1 -1
+EIP,,_2rdmcp_ext,,WrapCylinder,,,,5 6
+EIP,,Secondpm_ext,,WrapCylinder,,,,7 8
+EIP,,Secondmd_ext,,WrapCylinder,,,,9 10
+EPL,8,MPthumb_wrap,firstmc_r,cylinder,,8.5,0.84696,
+EPL,10,IPthumb_wrap,proximal_thumb_r,cylinder,IPthumb_site_EPL_side,4.5,3.36374,
+EPL,,MPthumb,,WrapCylinder,,,,-1 -1
+EPB,6,MPthumb_wrap,firstmc_r,cylinder,MPthumb_site_EPB_side,8.5,0.44355,
+EPB,,MPthumb,,WrapCylinder,,,,-1 -1
+FPL,4,FPL_ellipsoid_wrap,lunate_r,sphere,,15.0,2.53329,
+FPL,6,MPthumb_wrap,firstmc_r,cylinder,MPthumb_site_FPL_side,8.5,8.77233,
+FPL,8,IPthumb_wrap,proximal_thumb_r,cylinder,IPthumb_site_FPL_side,4.5,2.43398,
+FPL,,FPL,,WrapEllipsoid,,,,-1 -1
+FPL,,IPthumb,,WrapCylinder,,,,10 11
+FPL,,MPthumb,,WrapCylinder,,,,-1 -1
+RI2,1,2ndmcp_ellipsoid_wrap,secondmc_r,cylinder,2ndmcp_ellipsoid_site_RI2_side,6.5,-4.9231,
+LU_RB2,3,Secondpm_wrap,2proxph_r,cylinder,Secondpm_site_LU_RB2_side,4.2,3.25919,
+UI_UB2,3,Secondpm_wrap,2proxph_r,cylinder,Secondpm_site_UI_UB2_side,4.2,0.64751,
+LU_RB3,3,Thirdpm_wrap,3proxph_r,cylinder,Thirdpm_site_LU_RB3_side,4.0,-1.25095,
+UI_UB3,3,Thirdpm_wrap,3proxph_r,cylinder,Thirdpm_site_UI_UB3_side,4.0,-1.52279,
+UI_UB4,1,4thmcp_ellipsoid_wrap,fourthmc_r,cylinder,4thmcp_ellipsoid_site_UI_UB4_side,6.5,-3.9659,
+UI_UB4,3,Fourthpm_wrap,4proxph_r,cylinder,Fourthpm_site_UI_UB4_side,4.0,0.26454,
+LU_RB5,1,5thmcp_ellipsoid_wrap,fifthmc_r,cylinder,5thmcp_ellipsoid_site_LU_RB5_side,6.5,-2.26009,
+LU_RB5,3,Fifthpm_wrap,5proxph_r,cylinder,Fifthpm_site_LU_RB5_side,4.0,1.01902,
+UI_UB5,1,5thmcp_ellipsoid_wrap,fifthmc_r,cylinder,5thmcp_ellipsoid_site_UI_UB5_side,6.5,-6.33434,
+UI_UB5,3,Fifthpm_wrap,5proxph_r,cylinder,Fifthpm_site_UI_UB5_side,4.0,0.87175,
+DELT1_left,1,DELT1hh_ellipsoid_DELT1_left,humerus_l,sphere,DELT1hh_ellipsoid_DELT1_2_sidesite_left,29.726,19.645,
+DELT1_left,,delt2hum,,WrapCylinder,,,,-1 -1
+DELT1_left,,DELT1hh,,WrapEllipsoid,,,,2 3
+DELT2_left,0,delt2hum_cylinder_left,humerus_l,cylinder,delt2hum_cylinder_DELT2_1_sidesite_left,10.9,-5.65556,
+DELT2_left,1,Deltoid2_ellipsoid_DELT2_left,scapula_l,sphere,Deltoid2_ellipsoid_DELT2_2_sidesite_left,29.7339,10.87839,
+DELT2_left,,Deltoid2,,WrapEllipsoid,,,,-1 -1
+DELT2_left,,delt2hum,,WrapCylinder,,,,-1 -1
+DELT2_left,,DELT_TMAJ_LAT_PEC_CORBhh,,WrapSphere,,,,-1 -1
+DELT3_left,0,Delt3_torus_left,scapula_l,sphere,Delt3_torus_DELT3_1_sidesite_left,40.0,16.11578,
+DELT3_left,1,delt3hum_ellipsoid_DELT3_left,humerus_l,sphere,delt3hum_ellipsoid_DELT3_2_sidesite_left,12.5,2.57066,
+DELT3_left,,Delt3,,WrapTorus,,,,1 2
+DELT3_left,,delt3hum,,WrapEllipsoid,,,,-1 -1
+DELT3_left,,DELT_TMAJ_LAT_PEC_CORBhh,,WrapSphere,,,,-1 -1
+SUPSP_left,0,SUPSP_ellipsoid_SUPSP_left,humerus_l,sphere,SUPSP_ellipsoid_SUPSP_1_sidesite_left,20.2151,3.90141,
+SUPSP_left,,SUPSP,,WrapEllipsoid,,,,-1 -1
+INFSP_left,0,infsp_new_cylinder_left,humerus_l,cylinder,infsp_new_sidesite_left,23.5,-4.12713,
+INFSP_left,,INFSP,,WrapTorus,,,,-1 -1
+INFSP_left,,INFSP_and_TMIN_hum_head,,WrapEllipsoid,,,,-1 -1
+SUBSC_left,0,SUBSCAP_ellipsoid_SUBSC_left,humerus_l,sphere,SUBSCAP_ellipsoid_SUBSC_1_sidesite_left,17.1729,0.36864,
+SUBSC_left,,SUBSCAP,,WrapEllipsoid,,,,-1 -1
+TMIN_left,,TMIN,,WrapEllipsoid,,,,1 2
+TMIN_left,,INFSP_and_TMIN_hum_head,,WrapEllipsoid,,,,1 2
+TMIN_left,,TMINhum,,WrapCylinder,,,,1 2
+TMAJ_left,0,TMAJ_LAThum_cylinder_left,humerus_l,cylinder,TMAJ_LAThum_cylinder_TMAJ_1_sidesite_left,7.0,2.90383,
+TMAJ_left,1,LAT_TMAJ2hh_sphere_left,humerus_l,sphere,LAT_TMAJ2hh_sphere_TMAJ_2_sidesite_left,30.0,33.02317,
+TMAJ_left,,TMAJ_LAThum,,WrapCylinder,,,,-1 -1
+TMAJ_left,,LAT_TMAJhh,,WrapCylinder,,,,1 2
+TMAJ_left,,LAT_TMAJ2hh,,WrapSphere,,,,-1 -1
+PECM1_left,1,PEC1hh_ellipsoid_PECM1_left,humerus_l,sphere,PEC1hh_ellipsoid_PECM1_2_sidesite_left,22.1545,5.41996,
+PECM1_left,,Thorax,,WrapEllipsoid,,,,-1 -1
+PECM1_left,,PEC12hum,,WrapCylinder,,,,2 3
+PECM1_left,,PEC1hh,,WrapEllipsoid,,,,-1 -1
+PECM2_left,0,PEC12hum_cylinder_left,humerus_l,cylinder,PEC12hum_cylinder_PECM2_1_sidesite_left,9.0,4.96694,
+PECM2_left,1,TMAJ_LAT_PEC_CORBhh_sphere_left,humerus_l,sphere,,30.0,47.61013,
+PECM2_left,2,thorax_ellipsoid_PECM2_left,thorax,sphere,thorax_ellipsoid_PECM2_3_sidesite_left,80.0,35.21089,
+PECM2_left,,Thorax,,WrapEllipsoid,,,,-1 -1
+PECM2_left,,PEC12hum,,WrapCylinder,,,,2 3
+PECM2_left,,TMAJ_LAT_PEC_CORBhh,,WrapSphere,,,,-1 -1
+PECM2_left,,PEC23hh,,WrapSphere,,,,-1 -1
+PECM3_left,1,PEC23hh_sphere_left,humerus_l,sphere,,20.0,33.34404,
+PECM3_left,2,thorax_ellipsoid_PECM3_left,thorax,sphere,thorax_ellipsoid_PECM3_3_sidesite_left,80.0,21.94147,
+PECM3_left,,Thorax,,WrapEllipsoid,,,,-1 -1
+PECM3_left,,PEC3hum,,WrapCylinder,,,,2 3
+PECM3_left,,PEC23hh,,WrapSphere,,,,-1 -1
+LAT1_left,0,TMAJ_LAThum_cylinder_left,humerus_l,cylinder,TMAJ_LAThum_cylinder_LAT1_1_sidesite_left,7.0,2.15713,
+LAT1_left,1,delt2hum_cylinder_left,humerus_l,cylinder,LAT_TMAJ2hh_sphere_LAT1_2_sidesite_left,10.9,4.44461,
+LAT1_left,,TMAJ_LAThum,,WrapCylinder,,,,-1 -1
+LAT1_left,,LAT_TMAJhh,,WrapCylinder,,,,1 2
+LAT1_left,,LAT_TMAJ2hh,,WrapSphere,,,,-1 -1
+LAT2_left,0,TMAJ_LAThum_cylinder_left,humerus_l,cylinder,TMAJ_LAThum_cylinder_LAT2_1_sidesite_left,7.0,1.74549,
+LAT2_left,1,delt2hum_cylinder_left,humerus_l,cylinder,,10.9,7.92363,
+LAT2_left,,TMAJ_LAThum,,WrapCylinder,,,,-1 -1
+LAT2_left,,LAT_TMAJhh,,WrapCylinder,,,,1 2
+LAT2_left,,LAT_TMAJ2hh,,WrapSphere,,,,-1 -1
+LAT3_left,0,TMAJ_LAThum_cylinder_left,humerus_l,cylinder,TMAJ_LAThum_cylinder_LAT3_1_sidesite_left,7.0,4.14033,
+LAT3_left,1,delt2hum_cylinder_left,humerus_l,cylinder,LAT_TMAJ2hh_sphere_LAT3_2_sidesite_left,10.9,9.48847,
+LAT3_left,,TMAJ_LAThum,,WrapCylinder,,,,-1 -1
+LAT3_left,,LAT_TMAJhh,,WrapCylinder,,,,1 2
+LAT3_left,,LAT_TMAJ2hh,,WrapSphere,,,,-1 -1
+CORB_left,1,TMAJ_LAT_PEC_CORBhh_sphere_left,humerus_l,sphere,,30.0,12.21062,
+CORB_left,,CORBhum,,WrapCylinder,,,,-1 -1
+CORB_left,,TMAJ_LAT_PEC_CORBhh,,WrapSphere,,,,-1 -1
+TRIlong_left,0,TRIlonghh_ellipsoid_TRIlong_left,humerus_l,sphere,,20.0,22.48882,
+TRIlong_left,4,TRI_cylinder_left,humerus_l,cylinder,TRI_cylinder_TRIlong_4_sidesite_left,16.0,21.54805,
+TRIlong_left,,TRI,,WrapCylinder,,,,-1 -1
+TRIlong_left,,TRIlonghh,,WrapEllipsoid,,,,-1 -1
+TRIlong_left,,TRIlongglen,,WrapCylinder,,,,-1 -1
+TRIlat_left,3,TRI_cylinder_left,humerus_l,cylinder,TRI_cylinder_TRIlat_4_sidesite_left,16.0,21.54805,
+TRIlat_left,,TRI,,WrapCylinder,,,,-1 -1
+TRImed_left,3,TRI_cylinder_left,humerus_l,cylinder,TRI_cylinder_TRImed_4_sidesite_left,16.0,21.54805,
+TRImed_left,,TRI,,WrapCylinder,,,,-1 -1
+ANC_left,0,ANC_ellipsoid_ANC_left,humerus_l,sphere,ANC_ellipsoid_ANC_1_sidesite_left,18.0029,5.03408,
+ANC_left,,ANC,,WrapEllipsoid,,,,-1 -1
+SUP_left,1,SUP_cylinder_left,radius_l,cylinder,SUP_cylinder_SUP_2_sidesite_left,8.0,3.27106,
+SUP_left,,SUP,,WrapCylinder,,,,-1 -1
+BIClong_left,1,BIClong_ellipsoid_BIClong_left,humerus_l,sphere,BIClong_ellipsoid_BIClong_2_sidesite_left,20.0,5.10685,
+BIClong_left,7,Elbow_BIC_BRD_ellipsoid_BIClong_left,humerus_l,sphere,Elbow_BIC_BRD_ellipsoid_BIClong_7_sidesite_left,15.0371,29.92937,
+BIClong_left,,Elbow_BIC_BRD,,WrapEllipsoid,,,,-1 -1
+BIClong_left,,BIClong,,WrapEllipsoid,,,,2 5
+BICshort_left,4,Elbow_BIC_BRD_ellipsoid_BICshort_left,humerus_l,sphere,Elbow_BIC_BRD_ellipsoid_BICshort_5_sidesite_left,16.2859,26.49045,
+BICshort_left,,Elbow_BIC_BRD,,WrapEllipsoid,,,,-1 -1
+BRA_left,0,TRI_cylinder_left,humerus_l,cylinder,TRI_site_BRA_side_left,16.0,34.1273,
+BRD_left,0,ElbowBICBRD_ellipsoid_wrap_left,humerus_l,cylinder,Elbow_BIC_BRD_ellipsoid_BICshort_5_sidesite_left,15.0,80.46905,
+BRD_left,,Elbow_BIC_BRD,,WrapEllipsoid,,,,-1 -1
+ECRL_left,0,Elbow_PT_ECRL_wrap_left,humerus_l,sphere,Elbow_PT_ECRL_site_ECRL_side_left,27.0,12.38159,
+ECRL_left,2,ECRL_torus_wrap_left,lunate_l,sphere,ECRL_torus_site_ECRL_side_left,8.0,3.58693,
+ECRL_left,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+ECRL_left,,ECRL,,WrapTorus,,,,-1 -1
+ECRB_left,2,ECRB_torus_wrap_left,lunate_l,sphere,ECRB_torus_site_ECRB_side_left,2.0,8.11957,
+ECRB_left,,ECRB,,WrapTorus,,,,-1 -1
+ECU_left,4,ECU_torus_wrap_left,radius_l,sphere,ECU_torus_site_ECU_side_left,3.0,11.84958,
+ECU_left,,ECU,,WrapTorus,,,,-1 -1
+FCR_left,0,Elbow_PT_FCU_wrap_left,humerus_l,sphere,Elbow_PT_FCU_site_FCU_side_left,15.0,8.5875,
+FCR_left,1,FCR_torus_wrap_left,lunate_l,sphere,FCR_torus_site_FCR_side_left,1.5,12.54988,
+FCR_left,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+FCR_left,,FCR,,WrapTorus,,,,-1 -1
+FCU_left,0,Elbow_PT_FCU_wrap_left,humerus_l,sphere,Elbow_PT_FCU_site_FCU_side_left,15.0,5.30369,
+FCU_left,,FCU,,WrapTorus,,,,-1 -1
+FCU_left,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+PL_left,0,Elbow_PT_FCU_wrap_left,humerus_l,sphere,Elbow_PT_FCU_site_FCU_side_left,15.0,7.77191,
+PL_left,,PL,,WrapEllipsoid,,,,-1 -1
+PL_left,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+PT_left,0,Elbow_PT_FCU_wrap_left,humerus_l,sphere,Elbow_PT_FCU_site_FCU_side_left,15.0,8.34566,
+PT_left,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+PQ_left,0,PQ2_wrap_left,ulna_l,cylinder,PQ2_site_PQ_side_left,7.0,0.20451,
+PQ_left,,PQ2,,WrapCylinder,,,,-1 -1
+PQ_left,,PQ1,,WrapCylinder,,,,-1 -1
+FDS5_left,0,Elbow_PT_FCU_wrap_left,humerus_l,sphere,Elbow_PT_FCU_site_FCU_side_left,15.0,7.09072,
+FDS5_left,1,FDS_ellipsoid_wrap_left,lunate_l,cylinder,FDS_ellipsoid_site_FDS5_side_left,13.0,20.20963,
+FDS5_left,,FDS,,WrapEllipsoid,,,,-1 -1
+FDS5_left,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+FDS5_left,,_5rdmcp_FDS,,WrapCylinder,,,,4 5
+FDS5_left,,Fifthpm_FDS,,WrapCylinder,,,,6 7
+FDS4_left,0,Elbow_PT_FCU_wrap_left,humerus_l,sphere,Elbow_PT_FCU_site_FCU_side_left,15.0,6.63261,
+FDS4_left,1,FDS_ellipsoid_wrap_left,lunate_l,cylinder,FDS_ellipsoid_site_FDS4_side_left,13.0,19.82331,
+FDS4_left,,FDS,,WrapEllipsoid,,,,-1 -1
+FDS4_left,,Elbow_PT_ECRL,,WrapEllipsoid,,,,-1 -1
+FDS4_left,,_4rdmcp_FDS,,WrapCylinder,,,,4 5
+FDS4_left,,Fourthpm_FDS,,WrapCylinder,,,,6 7
+FDS3_left,1,FDS_ellipsoid_wrap_left,lunate_l,cylinder,FDS_ellipsoid_site_FDS3_side_left,13.0,20.89145,
+FDS3_left,,FDS,,WrapEllipsoid,,,,-1 -1
+FDS3_left,,_3rdmcp_FDS,,WrapCylinder,,,,5 6
+FDS3_left,,Thirdpm_FDS,,WrapCylinder,,,,7 8
+FDS2_left,1,FDS_ellipsoid_wrap_left,lunate_l,cylinder,FDS_ellipsoid_site_FDS2_side_left,13.0,20.89077,
+FDS2_left,,FDS,,WrapEllipsoid,,,,-1 -1
+FDS2_left,,_2rdmcp_FDS,,WrapCylinder,,,,5 6
+FDS2_left,,Secondpm_FDS,,WrapCylinder,,,,7 8
+FDP5_left,1,FDP_ellipsoid_wrap_left,lunate_l,cylinder,FDP_ellipsoid_site_FDP5_side_left,13.0,19.73245,
+FDP5_left,,FDP,,WrapEllipsoid,,,,-1 -1
+FDP5_left,,_5rdmcp_FDP,,WrapCylinder,,,,4 5
+FDP5_left,,Fifthpm_FDP,,WrapCylinder,,,,6 7
+FDP5_left,,Fifthmd_flex,,WrapCylinder,,,,8 9
+FDP4_left,1,FDP_ellipsoid_wrap_left,lunate_l,cylinder,FDP_ellipsoid_site_FDP4_side_left,13.0,20.25881,
+FDP4_left,3,4thmcp_ellipsoid_wrap_left,fourthmc_l,cylinder,4thmcp_ellipsoid_site_FDP4_side_left,6.5,6.4003,
+FDP4_left,,FDP,,WrapEllipsoid,,,,-1 -1
+FDP4_left,,_4rdmcp_FDP,,WrapCylinder,,,,4 5
+FDP4_left,,Fourthpm_FDP,,WrapCylinder,,,,6 7
+FDP4_left,,Fourthmd_flex,,WrapCylinder,,,,8 9
+FDP3_left,1,FDP_ellipsoid_wrap_left,lunate_l,cylinder,FDP_ellipsoid_site_FDP3_side_left,13.0,20.25685,
+FDP3_left,,FDP,,WrapEllipsoid,,,,-1 -1
+FDP3_left,,_3rdmcp_FDP,,WrapCylinder,,,,5 6
+FDP3_left,,Thirdpm_FDP,,WrapCylinder,,,,7 8
+FDP3_left,,Thirdmd_flex,,WrapCylinder,,,,9 10
+FDP2_left,1,FDP_ellipsoid_wrap_left,lunate_l,cylinder,FDP_ellipsoid_site_FDP2_side_left,13.0,19.77807,
+FDP2_left,4,2ndmcp_ellipsoid_wrap_left,secondmc_l,cylinder,2ndmcp_ellipsoid_site_FDP2_side_left,6.5,8.84078,
+FDP2_left,,FDP,,WrapEllipsoid,,,,-1 -1
+FDP2_left,,_2rdmcp_FDP,,WrapCylinder,,,,4 5
+FDP2_left,,Secondpm_FDP,,WrapCylinder,,,,6 7
+FDP2_left,,Secondmd_flex,,WrapCylinder,,,,8 9
+EDC5_left,2,EDCL_torus_wrap_left,lunate_l,sphere,EDCL_torus_site_EDC5_side_left,4.0,16.77476,
+EDC5_left,3,5thmcp_ellipsoid_wrap_left,fifthmc_l,cylinder,5thmcp_ellipsoid_site_EDC5_side_left,6.5,2.83746,
+EDC5_left,5,Fifthpm_wrap_left,5proxph_l,cylinder,Fifthpm_site_EDC5_side_left,4.0,3.83611,
+EDC5_left,7,Fifthmd_wrap_left,5midph_l,cylinder,Fifthmd_site_EDC5_side_left,3.0,0.56207,
+EDC5_left,,EDCL,,WrapTorus,,,,3 4
+EDC5_left,,_5rdmcp_ext,,WrapCylinder,,,,5 6
+EDC5_left,,Fifthpm_ext,,WrapCylinder,,,,7 8
+EDC5_left,,Fifthmd_ext,,WrapCylinder,,,,9 10
+EDC4_left,2,EDCR_torus_wrap_left,lunate_l,sphere,EDCR_torus_site_EDC4_side_left,3.0,14.50686,
+EDC4_left,3,4thmcp_ellipsoid_wrap_left,fourthmc_l,cylinder,4thmcp_ellipsoid_site_EDC4_side_left,6.5,3.6631,
+EDC4_left,5,Fourthpm_wrap_left,4proxph_l,cylinder,Fourthpm_site_EDC4_side_left,4.0,1.12585,
+EDC4_left,7,Fourthmd_wrap_left,4midph_l,cylinder,Fourthmd_site_EDC4_side_left,3.0,3.42586,
+EDC4_left,,EDCR,,WrapTorus,,,,-1 -1
+EDC4_left,,_4rdmcp_ext,,WrapCylinder,,,,5 6
+EDC4_left,,Fourthpm_ext,,WrapCylinder,,,,7 8
+EDC4_left,,Fourthmd_ext,,WrapCylinder,,,,9 10
+EDC3_left,2,EDCM_torus_wrap_left,lunate_l,sphere,EDCM_torus_site_EDC3_side_left,3.5,12.98543,
+EDC3_left,3,3rdmcp_ellipsoid_wrap_left,thirdmc_l,cylinder,3rdmcp_ellipsoid_site_EDC3_side_left,6.5,4.80046,
+EDC3_left,5,Thirdpm_wrap_left,3proxph_l,cylinder,Thirdpm_site_EDC3_side_left,4.0,2.77317,
+EDC3_left,7,Thirdmd_wrap_left,3midph_l,cylinder,Thirdmd_site_EDC3_side_left,3.0,0.8958,
+EDC3_left,,EDCM,,WrapTorus,,,,1 4
+EDC3_left,,Thirdmd_ext,,WrapCylinder,,,,9 10
+EDC3_left,,Thirdpm_ext,,WrapCylinder,,,,7 8
+EDC3_left,,_3rdmcp_ext,,WrapCylinder,,,,5 6
+EDC2_left,2,EDCI_torus_wrap_left,lunate_l,sphere,EDCI_torus_site_EDC2_side_left,3.5,16.10804,
+EDC2_left,3,2ndmcp_ellipsoid_wrap_left,secondmc_l,cylinder,2ndmcp_ellipsoid_site_EDC2_side_left,6.5,1.40743,
+EDC2_left,5,Secondpm_wrap_left,2proxph_l,cylinder,Secondpm_site_EDC2_side_left,4.2,2.26527,
+EDC2_left,7,Secondmd_wrap_left,2midph_l,cylinder,Secondmd_site_EDC2_side_left,3.0,1.40318,
+EDC2_left,,EDCI,,WrapTorus,,,,3 4
+EDC2_left,,_2rdmcp_ext,,WrapCylinder,,,,5 6
+EDC2_left,,Secondpm_ext,,WrapCylinder,,,,7 8
+EDC2_left,,Secondmd_ext,,WrapCylinder,,,,9 10
+EDM_left,3,EDM_ellipsoid_wrap_left,lunate_l,cylinder,EDM_ellipsoid_site_EDM_side_left,14.0,1.28278,
+EDM_left,5,5thmcp_ellipsoid_wrap_left,fifthmc_l,cylinder,5thmcp_ellipsoid_site_EDC5_side_left,6.5,2.6195,
+EDM_left,6,Fifthpm_wrap_left,5proxph_l,cylinder,,4.0,0.48918,
+EDM_left,7,Fifthmd_wrap_left,5midph_l,cylinder,Fifthmd_site_EDC5_side_left,3.0,0.15443,
+EDM_left,,EDM,,WrapEllipsoid,,,,4 5
+EDM_left,,Fifthmd_ext,,WrapCylinder,,,,10 11
+EDM_left,,Fifthpm_ext,,WrapCylinder,,,,8 9
+EDM_left,,_5rdmcp_ext,,WrapCylinder,,,,6 7
+EIP_left,2,ExtensorEllipse_ellipsoid_wrap_left,lunate_l,sphere,ExtensorEllipse_ellipsoid_site_EIP_side_left,23.7409,7.61766,
+EIP_left,4,2ndmcp_ellipsoid_wrap_left,secondmc_l,cylinder,2ndmcp_ellipsoid_site_EIP_side_left,6.5,3.18448,
+EIP_left,6,Secondpm_wrap_left,2proxph_l,cylinder,Secondpm_site_EIP_side_left,4.2,3.76898,
+EIP_left,8,Secondmd_wrap_left,2midph_l,cylinder,Secondmd_site_EIP_side_left,3.0,1.08422,
+EIP_left,,Extensor_ellipse,,WrapEllipsoid,,,,-1 -1
+EIP_left,,_2rdmcp_ext,,WrapCylinder,,,,5 6
+EIP_left,,Secondpm_ext,,WrapCylinder,,,,7 8
+EIP_left,,Secondmd_ext,,WrapCylinder,,,,9 10
+EPL_left,8,MPthumb_wrap_left,firstmc_l,cylinder,,8.5,0.84696,
+EPL_left,10,IPthumb_wrap_left,proximal_thumb_l,cylinder,IPthumb_site_EPL_side_left,4.5,3.19283,
+EPL_left,,MPthumb,,WrapCylinder,,,,-1 -1
+EPB_left,6,MPthumb_wrap_left,firstmc_l,cylinder,MPthumb_site_EPB_side_left,8.5,0.44355,
+EPB_left,,MPthumb,,WrapCylinder,,,,-1 -1
+FPL_left,4,FPL_ellipsoid_wrap_left,lunate_l,sphere,,15.0,2.53329,
+FPL_left,6,MPthumb_wrap_left,firstmc_l,cylinder,MPthumb_site_FPL_side_left,8.5,8.77233,
+FPL_left,8,IPthumb_wrap_left,proximal_thumb_l,cylinder,IPthumb_site_FPL_side_left,4.5,2.05769,
+FPL_left,,FPL,,WrapEllipsoid,,,,-1 -1
+FPL_left,,IPthumb,,WrapCylinder,,,,10 11
+FPL_left,,MPthumb,,WrapCylinder,,,,-1 -1
+RI2_left,1,2ndmcp_ellipsoid_wrap_left,secondmc_l,cylinder,2ndmcp_ellipsoid_site_RI2_side_left,6.5,-4.9231,
+LU_RB2_left,3,Secondpm_wrap_left,2proxph_l,cylinder,Secondpm_site_LU_RB2_side_left,4.2,3.25919,
+UI_UB2_left,3,Secondpm_wrap_left,2proxph_l,cylinder,Secondpm_site_UI_UB2_side_left,4.2,0.64751,
+LU_RB3_left,3,Thirdpm_wrap_left,3proxph_l,cylinder,Thirdpm_site_LU_RB3_side_left,4.0,-1.25095,
+UI_UB3_left,3,Thirdpm_wrap_left,3proxph_l,cylinder,Thirdpm_site_UI_UB3_side_left,4.0,-1.52279,
+UI_UB4_left,1,4thmcp_ellipsoid_wrap_left,fourthmc_l,cylinder,4thmcp_ellipsoid_site_UI_UB4_side_left,6.5,-3.9659,
+UI_UB4_left,3,Fourthpm_wrap_left,4proxph_l,cylinder,Fourthpm_site_UI_UB4_side_left,4.0,0.26454,
+LU_RB5_left,1,5thmcp_ellipsoid_wrap_left,fifthmc_l,cylinder,5thmcp_ellipsoid_site_LU_RB5_side_left,6.5,-2.26009,
+LU_RB5_left,3,Fifthpm_wrap_left,5proxph_l,cylinder,Fifthpm_site_LU_RB5_side_left,4.0,1.01902,
+UI_UB5_left,1,5thmcp_ellipsoid_wrap_left,fifthmc_l,cylinder,5thmcp_ellipsoid_site_UI_UB5_side_left,6.5,-6.33434,
+UI_UB5_left,3,Fifthpm_wrap_left,5proxph_l,cylinder,Fifthpm_site_UI_UB5_side_left,4.0,0.87175,
+addbrev_r,0,AB_at_femshaft_r_wrap,femur_r,cylinder,AB_at_femshaft_r_site_addbrev_r_side,16.5,0.94455,
+addbrev_r,,AB_at_femshaft_r,,WrapCylinder,,,,-1 -1
+addlong_r,0,AL_at_femshaft_r_wrap,femur_r,cylinder,AL_at_femshaft_r_site_addlong_r_side,20.1,0.25045,
+addlong_r,,AL_at_femshaft_r,,WrapCylinder,,,,-1 -1
+addmagDist_r,0,AMdist_at_femshaft_r_wrap,femur_r,cylinder,AMdist_at_femshaft_r_site_addmagDist_r_side,21.8,0.70319,
+addmagDist_r,,AMdist_at_femshaft_r,,WrapCylinder,,,,-1 -1
+addmagIsch_r,0,AMisch_at_condyles_r_wrap,femur_r,cylinder,AMisch_at_condyles_r_site_addmagIsch_r_side,40.0,1.82713,
+addmagIsch_r,,AMisch_at_condyles_r,,WrapCylinder,,,,-1 -1
+addmagMid_r,0,AMmid_at_femshaft_r_wrap,femur_r,cylinder,AMmid_at_femshaft_r_site_addmagMid_r_side,21.4,0.95549,
+addmagMid_r,,AMmid_at_femshaft_r,,WrapCylinder,,,,-1 -1
+addmagProx_r,0,AMprox_at_femshaft_r_wrap,femur_r,cylinder,AMprox_at_femshaft_r_site_addmagProx_r_side,21.1,1.16588,
+addmagProx_r,,AMprox_at_femshaft_r,,WrapCylinder,,,,-1 -1
+bfsh_r,0,BF_at_gastroc_r_wrap,tibia_r,cylinder,BF_at_gastroc_r_site_bfsh_r_side,30.0,3.25688,
+bfsh_r,,BF_at_gastroc_r,,WrapCylinder,,,,-1 -1
+gaslat_r,0,GasLat_at_shank_r_wrap,tibia_r,cylinder,GasLat_at_shank_r_site_gaslat_r_side,55.0,0.69173,
+gaslat_r,,GasLat_at_shank_r,,WrapCylinder,,,,-1 -1
+gaslat_r,,Gastroc_at_condyles_r,,WrapCylinder,,,,-1 -1
+gasmed_r,0,GasMed_at_shank_r_wrap,tibia_r,cylinder,GasMed_at_shank_r_site_gasmed_r_side,55.0,10.14137,
+gasmed_r,,GasMed_at_shank_r,,WrapCylinder,,,,-1 -1
+gasmed_r,,Gastroc_at_condyles_r,,WrapCylinder,,,,-1 -1
+glmax1_r,,Gmax1_at_pelvis_r,,WrapCylinder,,,,-1 -1
+glmax2_r,,Gmax2_at_pelvis_r,,WrapCylinder,,,,-1 -1
+glmax3_r,1,Gmax3_at_pelvis_r_wrap,pelvis,cylinder,Gmax3_at_pelvis_r_site_glmax3_r_side,40.0,16.87109,
+glmax3_r,,Gmax3_at_pelvis_r,,WrapCylinder,,,,-1 -1
+grac_r,0,GR_at_condyles_r_wrap,tibia_r,cylinder,GR_at_condyles_r_site_grac_r_side,36.0,1.7203,
+grac_r,,GR_at_condyles_r,,WrapCylinder,,,,-1 -1
+iliacus_r,1,IL_at_brim_r_wrap,pelvis,sphere,IL_at_brim_r_site_iliacus_r_side,54.9,3.34723,
+iliacus_r,,IL_at_brim_r,,WrapCylinder,,,,2 3
+psoas_r,,PS_at_brim_r,,WrapCylinder,,,,2 3
+recfem_r,0,KnExt_at_fem_r_wrap,femur_r,cylinder,KnExt_at_fem_r_site_recfem_r_side,25.0,19.90306,
+recfem_r,,KnExt_at_fem_r,,WrapCylinder,,,,-1 -1
+semimem_r,0,SM_at_condyles_r_wrap,tibia_r,cylinder,SM_at_condyles_r_site_semimem_r_side,35.2,1.67729,
+semimem_r,,SM_at_condyles_r,,WrapCylinder,,,,-1 -1
+semiten_r,0,ST_at_condyles_r_wrap,tibia_r,cylinder,ST_at_condyles_r_site_semiten_r_side,42.5,2.42406,
+semiten_r,,ST_at_condyles_r,,WrapCylinder,,,,-1 -1
+vasint_r,1,KnExt_at_fem_r_wrap,femur_r,cylinder,KnExt_at_fem_r_site_vasint_r_side,25.0,15.63724,
+vasint_r,,KnExt_at_fem_r,,WrapCylinder,,,,-1 -1
+vaslat_r,1,KnExt_at_fem_r_wrap,femur_r,cylinder,KnExt_at_fem_r_site_vaslat_r_side,25.0,18.44261,
+vaslat_r,,KnExt_at_fem_r,,WrapCylinder,,,,-1 -1
+vasmed_r,1,KnExt_at_fem_r_wrap,femur_r,cylinder,KnExt_at_fem_r_site_vasmed_r_side,25.0,14.06042,
+vasmed_r,,KnExt_at_fem_r,,WrapCylinder,,,,-1 -1
+addbrev_l,0,AB_at_femshaft_l_wrap,femur_l,cylinder,AB_at_femshaft_l_site_addbrev_l_side,16.5,0.94455,
+addbrev_l,,AB_at_femshaft_l,,WrapCylinder,,,,-1 -1
+addlong_l,0,AL_at_femshaft_l_wrap,femur_l,cylinder,AL_at_femshaft_l_site_addlong_l_side,20.1,0.25045,
+addlong_l,,AL_at_femshaft_l,,WrapCylinder,,,,-1 -1
+addmagDist_l,0,AMdist_at_femshaft_l_wrap,femur_l,cylinder,AMdist_at_femshaft_l_site_addmagDist_l_side,21.8,0.70319,
+addmagDist_l,,AMdist_at_femshaft_l,,WrapCylinder,,,,-1 -1
+addmagIsch_l,0,AMisch_at_condyles_l_wrap,femur_l,cylinder,AMisch_at_condyles_l_site_addmagIsch_l_side,40.0,1.82713,
+addmagIsch_l,,AMisch_at_condyles_l,,WrapCylinder,,,,-1 -1
+addmagMid_l,0,AMmid_at_femshaft_l_wrap,femur_l,cylinder,AMmid_at_femshaft_l_site_addmagMid_l_side,21.4,0.95549,
+addmagMid_l,,AMmid_at_femshaft_l,,WrapCylinder,,,,-1 -1
+addmagProx_l,0,AMprox_at_femshaft_l_wrap,femur_l,cylinder,AMprox_at_femshaft_l_site_addmagProx_l_side,21.1,1.16588,
+addmagProx_l,,AMprox_at_femshaft_l,,WrapCylinder,,,,-1 -1
+bfsh_l,0,BF_at_gastroc_l_wrap,tibia_l,cylinder,BF_at_gastroc_l_site_bfsh_l_side,30.0,3.25688,
+bfsh_l,,BF_at_gastroc_l,,WrapCylinder,,,,-1 -1
+gaslat_l,0,GasLat_at_shank_l_wrap,tibia_l,cylinder,GasLat_at_shank_l_site_gaslat_l_side,55.0,0.69173,
+gaslat_l,,GasLat_at_shank_l,,WrapCylinder,,,,-1 -1
+gaslat_l,,Gastroc_at_condyles_l,,WrapCylinder,,,,-1 -1
+gasmed_l,0,GasMed_at_shank_l_wrap,tibia_l,cylinder,GasMed_at_shank_l_site_gasmed_l_side,55.0,10.14137,
+gasmed_l,,GasMed_at_shank_l,,WrapCylinder,,,,-1 -1
+gasmed_l,,Gastroc_at_condyles_l,,WrapCylinder,,,,-1 -1
+glmax1_l,,Gmax1_at_pelvis_l,,WrapCylinder,,,,-1 -1
+glmax2_l,,Gmax2_at_pelvis_l,,WrapCylinder,,,,-1 -1
+glmax3_l,1,Gmax3_at_pelvis_l_wrap,pelvis,cylinder,Gmax3_at_pelvis_l_site_glmax3_l_side,40.0,16.87109,
+glmax3_l,,Gmax3_at_pelvis_l,,WrapCylinder,,,,-1 -1
+grac_l,0,GR_at_condyles_l_wrap,tibia_l,cylinder,GR_at_condyles_l_site_grac_l_side,36.0,1.7203,
+grac_l,,GR_at_condyles_l,,WrapCylinder,,,,-1 -1
+iliacus_l,1,IL_at_brim_l_wrap,pelvis,sphere,IL_at_brim_l_site_iliacus_l_side,54.9,3.34723,
+iliacus_l,,IL_at_brim_l,,WrapCylinder,,,,2 3
+psoas_l,,PS_at_brim_l,,WrapCylinder,,,,2 3
+recfem_l,0,KnExt_at_fem_l_wrap,femur_l,cylinder,KnExt_at_fem_l_site_recfem_l_side,25.0,19.90306,
+recfem_l,,KnExt_at_fem_l,,WrapCylinder,,,,-1 -1
+semimem_l,0,SM_at_condyles_l_wrap,tibia_l,cylinder,SM_at_condyles_l_site_semimem_l_side,35.2,1.67729,
+semimem_l,,SM_at_condyles_l,,WrapCylinder,,,,-1 -1
+semiten_l,0,ST_at_condyles_l_wrap,tibia_l,cylinder,ST_at_condyles_l_site_semiten_l_side,42.5,2.42406,
+semiten_l,,ST_at_condyles_l,,WrapCylinder,,,,-1 -1
+vasint_l,1,KnExt_at_fem_l_wrap,femur_l,cylinder,KnExt_at_fem_l_site_vasint_l_side,25.0,15.63724,
+vasint_l,,KnExt_at_fem_l,,WrapCylinder,,,,-1 -1
+vaslat_l,1,KnExt_at_fem_l_wrap,femur_l,cylinder,KnExt_at_fem_l_site_vaslat_l_side,25.0,18.44261,
+vaslat_l,,KnExt_at_fem_l,,WrapCylinder,,,,-1 -1
+vasmed_l,1,KnExt_at_fem_l_wrap,femur_l,cylinder,KnExt_at_fem_l_site_vasmed_l_side,25.0,14.06042,
+vasmed_l,,KnExt_at_fem_l,,WrapCylinder,,,,-1 -1

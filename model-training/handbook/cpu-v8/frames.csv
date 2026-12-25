@@ -1,0 +1,124 @@
+model,child,parent,joint,channels_in_subtree,ancestry
+arm,clavicle,ground,sternoclavicular,100,clavicle>ground
+arm,clavphant,clavicle,unrotscap,100,clavphant>clavicle>ground
+arm,hand,proximal_row,wrist_hand,48,hand>proximal_row>radius>ulna>humerus>humphant1>humphant>scapphant>scapula>clavphant>clavicle>ground
+arm,humerus,humphant1,shoulder2,100,humerus>humphant1>humphant>scapphant>scapula>clavphant>clavicle>ground
+arm,humphant,scapphant,shoulder0,100,humphant>scapphant>scapula>clavphant>clavicle>ground
+arm,humphant1,humphant,shoulder1,100,humphant1>humphant>scapphant>scapula>clavphant>clavicle>ground
+arm,proximal_row,radius,radiocarpal,48,proximal_row>radius>ulna>humerus>humphant1>humphant>scapphant>scapula>clavphant>clavicle>ground
+arm,radius,ulna,radioulnar,60,radius>ulna>humerus>humphant1>humphant>scapphant>scapula>clavphant>clavicle>ground
+arm,scapphant,scapula,unrothum,100,scapphant>scapula>clavphant>clavicle>ground
+arm,scapula,clavphant,acromioclavicular,100,scapula>clavphant>clavicle>ground
+arm,ulna,humerus,elbow,70,ulna>humerus>humphant1>humphant>scapphant>scapula>clavphant>clavicle>ground
+host,2distph_l,2midph_l,md2_flexion_l,3,2distph_l>2midph_l>2proxph_l>secondmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,2distph_r,2midph_r,md2_flexion_r,3,2distph_r>2midph_r>2proxph_r>secondmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,2midph_l,2proxph_l,pm2_flexion_l,6,2midph_l>2proxph_l>secondmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,2midph_r,2proxph_r,pm2_flexion_r,6,2midph_r>2proxph_r>secondmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,2proxph_l,secondmc_l,mcp2_flexion_l+mcp2_abduction_l,7,2proxph_l>secondmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,2proxph_r,secondmc_r,mcp2_flexion_r+mcp2_abduction_r,7,2proxph_r>secondmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,3distph_l,3midph_l,md3_flexion_l,2,3distph_l>3midph_l>3proxph_l>thirdmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,3distph_r,3midph_r,md3_flexion_r,2,3distph_r>3midph_r>3proxph_r>thirdmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,3midph_l,3proxph_l,pm3_flexion_l,5,3midph_l>3proxph_l>thirdmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,3midph_r,3proxph_r,pm3_flexion_r,5,3midph_r>3proxph_r>thirdmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,3proxph_l,thirdmc_l,mcp3_flexion_l+mcp3_abduction_l,6,3proxph_l>thirdmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,3proxph_r,thirdmc_r,mcp3_flexion_r+mcp3_abduction_r,6,3proxph_r>thirdmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,4distph_l,4midph_l,md4_flexion_l,2,4distph_l>4midph_l>4proxph_l>fourthmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,4distph_r,4midph_r,md4_flexion_r,2,4distph_r>4midph_r>4proxph_r>fourthmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,4midph_l,4proxph_l,pm4_flexion_l,5,4midph_l>4proxph_l>fourthmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,4midph_r,4proxph_r,pm4_flexion_r,5,4midph_r>4proxph_r>fourthmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,4proxph_l,fourthmc_l,mcp4_flexion_l+mcp4_abduction_l,6,4proxph_l>fourthmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,4proxph_r,fourthmc_r,mcp4_flexion_r+mcp4_abduction_r,6,4proxph_r>fourthmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,5distph_l,5midph_l,md5_flexion_l,3,5distph_l>5midph_l>5proxph_l>fifthmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,5distph_r,5midph_r,md5_flexion_r,3,5distph_r>5midph_r>5proxph_r>fifthmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,5midph_l,5proxph_l,pm5_flexion_l,6,5midph_l>5proxph_l>fifthmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,5midph_r,5proxph_r,pm5_flexion_r,6,5midph_r>5proxph_r>fifthmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,5proxph_l,fifthmc_l,mcp5_flexion_l+mcp5_abduction_l,7,5proxph_l>fifthmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,5proxph_r,fifthmc_r,mcp5_flexion_r+mcp5_abduction_r,7,5proxph_r>fifthmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,Abdomen,lumbar5,Abs_t1+Abs_t2+Abs_r3,14,Abdomen>lumbar5>sacrum>Full Body>world
+host,Full Body,world,root,416,Full Body>world
+host,bimanual_attachment,torso,fixed,126,bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,calcn_l,talus_l,subtalar_angle_l,11,calcn_l>talus_l>tibia_l>femur_l>pelvis>Full Body>world
+host,calcn_r,talus_r,subtalar_angle_r,11,calcn_r>talus_r>tibia_r>femur_r>pelvis>Full Body>world
+host,capitate_l,lunate_l,fixed,37,capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,capitate_r,lunate_r,fixed,37,capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,cervical_spine,thorax,fixed,126,cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,clavicle_l,cervical_spine,sternoclavicular_r2_l+sternoclavicular_r3_l,63,clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,clavicle_r,cervical_spine,sternoclavicular_r2_r+sternoclavicular_r3_r,63,clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,clavphant_l,clavicle_l,unrotscap_r3_l+unrotscap_r2_l,63,clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,clavphant_r,clavicle_r,unrotscap_r3_r+unrotscap_r2_r,63,clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,distal_thumb_l,proximal_thumb_l,ip_flexion_l,2,distal_thumb_l>proximal_thumb_l>firstmc_l>trapezium_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,distal_thumb_r,proximal_thumb_r,ip_flexion_r,2,distal_thumb_r>proximal_thumb_r>firstmc_r>trapezium_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,femur_l,pelvis,hip_flexion_l+hip_adduction_l+hip_rotation_l,40,femur_l>pelvis>Full Body>world
+host,femur_r,pelvis,hip_flexion_r+hip_adduction_r+hip_rotation_r,40,femur_r>pelvis>Full Body>world
+host,fifthmc_l,capitate_l,fixed,9,fifthmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,fifthmc_r,capitate_r,fixed,9,fifthmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,firstmc_l,trapezium_l,cmc_flexion_l+cmc_abduction_l,5,firstmc_l>trapezium_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,firstmc_r,trapezium_r,cmc_flexion_r+cmc_abduction_r,5,firstmc_r>trapezium_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,fourthmc_l,capitate_l,fixed,8,fourthmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,fourthmc_r,capitate_r,fixed,8,fourthmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,humerus_l,humphant1_l,shoulder_rot_l,63,humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,humerus_r,humphant1_r,shoulder_rot_r,63,humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,humphant1_l,humphant_l,shoulder_elv_l+shoulder1_r2_l,63,humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,humphant1_r,humphant_r,shoulder_elv_r+shoulder1_r2_r,63,humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,humphant_l,scapphant_l,elv_angle_l,63,humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,humphant_r,scapphant_r,elv_angle_r,63,humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,lumbar1,lumbar2,L1_L2_FE+L1_L2_LB+L1_L2_AR,254,lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,lumbar2,lumbar3,L2_L3_FE+L2_L3_LB+L2_L3_AR,274,lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,lumbar3,lumbar4,L3_L4_FE+L3_L4_LB+L3_L4_AR,296,lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,lumbar4,lumbar5,L4_L5_FE+L4_L5_LB+L4_L5_AR,314,lumbar4>lumbar5>sacrum>Full Body>world
+host,lumbar5,sacrum,flex_extension+lat_bending+axial_rotation,336,lumbar5>sacrum>Full Body>world
+host,lunate_l,radius_l,deviation_l+flexion_l,37,lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,lunate_r,radius_r,deviation_r+flexion_r,37,lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,patella_l,femur_l,knee_angle_beta_translation2_l+knee_angle_beta_translation1_l+knee_angle_beta_rotation1_l,4,patella_l>femur_l>pelvis>Full Body>world
+host,patella_r,femur_r,knee_angle_beta_translation2_r+knee_angle_beta_translation1_r+knee_angle_beta_rotation1_r,4,patella_r>femur_r>pelvis>Full Body>world
+host,pelvis,Full Body,fixed,80,pelvis>Full Body>world
+host,pisiform_l,lunate_l,fixed,1,pisiform_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,pisiform_r,lunate_r,fixed,1,pisiform_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,proximal_thumb_l,firstmc_l,mp_flexion_l,3,proximal_thumb_l>firstmc_l>trapezium_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,proximal_thumb_r,firstmc_r,mp_flexion_r,3,proximal_thumb_r>firstmc_r>trapezium_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,radius_l,ulna_l,pro_sup_l,43,radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,radius_r,ulna_r,pro_sup_r,43,radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,root,bimanual_attachment,fixed,126,root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,sacrum,Full Body,fixed,336,sacrum>Full Body>world
+host,scapphant_l,scapula_l,unrothum_r1_l+unrothum_r3_l+unrothum_r2_l,63,scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,scapphant_r,scapula_r,unrothum_r1_r+unrothum_r3_r+unrothum_r2_r,63,scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,scapula_l,clavphant_l,acromioclavicular_r2_l+acromioclavicular_r3_l+acromioclavicular_r1_l,63,scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,scapula_r,clavphant_r,acromioclavicular_r2_r+acromioclavicular_r3_r+acromioclavicular_r1_r,63,scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,secondmc_l,capitate_l,fixed,9,secondmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,secondmc_r,capitate_r,fixed,9,secondmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,talus_l,tibia_l,ankle_angle_l,11,talus_l>tibia_l>femur_l>pelvis>Full Body>world
+host,talus_r,tibia_r,ankle_angle_r,11,talus_r>tibia_r>femur_r>pelvis>Full Body>world
+host,thirdmc_l,capitate_l,fixed,16,thirdmc_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,thirdmc_r,capitate_r,fixed,16,thirdmc_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,thorax,root,fixed,126,thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,tibia_l,femur_l,knee_angle_translation2_l+knee_angle_translation1_l+knee_angle_l+knee_angle_rotation2_l+knee_angle_rotation3_l,22,tibia_l>femur_l>pelvis>Full Body>world
+host,tibia_r,femur_r,knee_angle_translation2_r+knee_angle_translation1_r+knee_angle_r+knee_angle_rotation2_r+knee_angle_rotation3_r,22,tibia_r>femur_r>pelvis>Full Body>world
+host,toes_l,calcn_l,mtp_angle_l,4,toes_l>calcn_l>talus_l>tibia_l>femur_l>pelvis>Full Body>world
+host,toes_r,calcn_r,mtp_angle_r,4,toes_r>calcn_r>talus_r>tibia_r>femur_r>pelvis>Full Body>world
+host,torso,lumbar1,T12_L1_FE+T12_L1_LB+T12_L1_AR,232,torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,trapezium_l,capitate_l,fixed,5,trapezium_l>capitate_l>lunate_l>radius_l>ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,trapezium_r,capitate_r,fixed,5,trapezium_r>capitate_r>lunate_r>radius_r>ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,ulna_l,humerus_l,elbow_flex_l,48,ulna_l>humerus_l>humphant1_l>humphant_l>scapphant_l>scapula_l>clavphant_l>clavicle_l>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+host,ulna_r,humerus_r,elbow_flex_r,48,ulna_r>humerus_r>humphant1_r>humphant_r>scapphant_r>scapula_r>clavphant_r>clavicle_r>cervical_spine>thorax>root>bimanual_attachment>torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>Full Body>world
+leg,calcn_l,talus_l,subtalar_l,11,calcn_l>talus_l>tibia_l>femur_l>pelvis>ground
+leg,calcn_r,talus_r,subtalar_r,11,calcn_r>talus_r>tibia_r>femur_r>pelvis>ground
+leg,femur_l,pelvis,hip_l,40,femur_l>pelvis>ground
+leg,femur_r,pelvis,hip_r,40,femur_r>pelvis>ground
+leg,patella_l,femur_l,patellofemoral_l,4,patella_l>femur_l>pelvis>ground
+leg,patella_r,femur_r,patellofemoral_r,4,patella_r>femur_r>pelvis>ground
+leg,pelvis,ground,ground_pelvis,80,pelvis>ground
+leg,talus_l,tibia_l,ankle_l,11,talus_l>tibia_l>femur_l>pelvis>ground
+leg,talus_r,tibia_r,ankle_r,11,talus_r>tibia_r>femur_r>pelvis>ground
+leg,tibia_l,femur_l,walker_knee_l,22,tibia_l>femur_l>pelvis>ground
+leg,tibia_r,femur_r,walker_knee_r,22,tibia_r>femur_r>pelvis>ground
+leg,toes_l,calcn_l,mtp_l,4,toes_l>calcn_l>talus_l>tibia_l>femur_l>pelvis>ground
+leg,toes_r,calcn_r,mtp_r,4,toes_r>calcn_r>talus_r>tibia_r>femur_r>pelvis>ground
+torso,Abdomen,sacrum,Abdjnt,8,Abdomen>sacrum>pelvis>ground
+torso,lumbar1,lumbar2,L1_L2_IVD_jnt,88,lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>pelvis>ground
+torso,lumbar2,lumbar3,L2_L3_IVD_jnt,106,lumbar2>lumbar3>lumbar4>lumbar5>sacrum>pelvis>ground
+torso,lumbar3,lumbar4,L3_L4_IVDjnt,128,lumbar3>lumbar4>lumbar5>sacrum>pelvis>ground
+torso,lumbar4,lumbar5,L4_L5_IVDjnt,148,lumbar4>lumbar5>sacrum>pelvis>ground
+torso,lumbar5,sacrum,L5_S1_IVDjnt,164,lumbar5>sacrum>pelvis>ground
+torso,pelvis,ground,ground_pelvis,164,pelvis>ground
+torso,sacrum,pelvis,sacrumjnt,164,sacrum>pelvis>ground
+torso,torso,lumbar1,L1_T12_IVD_jnt,72,torso>lumbar1>lumbar2>lumbar3>lumbar4>lumbar5>sacrum>pelvis>ground

@@ -53,12 +53,18 @@ def reference(path):
 
 
 @contextmanager
-def mapped(ref, mode="curve", shoulders=False, *, knee=None):
+def mapped(ref, mode="curve", shoulders=False, *, knee=None, trunk=None):
     if mode not in ("stock", "rect", "eo", "length", "curve"):
         raise ValueError(mode)
     if mj.get_mjcb_act_bias() is not None:
         raise RuntimeError("use a dedicated process")
-    if knee is None:
+    if trunk is not None:
+        if shoulders or knee is None:
+            raise ValueError("use knee fixture with native shoulder rhythm")
+        from trunk_frames import variant
+
+        m = variant(knee.parent, trunk)
+    elif knee is None:
         m = build(False, shoulders)
     else:
         if shoulders:

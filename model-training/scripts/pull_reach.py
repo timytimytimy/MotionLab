@@ -16,6 +16,13 @@ def build_probe(knee=None):
         from knee_frames import restore
 
         restore(s, knee)
+    add_shaft(s)
+    m = s.compile()
+    lat_reference(m)
+    return m
+
+
+def add_shaft(s):
     s.worldbody.add_geom(
         name="shaft",
         type=mj.mjtGeom.mjGEOM_CYLINDER,
@@ -24,13 +31,18 @@ def build_probe(knee=None):
         contype=0,
         conaffinity=0,
     )
-    m = s.compile()
-    lat_reference(m)
-    return m
 
 
 def solve(
-    m, flex=True, avoid=False, *, stance=False, domain=None, shared=False, record=None
+    m,
+    flex=True,
+    avoid=False,
+    *,
+    stance=False,
+    domain=None,
+    shared=False,
+    record=None,
+    heights=(0.225, 0.275, 0.325),
 ):
     if stance and not (flex and avoid):
         raise ValueError("stance requires full IK")
@@ -179,7 +191,7 @@ def solve(
         x = np.r_[x, abs(feet["r"][0][1]), 0.0, xbar]
     if shared and not stance:
         raise ValueError("shared requires stance")
-    for height in (0.225, 0.275, 0.325):
+    for height in heights:
         m.geom("shaft").pos[:] = [xbar, 0, height]
         if stance:
             from scipy.optimize import minimize

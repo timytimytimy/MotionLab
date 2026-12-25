@@ -101,8 +101,8 @@ def cross_validate(data, tables, *, knee=None):
 
 
 @contextmanager
-def with_legs(path, tables, *, knee=None):
-    with mapped(reference(path), knee=knee) as m:
+def with_legs(path, tables, *, knee=None, trunk=None):
+    with mapped(reference(path), knee=knee, trunk=trunk) as m:
         original = mj.get_mjcb_act_bias()
         ids = {m.actuator(n).id: table for n, table in tables.items()}
 
