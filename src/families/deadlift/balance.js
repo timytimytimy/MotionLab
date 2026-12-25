@@ -24,6 +24,7 @@ export function balance(hip,bar,pitch,toe,joints,phase,flex,spine,kg=massKg,prof
 }
 export function pullMeasures(pose){
  const m=measures(pose)
+ m.posteriorTilt=pose.posteriorTilt??0
  if(pose.flex){
   const {back,offset}=pose.flex
   m.pitch+=(Math.atan2(back.z,back.y)-Math.atan2(back.z-offset.z,back.y-offset.y))/rad

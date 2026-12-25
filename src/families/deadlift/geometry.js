@@ -45,6 +45,22 @@ function plan(p,d,curve,z0){
  plans.set(d,path)
  return path
 }
+// Find the additional lumbar flexion that rotates the pelvis back while the
+// wrist still closes on the shaft. Both pulls use the same angular constraint.
+function matchTilt(reference,target,room,solve){
+ if(!(target>0&&room>0))return reference
+ let lo=reference,hi=solve(room)
+ const goal=reference.pitch-target
+ if(hi.pitch>=goal)return hi
+ for(let i=0;i<12;i++){
+  const u=(lo.pitch-goal)/(lo.pitch-hi.pitch)
+  const next=solve(interpolate(lo.extra,hi.extra,u))
+  if(Math.abs(next.pitch-goal)<1e-11)return next
+  if(next.pitch>goal)lo=next
+  else hi=next
+ }
+ return lo
+}
 export function geometry(p,t,d,curve=0,path){
  const {thigh,shin,halfHip,shoulder,palm,arm}=d
  const half=p.stance/200,toe=p.toe*rad
@@ -68,16 +84,27 @@ export function geometry(p,t,d,curve=0,path){
  // At lift-off the bar height is fixed. Solve the projected torso/arm
  // triangle for the shoulder. The bar then follows the hanging arms.
  const base=V(0,shoulder.y,shoulder.z)
- const flex=(p.lumbar||p.thoracic)&&f<1?bendShape(d.links,base,p.lumbar??0,p.thoracic??0,f):null
- const back=flex?.back??base
  const reach=remaining(arm*.9995,p.grip/200-palm.x-shoulder.x)
  const start=V(0,hipY,hz)
  const wrist=V(0,floor-palm.y,z0-palm.z)
- const pivot=bend(start,wrist,back.length(),reach,V(0,1.6,1)).sub(start)
- const angle=Math.atan2(pivot.z,pivot.y)-Math.atan2(back.z,back.y)
  const drive=f*f
- const pitch=p.response?.pitch??interpolate(angle,2*rad,.44*f+.56*drive)
- const q=stackAngles(d.links,.12+.72*(1-f)+(flex?0:curve))
+ const L=p.lumbar??0,T=p.thoracic??0
+ const neutral=.12+.72*(1-f)+((L||T)&&f<1?0:curve)
+ const solve=extra=>{
+  const flex=(L||T||extra)&&f<1?bendShape(d.links,base,L+extra,T,f,neutral):null
+  const back=flex?.back??base
+  const pivot=bend(start,wrist,back.length(),reach,V(0,1.6,1)).sub(start)
+  const angle=Math.atan2(pivot.z,pivot.y)-Math.atan2(back.z,back.y)
+  return {extra,flex,back,pitch:interpolate(angle,2*rad,.44*f+.56*drive)}
+ }
+ // The same neutral curve cancels in the pitch difference. Weight the
+ // correction toward the floor and release it continuously at lockout.
+ const reference=solve(0)
+ const pose=matchTilt(reference,(p.posteriorTilt??0)*rad*(1-f)**3,24-L,solve)
+ const {flex,back}=pose
+ const posteriorTilt=(reference.pitch-pose.pitch)/rad
+ const pitch=p.response?.pitch??pose.pitch
+ const q=stackAngles(d.links,neutral)
  const pelvis=pitch+q[0]
  const spine=vertebralPose(pelvis,(flex?.lumbar??0)*rad-q[0],(flex?.thoracic??0)*rad)
  const x=p.shift/100*(1-f)
@@ -133,7 +160,7 @@ export function geometry(p,t,d,curve=0,path){
     bar.z=Math.max(bar.z,clearance)
    }
   }
-  return {...balance(hip,bar,pitch,toe,joints,phase,flex,spine,p.kg,d.profile,d.footScale),kg:p.kg??100,spine,flex,hip,bar,pitch,toe,f}
+  return {...balance(hip,bar,pitch,toe,joints,phase,flex,spine,p.kg,d.profile,d.footScale),kg:p.kg??100,spine,flex,hip,bar,pitch,toe,f,posteriorTilt}
  }
  if(p.response)return at(p.response.z,z0)
  // Preserve the original path for saved poses and A/B comparison.

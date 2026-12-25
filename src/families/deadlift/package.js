@@ -17,6 +17,7 @@ export function definePull({id,name,icon,order,majorMuscles,normal,ranges,preset
   field('pose','hip','起拉髋高',' cm','预紧开始时髋关节中心距地面的高度'),
   {key:'preRise',group:'pose',scope:'global',label:'预紧抬髋',unit:' cm',min:0,max:4,step:1,hint:'预紧阶段在初始位置基础上抬高髋部，离地前杠高不变。'},
   {key:'inward',group:'pose',scope:'global',label:'起拉膝内收',unit:'°',min:0,max:15,step:1,hint:'绕髋踝轴旋转的目标值，受杠铃间隙限制，随伸膝减小。'},
+  {key:'posteriorTilt',group:'pose',scope:'global',label:'起拉骨盆后倾',unit:'°',min:0,max:12,step:1,hint:'相对其余设置相同的起拉姿态。腰屈合计上限 24°，达到上限时以实际后倾角为准。'},
   {key:'lumbar',group:'pose',scope:'global',label:'腰椎屈曲',unit:'°',min:0,max:24,step:1,hint:'相对中立参考的额外屈曲，起拉时最大，锁定时归零。'},
   {key:'thoracic',group:'pose',scope:'global',label:'胸椎屈曲',unit:'°',min:0,max:18,step:1,hint:'独立调整胸椎，保持手杠接触，锁定时归零。'},
   {key:'track',label:'起拉轨迹',group:'pose',scope:'global',options:[{label:'合重心稳定',value:'steady'},{label:'原轨迹',value:'original'}]},
@@ -29,7 +30,7 @@ export function definePull({id,name,icon,order,majorMuscles,normal,ranges,preset
  ]
  const choices={...presets,custom:{name:'自定义方案',hint:'拖动滑块查看联动，可保存当前姿势为对比基准。'}}
  function validate({parameters:p}){
-  p={preRise:0,inward:0,lumbar:0,thoracic:0,track:'original',kneeStart:normal.kneeStart,...p}
+  p={preRise:0,inward:0,posteriorTilt:0,lumbar:0,thoracic:0,track:'original',kneeStart:normal.kneeStart,...p}
   const clean={}
   for(const {key,label,min,max} of fields){
    const n=p?.[key]
@@ -48,6 +49,8 @@ export function definePull({id,name,icon,order,majorMuscles,normal,ranges,preset
    bar:{name:'杠铃',single:true,hidden:v=>!v.bar,keys:['distance','grip']}
  })
  display.metrics=[...display.metrics].sort((a,b)=>Number(b.id==='hip')-Number(a.id==='hip'))
+ display.metrics.push({id:'posteriorTilt',label:'骨盆额外后倾',single:true,unit:'°',read:f=>f.metrics.posteriorTilt,
+  curve:(p,t,model,side,opts)=>model.measure(p,t,opts).posteriorTilt})
  display.pull=true
  display.columnPanel=columnPanel
  display.discMetrics=discMetrics

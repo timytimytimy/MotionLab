@@ -166,3 +166,47 @@ for(const motion of [conventional,sumo])test(motion.id+' • regional flexion, d
   }
  }
 })
+
+for(const motion of [conventional,sumo])test(motion.id+' • 骨盆后倾按目标反求腰屈，锁定复位且不松杠',async()=>{
+ const model=motion.createModel(),profile=bodyProfile()
+ const {responseSpec}=await import('../src/tasks/lifts.js')
+ const p=motion.makePreset('standard'),tilt={...p,posteriorTilt:8}
+ const solve=(p,t)=>model.solve(p,t,{motor:true,muscles:false,inverse:false})
+ try{
+  const {posteriorTilt,...old}=p
+  assert.deepEqual(motion.validate({parameters:old}),p)
+  assert.deepEqual(decode(motion,encode(motion,tilt,.04)).parameters,tilt)
+  assert.throws(()=>motion.validate({parameters:{...p,posteriorTilt:13}}))
+  const start=solve(tilt,.04)
+  const moved=solve(responseSpec(motion.task,tilt,start).pose([0,0,0,0]),.04)
+  near(start.stack.pelvis,moved.stack.pelvis)
+  near(moved.equipment.bar.position[1],.225)
+  assert.ok(start.columnPose.flex.lumbar>8&&start.columnPose.flex.lumbar<24)
+  near(start.columnPose.flex.thoracic,0)
+  let last=8
+  for(let i=0;i<=100;i++){
+   const t=i/100,a=solve(p,t),b=solve(tilt,t)
+   const turn=(a.stack.pelvis-b.stack.pelvis)*180/Math.PI
+   near(turn,b.metrics.posteriorTilt)
+   if(t<=.04||t>=.96){
+    near(turn,8)
+    near(b.equipment.bar.position[1],.225)
+    near(b.equipment.bar.position[2],p.distance/100)
+   }
+   if(t>=.46&&t<=.54)near(turn,0)
+   assert.ok(i<=50?turn<=last+1e-7:turn>=last-1e-7)
+   last=turn
+   for(const side of ['l','r']){
+    const grip=V(b.equipment.bar.position)
+    grip.x+=(side==='l'?1:-1)*p.grip/200
+    const palm=V(profile.palms[side]).applyQuaternion(worldQ(b,'hand_'+side)).add(V(b.joints['hand_'+side].world))
+    near(palm.distanceTo(grip),0)
+    near(V(a.joints['foot_'+side].world).distanceTo(V(b.joints['foot_'+side].world)),0)
+   }
+  }
+  const limit=solve({...tilt,lumbar:22,thoracic:10},.04)
+  near(limit.columnPose.flex.lumbar,24)
+  near(limit.columnPose.flex.thoracic,10)
+  assert.ok(limit.metrics.posteriorTilt>0&&limit.metrics.posteriorTilt<8)
+ }finally{model.local.dispose()}
+})

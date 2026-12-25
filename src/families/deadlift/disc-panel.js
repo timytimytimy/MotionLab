@@ -21,11 +21,11 @@ export function discPanel({$,pause,jump,motion},select){
  <small>力用 N，力矩用 N·m。下行是相对基准的差值，点数值看曲线。剪切正值向前、负值向后，绝对值表示大小。被动张力为相对中立位的等效增量。四个截面均为准静态估算，不能判断损伤风险。</small>`
  $('#stackLab').after(box)
  box.querySelector('button').onclick=()=>{pause();jump(motion.start)}
- const sync=['lumbar','thoracic'].map(key=>{
+ const sync=['posteriorTilt','lumbar','thoracic'].map(key=>{
   const src=$('#'+key)
   const row=document.createElement('label')
   row.style.cssText='display:flex;align-items:center;gap:10px;margin:6px 0'
-  const title=key==='lumbar'?'腰椎屈曲':'胸椎屈曲'
+  const title=key==='posteriorTilt'?'骨盆后倾':key==='lumbar'?'腰椎屈曲':'胸椎屈曲'
   row.textContent=title
   const input=document.createElement('input'),out=document.createElement('output')
   Object.assign(input,{type:'range',min:src.min,max:src.max,step:1})

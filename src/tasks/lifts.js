@@ -32,10 +32,12 @@ export function responseSpec(task,p,f){
  const pitch=f.metrics.pitch*deg
  if(task.plateSupport){
   const [,y,z]=f.joints.thigh_l.world
+  // At the start of a tilted pull the pelvis and shoulder chord differ.
+  const basePitch=p.posteriorTilt&&f.columnPose?f.columnPose.pitch:pitch
   return {
    K:[900,3600,650,850],z:3,
    pose:([dy,dz,angle,flex])=>({...p,lumbar:(p.lumbar??0)+flex/deg,
-    response:{height:y+dy,z:z+dz,pitch:pitch+angle}}),
+    response:{height:y+dy,z:z+dz,pitch:basePitch+angle}}),
    disturbance:(loss,kg,side,moment)=>[0,0,0,loss*moment]
   }
  }
