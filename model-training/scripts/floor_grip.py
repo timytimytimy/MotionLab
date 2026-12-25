@@ -10,8 +10,8 @@ from grip_audit import duplicates
 from grip_jig import hand_spec
 
 
-def model(side="r", mass=5):
-    s = hand_spec(side, True)
+def model(side="r", mass=5, *, wrist=False):
+    s = hand_spec(side, True, wrist=wrist)
     s.body("Full Body").add_joint(
         name="carriage", type=mj.mjtJoint.mjJNT_SLIDE, axis=[0, 0, 1], limited=False
     )
@@ -44,13 +44,13 @@ def model(side="r", mass=5):
         )
     m = s.compile()
     m.geom_contype[duplicates(m)] = 0
-    assert m.nv == 27 and m.joint("carriage").id == 0
+    assert m.nv == 27 + 2 * int(wrist) and m.joint("carriage").id == 0
     return m
 
 
 def initial(m, side, level):
     d = mj.MjData(m)
-    for i in range(1, 21):
+    for i in range(1, m.nv - 6):
         n = m.joint(i).name
         if n.startswith(("mc", "pm", "md")) and "flexion" in n:
             d.qpos[i] = 0.6
@@ -75,7 +75,7 @@ def lift(t):
 
 def rigid(m, d, acc):
     h = m.opt.timestep
-    M = np.empty((27, 27))
+    M = np.empty((m.nv, m.nv))
     mj.mj_fullM(m, M, d.qM)
     # Eliminate the prescribed proximal speed, retaining inertia coupling.
     v = d.qvel[1:]
@@ -85,18 +85,18 @@ def rigid(m, d, acc):
     J = []
     gaps = []
     for c in d.contact:
-        a, b = np.empty((2, 3, 27))
+        a, b = np.empty((2, 3, m.nv))
         mj.mj_jac(m, d, a, None, c.pos, int(m.geom_bodyid[c.geom[0]]))
         mj.mj_jac(m, d, b, None, c.pos, int(m.geom_bodyid[c.geom[1]]))
         J.append(c.frame.reshape(3, 3) @ (b - a))
         gaps.append(c.dist / h)
-    # Velocity bounds for all 20 fingers, no soft stops.
-    idx = np.arange(1, 21)
+    # Velocity bounds for all finger and optional wrist joints, no soft stops.
+    idx = np.arange(1, m.nv - 6)
     limits = m.jnt_range[idx] - d.qpos[idx, None]
-    eye = np.eye(26)[:20]
+    eye = np.eye(m.nv - 1)[: len(idx)]
     blocks = [eye, -eye]
     bounds = [limits[:, 1] / h, -limits[:, 0] / h]
-    cones = [cl.NonnegativeConeT(40)]
+    cones = [cl.NonnegativeConeT(2 * len(idx))]
     for j, c, gap in zip(J, d.contact, gaps):
         B = j.copy()
         B[1:] *= c.friction[:2, None]
@@ -117,7 +117,7 @@ def rigid(m, d, acc):
         raise RuntimeError(str(sol.status))
     v[:] = sol.x
     forces = []
-    for c, z in zip(d.contact, np.array(sol.z[40:]).reshape(-1, 3)):
+    for c, z in zip(d.contact, np.array(sol.z[2 * len(idx) :]).reshape(-1, 3)):
         forces.append((z * [1, *c.friction[:2]]) @ c.frame.reshape(3, 3) / h)
     mj.mj_integratePos(m, d.qpos, d.qvel, h)
     d.act[:] = np.clip(d.act + h * d.act_dot, 0, 1)
@@ -125,7 +125,17 @@ def rigid(m, d, acc):
     return forces
 
 
-def run(m, side="r", ms=2, level=0.15, hard=True, record=None, ellipse=False):
+def run(
+    m,
+    side="r",
+    ms=2,
+    level=0.15,
+    hard=True,
+    record=None,
+    ellipse=False,
+    *,
+    release=False,
+):
     m.opt.timestep = h = ms / 1000
     # Near pairs only. The hard solve uses the full signed distance, not margin.
     m.geom("ground").margin[0] = 9.81 * h * h if hard else 0
@@ -147,6 +157,10 @@ def run(m, side="r", ms=2, level=0.15, hard=True, record=None, ellipse=False):
     cap_radius = m.geom_size[ids, 0] + m.geom_size[rod, 0]
     tail = []
     for t in np.arange(0.0, 2000.0, ms):
+        if release and t == 1200:
+            d.ctrl[:] = 0
+            for key in ("EDC2", "EDC3", "EDC4", "EDC5", "EPL", "EPB", "EIP", "EDM"):
+                d.ctrl[m.actuator(key + ("_left" if side == "l" else "")).id] = 1
         d.qpos[0] = z0 + lift(t * 0.001)
         next_v = (lift(t * 0.001 + h) - lift(t * 0.001)) / h
         acc = (next_v - start_v) / h
@@ -203,14 +217,21 @@ def run(m, side="r", ms=2, level=0.15, hard=True, record=None, ellipse=False):
             clearance,
             float(min(np.linalg.norm(dist + alpha[:, None] * uv, axis=1) - cap_radius)),
         )
-        q = d.qpos[1:21]
-        limit = max(limit, max(q - m.jnt_range[1:21, 1]), max(m.jnt_range[1:21, 0] - q))
+        q = d.qpos[1 : m.nv - 6]
+        limit = max(
+            limit,
+            max(q - m.jnt_range[1 : m.nv - 6, 1]),
+            max(m.jnt_range[1 : m.nv - 6, 0] - q),
+        )
         error = max(
             error,
             abs(m.body_mass[load] * ((d.qvel[-4] - old_v) / h + 9.81) - hand - ground),
         )
         if t % 20 == 0:
-            frames.append([t, low * 1000, hand, ground, peak])
+            row = [t, low * 1000, hand, ground, peak]
+            if m.nv == 29:
+                row.extend(np.rad2deg(d.qpos[1:3]).tolist())
+            frames.append(row)
             if record:
                 record(m, d, frames[-1])
         if t >= 1500:

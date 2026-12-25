@@ -68,13 +68,13 @@ def balance(m, d):
     )
 
 
-def evaluate(m, ms, kg, record=None):
+def evaluate(m, ms, kg, record=None, *, thoracolumbar=False, online=False):
     m.opt.timestep = ms * 0.001
     d, r = fit(m)
     report = balance(m, d)
     for side in "rl":
         d.xfrc_applied[m.body("lunate_" + side).id, 2] = -kg * 9.81 / 2
-    policy = controller(m, d)
+    policy = controller(m, d, thoracolumbar=thoracolumbar, online=online)
     i = m.joint("T12_L1_FE").id
     samples = []
 

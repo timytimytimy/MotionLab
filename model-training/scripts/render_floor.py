@@ -14,8 +14,12 @@ from PIL import Image, ImageDraw
 from render_grip import font
 
 
-def capture(hand, repair):
-    m = floor_grip.model() if hand else spine_load.build(repair)
+def capture(hand, repair, *, model=None, simulate=None):
+    m = (
+        model
+        if model is not None
+        else (floor_grip.model() if hand else spine_load.build(repair))
+    )
     cam = mj.MjvCamera()
     cam.azimuth, cam.elevation, cam.distance = (
         (103, -12, 0.53) if hand else (-80, -3, 2.52)
@@ -99,7 +103,9 @@ def capture(hand, repair):
                 )
             frames.append((rend.render(), row))
 
-        if hand:
+        if simulate:
+            result = simulate(m, draw)
+        elif hand:
             result = floor_grip.run(m, hard=repair, record=draw)
         else:
             result = spine_load.evaluate(m, 2, 0, record=draw)
@@ -114,6 +120,16 @@ def movie(path):
         "胸腰   /   独立解锁",
         "胸腰   /   分节联动",
     ]
+    encode(
+        path,
+        runs,
+        labels,
+        "5 kg  地面抓握与空载站立",
+        "上排为右手碰撞体，腕部按规定轨迹抬升 10 cm。下排为独立站立试验，橙点标记胸腰交界。",
+    )
+
+
+def encode(path, runs, labels, title, caption, extra=None):
     proc = subprocess.Popen(
         [
             "ffmpeg",
@@ -150,7 +166,7 @@ def movie(path):
         def label(x, y, text, size, color="#e1edf9"):
             dr.text((x, y), text, font=font(size), fill=color)
 
-        label(28, 14, "MotionLab     /     5 kg  地面抓握与空载站立", 30)
+        label(28, 14, "MotionLab     /     " + title, 30)
         label(
             825,
             18,
@@ -178,6 +194,8 @@ def movie(path):
                 if len(pts) > 1:
                     dr.line(pts, fill="#70e6de" if i == 3 else "#ff985e", width=4)
                 label(x + 44, y + 290, "0                       2 s", 15)
+            if extra:
+                extra(i, label, x, y, r)
             if i < 2:
                 info = f"最低离地  {row[1]:.1f} mm     手力  {row[2]:.1f} N     峰值穿透  {row[4]:.4f} mm"
             elif j >= len(frames):
@@ -188,7 +206,7 @@ def movie(path):
         label(
             30,
             960,
-            "上排为右手碰撞体，腕部按规定轨迹抬升 10 cm。下排为独立站立试验，橙点标记胸腰交界。",
+            caption,
             20,
         )
         proc.stdin.write(image.tobytes())

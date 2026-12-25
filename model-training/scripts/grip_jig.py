@@ -5,7 +5,7 @@ import numpy as np
 from body_cpu import fixture
 
 
-def hand_spec(side, opposition=False):
+def hand_spec(side, opposition=False, *, wrist=False):
     if side not in ("r", "l"):
         raise ValueError("invalid fixture")
     s = fixture()
@@ -14,7 +14,10 @@ def hand_spec(side, opposition=False):
     for j in list(s.joints):
         if not (
             j.name.endswith("_" + side)
-            and j.name.startswith(("cmc", "mp_", "ip_", "mcp", "pm", "md"))
+            and (
+                j.name.startswith(("cmc", "mp_", "ip_", "mcp", "pm", "md"))
+                or (wrist and j.name in ("flexion_" + side, "deviation_" + side))
+            )
         ):
             s.delete(j)
     for g in s.geoms:

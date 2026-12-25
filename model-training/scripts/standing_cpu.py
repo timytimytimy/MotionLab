@@ -73,7 +73,9 @@ def fit(m):
     return d, A @ sol.x - y
 
 
-def controller(m, d, kp=2700, kd=560, lateral=True):
+def controller(
+    m, d, kp=2700, kd=560, lateral=True, *, thoracolumbar=False, online=False
+):
     # Offline linearization at the fitted state. No change to the live rollout.
     names = ["flex_extension", "lat_bending", "axial_rotation"] + [
         k + "_" + s
@@ -87,6 +89,8 @@ def controller(m, d, kp=2700, kd=560, lateral=True):
             "subtalar_angle",
         ]
     ]
+    if thoracolumbar:
+        names.extend(["T12_L1_FE", "T12_L1_LB", "T12_L1_AR"])
     ids = [m.joint(n).id for n in names]
     J, V = m.jnt_qposadr[ids], m.jnt_dofadr[ids]
     q = d.qpos.copy()
@@ -94,9 +98,13 @@ def controller(m, d, kp=2700, kd=560, lateral=True):
     init = d.act[m.actuator_actadr].copy()
     work = copy.copy(d)
     proj = project(m, work)[:, [list(independent(m)).index(k) for k in ids]]
-    A = proj.T @ torque_map(m, work)[1]
+    passive, gain = torque_map(m, work)
+    A = proj.T @ gain
+    target = A @ init + proj.T @ passive
     K = np.linalg.pinv(A)
     weights = np.r_[600, 500, 200, np.tile([500, 380, 180, 420, 300, 90], 2)]
+    if thoracolumbar:
+        weights = np.r_[weights, weights[:3]]
     ankles = [names.index("ankle_angle_" + s) for s in "rl"]
 
     subtalar = [names.index("subtalar_angle_" + s) for s in "rl"]
@@ -111,6 +119,13 @@ def controller(m, d, kp=2700, kd=560, lateral=True):
         if lateral:
             roll = (state.subtree_com[1, 1] - y0) + 0.30 * state.subtree_linvel[1, 1]
             u[subtalar] += np.array([-800.0, 800.0]) * roll
+        if online:
+            from muscle_qp import allocate
+
+            work.qpos[:] = state.qpos
+            work.qvel[:] = state.qvel
+            passive, gain = torque_map(m, work)
+            return allocate(proj.T @ gain, target + u - proj.T @ passive, init)
         x = init.copy()
         for _ in range(6):
             x = np.clip(x + K @ (u - A @ (x - init)), 0, 1)

@@ -12,6 +12,12 @@
 
 可提前做离线台架。基础人体和实际信号通过验证前，不向 W4 的策略或 W5 的奖励添加腹压控制。
 
+## 首项验收前置检查
+
+[第五轮实验](cpu-v5.md)显示，中立位腹壁偏置本身就足以耗尽节段伸展能力。先逐束核对纤维、肌腱、路径、被动力和力臂，再估计刚度。第四轮胸腰联动只留作反力对照。第五轮曲线限于局部台架，保留原始人体作负对照，不将其直接设为训练默认。
+
+必须复测独立胸腰屈伸、侧屈、旋转与肩带放开工况。记录分节被动矩、主动容量、约束反力、正反扰动恢复及足底冲量。校验不同步长下的峰值和相位，在独立测量上比对多姿态力矩曲线及腹背共同激活。若采样越界、残差超线或需要额外支撑，停止该工况，不能靠增加刚度、锁定节段或压力项补偿。
+
 ## 当前人体已经约束了哪些运动
 
 [v1.0.6 躯干关节](https://github.com/amathislab/musclemimic_models/blob/v1.0.6/musclemimic_models/model/torso/assets/myotorso_bimanual_chain.xml)包含分节坐标，但[等式约束](https://github.com/amathislab/musclemimic_models/blob/v1.0.6/musclemimic_models/model/torso/assets/myotorso_assets.xml)把 L4_L5_FE 等屈伸量绑定到 flex_extension。Abs_t1 与 Abs_t2 存在锁定约束，Abs_r3 与整体屈伸耦合。不能把坐标数量当作独立可控自由度，更不能把腹部位移当成压力传感器。
