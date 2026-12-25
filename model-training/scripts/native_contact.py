@@ -106,8 +106,9 @@ def native(
     ):
         raise ValueError(m.neq)
     d = mj.MjData(m)
-    d.qpos[:7] = b.root
     pose = b.initial if initial_pose is None else initial_pose(b, ex)
+    # A one-time initializer can fit the floating base and joints together.
+    d.qpos[:7] = b.root
     B = ex.forward(d, pose)
     floor = m.geom("floor").id
     d.qpos[2] -= min(c.dist for c in d.contact if floor in c.geom)
