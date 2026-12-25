@@ -1,0 +1,29 @@
+{
+  "coverage": [
+    {
+      "width": 610,
+      "accepted": 0
+    },
+    {
+      "width": 700,
+      "accepted": 0
+    },
+    {
+      "width": 780,
+      "accepted": 7
+    },
+    {
+      "width": 810,
+      "accepted": 5
+    },
+    {
+      "width": 900,
+      "accepted": 0
+    }
+  ],
+  "pairs": 12,
+  "compared": 42,
+  "maxGap": 0.0009579000000012883,
+  "maxRepeat": 3.0000000350582923e-7,
+  "rejected": 6
+}
