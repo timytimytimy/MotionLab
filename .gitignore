@@ -9,3 +9,10 @@ __pycache__/
 *.pyc
 
 dist/
+
+# Local validation and development artifacts
+.venv/
+.pytest_cache/
+.ruff_cache/
+coverage/
+*.tsbuildinfo

@@ -1,0 +1,29 @@
+name: Publish MotionLab V92
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-v92.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'timytimytimy/MotionLab' && startsWith(github.event.head_commit.message, 'MotionLab V92 · 首个正式版')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Publish the tested merge commit once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          if gh api "repos/$GH_REPO/git/ref/tags/v92" >/dev/null 2>&1; then
+            echo "v92 already exists. Refusing to reassign it."
+            exit 1
+          fi
+          gh release create v92 --target "$GITHUB_SHA" --title 'MotionLab V92 · 首个正式版' \
+            --notes "浏览器本地运行，支持卧推、深蹲、传统硬拉、相扑硬拉和屈肘示例。冻结 V92 人体参数与求解器。模型输出供方案比较，不能替代个体测量。
+
+          [版本说明](https://github.com/$GH_REPO/blob/v92/docs/RELEASE-V92.md) · [验证记录](https://github.com/$GH_REPO/blob/v92/docs/V92.md) · [后续规划](https://github.com/$GH_REPO/blob/v92/docs/ROADMAP.md)"
+          gh release view v92 --json tagName,isDraft,isPrerelease,url

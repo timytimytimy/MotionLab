@@ -1,10 +1,10 @@
 # MotionLab 动作包开发指南 · API v1
 
-开发带负荷对比的动作时，按 [共用面板接入说明](docs/C13.md) 声明可调参数与肌群分组。
+开发带负荷对比的动作时，按 [共用面板接入说明](C13.md) 声明可调参数与肌群分组。
 
 ## 先运行，再扩展
 
-双击 `dist/index.html` 即可离线体验。开发包另外附带屈肘示例，可从顶部菜单切换。动作在构建时自动注册，运行时按地址片段在同一页切换。首次拉取开发分支后请先构建。详见[架构与协作指南](docs/ARCHITECTURE.md)。
+运行 `npm run offline` 后双击 `dist/index.html` 即可离线体验。开发包另外附带屈肘示例，可从顶部菜单切换。动作在构建时自动注册，运行时按地址片段在同一页切换。首次拉取开发分支后请先构建。详见[架构与协作指南](ARCHITECTURE.md)。
 
 开发使用 Node.js 24 和 npm。在项目根目录运行以下命令。第一次安装依赖需要联网。
 
@@ -15,7 +15,7 @@ npm run build
 npm test
 ```
 
-重新打开 `dist/index.html`，从侧边栏选择新动作。窄屏点击左上角当前动作名打开。可选的 navigation.order 控制排序，navigation.icon 缺省时显示通用图标。修改 `src/motions/my-curl/` 后再构建，无须修改公共编辑器或手写注册表。生成器拒绝重名。示例只做单关节屈伸，改名不会改变运动学。要做深蹲，需要为底部深度、足底接触、髋膝踝联动等编写自己的解算逻辑。
+在静态站点根目录 `dist/client/` 打开编辑器，从侧边栏选择新动作。窄屏点击左上角当前动作名打开。可选的 navigation.order 控制排序，navigation.icon 缺省时显示通用图标。修改 `src/motions/my-curl/` 后再构建，无须修改公共编辑器或手写注册表。生成器拒绝重名。示例只做单关节屈伸，改名不会改变运动学。要做深蹲，需要为底部深度、足底接触、髋膝踝联动等编写自己的解算逻辑。
 
 ## 用最小改动验证
 
@@ -27,7 +27,7 @@ npm test
 - `src/main.js` 负责公共播放器、按键、参数表单、预设、对比、重置和 JSON 导入导出。
 - `src/human/` 提供人体骨架，`src/biomechanics/` 提供通用力学计算，`src/render/` 管理人体网格、纤维材质、WebGL 和 CPU 渲染，`src/presentation/` 负责交互组件。人体资源由 `assets/` 提供，保留原作者与许可证。
 - `src/motions/<id>/` 是一个动作包。每个包提供独立的定义，可复用标准视图或提供专属适配器。构建器扫描直接子目录，跳过点号开头的目录。index.html 包含全部已注册动作，其他 id.html 是便于兼容旧链接的跳转入口。
-- `templates/motion/` 是生成器模板，导入路径相对于生成后的位置。源码包包含可执行代码，只安装可信来源。网页导入仅接受参数 JSON。
+- 生成器从屈肘示例复制 `index.js` 和 `guide.html`，保留单关节负荷计算和任务声明。源码包包含可执行代码，只安装可信来源。网页导入仅接受参数 JSON。
 
 ## 动作定义
 
@@ -48,7 +48,7 @@ npm test
 
 ## 展示定义
 
-声明 `display.groups`、`display.cameras`、`display.metrics` 等数据即可使用标准展示层。见[字段和可选回调](docs/ARCHITECTURE.md)及[可运行示例](src/motions/elbow-demo/index.js)。基本动作只需一个入口文件，器械可单独提供 `equipment.js`。
+声明 `display.groups`、`display.cameras`、`display.metrics` 等数据即可使用标准展示层。见[字段和可选回调](ARCHITECTURE.md)及[可运行示例](../src/motions/elbow-demo/index.js)。基本动作只需一个入口文件，器械可单独提供 `equipment.js`。
 
 ## 浏览器接入
 
@@ -85,7 +85,7 @@ console.log(pose.l.inner, pose.moments.l)
 
 ## 如何更换人体模型或渲染器
 
-新动作接入前请先读 [公共渲染与图层组件](docs/C12.md)。动作包声明肌群角色、标尺和场景锚点，颜色、材质、相机控制和通用标注由公共层维护。
+新动作接入前请先读 [公共渲染与图层组件](C12.md)。动作包声明肌群角色、标尺和场景锚点，颜色、材质、相机控制和通用标注由公共层维护。
 
 v1.0 复用 human-muscle-rig 的骨架定义。求解器内部仍用 Three.js 的数学类型和骨骼树，外部调用只需要处理普通数据。模型与场景各自拥有一份骨架。修改显示骨架、机位和材质不会改写求解结果。
 

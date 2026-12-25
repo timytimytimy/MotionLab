@@ -35,7 +35,7 @@ test('版本化存档可读旧卧推 JSON，校验时间、重量与动作身份
 test('新动作包自动进入同页注册表，删除后清理兼容入口',async()=>{
   const tmp=mkdtempSync(join(tmpdir(),'motionlab-'))
   try{
-    for(const name of ['scripts','templates','packages','src','build.mjs','package.json'])cpSync(name,join(tmp,name),{recursive:true})
+    for(const name of ['scripts','packages','src','build.mjs','package.json'])cpSync(name,join(tmp,name),{recursive:true})
     // Require that an installation without native model files or the plugin can build.
     rmSync(join(tmp,'packages/adapter-opensim'),{recursive:true,force:true})
     cpSync('vendor/clarabel',join(tmp,'vendor/clarabel'),{recursive:true})
@@ -44,6 +44,11 @@ test('新动作包自动进入同页注册表，删除后清理兼容入口',asy
     run('scripts/new-motion.mjs','test-elbow','测试屈肘')
     assert.throws(()=>run('scripts/new-motion.mjs','test-elbow'))
     const elbow=(await import(pathToFileURL(join(tmp,'src/motions/test-elbow/index.js')))).default
+    assert.equal(elbow.id,'test-elbow')
+    assert.equal(elbow.name,'测试屈肘')
+    assert.equal(elbow.task.kind,'hinge')
+    assert.equal(readFileSync(join(tmp,'src/motions/test-elbow/guide.html'),'utf8'),
+      readFileSync('src/motions/elbow-demo/guide.html','utf8'))
     assert.notEqual(storageKey(bench),storageKey(elbow))
     const p=elbow.makePreset('normal')
     const data=encode(elbow,p,.5)
