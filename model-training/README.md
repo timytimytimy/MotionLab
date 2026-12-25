@@ -11,7 +11,7 @@
 - [拇指与食指传力](handbook/cpu-v36.md)先分离肌头起点与关节轴心，再决定能否复用供体。[5 kg 回放](handbook/cpu-v37.md)显示仅换轴心后杠片重新接地。
 - [落地短杠](handbook/cpu-v31.md)在相同控制下，替换惯量后穿透明显增大。[交叉实验](handbook/cpu-v38.md)定位到惯量改变了接触力与压入深度关系。先校核这条关系，再判断负重表现。
 - [膝耦合](handbook/cpu-v34.md)在三个角度都出现偏差。仅取消从属限位不能修复软约束漂移。
-- [真人数据](handbook/cpu-v33.md)加入骨盆点后最大速度下降，胸廓误差上升，六次均保留在开发集。
+- [真人数据](handbook/cpu-v33.md)加入骨盆点后最大速度下降，胸廓误差上升，六次均保留在开发集。[双力台](handbook/cpu-v43.md)现可按侧复核。
 - [肩部路径](handbook/cpu-v32.md)和[72 路来源](handbook/cpu-v35.md)仍需解剖及力学交叉验证。
 
 图由 `node scripts/preflight_plot.mjs` 从仓库内的统计 CSV 生成。各图独立量纲，仅比较同一子图内的结果。
