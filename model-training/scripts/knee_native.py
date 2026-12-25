@@ -124,6 +124,7 @@ def probe(folder, lib, ms, deg, source, pitch=False, *, equilibrium=None, audit=
         100,
         drive,
         observer=watch,
+        before_step=getattr(audit, "before_step", None),
         joint_start=True,
         initial_pose=start,
         preserve_chart=True,

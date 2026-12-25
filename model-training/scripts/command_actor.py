@@ -80,6 +80,18 @@ class Actor(nn.Module):
     def forward(self, body, request, hand, shoulder):
         return self.decode(body, self.command(self.norm(body), request), hand, shoulder)
 
+    def legacy_forward(self, body, request, hand, shoulder):
+        """Keep the original 354-wide sigmoid kernel before scattering."""
+        check(body, 2141)
+        check(hand, 204, len(body))
+        check(shoulder, self.shoulder_width, len(body))
+        x = self.norm(body)
+        z = self.command(x, request)
+        common = self.dec(torch.cat([z, x], -1)).sigmoid()
+        return torch.cat(
+            [common, self.hand(hand).sigmoid(), self.shoulder(shoulder).sigmoid()], -1
+        ).index_select(-1, self.order)
+
     def get_extra_state(self):
         return self.names, self.parts
 

@@ -13,4 +13,4 @@
 
 ## 复现
 
-运行 `node scripts/knee_windows.mjs out115`，对照 [45 行结果](cpu-v115/windows.csv)。脚本从 CPU 67 的 loaded 文件重算，不依赖 delta 表。V8 已执行数据处理、制图函数、六个故障注入及合成均值恢复测试。执行机离线，Node 文件入口与最终图形渲染待复核。本次仅重算存档，不计作新仿真或人体签收。
+运行 `node scripts/knee_windows.mjs out115`，对照 [45 行结果](cpu-v115/windows.csv)。脚本从 CPU 67 的 loaded 文件重算，不依赖 delta 表。V8 已执行数据处理、制图函数、六个故障注入及合成均值恢复测试。Node 文件入口已复验，CSV 与 SVG 均逐字节一致。[逐步动量检查](cpu-v117.md)另行完成。本次仅重算存档，不计作新仿真或人体签收。

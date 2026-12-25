@@ -41,4 +41,4 @@ python scripts/bar_width.py "$TSM_DIR" "$DN_PROBE" handbook/cpu-v55/continuation
 
 从 main 回读八份表，使用 [独立脚本](../scripts/bar_review.mjs)重算两侧准入，逐侧检查推力符号和切力上限，对照 780 mm 的 7 组姿势 × 2 档有限摩擦 × 3 个质量。42 个圆锥残差判定与 256 边的质量区间一致，最大区间上端差为 0.000958 kg，握距扫描重跑的最大残差差为 3.01e−7 N·m 以内。只检查外包多边形随边数增加而收紧。内接多边形顶点随边数旋转，内包上限可局部下降。
 
-[结果](bar-review.json)含六个反例，逐一故意破坏准入、残差、区间、求解检查、单向性和摩擦条件，全部被拒。V8 中执行了检查与反例函数。Node 文件入口尚待本地复验，在 model-training 下运行 `node scripts/bar_review.mjs`。此检查复核已归档数值，不检验底层人体几何和肌力是否真实。
+[结果](bar-review.json)含六个反例，逐一故意破坏准入、残差、区间、求解检查、单向性和摩擦条件，全部被拒。V8 中执行了检查与反例函数。Node 文件入口已复验，输出与归档一致，在 model-training 下运行 `node scripts/bar_review.mjs`。此检查复核已归档数值，不检验底层人体几何和肌力是否真实。
