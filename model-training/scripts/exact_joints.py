@@ -36,7 +36,15 @@ def spline(elem, sign=1.0):
 
 
 class Exact:
-    def __init__(self, folder, shaft=False, *, free_shoulders=False, probe_hook=None):
+    def __init__(
+        self,
+        folder,
+        shaft=False,
+        *,
+        free_shoulders=False,
+        probe_hook=None,
+        biceps_skip=(),
+    ):
         arm, leg = [ET.parse(checked(folder, g)) for g in ("arm", "leg")]
         self.curves = {}
 
@@ -111,7 +119,7 @@ class Exact:
             if probe_hook is not None:
                 probe_hook(spec)
 
-        self.m = variant(folder, shaft=shaft, spec_hook=add)
+        self.m = variant(folder, shaft=shaft, spec_hook=add, biceps_skip=biceps_skip)
         correct(self.m)
         restore_chart(self.m, folder)
         self.names = [

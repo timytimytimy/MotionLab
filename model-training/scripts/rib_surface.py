@@ -15,11 +15,11 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 
-class Rib:
-    def __init__(self, m):
-        self.g = m.geom("torso_geom_13").id
+class Surface:
+    def __init__(self, m, geom, mesh):
+        self.g = m.geom(geom).id
         i = m.geom_dataid[self.g]
-        if "ribcage" not in m.mesh(i).name:
+        if mesh not in m.mesh(i).name:
             raise ValueError("mesh")
         start = m.mesh_faceadr[i]
         faces = m.mesh_face[start : start + m.mesh_facenum[i]]
@@ -76,6 +76,11 @@ class Rib:
             for x, label, face in self.cut(d, a, b):
                 yield total + x, label, face
             total += np.linalg.norm(b - a)
+
+
+class Rib(Surface):
+    def __init__(self, m):
+        super().__init__(m, "torso_geom_13", "ribcage")
 
 
 def collect(folder, N=2048):

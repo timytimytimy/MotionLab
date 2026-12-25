@@ -24,6 +24,7 @@ def variant(
     spec_hook=None,
     direct_il=False,
     guides=None,
+    biceps_skip=(),
 ):
     if guides is not None and not straight:
         raise ValueError("straight required")
@@ -78,6 +79,19 @@ def variant(
                         )
                         t.insert(j + 1, ET.Element("site", site=key))
                 tree.write(chain)
+            a.write(assets)
+        if biceps_skip:
+            assets = dest / "arm/assets/myoarm_bimanual_assets.xml"
+            a = ET.parse(assets)
+            for s in ("", "_left"):
+                t = a.find(f".//spatial[@name='BIClong_tendon{s}']")
+                for key in biceps_skip:
+                    g = {
+                        "shoulder": "BIClong_ellipsoid_BIClong",
+                        "elbow": "Elbow_BIC_BRD_ellipsoid_BIClong",
+                    }[key] + s
+                    (x,) = t.findall(f"geom[@geom='{g}']")
+                    t.remove(x)
             a.write(assets)
         spec = fixture(source=dest / "body" / SOURCE.name)
         mobilize(spec)

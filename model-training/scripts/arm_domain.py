@@ -17,8 +17,10 @@ NAMES = "DELT1 DELT2 DELT3 BIClong TMAJ CORB PECM1 LAT1 LAT3 PQ".split()
 
 
 class Pair:
-    def __init__(self, folder, free):
-        self.ex = ex = Exact(folder, free_shoulders="chart" if free else False)
+    def __init__(self, folder, free, *, biceps_skip=()):
+        self.ex = ex = Exact(
+            folder, free_shoulders="chart" if free else False, biceps_skip=biceps_skip
+        )
         self.m = m = ex.m
         self.d = mj.MjData(m)
         self.r = Routes(m, folder / "mob7.osim", NAMES)
