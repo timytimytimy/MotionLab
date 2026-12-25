@@ -11,13 +11,34 @@ from activation_probe import rows
 from paired_mechanics import FILES
 
 
-def trial(folder, library):
+def configure(o, matched, folder, library):
+    from dn_case import Case
+
+    case = Case(folder, library)
+    for row in matched:
+        i = case.names.index(row["name"])
+        a = o.updMuscles().get(row["source"])
+        t = case.t
+        a.setMaxIsometricForce(float(t["fmax"][i]))
+        a.setOptimalFiberLength(float(t["lopt"][i]))
+        a.setTendonSlackLength(float(t["lslack"][i]))
+        a.setPennationAngleAtOptimalFiberLength(
+            float(np.arcsin(t["pen_h"][i] / t["lopt"][i]))
+        )
+        a.setMaxContractionVelocity(float(t["vmax"][i]))
+    return case
+
+
+def trial(folder, library, transfer=False):
     matched = [r for r in rows(folder) if r["group"] == "torso"]
     o = os.Model(str(folder / FILES["torso"][0]))
     for j in o.getCoordinateSet():
         j.setDefaultLocked(True)
     ctrl = os.PrescribedController()
     muscles = list(o.getMuscles())
+    if transfer:
+        # Diagnostic copy in memory. Keep the donor path, curve family and integrator.
+        configure(o, matched, folder, library)
     for a in muscles:
         ctrl.addActuator(a)
         ctrl.prescribeControlForActuator(
@@ -112,7 +133,7 @@ def trial(folder, library):
 
 
 if __name__ == "__main__":
-    data = list(trial(Path(sys.argv[1]), sys.argv[2]))
+    data = list(trial(Path(sys.argv[1]), sys.argv[2], sys.argv[3:] == ["--transfer"]))
     w = csv.DictWriter(sys.stdout, fieldnames=data[0].keys(), lineterminator="\n")
     w.writeheader()
     for r in data:

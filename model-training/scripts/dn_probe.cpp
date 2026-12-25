@@ -78,3 +78,21 @@ extern "C" void fiber_vector(const void **a, const double *length, const double 
                  double dt, double *next, double *force, double *residual) {
   solve_fibers(a,length,prev,[activation](int i){return activation[i];},dt,next,force,residual);
 }
+
+extern "C" void law_at_rest(const void **a, int m, double fiber, double length, double *out) {
+  MuscleTables<double> t{};
+  int i=0;
+#define TAKE(field) t.field = static_cast<decltype(t.field)>(a[i++])
+  TAKE(fmax); TAKE(lopt); TAKE(lslack); TAKE(vmax); TAKE(beta); TAKE(rigid);
+  TAKE(mset); TAKE(pen_h); TAKE(lce_min); TAKE(pfl_a); TAKE(pfl_b); TAKE(pfl_curve);
+  TAKE(mc_i); TAKE(mc_f); TAKE(mc_knot); TAKE(mc_sinmax);
+#undef TAKE
+  t.law=kLawMillard; t.nmset=7; t.ncurve=100;
+  gpu::ModelView<gpu::MVShared> view(0);
+
+  auto p=millard_par<double>(t,view,m);
+  auto e=millard_eval<double>(t,fiber,length,fiber,0.01,0.001,p);
+  out[0]=e.f_pe;
+  out[1]=e.f_se;
+  out[2]=e.f_l;
+}

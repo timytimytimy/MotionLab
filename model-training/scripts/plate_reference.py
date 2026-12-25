@@ -8,7 +8,7 @@ import numpy as np
 from native_report import save
 
 
-def drop(mm, ms, elliptic):
+def fixture(mm, ms, elliptic):
     m = mj.MjModel.from_xml_string("""<mujoco><worldbody><geom type="plane" size="1 1 .1"/>
     <body><freejoint/><geom type="cylinder" size=".0145 .13" mass="1" contype="0" conaffinity="0"/>
     <geom type="cylinder" size=".1 .01" pos="0 0 .115" mass="4.5"/>
@@ -19,6 +19,11 @@ def drop(mm, ms, elliptic):
     d = mj.MjData(m)
     d.qpos[2] = 0.1 + mm / 1000
     d.qpos[3:] = [2**-0.5, 0, 2**-0.5, 0]
+    return m, d
+
+
+def drop(mm, ms, elliptic):
+    m, d = fixture(mm, ms, elliptic)
     gaps = []
     for _ in range(round(1000 / ms)):
         mj.mj_step(m, d)

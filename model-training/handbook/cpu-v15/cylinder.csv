@@ -1,0 +1,7 @@
+name,samples,inside,inside_direct,source_switch,host_switch,source_max_step_mm,host_max_step_mm,host_peak_rad
+IL_L2_r,501,191,191,2,2,0.133411073,0.0409380941,0.086
+IL_L3_r,501,114,114,0,0,0,0,-0.249
+IL_L4_r,501,68,68,0,0,0,0,-0.249
+IL_L2_l,501,191,191,2,2,0.122940538,0.0409380941,0.086
+IL_L3_l,501,114,114,0,0,0,0,-0.249
+IL_L4_l,501,68,68,0,0,0,0,-0.249

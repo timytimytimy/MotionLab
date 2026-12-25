@@ -73,7 +73,7 @@ def tangent(ex, d):
     return err
 
 
-def native(folder, lib, ms, cone, steps=100, extra=None):
+def native(folder, lib, ms, cone, steps=100, extra=None, *, observer=None):
     b = Body(folder, lib, True)
 
     def hook(spec):
@@ -145,6 +145,8 @@ def native(folder, lib, ms, cone, steps=100, extra=None):
         if k == round(steps / ms) or abs(d.qpos[2] - z0) > 0.15:
             break
         mj.mj_step2(m, d)
+        if observer is not None:
+            observer(m, d, k * ms)
         impulse += h * abs(d.qfrc_constraint[axis.dofadr[0]])
         sel = d.efc_type == mj.mjtConstraint.mjCNSTR_LIMIT_JOINT
         impulses += (

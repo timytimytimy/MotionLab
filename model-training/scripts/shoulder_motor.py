@@ -80,7 +80,7 @@ class Bank:
         return peak
 
 
-def assess(folder, lib):
+def assess(folder, lib, register=None):
     ref = Body(folder, lib, True)
     forces = {}
     ex = Exact(
@@ -90,6 +90,8 @@ def assess(folder, lib):
     )
     m = ex.m
     d = mj.MjData(m)
+    if register is not None:
+        register(ex, d, forces)
     bank = Bank(folder, [n[6:-2] for n in forces if n.endswith("_r")])
     err = bank.verify()
     if err > 1e-4:
