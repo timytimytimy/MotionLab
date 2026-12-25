@@ -1,7 +1,8 @@
 import {physics} from '../../biomechanics/human/physical.js'
+import {bendShape} from '../../biomechanics/human/flexion.js'
 import {bend} from '../../kinematics/two-link.js'
-import {position,lateral,sides,rad,supports} from '../../families/lower-body/support.js'
-export {position,lateral,sides,rad,massKg,measures} from '../../families/lower-body/support.js'
+import {position,lateral,sides,rad,supports,measures as lowerMeasures} from '../../families/lower-body/support.js'
+export {position,lateral,sides,rad,massKg} from '../../families/lower-body/support.js'
 export const duration=4
 export const fraction=t=>.5-.5*Math.cos(Math.PI*Math.min(1,t/.46,(1-t)/.46))
 export const rack=bar=>bar==='high'?position(0,.521,-.107):position(0,.453,-.110)
@@ -10,7 +11,7 @@ const remaining=(a,x,z=0)=>Math.sqrt(a*a-x*x-z*z)
 
 // Build a symmetric target first. The shin and thigh have fixed lengths.
 // The femur pitch refers to the sagittal projection, measured from vertical.
-export function geometry(p,t,{thigh,shin,halfHip,torsoScale=1,footScale=1},options){
+export function geometry(p,t,{thigh,shin,halfHip,links,torsoScale=1,footScale=1},options){
  const f=fraction(t),toe=p.toe*rad,half=p.stance/200
  const beta=p.response?.thigh??p.depth*rad*f
  const sweep=Math.sin(f*Math.PI/2)
@@ -25,7 +26,14 @@ export function geometry(p,t,{thigh,shin,halfHip,torsoScale=1,footScale=1},optio
  const kneeY=ankleY+remaining(shin,kneeX-half,kneeZ)
  const leg=remaining(thigh,kneeX-halfHip)
  const hip=position(p.shift*.01*f*f,kneeY+leg*Math.cos(beta),kneeZ-leg*Math.sin(beta))
- const back=rack(p.rack).multiplyScalar(torsoScale)
+ // Prescribed relative lumbar excursion in the final 30% of descent.
+ // Use depth in both directions and zero velocity/acceleration at the joins.
+ const u=Math.max(0,Math.min(1,(f-.7)/.3))
+ const lumbar=(p.wink??0)*u**3*(10-15*u+6*u*u)
+ const curve=-.6*(p.extend??0)/100*f
+ const anchor=rack(p.rack).multiplyScalar(torsoScale)
+ const flex=lumbar?bendShape(links,anchor,lumbar,0,0,.12+.48*f+curve+(options?.curve??0)):null
+ const back=flex?.back.clone()??anchor
  // Keep the bar over the requested bar projection. Solve the torso angle,
  // never stretch the spine or insert a second translation at the shoulders.
  const z=.03+(p.balance*.01-.03)*f
@@ -47,5 +55,16 @@ export function geometry(p,t,{thigh,shin,halfHip,torsoScale=1,footScale=1},optio
   }
   joints[side]={H,K,A}
  }
- return {...supports(hip,toe,pitch,bar,joints,options),hip,bar,pitch,toe,f,curve:-.6*(p.extend??0)/100*f}
+ return {...supports(hip,toe,pitch,bar,joints,flex?{...options,flex}:options),hip,bar,pitch,toe,f,curve,flex}
+}
+
+// Chest pitch follows the rack. The hip crosses the pelvis, so the static
+// leg model needs the base angle before the extra lumbar rotation.
+export function measures(g){
+ const m=lowerMeasures(g)
+ if(g.flex){
+  m.hipPitch=m.pitch
+  m.pitch+=g.flex.lumbar
+ }
+ return m
 }

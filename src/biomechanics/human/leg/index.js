@@ -97,7 +97,7 @@ export function problem(chain,metrics,toe,side){
  const s=lateral(side),tilt=Math.atan2(K[2]-H[2],H[1]-K[1])
  const spread=Math.atan2(s*(K[0]-H[0]),Math.hypot(H[1]-K[1],K[2]-H[2]))
  const ankle=Math.atan2(s*Math.sin(toe)*(K[0]-A[0])+Math.cos(toe)*(K[2]-A[2]),K[1]-A[1])
- const q=[metrics.pitch+tilt/rad,-spread/rad,metrics[side].kneeAngle,ankle/rad]
+ const q=[(metrics.hipPitch??metrics.pitch)+tilt/rad,-spread/rad,metrics[side].kneeAngle,ankle/rad]
  const {hip,knee,ankle:foot}=chain.momentsNm
  const hinge=m=>Math.cos(toe)*m[0]-s*Math.sin(toe)*m[2]
  const demand=[hip[0],s*hip[2]*Math.cos(tilt),-hinge(knee),hinge(foot)]

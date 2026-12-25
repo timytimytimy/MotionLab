@@ -5,6 +5,7 @@ const squat=[
  ['常见问题',[
   option('inward','膝盖内扣','双脚不动，观察下蹲时双膝向内靠拢。',{inward:14},.5,'front'),
   option('rise','先抬屁股','起身时膝盖提前后撤，比较髋和肩上升的速度。',{rise:7},.65,'side'),
+  option('buttWink','骨盆眨眼','从侧面看，快蹲到底时骨盆向后卷，起身后回正。演示中腰椎额外屈曲 12°。',{wink:12},.5,'side'),
   option('extend','过度挺腰','保持杠位，观察腰背曲度向伸展位变化。',{extend:100},.5,'side'),
   option('left','髋杠偏左','骨盆和杠铃同步左移 5 cm，比较左右腿的张力。',{},.5,'front'),
   option('drift','杠铃前移','底部杠心从踝前 4 cm 移至 8 cm。看杠与脚的位置及躯干角度。',{balance:8},.5,'side'),

@@ -84,3 +84,46 @@ test('C9 • saved poses, validation, no cross-package loads or silent segment s
  assert.throws(()=>decode(squat,{...encode(squat,base),motionId:'bench'}))
  assert.throws(()=>bend(V([0,0,0]),V([3,0,0]),1,1,V([0,1,0])))
 })
+
+test('骨盆眨眼 · 下降末段腰屈，保持脚、握杠、杠心投影和胸椎相对曲度',()=>{
+ const model=squat.createModel(),profile=bodyProfile()
+ const rad=Math.PI/180
+ try{
+  for(const rack of ['high','low']){
+   const p=squat.makePreset(rack)
+   const frames=(t,wink)=>model.solve({...p,wink},t,{motor:true,muscles:false,inverse:false})
+   for(const peak of [12,20]){
+    let prev=0
+    for(let i=0;i<=60;i++){
+     const t=i/60,a=frames(t,0),b=frames(t,peak)
+     const L=b.columnPose?.flex.lumbar??0
+     if(t<=.28||t>=.72){
+      near(L,0)
+      near(a.stack.pelvis,b.stack.pelvis)
+     }
+     if(t>=.46&&t<=.54)near(L,peak)
+     assert.ok(i<=30?L>=prev-1e-8:L<=prev+1e-8)
+     prev=L
+     near(b.stack.chest-b.stack.pelvis-(a.stack.chest-a.stack.pelvis),L*rad)
+     near(b.metrics.pitch*rad,b.stack.chest)
+     if(i===30){
+      assert.ok(b.stack.pelvis<frames(.29,peak).stack.pelvis)
+      assert.ok(a.stack.pelvis-b.stack.pelvis>peak*rad/2)
+     }
+     const bar=b.equipment.bar.position
+     near(bar[2],a.equipment.bar.position[2])
+     for(const side of sides){
+      for(const k of ['thigh','shin','foot','toes']){
+       const key=k+'_'+side
+       near(V(a.joints[key].world).distanceTo(V(b.joints[key].world)),0)
+      }
+      const hand='hand_'+side
+      const palm=V(profile.palms[side]).applyQuaternion(worldQ(b,hand)).add(V(b.joints[hand].world))
+      const grip=V(bar);grip.x+=(side==='l'?1:-1)*p.grip/200
+      near(palm.distanceTo(grip),0)
+     }
+    }
+   }
+  }
+ }finally{model.local.dispose()}
+})

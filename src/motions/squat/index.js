@@ -33,6 +33,7 @@ const fields=[
  range('pose','inward','双膝内移旋转','°',0,18,'膝绕同侧髋踝连线向内旋转，底部最大，并非临床膝外翻角'),
  range('pose','cave','起身膝内收','°',0,15,'起身前段膝绕髋踝轴向内旋转，随后还原'),
  range('pose','rise','起身收胫','°',0,12,'起身前段小腿提前回正，观察髋与肩的上升差'),
+ range('pose','wink','骨盆眨眼 · 额外腰屈','°',0,20,'下降末段逐渐增加的腰椎屈曲角，底部最大。骨盆后倾幅度由杠位约束求出'),
  range('pose','extend','脊柱偏伸展','%',0,100,'底部向偏伸展参考曲度过渡，百分比表示姿态插值'),
  range('feet','stance','站距',' cm',26,60,'两侧踝关节中心的距离'),
  range('feet','toe','脚尖外展','°',0,40,'双足相对正前方的外展角度'),
@@ -43,7 +44,7 @@ const fields=[
 function validate({parameters:p}){
  const result={}
  for(const f of fields){
-  const extra=['inward','rise','extend','cave'].includes(f.key)
+  const extra=['inward','rise','extend','cave','wink'].includes(f.key)
   const n=extra&&p?.[f.key]===undefined?0:p?.[f.key]
   if(f.options?!f.options.some(x=>x.value===n):!Number.isInteger(n)||n<f.min||n>f.max)throw Error('深蹲参数无效 · '+f.label)
   result[f.key]=n
