@@ -131,7 +131,16 @@ def integrate(
     d.qpos[:7] = b.root
     B = ex.forward(d, pose)
     floor = m.geom("floor").id
-    d.qpos[2] -= min(c.dist for c in d.contact if floor in c.geom)
+    initializer = getattr(getattr(extra, "audit", None), "load_start", None)
+    if initializer is None:
+        d.qpos[2] -= min(c.dist for c in d.contact if floor in c.geom)
+    else:
+        m.opt.timestep = 0.001 * ms
+        m.opt.cone = int(getattr(mj.mjtCone, "mjCONE_" + cone.upper()))
+        m.opt.disableflags |= int(mj.mjtDisableBit.mjDSBL_ACTUATION)
+        initializer(m, d)
+        b.root[:] = d.qpos[:7]
+        B = ex.forward(d, pose)
     z0 = d.qpos[2]
     b.routes.apply(m, d)
     P = np.column_stack([np.eye(m.nv)[:, :6], B])

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="830" height="398" viewBox="0 0 830 398"><rect width="830" height="398" fill="#132336"/><g fill="#eaf4fb" font-size="16" font-family="Noto Sans CJK SC,sans-serif"><text x="30" y="46" font-size="22">双脚能否产生相反的水平力？</text><text x="30" y="83">屈膝 90° · 物理步长 1 ms · 前 10 ms 均力 · 对照四种静态分配</text>
+<text x="30" y="130">固定法向</text>
+<rect x="470" y="107" width="0.0" height="14" fill="#76b2d8"/><text x="463.0" y="120" text-anchor="end">0.0</text>
+<rect x="408.9420832" y="126" width="61.0579168" height="14" fill="#42cabc"/><text x="401.9420832" y="139" text-anchor="end">-15.3</text>
+<rect x="470" y="107" width="0.0" height="14" fill="#76b2d8"/><text x="477.0" y="120" text-anchor="start">0.0</text>
+<rect x="470" y="126" width="61.0887076" height="14" fill="#42cabc"/><text x="538.0887076" y="139" text-anchor="start">15.3</text>
+<text x="30" y="184">最小切向力</text>
+<rect x="425.0120116" y="161" width="44.9879884" height="14" fill="#76b2d8"/><text x="418.0120116" y="174" text-anchor="end">-11.2</text>
+<rect x="365.4339944" y="180" width="104.5660056" height="14" fill="#42cabc"/><text x="358.4339944" y="193" text-anchor="end">-26.1</text>
+<rect x="470" y="161" width="44.9879884" height="14" fill="#76b2d8"/><text x="521.9879884" y="174" text-anchor="start">11.2</text>
+<rect x="470" y="180" width="104.5673524" height="14" fill="#42cabc"/><text x="581.5673524" y="193" text-anchor="start">26.1</text>
+<text x="30" y="238">两解中点</text>
+<rect x="361.4189516" y="215" width="108.5810484" height="14" fill="#76b2d8"/><text x="354.4189516" y="228" text-anchor="end">-27.1</text>
+<rect x="303.0438752" y="234" width="166.9561248" height="14" fill="#42cabc"/><text x="296.0438752" y="247" text-anchor="end">-41.7</text>
+<rect x="470" y="215" width="108.5810484" height="14" fill="#76b2d8"/><text x="585.5810484" y="228" text-anchor="start">27.1</text>
+<rect x="470" y="234" width="166.8762912" height="14" fill="#42cabc"/><text x="643.8762912" y="247" text-anchor="start">41.7</text>
+<text x="30" y="292">最小肌力占比</text>
+<rect x="297.825892" y="269" width="172.174108" height="14" fill="#76b2d8"/><text x="290.825892" y="282" text-anchor="end">-43.0</text>
+<rect x="240.9192696" y="288" width="229.0807304" height="14" fill="#42cabc"/><text x="233.9192696" y="301" text-anchor="end">-57.3</text>
+<rect x="470" y="269" width="172.174108" height="14" fill="#76b2d8"/><text x="649.1741079999999" y="282" text-anchor="start">43.0</text>
+<rect x="470" y="288" width="228.8159708" height="14" fill="#42cabc"/><text x="705.8159708000001" y="301" text-anchor="start">57.2</text>
+<path d="M470 98V312" stroke="#90a5bb"/><text x="30" y="344" fill="#76b2d8">蓝色为分配目标</text><text x="210" y="344" fill="#42cabc">绿色为原生接触实测</text><text x="460" y="344">左脚 ← 0 → 右脚　单位 N</text><text x="30" y="379">只改变肌肉募集，不向脚底施加外力。横向力随目标变化，绝对值仍有偏差。</text></g></svg>

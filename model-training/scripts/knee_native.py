@@ -29,6 +29,8 @@ def probe(folder, lib, ms, deg, source, pitch=False, *, equilibrium=None, audit=
         if hasattr(audit, "support"):
             body.support_audit = audit.support
         pose = transfer(body, ex)
+        if hasattr(audit, "arm_pose"):
+            audit.arm_pose(pose, ex.m)
         from physics_probe import clearance
         from scipy.optimize import least_squares
 
@@ -93,6 +95,8 @@ def probe(folder, lib, ms, deg, source, pitch=False, *, equilibrium=None, audit=
     rows = []
 
     def watch(m, d, t):
+        if hasattr(audit, "observe"):
+            audit.observe(m, d, t)
         limit = d.efc_type == mj.mjtConstraint.mjCNSTR_LIMIT_JOINT
         tau = np.bincount(
             d.efc_id[limit], weights=abs(d.efc_force[limit]), minlength=m.njnt

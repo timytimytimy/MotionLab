@@ -100,6 +100,8 @@ class Joint(Extra):
         names = b.case.names + labels
         if hasattr(self, "audit"):
             self.audit(A, lo, hi, target, names, ex.names, np.r_[L, extra_lengths])
+            if hasattr(self.audit, "reallocate"):
+                target = self.audit.reallocate(target)
         self.summary = []
         self.details = []
         self.axes = []
