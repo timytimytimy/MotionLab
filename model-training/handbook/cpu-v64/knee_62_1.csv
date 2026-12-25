@@ -1,0 +1,3 @@
+mode,replay,count,min_max_fraction,norm,lower_bound,upper,forced_upper,negative_gain,axis,axis_error,angle_deg,source_only,ms,child_rot_Nms,child_slide_Ns,master_Nms,final_deg,end_z_mm,max_curve_deg,max_curve_mm,max_muscle_N
+legacy,8.08817983,436,0.704677045,8.08785821,8.08785821,46,0,0,acromioclavicular_r1_l,4.62958125,62,1,1,0,0,0,63.8875976,-7.76888278,0.527736516,2.63941156,1599.41855
+static,8.08842897,436,0.704675958,8.08785821,8.08785821,46,0,0,acromioclavicular_r1_l,4.62958125,62,1,1,0,0,0,63.8849612,-7.76440148,0.528206821,2.63846045,1597.30627

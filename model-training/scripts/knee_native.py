@@ -12,7 +12,7 @@ from native_report import save
 from shoulder_seed import Transfer
 
 
-def probe(folder, lib, ms, deg, source, pitch=False):
+def probe(folder, lib, ms, deg, source, pitch=False, *, equilibrium=None, audit=None):
     class Setup(Joint):
         def add(self, s):
             super().add(s)
@@ -22,6 +22,10 @@ def probe(folder, lib, ms, deg, source, pitch=False):
     transfer = Transfer(folder, chart="source")
 
     def start(body, ex):
+        if equilibrium is not None:
+            if equilibrium not in ("static", "legacy"):
+                raise ValueError("initialization")
+            body.fiber_start = equilibrium
         pose = transfer(body, ex)
         from physics_probe import clearance
         from scipy.optimize import least_squares
@@ -100,13 +104,16 @@ def probe(folder, lib, ms, deg, source, pitch=False):
         row.append(np.rad2deg(d.joint("knee_angle_r").qpos[0]))
         rows.append(row)
 
+    drive = Setup(folder)
+    if audit is not None:
+        drive.audit = audit
     result = native(
         folder,
         lib,
         ms,
         "elliptic",
         100,
-        Setup(folder),
+        drive,
         observer=watch,
         joint_start=True,
         initial_pose=start,
@@ -116,7 +123,15 @@ def probe(folder, lib, ms, deg, source, pitch=False):
     if t[-1, 0] != 100:
         raise ValueError("early termination")
     a, b, c, k = np.array(rows).T
+    stats = {}
+    if equilibrium is not None:
+        stats.update(mode=equilibrium, replay=drive.replay, **drive.summary[-1])
+        worst = max(
+            drive.axes, key=lambda x: abs(x["residual_Nm"]) if x["count"] == 436 else -1
+        )
+        stats.update(axis=worst["name"], axis_error=worst["residual_Nm"])
     return dict(
+        **stats,
         angle_deg=deg,
         source_only=int(source),
         ms=ms,

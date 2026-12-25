@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="424" viewBox="0 0 820 424"><rect width="820" height="424" fill="#132336"/><g fill="#edf6fb" font-family="Noto Sans CJK SC,sans-serif" font-size="17"><text x="30" y="46" font-size="23">单轴可达，两个轴同时发力还可行吗？</text><text x="30" y="82">84 轴 × 3 姿态，单轴缺口 0。下表为每个姿态 3,486 对中不可行的数量。</text>
+<text x="32" y="160">空手手指</text>
+<text x="32" y="204">胸腰屈伸</text>
+<text x="32" y="248">肩锁关节</text>
+<text x="32" y="292">髋内收与旋转</text>
+<text x="32" y="336">合计</text>
+<text x="300" text-anchor="middle" y="118">屈膝 46°</text>
+<rect x="220" y="137" width="160" height="32" fill="#9f473b" rx="5"/><text x="300" y="160" text-anchor="middle">8</text>
+<rect x="220" y="181" width="160" height="32" fill="#9f473b" rx="5"/><text x="300" y="204" text-anchor="middle">1</text>
+<rect x="220" y="225" width="160" height="32" fill="#263d51" rx="5"/><text x="300" y="248" text-anchor="middle">0</text>
+<rect x="220" y="269" width="160" height="32" fill="#263d51" rx="5"/><text x="300" y="292" text-anchor="middle">0</text>
+<rect x="220" y="313" width="160" height="32" fill="#345a75" rx="5"/><text x="300" y="336" text-anchor="middle">9</text>
+<text x="484" text-anchor="middle" y="118">屈膝 62°</text>
+<rect x="404" y="137" width="160" height="32" fill="#9f473b" rx="5"/><text x="484" y="160" text-anchor="middle">8</text>
+<rect x="404" y="181" width="160" height="32" fill="#263d51" rx="5"/><text x="484" y="204" text-anchor="middle">0</text>
+<rect x="404" y="225" width="160" height="32" fill="#9f473b" rx="5"/><text x="484" y="248" text-anchor="middle">2</text>
+<rect x="404" y="269" width="160" height="32" fill="#263d51" rx="5"/><text x="484" y="292" text-anchor="middle">0</text>
+<rect x="404" y="313" width="160" height="32" fill="#345a75" rx="5"/><text x="484" y="336" text-anchor="middle">10</text>
+<text x="668" text-anchor="middle" y="118">屈膝 90°</text>
+<rect x="588" y="137" width="160" height="32" fill="#9f473b" rx="5"/><text x="668" y="160" text-anchor="middle">8</text>
+<rect x="588" y="181" width="160" height="32" fill="#263d51" rx="5"/><text x="668" y="204" text-anchor="middle">0</text>
+<rect x="588" y="225" width="160" height="32" fill="#9f473b" rx="5"/><text x="668" y="248" text-anchor="middle">2</text>
+<rect x="588" y="269" width="160" height="32" fill="#9f473b" rx="5"/><text x="668" y="292" text-anchor="middle">2</text>
+<rect x="588" y="313" width="160" height="32" fill="#345a75" rx="5"/><text x="668" y="336" text-anchor="middle">12</text>
+<text x="30" y="374">左右分别计数。同一组合在不同姿态重复出现。两轴可行仍可能多轴冲突。</text><text x="30" y="402">仅针对给定徒手姿态、固定支撑与当前肌路。未测试真实握杠。</text></g></svg>

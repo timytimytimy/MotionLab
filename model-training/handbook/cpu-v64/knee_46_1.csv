@@ -1,0 +1,3 @@
+mode,replay,count,min_max_fraction,norm,lower_bound,upper,forced_upper,negative_gain,axis,axis_error,angle_deg,source_only,ms,child_rot_Nms,child_slide_Ns,master_Nms,final_deg,end_z_mm,max_curve_deg,max_curve_mm,max_muscle_N
+legacy,5.30102901,436,1,5.30066629,5.30066629,58,54,0,T12_L1_FE,-3.38671369,46,1,1,0,0,0,48.462216,-8.38906941,0.529587995,2.33264682,1170.66097
+static,5.30127438,436,1,5.30064806,5.30064806,58,54,0,T12_L1_FE,-3.38668566,46,1,1,0,0,0,48.4059632,-8.20722745,0.529713086,2.33266592,1173.99527
