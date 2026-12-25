@@ -76,10 +76,12 @@ def restore_chart(m, folder, pivot=True, abdomen=True):
     return factors
 
 
-def reference(folder):
+def reference(folder, *, accuracy=None):
     chart(folder)
     os.Logger.setLevelString("error")
     model = os.Model(str(folder / "ch9.osim"))
+    if accuracy is not None:
+        model.set_assembly_accuracy(accuracy)
     s = model.initSystem()
 
     def sample(q):
