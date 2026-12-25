@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="414"><rect width="880" height="414" fill="#132336"/>
+<text x="28" y="38" font-family="sans-serif" fill="#eff4fc" font-size="22">Hand pose transfer   /   2,746 frames per side</text>
+<text x="28" y="82" font-family="sans-serif" fill="#a4c4db" font-size="15">Method</text>
+<text x="222" y="82" font-family="sans-serif" fill="#a4c4db" font-size="15">Missing  R / L</text>
+<text x="416" y="82" font-family="sans-serif" fill="#a4c4db" font-size="15">Rib hits  R / L</text>
+<text x="600" y="82" font-family="sans-serif" fill="#a4c4db" font-size="15">Peak joint step  R / L (deg)</text>
+<text x="28" y="124" font-family="sans-serif" fill="#eff4fc" font-size="15">Framewise</text>
+<text x="222" y="124" font-family="sans-serif" fill="#eff4fc" font-size="15">7   /   113</text>
+<text x="416" y="124" font-family="sans-serif" fill="#eff4fc" font-size="15">unmeasured</text>
+<text x="600" y="124" font-family="sans-serif" fill="#ffb683" font-size="15">13.35   /   200.57</text>
+<text x="28" y="164" font-family="sans-serif" fill="#eff4fc" font-size="15">With retry</text>
+<text x="222" y="164" font-family="sans-serif" fill="#eff4fc" font-size="15">0   /   82</text>
+<text x="416" y="164" font-family="sans-serif" fill="#eff4fc" font-size="15">unmeasured</text>
+<text x="600" y="164" font-family="sans-serif" fill="#ffb683" font-size="15">49.59   /   217.86</text>
+<text x="28" y="204" font-family="sans-serif" fill="#eff4fc" font-size="15">Previous pose</text>
+<text x="222" y="204" font-family="sans-serif" fill="#eff4fc" font-size="15">0   /   0</text>
+<text x="416" y="204" font-family="sans-serif" fill="#eff4fc" font-size="15">unmeasured</text>
+<text x="600" y="204" font-family="sans-serif" fill="#ffb683" font-size="15">4.29   /   120.94</text>
+<text x="28" y="244" font-family="sans-serif" fill="#eff4fc" font-size="15">Motion increment</text>
+<text x="222" y="244" font-family="sans-serif" fill="#eff4fc" font-size="15">0   /   44</text>
+<text x="416" y="244" font-family="sans-serif" fill="#eff4fc" font-size="15">500   /   1226</text>
+<text x="600" y="244" font-family="sans-serif" fill="#ffb683" font-size="15">7.60   /   131.39</text>
+<text x="28" y="284" font-family="sans-serif" fill="#eff4fc" font-size="15">Two candidates</text>
+<text x="222" y="284" font-family="sans-serif" fill="#eff4fc" font-size="15">0   /   60</text>
+<text x="416" y="284" font-family="sans-serif" fill="#eff4fc" font-size="15">84   /   207</text>
+<text x="600" y="284" font-family="sans-serif" fill="#ffb683" font-size="15">45.64   /   110.97</text>
+<text x="28" y="324" font-family="sans-serif" fill="#eff4fc" font-size="15">Collision check</text>
+<text x="222" y="324" font-family="sans-serif" fill="#eff4fc" font-size="15">0   /   135</text>
+<text x="416" y="324" font-family="sans-serif" fill="#eff4fc" font-size="15">0   /   0</text>
+<text x="600" y="324" font-family="sans-serif" fill="#ffb683" font-size="15">129.62   /   127.56</text>
+<text x="28" y="380" font-family="sans-serif" fill="#a4c4db" font-size="14">Missing includes wrist exclusions. Hits count solved frames only. Input peak steps were 8.05 and 6.39 deg.</text>
+</svg>

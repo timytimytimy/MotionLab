@@ -1,0 +1,2 @@
+side,rib_intersections,raw_peak_step_deg,max_wrist_correction_deg,fallback,frames,solved,attempted_changes,failed,wrist_excluded,max_mm,max_deg,elbow_change_deg,pronation_change_deg,peak_joint_step_deg,source_long_peak_step_mm
+l,1226,6.39466216,0.0738199615,0,2746,2702,2746,44,0,1.15031219e-07,8.14719817e-09,7.14426568,8.73731537,131.394525,2.80826293

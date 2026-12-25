@@ -1,0 +1,2 @@
+side,raw_intersections,worst_axis,max_offset_deg,blade_step_deg,humerus_step_deg,radius_step_deg,rib_intersections,raw_peak_step_deg,max_wrist_correction_deg,fallback,frames,solved,attempted_changes,failed,wrist_excluded,max_mm,max_deg,elbow_change_deg,pronation_change_deg,peak_joint_step_deg,source_long_peak_step_mm
+l,0,elv_angle_l,138.305309,21.4065826,4.62190496,4.64213515,0,6.39466216,0.0738199615,0,2746,2611,2746,135,0,1.21641139e-07,8.92237315e-09,5.57671509,8.73731537,127.561664,3.66296072
