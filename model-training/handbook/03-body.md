@@ -8,6 +8,26 @@
 
 依赖 W0 的人体版本。与数据准备并行，先用静态夹具和空场景测试。将[器械端口](equipment.md)留空，后续加入杠铃时人体地址和动作维度保持不变。
 
+## 先确认人体是否允许目标深度
+
+**已做的静态检查。** 固定 [v1.0.6 主模型](https://github.com/amathislab/musclemimic_models/blob/v1.0.6/musclemimic_models/model/body/myofullbody.xml)、[下肢关节](https://github.com/amathislab/musclemimic_models/blob/v1.0.6/musclemimic_models/model/leg/assets/myolegs_chain.xml)与[耦合约束](https://github.com/amathislab/musclemimic_models/blob/v1.0.6/musclemimic_models/model/leg/assets/myolegs_assets.xml)。左右 hip_flexion 标称 −30° 至 120°，knee_angle 为 0° 至 120°，ankle_angle 为 −40° 至 30°。这些是模型局部坐标，不能当成视频二维夹角。达深取决于站距、脚尖方向、体段、骨盆和足地接触，120° 本身无法裁定深度是否合格。
+
+在 MotionLab 根目录运行[静态检查器](../scripts/inspect_body.py)。将 MODEL_DIR 指向该发布版的 musclemimic_models/model 目录。以下只需 Python 标准库。输出放仓库外，保留五个 XML 文件的指纹供复查。
+
+~~~bash
+python3 model-training/scripts/inspect_body.py "${MODEL_DIR:?set MODEL_DIR}" > "${RUN:?set RUN}/body-source.json"
+~~~
+
+本轮实际扫描双侧各 7 条从属关系。每条在主膝关节闭区间等距取 10001 点，以 [MuJoCo 等式多项式](https://mujoco.readthedocs.io/en/stable/XMLreference.html#equality-joint) 对照从属关节标称范围。最大轴角超出约 0.000248 rad（0.0142°），最大位移超出约 0.040 mm，分别出现在 rotation2 和 beta_translation2。它们是离散采样的目标值差异，未测实际约束力。不能由此断定模型有缺陷，也不能简单裁剪从属坐标。运行时检查 jnt_limited、eq_active、约束残差和限位做功。
+
+### 长训前三次独立判定
+
+1. **几何可达。** 对 D0 的站立、下降中段、底部和起身初段做多初值约束 IK。固定每条试次的足位和脚向，另扫有数据支持的站距与脚向。强制耦合、足底接触、无穿透、双侧深度和连续路径。分别输出原动作重定向误差与自由调整其余关节后的最大双侧深度余量。若只在限位附近达标，按标志点误差扰动重测。单次求解失败不能证明不可达。
+2. **肌力可行。** 对可达姿态做静态平衡，再用同一连续轨迹的速度、加速度和实际外载做动态逆解。固定姿态与速度下，联立所有关节，用带符号力臂矩阵乘主动和被动力，约束双脚法向力非负、摩擦可行、根部六维残差在标定容差内。最小化最大主动利用率，不给跨关节肌重复分配容量。分列肌力缺口、接触不足、关节限位和等式约束贡献。底部静态停顿失败不等于动态反转失败。
+3. **动态可实现。** 从独立快照分别做底部短时保持、无辅助局部起身和完整连续回放。包含激活动力学，比较 2/1 ms。检查能否去掉夹具、根外力和临时电机后复现，不能靠限位反弹。可用 [OpenSim Moco 起身示例](https://opensimconfluence.atlassian.net/wiki/spaces/OpenSim/pages/53089435) 参考分阶段最优控制思路，其他人体的成功不能代替本模型结果。
+
+记录每个初值、求解器收敛状态、最紧约束、失败帧及去辅助结果。若目标在多组初值与独立复核下仍不可达，先查轴向、单位和标志点，再决定换模型或把浅蹲另列任务。禁止仅放宽膝角。改变关节范围会牵连耦合曲线、肌腱路径、力臂、预训练覆盖和原基准。
+
 ## 控制接口
 
 - `HumanSpec` 固定人体资产版本、体段质量与惯量、骨长、关节轴与限位、肌腱路径、执行器顺序、主动增益及单位。体型变化后重新检查惯量、肌腱长度范围、力臂与任务可达性。资产不支持的自由度显式列缺失。

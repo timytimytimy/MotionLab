@@ -8,6 +8,12 @@
 
 可提前做离线台架。基础人体和实际信号通过验证前，不向 W4 的策略或 W5 的奖励添加腹压控制。
 
+## 当前人体已经约束了哪些运动
+
+[v1.0.6 躯干关节](https://github.com/amathislab/musclemimic_models/blob/v1.0.6/musclemimic_models/model/torso/assets/myotorso_bimanual_chain.xml)包含分节坐标，但[等式约束](https://github.com/amathislab/musclemimic_models/blob/v1.0.6/musclemimic_models/model/torso/assets/myotorso_assets.xml)把 L4_L5_FE 等屈伸量绑定到 flex_extension。Abs_t1 与 Abs_t2 存在锁定约束，Abs_r3 与整体屈伸耦合。不能把坐标数量当作独立可控自由度，更不能把腹部位移当成压力传感器。
+
+本轮[源文件检查](03-body.md)得到 flex_extension 名义范围约 −77.35° 到 43.19°。若严格满足五条相关线性等式和从属关节范围，求交后约为 −57.63° 到 26.00°。这是单个模型坐标的代数范围，不是人体前倾角或实测活动度。先在编译模型量约束残差和反力，防止误把等式约束提供的稳定性计入腹压或主动肌力。当前只接受整体扰动恢复指标。若研究目标改成某个椎间节段独立失稳，需另建、重标定并验证节段模型。
+
 ## 物理模型与证据
 
 [OpenSim BushingForce](https://github.com/opensim-org/opensim-core/blob/7e60ab548bd77562a78d1fdac1447a7bec64c17f/OpenSim/Simulation/Model/BushingForce.cpp)（[Apache-2.0](https://github.com/opensim-org/opensim-core/blob/7e60ab548bd77562a78d1fdac1447a7bec64c17f/LICENSE.txt)）提供相对刚度和阻尼。可用来交叉检查简化关节。[腰椎负荷验证](https://pubmed.ncbi.nlm.nih.gov/30714401/)可参考搬举任务的验证路径。[腹压实验](https://pubmed.ncbi.nlm.nih.gov/16023475/)支持检验刚度变化，[腹压模型研究](https://pubmed.ncbi.nlm.nih.gov/40238606/)比较了压力面力与腔内弹簧阻尼两类实现。未核实能直接接入当前人体、同时校准压力与节段负荷的开放组件。

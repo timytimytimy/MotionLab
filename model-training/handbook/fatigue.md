@@ -8,6 +8,10 @@
 
 单次深蹲基线冻结后在独立分支运行。保留 W4 的固定削弱试验，另行研究跨重复的力竭与恢复。
 
+## 何时成为阻断项
+
+单次 W1–W4 保持固定能力，W4 主动削弱只模拟一个参数改变，不能声称复现疲劳。若要预测第几次力竭、组间恢复或特定肌群先疲劳，则必须先过下列对照。[上游参数说明](https://myosuite.readthedocs.io/en/stable/fatigue_validation.html)中髋部使用通用参数，持续等长耐力也不足以验证动态深蹲。先用相同关节力矩任务比较通用和分组参数。若参数差异使结论反转，暂不排序哪块肌肉先疲劳。
+
 ## 三舱模型与接入位置
 
 首选 [MyoSim 3CC-r](https://github.com/MyoHub/myo_sim/blob/47a8413aa583fa4e2b2555b99acfa0e6d110f4c2/myo_sim/physics/fatigue.py)（[Apache-2.0](https://github.com/MyoHub/myo_sim/blob/47a8413aa583fa4e2b2555b99acfa0e6d110f4c2/LICENSE)）。CPU 用 CumulativeFatigue，批量用 TorchFatigueState。[上游耐力测试](https://github.com/MyoHub/myo_sim/blob/47a8413aa583fa4e2b2555b99acfa0e6d110f4c2/tests/test_physics_fatigue_validation.py)对照持续等长收缩，[参数说明](https://myosuite.readthedocs.io/en/stable/fatigue_validation.html)标明髋部沿用通用参数，膝伸参数也不能覆盖全部屈肌。该证据不能直接预测深蹲力竭次数。

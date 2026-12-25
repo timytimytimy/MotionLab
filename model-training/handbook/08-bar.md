@@ -8,6 +8,12 @@
 
 W2 提供初始化策略。进入 W3 前移除固定质量和所有人与杠之间的焊接。器械参数出处及解析值见[器械台架](equipment.md)。
 
+## 在 W1 前期用 CPU 排查握持几何
+
+[上游 disable_fingers](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/src/muscle_supermimic/assets/robots/myofullbody/myofullbody_cfg.py) 删除指关节、相关肌肉与肌腱，指节保持零位。它没有删除所有手部碰撞几何。[上身 XML](https://github.com/amathislab/musclemimic_models/blob/v1.0.6/musclemimic_models/model/arm/assets/myoarm_bimanual_body.xml) 中有 thorax_coll1–3、掌骨和指节碰撞体。胸廓粗几何不能直接代表左右斜方肌的承托面。当前无主动手指握力，不能由稳定背蹲推断可做硬拉或卧推。
+
+先用与 W0 相同的禁指配置编译无策略台架。导出手、前臂、胸廓和杆的实际碰撞过滤表，逐对验证是否产生接触。以同一腕位测试原几何、仅禁用固定指节与杆碰撞、完全撤手三组。固定姿态只用于量接触，不给策略记成功。沿杆轴、前后与垂向逐方向释放，检查是否出现固定指节形成的机械卡扣、初始穿透预紧或前臂暗中支撑。掌背有效接触留存时单独移除指节，记录杆滑移与支撑力变化。若仅原几何能持稳，先解释指节贡献并单列固定指形依赖，不能直接报 P0 通过。若需加垫，转 P1。完整动态控制仍在 W3 验收。
+
 ## 两个自由关节与接触
 
 采用 SI 单位，x 向前、y 向左、z 向上。复用 [barSize](../../src/biomechanics/barbell.js) 的长 2.20 m、内挡间距 1.32 m、杆径 0.029 m、套筒直径 0.050 m、标记间距 0.81 m、片径 0.45 m。MJCF 圆柱使用半径与半长，局部轴旋至 y。初始杆含套筒总重 20 kg，加载总重包含两侧片与锁扣，显式指定各件质量与中心，校验左右坐标和总质量。5/10/15 kg 是等效载荷或另建训练杆。
