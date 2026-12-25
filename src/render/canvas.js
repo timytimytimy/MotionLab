@@ -45,6 +45,7 @@ export function canvasRenderer(canvas) {
     const base = obj.material.map?.userData.canvasTint ?? obj.material.color
     const edge=attr.attachment?.array
     const uv = (bm || obj.material.userData.tendon) && obj.material.bumpMap ? attr.uv.array : null
+    const rgba=obj.material.map?.userData.canvasRGBA ? obj.material.map.image : null
     const ca = color?.array
     for (let i = 0, k = 0; i < position.count; i++, k += 7) {
       const j = i * 3
@@ -139,13 +140,16 @@ export function canvasRenderer(canvas) {
         dg=pts[b+5]*2048-gc,eg=pts[c+5]*2048-gc,
         db=pts[b+6]*2048-bc,eb=pts[c+6]*2048-bc
       let U,V,dU,dV,eU,eV,tex,mask,width,A,dA,eA
-      if(uv){
+      const coords=rgba ? attr.uv.array : uv
+      if(coords){
         const ia=(a/7)*2,ib=(b/7)*2,ic=(c/7)*2
         if(edge){
           A=edge[a/7]/255;dA=edge[b/7]/255-A;eA=edge[c/7]/255-A
         }
-        U=uv[ia];V=uv[ia+1]
-        dU=uv[ib]-U; eU=uv[ic]-U;dV=uv[ib+1]-V;eV=uv[ic+1]-V
+        U=coords[ia];V=coords[ia+1]
+        dU=coords[ib]-U; eU=coords[ic]-U;dV=coords[ib+1]-V;eV=coords[ic+1]-V
+      }
+      if(uv){
         const footprint=Math.max(Math.abs(dU*ux+eU*vx),Math.abs(dU*uy+eU*vy),.18*Math.abs(dV*ux+eV*vx),.18*Math.abs(dV*uy+eV*vy))
         const lod=Math.min(levels.length-1,Math.max(0,Math.round(Math.log2(size*footprint)-.62)))
         tex=levels[lod];width=size>>lod;mask=width-1
@@ -158,6 +162,11 @@ export function canvasRenderer(canvas) {
           const z = az + dz * u + ez * vv
           if (z >= depth[q] && (xray || obj.renderOrder < 8)) continue
           depth[q] = z
+          if(rgba){
+            // Orthographic UVs, baked sRGB lighting. No muscle shading on the face.
+            pixels[q]=sampleRGBA(rgba,U+dU*u+eU*vv,V+dV*u+eV*vv)
+            continue
+          }
           let f = l + dl * u + el * vv, silk=0
           if(uv){
             const X=(U+dU*u+eU*vv)*width-.5,Y=(V+dV*u+eV*vv)*width-.5
@@ -260,4 +269,18 @@ export function blendSurface(under,over,alpha){
   const g=Math.round(((over>>8)&255)*alpha+((under>>8)&255)*u)
   const b=Math.round(((over>>16)&255)*alpha+((under>>16)&255)*u)
   return (0xff000000|(b<<16)|(g<<8)|r)>>>0
+}
+
+function sampleRGBA({data,width,height},u,v){
+  const x=Math.max(0,Math.min(width-1,u*width-.5))
+  const y=Math.max(0,Math.min(height-1,v*height-.5))
+  const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j
+  const a=(i+j*width)*4,b=i+1<width?a+4:a,d=j+1<height?width*4:0
+  let pixel=0xff000000
+  for(let c=0;c<3;c++){
+    const top=data[a+c]*(1-fx)+data[b+c]*fx
+    const bottom=data[a+d+c]*(1-fx)+data[b+d+c]*fx
+    pixel|=Math.round(top*(1-fy)+bottom*fy)<<(8*c)
+  }
+  return pixel
 }

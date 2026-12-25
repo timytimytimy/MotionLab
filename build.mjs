@@ -75,6 +75,12 @@ const contents=imports.join('\n')+'\nrun(['+registry.join(',')+'],'+JSON.stringi
 const assets=new Map()
 const hosted=process.argv.includes('--hosted')
 const externalAssets={name:'motion-assets',setup(builder){
+  builder.onLoad({filter:/\/MotionLab-Portrait-V2\.glb$/},({path})=>{
+    const bytes=readFileSync(path)
+    const name='portrait-'+createHash('sha256').update(bytes).digest('hex').slice(0,20)+'.glb'
+    assets.set(name,bytes)
+    return {contents:JSON.stringify('./'+name),loader:'json'}
+  })
   builder.onLoad({filter:/\/thumbnail\.webp$/},({path})=>{
     const bytes=readFileSync(path)
     const name='thumb-'+createHash('sha256').update(bytes).digest('hex').slice(0,20)+'.webp'
@@ -117,7 +123,7 @@ for(const [file,html] of outputs){
   console.log('Built dist/'+file)
 }
 for(const file of readdirSync('dist')){
-  if(/^(atlas-[0-9a-f]{20}\.json|thumb-[0-9a-f]{20}\.webp)$/.test(file)&&!assets.has(file))rmSync('dist/'+file)
+  if(/^(atlas-[0-9a-f]{20}\.json|portrait-[0-9a-f]{20}\.glb|thumb-[0-9a-f]{20}\.webp)$/.test(file)&&!assets.has(file))rmSync('dist/'+file)
   if(!outputs.has(file)&&/^[a-z][a-z0-9-]*\.html$/.test(file)&&
     read('dist/'+file).includes('<!-- motionlab-generated -->'))rmSync('dist/'+file)
 }

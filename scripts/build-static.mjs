@@ -14,7 +14,7 @@ const bundle=html.slice(pos,end)
 const hash=createHash('sha256').update(bundle).digest('hex').slice(0,16)
 rmSync('dist/client',{recursive:true,force:true})
 mkdirSync('dist/client',{recursive:true})
-for(const name of readdirSync('dist'))if(/\.(json|html|webp)$/.test(name))renameSync('dist/'+name,'dist/client/'+name)
+for(const name of readdirSync('dist'))if(/\.(json|html|webp|glb)$/.test(name))renameSync('dist/'+name,'dist/client/'+name)
 const base=process.argv.includes('--without-opensim')
 const full=process.argv.includes('--with-opensim')
 let workers='{}'

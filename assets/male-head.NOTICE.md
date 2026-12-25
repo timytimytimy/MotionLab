@@ -10,7 +10,7 @@
 
 ## 复现
 
-日常开发直接使用 male-head.json。只有重新生成资源时才需要 Python、NumPy 和 SciPy。生成时使用 NumPy 2.3.5 与 SciPy 1.17.0。在 MPFB 源码目录选取上述版本，设置 MPFB_ROOT 指向它的根目录。在 MotionLab 根目录执行以下命令。
+male-head.json 保留为生成初始头模的基础数据。只有重新生成资源时才需要 Python、NumPy 和 SciPy。生成时使用 NumPy 2.3.5 与 SciPy 1.17.0。在 MPFB 源码目录选取上述版本，设置 MPFB_ROOT 指向它的根目录。在 MotionLab 根目录执行以下命令。
 
 ```sh
 python scripts/build-head.py "$MPFB_ROOT/src/mpfb/data"
@@ -20,8 +20,40 @@ npm run build -- --hosted
 
 生成物包含以 20000 为比例的有符号 16 位坐标、8 位 sRGB 顶点色和 16 位三角形索引，二进制按小端序编码再转为 Base64。渲染层依据人体外壳中 head 单元的范围配准至头骨。完整与局部模式沿用同一份数据，骨骼视图恢复原始颅骨与下颌。
 
-## 当前运动员外观
+## V1 加载时的备用外观
 
-默认显示资源为 `athletic-head.json`。它沿用上述 HM08 基模的三角面和头骨绑定，按用户提供的三视图调整下颌、眼睑、眉弓和头发，并从三个角度采样肤色。它是美术近似模型，没有对参考人物进行扫描。上述 CC0 声明只涉及基础网格，不代表对参考人物肖像或参考图的授权。
+V2 下载或解码期间，渲染器会先显示 `athletic-head.json`。它沿用上述 HM08 基模的三角面和头骨绑定，按用户提供的三视图调整下颌、眼睑、眉弓和头发，并从三个角度采样肤色。它是美术近似模型，没有对参考人物进行扫描。上述 CC0 声明只涉及基础网格，不代表对参考人物肖像或参考图的授权。
 
-为避免重复发布用户原图，仓库包含拟合后的网格和顶点色。使用原始 2048 × 682 三视图及上述基模可通过 `python scripts/fit-head.py <三视图文件>` 重新拟合，另需 Pillow。运行 `npm run thumbnails` 可同步更新动作菜单。后脑轮廓在绑定空间内统一调整，动作为头骨提供姿态，不修改颈部关节、惯性和力学参数。
+为避免重复发布用户原图，仓库保留拟合后的网格和顶点色作为备用资源。使用原始 2048 × 682 三视图及上述基模可通过 `python scripts/fit-head.py <三视图文件>` 重新拟合，另需 Pillow。运行 `npm run thumbnails` 可同步更新动作菜单。后脑轮廓在绑定空间内统一调整，动作为头骨提供姿态，不修改颈部关节、惯性和力学参数。
+
+## Portrait V2
+
+[模型文件](MotionLab-Portrait-V2.glb) · [模型三视图](../docs/MotionLab-Portrait-V2.jpg) · [生成脚本](../scripts/build-portrait.mjs) · [显示适配器](../src/render/portrait.js)
+
+![V2 的正面、斜侧面与侧面](../docs/MotionLab-Portrait-V2.jpg)
+
+V2 以 V1 的绑定姿态为基础，微调下颌、耳朵、鼻尖和发型。把参考图的正面、斜侧面与侧面投影混合后，按区域展开 UV 并填充纹理边缘。用户提供的原始三视图不随仓库发布。CC0 仅描述上游基础网格，不涵盖人物形象或参考图。
+
+| 项目 | 约定 |
+| --- | --- |
+| 坐标 | 米，Y 轴向上，头骨局部空间。直接沿用现有 head 节点，不再乘一次逆绑定矩阵 |
+| 数据 | 27,913 顶点，53,100 三角形，单个静态网格，16 位索引，单张 2048 × 2048 内嵌 JPEG |
+| 材质 | KHR_materials_unlit，sRGB，贴图纵轴不翻转。参考光影已烘焙，避免二次打光 |
+| 显示 | Easy 和 Pro 使用同一个头骨节点。完整、局部模式可显示，骨骼模式恢复原颅骨与下颌 |
+| 构建 | Site 使用带内容哈希的独立 GLB，离线 HTML 内嵌相同字节。WebGL 与 Canvas 共用解码结果 |
+| 边界 | 只更新外观，不改质量、关节、肌肉、接触点和求解器。无表情控制，后脑与背侧发型为补全，颈缘近看可见接缝 |
+
+### 维护与验证
+
+正常构建直接使用已提交的 GLB。重新生成需要上面的 V1 文件、用户提供的同一张 2048 × 682 三视图和带 WebP 支持的 ImageMagick（convert 命令）。脚本中的地标与投影曲线仅针对这组参考图。换图时需要重新配准。先写入临时文件进行核对。
+
+```sh
+node scripts/build-portrait.mjs /path/to/reference.webp /tmp/portrait.glb
+cmp /tmp/portrait.glb assets/MotionLab-Portrait-V2.glb
+npm run thumbnails
+npm test
+npm run offline
+npm run build:full
+```
+
+确认版本的 SHA-256 为 `08f96d926339be125638a9055dbad4db6c8fcf7d5cc1b4de3ed02afb2eef36bb`。更换 JPEG 编码器可能改变输出字节。更换资产前检查纹理方向和发际线、五个动作的头颈衔接、卧推全程与凳面的距离，以及切换动作、暂停、关闭头部图层和加载失败的情况。若更换 GLB 布局，请同时调整读取器与测试。

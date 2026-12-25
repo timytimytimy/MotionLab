@@ -14,6 +14,10 @@ import deadlift from '../src/motions/deadlift/index.js'
 import sumo from '../src/motions/sumo-deadlift/index.js'
 import arm from '../src/motions/elbow-demo/index.js'
 import {execFileSync} from 'node:child_process'
+function decodeJPEG(jpeg){
+ const data=execFileSync('convert',['jpeg:-','-depth','8','rgba:-'],{input:jpeg,maxBuffer:20*1024*1024})
+ return {data,width:2048,height:2048}
+}
 const width=1120,height=800
 // The software renderer consumes only RGBA buffers and the plate face's
 // canvasTint. Omit canvas-only grid lines, text and shadow textures.
@@ -33,7 +37,8 @@ const shots=[
  [arm,null,.5,63,11,.84,1.29,.125,.1],
 ]
 for(const [m,equip,t,yaw,pitch,span,y,z,x=0] of shots){
- const scene=new Scene(),avatar=createAvatar(scene,{}),gear=equip?.(scene)
+ const scene=new Scene(),avatar=createAvatar(scene,{},decodeJPEG),gear=equip?.(scene)
+ if(!await avatar.ready)throw Error('Missing portrait')
  const p=parameters(m,cases(m.id)[0]),model=m.createModel(compileHuman({}))
  const frame=model.solve(p,t,{kg:loadKg(m.id),massKg:loadKg(m.id),motor:true,inverse:false,muscles:false,column:true})
  frame.muscleView='atlas'
