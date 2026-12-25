@@ -2,6 +2,8 @@
 
 [总路线](../README.md) · [动作与肌群清单](lift-coverage.md) · [台架](03-body.md) · [权重迁移](transfer.md) · [进度](../PROGRESS.md)
 
+[首项验收标准](body-acceptance.md) · [六模块供体核查和台架](body-modules.md) · [站点与骨段清单](donor-paths.csv)。本章负责集成流程，后续实测按首项标准签收。
+
 **工程决定**　W0 固定原 354 路复现。三项人体由同一版 MyoFullBody 完整手模型派生，416 路仅是恢复手指后的中间版本。肩带、躯干和足部修改后重新统计。优先解决决定任务可达性的缺陷，每次只改一个模块。在已核对的项目中，没有一套能同时直接提供主动双手、独立肩胛、可分辨的胸腰运动、高屈膝、负重接触及现成三项策略。
 
 ## 为什么不直接换人体
@@ -30,12 +32,12 @@
 先用同一体段、足底支撑、负重姿态和关节坐标系求逆运动学，区分骨碰撞、限位、力不足和控制失败。若原版能达深且无异常限位反力，保留原腿。若卡在膝屈曲，优先做以下替换。
 
 - 实读 [2023 模型 XML](https://github.com/opensim-org/opensim-models/blob/d9b05d470b1a481c222372c85b75772faf8f7792/Models/Rajagopal/RajagopalLaiUhlrich2023.osim)，膝上限 2.44346 rad（140°），髋屈曲仍为 120°。该模型改动膝肌路径、11 条肌肉的产力参数和被动力等。按同一骨段标志点对齐角度和正负号，导出胫股次级运动、髌骨轨迹、股四与腘绳肌长度、力臂及被动矩。先复现 0–120° 公共区，再拟合新增区，绝不直接把原等式多项式外推到 140°。髋先到限位时单独处理，不能靠扩大膝范围补救。
-- 相扑先做多姿态髋三轴静力可行域。必要时参考 [Gait2392 示例](https://github.com/opensim-org/opensim-core/blob/7e60ab548bd77562a78d1fdac1447a7bec64c17f/Bindings/Java/Matlab/examples/testData/Subject01/subject01_gait2392_scaled.osim) 中 quad_fem 和 gem 的股方肌、孖肌路径。此文件经过个体缩放，仅查路径语义。闭孔内外肌需另核几何、许可和力臂，未验证前按缺失处理。重新分配外旋能力，避免额外肌束导致总能力虚增。测宽站位、外旋和屈髋组合下三轴力矩与内收肌各束作用。
+- 相扑先做多姿态髋三轴静力可行域。必要时参考 [Gait2392 示例](https://github.com/opensim-org/opensim-core/blob/7e60ab548bd77562a78d1fdac1447a7bec64c17f/Bindings/Java/Matlab/examples/testData/Subject01/subject01_gait2392_scaled.osim) 中 quad_fem 和 gem 的股方肌、孖肌路径。此文件经过个体缩放，仅查路径语义。SNU 已查到闭孔内外肌、耻骨肌及上下孖肌候选，接入时另核几何、许可和力臂，未验证前按缺失处理。重新分配外旋能力，避免额外肌束导致总能力虚增。测宽站位、外旋和屈髋组合下三轴力矩与内收肌各束作用。
 - [OpenSim JAM](https://github.com/clnsmith/opensim-jam/tree/fb777056217ec60e8eb2eedc93fefa5a6e4885e0) 支持六自由度、韧带和关节接触。深屈膝与膝侧偏分开解决。先在离线模型用相同运动和外力解次级运动，留出不同载荷验证。需要实时化时把已验证的恢复力及力矩拟合成被动元件，检验刚度、滞回和周期净功。若仍采用按膝角指定的等式，不能报告独立外翻或间室压力。
 
 ### 3　肩胛、锁骨、肩袖及背部
 
-运动基准用 [Seth 等肌肉模型](https://simtk.org/projects/thoracoscapular)及[论文](https://pmc.ncbi.nlm.nih.gov/articles/PMC6856649/)，关节实现直接查 [OpenSim 核心 ScapulothoracicJoint](https://github.com/opensim-org/opensim-core/blob/7e60ab548bd77562a78d1fdac1447a7bec64c17f/OpenSim/Simulation/SimbodyEngine/ScapulothoracicJoint.cpp)。关节类不含肌肉。MS 的 [肌肉](https://github.com/LNSGroup/MS-Human-700/blob/2d686957aefd5739cf4d2859a6acfd94c8f84400/Muscle/Muscle_Torso.xml) 和 [肌腱](https://github.com/LNSGroup/MS-Human-700/blob/2d686957aefd5739cf4d2859a6acfd94c8f84400/Tendon/Tendon_Torso.xml) 提供同引擎参考。已追到 SerrAnt1_1_R 从 rib1_R 到 scapula_r、trap_cl 从 clavicle_r 到 head_neck、levator_scap 从 scapula_r 到 head_neck。上中下斜方按实际附着分组。大小菱形和胸小肌逐束核对 Seth 包的起止点及命名，未查验的路径不得以胸大或背阔代替。
+运动基准用 [Seth 等肌肉模型](https://simtk.org/projects/thoracoscapular)及[论文](https://pmc.ncbi.nlm.nih.gov/articles/PMC6856649/)，关节实现直接查 [OpenSim 核心 ScapulothoracicJoint](https://github.com/opensim-org/opensim-core/blob/7e60ab548bd77562a78d1fdac1447a7bec64c17f/OpenSim/Simulation/SimbodyEngine/ScapulothoracicJoint.cpp)。关节类不含肌肉。MS 的 [肌肉](https://github.com/LNSGroup/MS-Human-700/blob/2d686957aefd5739cf4d2859a6acfd94c8f84400/Muscle/Muscle_Torso.xml) 和 [肌腱](https://github.com/LNSGroup/MS-Human-700/blob/2d686957aefd5739cf4d2859a6acfd94c8f84400/Tendon/Tendon_Torso.xml) 提供同引擎参考。已追到 SerrAnt1_1_R 从 rib1_R 到 scapula_r、trap_cl 从 clavicle_r 到 head_neck、levator_scap 从 scapula_r 到 head_neck。上中下斜方按实际附着分组。已核实 TSM 示例中菱形肌上下束和胸小肌的父坐标系，大小菱形肌的具体分束仍须核对附着，未查验的路径不得以胸大或背阔代替。
 
 1. 固定胸廓搭单侧台架，保留肱骨相对肩胛的三轴运动，成组移除旧 SC/AC 耦合和反向辅助变换。以胸廓椭球面上的两维位置、面内旋转及翘起为参考，锁骨内端定位，外端与肩峰闭合。优先在 CPU 解闭合与受限范围。训练版先试显式低维关节链拟合该运动，监测锁骨长度、闭合间隙和胸廓穿透。若只能拟合抬臂节律，该版本失败。
 2. 从供体中立位经胸骨、锁骨两端、肩峰、肩胛下角和盂中心配准，将路径点转入宿主所属骨的局部系。原前锯肌多点路径需沿新胸廓重建。重测三角肌、肩袖、胸大、背阔、肱二头和三头长头的力臂与静息长度。颈部未解锁时标明固定起点的简化。

@@ -1,0 +1,32 @@
+source,actuator,site_or_frame_owners_in_order
+SNU,L_Pectineus,Pelvis > Pelvis > FemurL > FemurL
+SNU,L_Obturator_Internus,Pelvis > Pelvis > Pelvis > FemurL
+SNU,L_Obturator_Externus,Pelvis > Pelvis > FemurL
+SNU,L_Superior_Gemellus,Pelvis > Pelvis > FemurL
+SNU,L_Inferior_Gemellus,Pelvis > FemurL > FemurL
+SNU,L_Quadratus_Femoris,Pelvis > Pelvis > FemurL
+SNU,L_Popliteus,FemurL > FemurL > TibiaL > TibiaL
+SNU,L_Transversus_Abdominis,Pelvis > Torso
+SNU,L_Transversus_Abdominis2,Pelvis > Torso
+SNU,L_Transversus_Abdominis4,Pelvis > Torso > Torso
+SNU,R_Pectineus,Pelvis > Pelvis > FemurR > FemurR
+SNU,R_Obturator_Internus,Pelvis > Pelvis > Pelvis > FemurR
+SNU,R_Obturator_Externus,Pelvis > Pelvis > FemurR
+SNU,R_Superior_Gemellus,Pelvis > Pelvis > FemurR
+SNU,R_Inferior_Gemellus,Pelvis > FemurR > FemurR
+SNU,R_Quadratus_Femoris,Pelvis > Pelvis > FemurR
+SNU,R_Popliteus,FemurR > FemurR > TibiaR > TibiaR
+SNU,R_Transversus_Abdominis,Pelvis > Torso
+SNU,R_Transversus_Abdominis2,Pelvis > Torso
+SNU,R_Transversus_Abdominis4,Pelvis > Torso > Torso
+MS_right,ADPt,capitate > proximal_thumb
+MS_right,ADPo,capitate > proximal_thumb
+MS_right,APB,capitate > trapezium > proximal_thumb > proximal_thumb
+MS_right,FPB,capitate > trapezium > firstmc > proximal_thumb
+MS_right,OPP,capitate > firstmc > firstmc
+MS_right,ADM,proximal_row > fifthmc > 5proxph
+MS_right,FDM,hamate > fifthmc > 5proxph
+MS_right,ODM,hamate > fifthmc
+TSM,Rhomboideus_S,/bodyset/thorax > /bodyset/scapula
+TSM,Rhomboideus_I,/bodyset/thorax > /bodyset/scapula
+TSM,PectoralisMinor,/bodyset/thorax > /bodyset/scapula
