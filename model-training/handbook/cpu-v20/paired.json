@@ -1,0 +1,248 @@
+[
+  {
+    "step": 1,
+    "paired_mean_mm": 0.5954688191413879,
+    "paired_peak_mm": 2.8192148208618164,
+    "physical": {
+      "zero": false,
+      "max_projection_mm": 0.16135255992412567,
+      "physical": true,
+      "one_step_mm": 0.5868818759918213,
+      "step": 1,
+      "mean_mm": 1.4558672904968262,
+      "peak_mm": 7.5976243019104,
+      "max_action": 1,
+      "mean_action": 0.551601231098175,
+      "max_activation": 0.6947391033172607
+    },
+    "imagined": {
+      "zero": false,
+      "max_projection_mm": null,
+      "physical": false,
+      "one_step_mm": null,
+      "step": 1,
+      "mean_mm": 1.7260029315948486,
+      "peak_mm": 8.202703475952148,
+      "max_action": 1,
+      "mean_action": 0.551601231098175,
+      "max_activation": 0.6947391033172607
+    },
+    "unexcited": {
+      "zero": true,
+      "max_projection_mm": 0.09077858179807663,
+      "physical": true,
+      "one_step_mm": 2.213542938232422,
+      "step": 1,
+      "mean_mm": 1.6177035570144653,
+      "peak_mm": 10.22510051727295,
+      "max_action": 0,
+      "mean_action": 0,
+      "max_activation": 0
+    }
+  },
+  {
+    "step": 5,
+    "paired_mean_mm": 1.842573642730713,
+    "paired_peak_mm": 6.719287872314453,
+    "physical": {
+      "zero": false,
+      "max_projection_mm": 1.9531352519989014,
+      "physical": true,
+      "one_step_mm": 0.37788471579551697,
+      "step": 5,
+      "mean_mm": 9.940523147583008,
+      "peak_mm": 35.51347732543945,
+      "max_action": 1,
+      "mean_action": 0.5542559623718262,
+      "max_activation": 0.970569908618927
+    },
+    "imagined": {
+      "zero": false,
+      "max_projection_mm": null,
+      "physical": false,
+      "one_step_mm": null,
+      "step": 5,
+      "mean_mm": 10.497417449951172,
+      "peak_mm": 37.41755294799805,
+      "max_action": 1,
+      "mean_action": 0.5471089482307434,
+      "max_activation": 0.970569908618927
+    },
+    "unexcited": {
+      "zero": true,
+      "max_projection_mm": 0.42549577355384827,
+      "physical": true,
+      "one_step_mm": 2.1811704635620117,
+      "step": 5,
+      "mean_mm": 14.92337703704834,
+      "peak_mm": 57.82025909423828,
+      "max_action": 0,
+      "mean_action": 0,
+      "max_activation": 0
+    }
+  },
+  {
+    "step": 10,
+    "paired_mean_mm": 3.014725685119629,
+    "paired_peak_mm": 9.296276092529297,
+    "physical": {
+      "zero": false,
+      "max_projection_mm": 2.8620707988739014,
+      "physical": true,
+      "one_step_mm": 0.2560702860355377,
+      "step": 10,
+      "mean_mm": 15.144516944885254,
+      "peak_mm": 48.32154846191406,
+      "max_action": 0.9999998807907104,
+      "mean_action": 0.565116286277771,
+      "max_activation": 0.9979342222213745
+    },
+    "imagined": {
+      "zero": false,
+      "max_projection_mm": null,
+      "physical": false,
+      "one_step_mm": null,
+      "step": 10,
+      "mean_mm": 15.458660125732422,
+      "peak_mm": 49.27735137939453,
+      "max_action": 0.9999997615814209,
+      "mean_action": 0.5602501034736633,
+      "max_activation": 0.9979341626167297
+    },
+    "unexcited": {
+      "zero": true,
+      "max_projection_mm": 0.33272281289100647,
+      "physical": true,
+      "one_step_mm": 3.086644411087036,
+      "step": 10,
+      "mean_mm": 40.62562942504883,
+      "peak_mm": 154.33226013183594,
+      "max_action": 0,
+      "mean_action": 0,
+      "max_activation": 0
+    }
+  },
+  {
+    "step": 20,
+    "paired_mean_mm": 4.7453083992004395,
+    "paired_peak_mm": 9.827417373657227,
+    "physical": {
+      "zero": false,
+      "max_projection_mm": 2.711383819580078,
+      "physical": true,
+      "one_step_mm": 0.177763432264328,
+      "step": 20,
+      "mean_mm": 19.377456665039062,
+      "peak_mm": 54.53047561645508,
+      "max_action": 0.9999891519546509,
+      "mean_action": 0.564449667930603,
+      "max_activation": 0.9999739527702332
+    },
+    "imagined": {
+      "zero": false,
+      "max_projection_mm": null,
+      "physical": false,
+      "one_step_mm": null,
+      "step": 20,
+      "mean_mm": 20.38556671142578,
+      "peak_mm": 57.22389221191406,
+      "max_action": 0.9999839067459106,
+      "mean_action": 0.5579041242599487,
+      "max_activation": 0.9999780058860779
+    },
+    "unexcited": {
+      "zero": true,
+      "max_projection_mm": 1.8905328512191772,
+      "physical": true,
+      "one_step_mm": 5.802045822143555,
+      "step": 20,
+      "mean_mm": 126.63095092773438,
+      "peak_mm": 332.31640625,
+      "max_action": 0,
+      "mean_action": 0,
+      "max_activation": 0
+    }
+  },
+  {
+    "step": 50,
+    "paired_mean_mm": 5.454726219177246,
+    "paired_peak_mm": 19.596525192260742,
+    "physical": {
+      "zero": false,
+      "max_projection_mm": 2.551882028579712,
+      "physical": true,
+      "one_step_mm": 0.2038223296403885,
+      "step": 50,
+      "mean_mm": 25.238481521606445,
+      "peak_mm": 69.39247131347656,
+      "max_action": 0.9999902248382568,
+      "mean_action": 0.5499332547187805,
+      "max_activation": 0.9999486804008484
+    },
+    "imagined": {
+      "zero": false,
+      "max_projection_mm": null,
+      "physical": false,
+      "one_step_mm": null,
+      "step": 50,
+      "mean_mm": 26.922006607055664,
+      "peak_mm": 70.68646240234375,
+      "max_action": 0.9999868869781494,
+      "mean_action": 0.5452209115028381,
+      "max_activation": 0.9999587535858154
+    },
+    "unexcited": {
+      "zero": true,
+      "max_projection_mm": 0.38402774930000305,
+      "physical": true,
+      "one_step_mm": 14.675838470458984,
+      "step": 50,
+      "mean_mm": 477.1777038574219,
+      "peak_mm": 811.9380493164062,
+      "max_action": 0,
+      "mean_action": 0,
+      "max_activation": 0
+    }
+  },
+  {
+    "step": 100,
+    "paired_mean_mm": 20.435739517211914,
+    "paired_peak_mm": 71.81060791015625,
+    "physical": {
+      "zero": false,
+      "max_projection_mm": 2.678436279296875,
+      "physical": true,
+      "one_step_mm": 0.3051292896270752,
+      "step": 100,
+      "mean_mm": 43.21686935424805,
+      "peak_mm": 180.31097412109375,
+      "max_action": 0.9999998807907104,
+      "mean_action": 0.5310884118080139,
+      "max_activation": 0.9999999403953552
+    },
+    "imagined": {
+      "zero": false,
+      "max_projection_mm": null,
+      "physical": false,
+      "one_step_mm": null,
+      "step": 100,
+      "mean_mm": 44.03619384765625,
+      "peak_mm": 119.18160247802734,
+      "max_action": 0.9999992847442627,
+      "mean_action": 0.5236374139785767,
+      "max_activation": 0.9999982714653015
+    },
+    "unexcited": {
+      "zero": true,
+      "max_projection_mm": 0.3156861960887909,
+      "physical": true,
+      "one_step_mm": 8.305631637573242,
+      "step": 100,
+      "mean_mm": 897.7476806640625,
+      "peak_mm": 1552.3072509765625,
+      "max_action": 0,
+      "mean_action": 0,
+      "max_activation": 0
+    }
+  }
+]

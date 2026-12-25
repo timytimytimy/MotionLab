@@ -1,5 +1,7 @@
 # W1a · 力量举数据与冷启动
 
+**[CPU 20 版本处理](cpu-v20.md)**　1.0.4/5 左膝 rotation3 及 translation2 两式符号与 1.0.6 相反。不要二次反号。新模型的 FK、足部标签和速度必须同源。未通过接触检查前仅供 W0 对照。
+
 **[CPU 19 数据隔离](cpu-v19.md)**　[重定向数据条款](https://huggingface.co/datasets/amathislab/musclemimic-retargeted)限定非商业用途，数据及以此训练的模型和方法禁商用。研究环境私有保存，原始数据及衍生文件不入仓。拟商用路线独立核验数据、方法、检查点与代码授权，来源不清时禁用。
 
 **[CPU 18 核查](cpu-v18.md)**　另用旧工程 GroundLink 标定试次跑通六次开发回放。保留 Zenodo 路线，不混用两套来源的频率或授权。
