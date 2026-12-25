@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="450" viewBox="0 0 840 450"><rect width="840" height="450" fill="#132336"/><g fill="#eaf4fb" font-size="16" font-family="Noto Sans CJK SC,sans-serif"><text x="30" y="43" font-size="22">右肩胛骨与肋骨之间有间隙，整体凸包却显示重叠</text><text x="30" y="78" fill="#4dd8b3">原始三角网格间距（mm）</text><text x="350" y="78" fill="#ff9779">整块凸包有符号间距（mm）</text><line x1="30" x2="806" y1="201" y2="201" stroke="#90a5bb"/>
+<rect x="57" y="160.76136864" width="52" height="40.23863136" fill="#4dd8b3"/><text x="83" y="152.76136864" text-anchor="middle">5.0</text>
+<rect x="57" y="201" width="52" height="132.3788504" fill="#ff9779"/><text x="83" y="354.37885040000003" text-anchor="middle">-16.5</text>
+<text x="83" y="385" text-anchor="middle">0°</text>
+<rect x="152" y="153.46317744" width="52" height="47.53682256" fill="#4dd8b3"/><text x="178" y="145.46317744" text-anchor="middle">5.9</text>
+<rect x="152" y="201" width="52" height="124.7035808" fill="#ff9779"/><text x="178" y="346.7035808" text-anchor="middle">-15.6</text>
+<text x="178" y="385" text-anchor="middle">5°</text>
+<rect x="247" y="136.6318764" width="52" height="64.3681236" fill="#4dd8b3"/><text x="273" y="128.6318764" text-anchor="middle">8.0</text>
+<rect x="247" y="201" width="52" height="108.9765904" fill="#ff9779"/><text x="273" y="330.9765904" text-anchor="middle">-13.6</text>
+<text x="273" y="385" text-anchor="middle">15°</text>
+<rect x="342" y="131.10122088" width="52" height="69.89877912" fill="#4dd8b3"/><text x="368" y="123.10122088" text-anchor="middle">8.7</text>
+<rect x="342" y="201" width="52" height="85.0457784" fill="#ff9779"/><text x="368" y="307.0457784" text-anchor="middle">-10.6</text>
+<text x="368" y="385" text-anchor="middle">30°</text>
+<rect x="437" y="134.33399752" width="52" height="66.66600248" fill="#4dd8b3"/><text x="463" y="126.33399752" text-anchor="middle">8.3</text>
+<rect x="437" y="201" width="52" height="63.37952872" fill="#ff9779"/><text x="463" y="285.37952872" text-anchor="middle">-7.9</text>
+<text x="463" y="385" text-anchor="middle">45°</text>
+<rect x="532" y="128.09360944" width="52" height="72.90639056" fill="#4dd8b3"/><text x="558" y="120.09360944" text-anchor="middle">9.1</text>
+<rect x="532" y="201" width="52" height="43.91419456" fill="#ff9779"/><text x="558" y="265.91419456" text-anchor="middle">-5.5</text>
+<text x="558" y="385" text-anchor="middle">60°</text>
+<rect x="627" y="122.45532496" width="52" height="78.54467504" fill="#4dd8b3"/><text x="653" y="114.45532496" text-anchor="middle">9.8</text>
+<rect x="627" y="201" width="52" height="26.4732552" fill="#ff9779"/><text x="653" y="248.4732552" text-anchor="middle">-3.3</text>
+<text x="653" y="385" text-anchor="middle">75°</text>
+<rect x="722" y="118.0691648" width="52" height="82.9308352" fill="#4dd8b3"/><text x="748" y="110.0691648" text-anchor="middle">10.4</text>
+<rect x="722" y="201" width="52" height="11.68616432" fill="#ff9779"/><text x="748" y="233.68616432" text-anchor="middle">-1.5</text>
+<text x="748" y="385" text-anchor="middle">90°</text>
+<text x="30" y="424">横轴为模型肩抬举角。左侧结论一致。骨面距离不能直接当作软组织厚度。</text></g></svg>

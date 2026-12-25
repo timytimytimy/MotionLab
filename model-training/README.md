@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[承重重置](handbook/cpu-v67.md) → [重力拆分](handbook/cpu-v68.md) → [438 路候选](handbook/cpu-v69.md) → [肩胛接触](handbook/cpu-v70.md)。当前不使用整块肋骨凸包提供内部支撑，先验证运动与材料再接入接触。
+
 **当前路线**　[纤维初值修复](handbook/cpu-v62.md)后，[多姿态联合力矩](handbook/cpu-v64.md)和[世界模型梯度](handbook/cpu-v63.md)仍未通过。[足底摩擦复核](handbook/cpu-v65.md)已找到屈膝下肢静态解。先做前向传力和肩带、胸腰肌路复核，再扩展连续物理数据与奖励标定。
 
 **首个独立交付目标 · [人体模型完整性验收](handbook/body-acceptance.md)**　冻结可重建的三项人体，按[六模块实施方案](handbook/body-modules.md)逐项给出结构、主动控制、可达性、负重及外部验证证据。缺失、未测和代理项不能当作必验通过。验收前只做复现、台架和短程诊断，不开正式通用训练。
