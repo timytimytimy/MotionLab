@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="830" height="420"><rect width="830" height="420" fill="#132336"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="22" x="28" y="38">GroundLink    /    held-out forefoot markers</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="73">Subject   Side    Rep</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="205" y="73">Position error P95 (mm)</text>
+<text font-family="sans-serif" fill="#5cdbc7" font-size="14" x="560" y="73">Initial 50 frames</text>
+<text font-family="sans-serif" fill="#ffb17a" font-size="14" x="700" y="73">Squat</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="101">s001</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="110" y="101">l</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="162" y="101">1</text>
+<rect x="205" y="90" width="414.55" height="11" fill="#ffb17a"/>
+<rect x="205" y="90" width="17.14" height="11" fill="#5cdbc7"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="675" y="101">0.37  /  9.01</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="124">s001</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="110" y="124">l</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="162" y="124">2</text>
+<rect x="205" y="113" width="445.35" height="11" fill="#ffb17a"/>
+<rect x="205" y="113" width="17.14" height="11" fill="#5cdbc7"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="675" y="124">0.37  /  9.68</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="147">s001</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="110" y="147">l</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="162" y="147">3</text>
+<rect x="205" y="136" width="447.43" height="11" fill="#ffb17a"/>
+<rect x="205" y="136" width="17.14" height="11" fill="#5cdbc7"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="675" y="147">0.37  /  9.73</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="170">s001</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="110" y="170">r</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="162" y="170">1</text>
+<rect x="205" y="159" width="188.35" height="11" fill="#ffb17a"/>
+<rect x="205" y="159" width="14.58" height="11" fill="#5cdbc7"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="675" y="170">0.32  /  4.09</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="193">s001</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="110" y="193">r</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="162" y="193">2</text>
+<rect x="205" y="182" width="273.31" height="11" fill="#ffb17a"/>
+<rect x="205" y="182" width="14.58" height="11" fill="#5cdbc7"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="675" y="193">0.32  /  5.94</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="216">s001</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="110" y="216">r</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="162" y="216">3</text>
+<rect x="205" y="205" width="283.97" height="11" fill="#ffb17a"/>
+<rect x="205" y="205" width="14.58" height="11" fill="#5cdbc7"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="675" y="216">0.32  /  6.17</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="239">s002</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="110" y="239">l</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="162" y="239">1</text>
+<rect x="205" y="228" width="194.54" height="11" fill="#ffb17a"/>
+<rect x="205" y="228" width="20.12" height="11" fill="#5cdbc7"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="675" y="239">0.44  /  4.23</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="262">s002</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="110" y="262">l</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="162" y="262">2</text>
+<rect x="205" y="251" width="270.53" height="11" fill="#ffb17a"/>
+<rect x="205" y="251" width="20.12" height="11" fill="#5cdbc7"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="675" y="262">0.44  /  5.88</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="285">s002</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="110" y="285">l</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="162" y="285">3</text>
+<rect x="205" y="274" width="123.63" height="11" fill="#ffb17a"/>
+<rect x="205" y="274" width="20.12" height="11" fill="#5cdbc7"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="675" y="285">0.44  /  2.69</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="308">s002</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="110" y="308">r</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="162" y="308">1</text>
+<rect x="205" y="297" width="95.73" height="11" fill="#ffb17a"/>
+<rect x="205" y="297" width="4.00" height="11" fill="#5cdbc7"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="675" y="308">0.09  /  2.08</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="331">s002</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="110" y="331">r</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="162" y="331">2</text>
+<rect x="205" y="320" width="183.97" height="11" fill="#ffb17a"/>
+<rect x="205" y="320" width="4.00" height="11" fill="#5cdbc7"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="675" y="331">0.09  /  4.00</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="28" y="354">s002</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="110" y="354">r</text>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="162" y="354">3</text>
+<rect x="205" y="343" width="100.35" height="11" fill="#ffb17a"/>
+<rect x="205" y="343" width="4.00" height="11" fill="#5cdbc7"/>
+<text font-family="sans-serif" fill="#edf5ff" font-size="14" x="675" y="354">0.09  /  2.18</text>
+<text font-family="sans-serif" fill="#a4c4db" font-size="13" x="28" y="397">Two calibration participants. Marker motion includes soft tissue. These are not measurements of arch stiffness.</text>
+</svg>
