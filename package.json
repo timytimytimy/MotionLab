@@ -5,6 +5,7 @@
   "private": true,
   "defaultMotion": "bench",
   "scripts": {
+    "thumbnails": "esbuild scripts/render-thumbnails.mjs --bundle --loader:.glb=binary --platform=node --format=esm | node --input-type=module",
     "new:motion": "node scripts/new-motion.mjs",
     "optimize": "node src/motions/bench/optimize.mjs",
     "optimize:full": "node src/motions/bench/optimize.mjs --full",

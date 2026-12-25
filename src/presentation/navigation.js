@@ -24,12 +24,23 @@ export function navigation(packages,current,signal){
  const label=document.createElement('div')
  label.textContent='动作包'
  nav.append(label)
- const sorted=packages.map(x=>x.motion).sort((a,b)=>(a.navigation?.order??50)-(b.navigation?.order??50))
- for(const m of sorted){
+ const sorted=[...packages].sort((a,b)=>(a.motion.navigation?.order??50)-(b.motion.navigation?.order??50))
+ for(const {motion:m,thumbnail} of sorted){
    const link=document.createElement('a')
    link.href='#motion='+m.id
    if(m===current)link.setAttribute('aria-current','page')
-   link.innerHTML='<svg viewBox="0 0 27 27" width="31" height="31" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+(paths[m.navigation?.icon]??paths.other)+'"/></svg>'
+   if(thumbnail){
+     const image=document.createElement('img')
+     image.src=thumbnail
+     image.alt=''
+     image.width=336
+     image.height=240
+     image.draggable=false
+     link.append(image)
+   }else{
+     // New packages can still be opened before their first render.
+     link.innerHTML='<svg viewBox="0 0 27 27" width="31" height="31" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+(paths[m.navigation?.icon]??paths.other)+'"/></svg>'
+   }
    link.append(m.name)
    link.onclick=()=>drawer(false)
    nav.append(link)
