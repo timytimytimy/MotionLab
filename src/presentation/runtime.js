@@ -1,4 +1,4 @@
-import {mountEasy,modeControl} from '../easy/ui.js'
+import {modeControl} from '../easy/ui.js'
 import {library} from '../easy/scenarios.js'
 import {navigation} from './navigation.js'
 import {start} from '../main.js'
@@ -11,15 +11,14 @@ export function run(packages,defaultId){
   document.head.append(style)
   const drafts=new Map()
   const easyStates=new Map()
-  let current,controller,mode
+  let current,controller,mode,editor
   try{mode=localStorage.getItem('motionlab.ui')}catch{}
   function switchMode(next){
     if(next===mode)return
     try{localStorage.setItem('motionlab.ui',next)}catch{}
     mode=next
-    const id=current.motion.id
-    current=null
-    mount(id)
+    document.body.dataset.ui=next
+    editor.setMode(next)
   }
   function mount(forced){
     const id=typeof forced==='string'?forced:new URLSearchParams(location.hash.slice(1)).get('motion')
@@ -34,22 +33,13 @@ export function run(packages,defaultId){
     const key=pkg.motion.id
     const easy=mode!=='pro'&&!!library[key]
     document.body.dataset.ui=easy?'easy':'pro'
-    style.textContent=easy?'':pkg.css
-    if(easy){
-      document.body.innerHTML=''
-      mountEasy(pkg,packages,controller.signal,easyStates,(params,chosen)=>{
-        const prior=drafts.get(key)
-        if(chosen||!prior||prior.preset.startsWith('easy-'))drafts.set(key,params)
-        switchMode('pro')
-      })
-      return
-    }
+    style.textContent=pkg.css
     document.body.innerHTML=pkg.html
     try{
       navigation(packages,pkg.motion,controller.signal)
-      if(library[key])document.querySelector('header .version').replaceWith(modeControl('pro',switchMode))
-      start(pkg.motion,pkg.mount??mountStandard,{
-        drafts,equipment:pkg.equipment, signal:controller.signal,
+      if(library[key])document.querySelector('header .version').replaceWith(modeControl(document.body.dataset.ui,switchMode))
+      editor=start(pkg.motion,pkg.mount??mountStandard,{
+        drafts,easyStates,initialEasy:easy,equipment:pkg.equipment, signal:controller.signal,
         switchMotion:key=>{
           if(byId.has(key))location.hash='motion='+key
         }

@@ -26,6 +26,10 @@ export function defineMotion(m) {
     check(['global','side'].includes(f.scope),'参数作用域')
     keys.add(f.key)
   }
+  if(m.majorMuscles!==undefined){
+    const ids=m.majorMuscles
+    check(Array.isArray(ids)&&ids.every(k=>typeof k==='string'&&k.trim())&&new Set(ids).size===ids.length,'主要肌群')
+  }
   validateDisplay(m,check)
   const listed=m.menu.flatMap(g=>g.ids)
   check(new Set(listed).size===listed.length&&listed.includes(m.initial)&&listed.includes('custom')&&m.initial!=='custom','预设菜单')

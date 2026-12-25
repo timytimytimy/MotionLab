@@ -54,6 +54,11 @@ const [hip,thigh,calf]=lowerBodyDisplay('',{}).inspector.regions
 const [trunk,...shoulders]=regions
 const squatRegions=[hip,thigh,trunk,calf,...shoulders].map((r,i)=>({...r,preview:0,expanded:i<3}))
 export default defineMotion({
+ majorMuscles:[
+  'gluteus_maximus','gluteus_medius','rectus_femoris','biceps_femoris_long',
+  'adductor_magnus','erector_spinae','transversus_abdominis','rectus_abdominis',
+  'internal_oblique','external_oblique','soleus','gastrocnemius_medial'
+ ],
   task:taskDefinition,
   navigation:{icon:'squat',order:2},
  apiVersion:1,readExtra,id:'squat',name:'杠铃深蹲',version:'motionlab.squat/1',duration,start:.5,

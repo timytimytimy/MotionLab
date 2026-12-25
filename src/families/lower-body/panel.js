@@ -270,7 +270,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   }]
   annotate(marks,[side],project,w,h,view.layers.anchor)
  }
- return {metrics,replay,update,choose,layers,restore,trajectory,projectLabel,
+ return {anatomy,metrics,replay,update,choose,layers,restore,trajectory,projectLabel,
   get open(){return inspector.open},
   ready(){inspector.layout(true);draw()},
   options:()=>inspector.open?(stack?.options(settings)??settings):settings,extras:()=>({recruitment:{...settings}}),

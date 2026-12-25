@@ -8,7 +8,7 @@ import {createPullModel} from './model.js'
 import {duration} from './geometry.js'
 
 import {liftoff} from './balance.js'
-export function definePull({id,name,icon,order,normal,ranges,presets}){
+export function definePull({id,name,icon,order,majorMuscles,normal,ranges,presets}){
  const field=(group,key,label,unit,hint)=>{
   const [min,max]=ranges[key]
   return {group,key,label,unit,min,max,hint,step:1,scope:'global'}
@@ -73,7 +73,7 @@ export function definePull({id,name,icon,order,normal,ranges,presets}){
  return defineMotion({
   task:taskDefinition,
   apiVersion:1,readExtra,id,name,version:'motionlab.'+id+'/1',duration,start:liftoff,
-  navigation:{icon,order},display,fields,
+  navigation:{icon,order},majorMuscles,display,fields,
   phases:[{name:'预紧',end:liftoff,target:0},{name:'起拉',end:.22,target:liftoff,keyframe:true},{name:'伸髋',end:.46,target:.31},
    {name:'锁定',end:.54,target:.5,keyframe:true},{name:'下放',end:1,target:.77}],
   initial:'standard',menu:[{ids:Object.keys(choices)}],presets:choices,

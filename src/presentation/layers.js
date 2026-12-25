@@ -44,7 +44,7 @@ export function mountAnatomy(host,refresh,{tension=true}={}){
   const surface=mountSurface($('[data-surface]'),refresh)
   const controls={head:$('#headCover'),connective:$('#connective'),tendons:$('#tendons'),atlas:$('#atlasColor')}
   const bridges=$('#bridges')
-  let onAtlas
+  let onAtlas,preview
   function sync(){
     for(const [key,el] of Object.entries(controls))el.checked=prefs[key]
     bridges.value=prefs.bridges
@@ -60,17 +60,27 @@ export function mountAnatomy(host,refresh,{tension=true}={}){
     refresh()
   }
   return {
+    // A panel supplies its own selection. Anatomy, equipment and camera
+    // preferences belong to the stage and survive a panel change.
+    preview(meshes){preview=meshes},
     reset(){Object.assign(prefs,defaults);sync()},
     onAtlasChange(fn){onAtlas=fn},
     get atlas(){return prefs.atlas},
     clearAtlas(){prefs.atlas=controls.atlas.checked=false},
     colorMode(diff,missing=false){return muscleView({atlas:prefs.atlas,diff,missing})},
     apply(view,{mode,groups=[],study=null,targets=[],solo=false,visible=null}){
+      if(preview){
+        targets=preview
+        if(mode==='focus'&&targets.length)visible=new Set(targets)
+        if(mode==='muscles')visible=null
+        study=null
+        solo=false
+      }
       const show=mode!=='bones'
       const settings={head:prefs.head,connective:prefs.connective,tendons:prefs.tendons,bridges:bridges.value}
-      const state=view.layers(show?(tension?'tension':'focus'):'bones',groups,study,surface(targets,show&&!solo),visible,settings)
+      const state=view.layers(show?(tension||preview?'tension':'focus'):'bones',groups,study,surface(targets,show&&!solo),visible,settings)
       const only=!!state?.only
-      $('#atlasOptions').hidden=!tension||!show||only
+      $('#atlasOptions').hidden=(!tension&&!preview)||!show||only
       $('#tendonOptions').hidden=!show
       $('#linkOptions').hidden=!show||!prefs.tendons||!state?.available
       if(!state?.available&&bridges.value==='only')bridges.value=prefs.bridges

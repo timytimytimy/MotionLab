@@ -44,10 +44,11 @@ const registry=packages.map(({m,dir},i)=>{
   for(const slot of ['stage','sidebar','analysis','guide','dialogs'])slots[slot]=optional(slot+'.html')
   let css=optional('style.css')
   slots.inspector=''
+  if(m.display?.inspector||m.display?.stageControls)
+    slots.stage+=read('src/presentation/stage-controls.html').replace('{{layerOptions}}',()=>optional('layer-options.html'))
   if(m.display?.inspector){
     const shared=file=>read('src/presentation/'+file)
     slots.inspector=shared('inspector.html').replace('{{experiment}}',()=>optional('experiment.html'))
-    slots.stage+=shared('stage-controls.html').replace('{{layerOptions}}',()=>optional('layer-options.html'))
     css+='\n'+shared('inspector.css')
   }
   if(m.display?.customChart||m.display?.metrics?.some(x=>x.curve)){

@@ -108,7 +108,7 @@ export function mount(ctx){
  const labels=['hip','knee','ankle']
  const selectedKey=()=>({kneeAngle:'knee',hipAngle:'hip',shinAngle:'ankle'})[metric.id]??metric.id
  view.onProjection((frame,project,w,h)=>{
-   if(frame.personal){layer.hidden=true;return}
+   if(frame.personal||frame.preview){layer.hidden=true;return}
    layer.hidden=!!frame.simulation.motor||!panel.open||cam!=='side'||!vis.line
    panel.projectLabel(view,frame,project,w,h,!panel.open||!layer.hidden||(!frame.simulation.motor&&metric.index===undefined))
    if(layer.hidden)return
@@ -141,6 +141,7 @@ export function mount(ctx){
  })
  for(const id of labels)$('#sq-'+id).onclick=()=>select(metrics.find(m=>m.id===id))
  return {
+  stage:{scene:view,layers:panel.anatomy,paint,present:frame=>view.update(frame,vis)},
   keyTime:(t,dir)=>panel.replay?.keyTime(t,dir),
   sync:direct.sync,ready:panel.ready,resize:view.resize,dispose(){model.local?.dispose();view.dispose()},
   extras:panel.extras,restore:panel.restore,

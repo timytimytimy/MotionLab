@@ -6,51 +6,15 @@ body[data-ui=pro] .mlModes button{font-size:13px;height:30px;padding:0 10px}
 body[data-ui=pro] :is(button,select,input):focus-visible,.mlModes button:focus-visible,body[data-ui=easy] :is(button,a,input):focus-visible{outline:2px solid #ffa16c;outline-offset:2px}
 @media(max-width:1170px){
  header .mlModes svg{display:none}
- body[data-ui=pro] header .mlModes button{padding:0 7px}
+ header .mlModes button{padding:0 7px}
 }
 @media(max-width:720px){
- body[data-ui=pro] header{padding-inline:8px;gap:4px;flex-wrap:wrap;height:auto;min-height:50px}
- body[data-ui=pro] header .mlModes{padding:2px}
- body[data-ui=pro] header .mlModes button{font-size:12px;padding:0 6px;min-width:36px}
- body[data-ui=pro] header :is(.slash,.logo,#motionSwitch svg){display:none}
- body[data-ui=pro] header :is(#save,#load,#about){padding:0 6px;width:31px}
+ header{padding-inline:8px;gap:4px;flex-wrap:wrap;height:auto;min-height:50px}
+ header .mlModes{padding:2px}
+ header .mlModes button{font-size:12px;padding:0 6px;min-width:36px}
+ header :is(.slash,.logo,#motionSwitch svg){display:none}
+ header :is(#save,#load,#about){padding:0 6px;width:31px}
 }
-body[data-ui=easy]{--ez-bg:#111216;--ez-panel:#1a1b20;--ez-edge:#ffffff15;--ez-soft:#a6aab5;--ez-accent:#ff8850;background:var(--ez-bg);color:#f6f6fa;line-height:1.45;font-size:16px;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
-body[data-ui=easy] [hidden]{display:none!important}
-body[data-ui=easy] button{letter-spacing:0}
-.ezTop,.ezBrand,.ezLifts,.ezLifts a,.ezPlayer,.ezHeading,.ezLegend,.ezCaption div{display:flex;align-items:center}
-.ezTop{flex:none;min-height:76px;border-bottom:1px solid var(--ez-edge);background:#16171b;justify-content:space-between;gap:16px;padding:12px clamp(18px,2.5vw,48px)}
-.ezBrand{font-size:22px;font-weight:730;letter-spacing:-.9px;gap:10px}
-.ezBrand svg{color:var(--ez-accent)}
-.ezLifts{gap:4px}
-.ezLifts a{gap:7px;font-weight:550;font-size:15px;color:#b1b4bd;text-decoration:none;padding:0 clamp(10px,1.2vw,22px);height:44px;border-radius:13px;white-space:nowrap}
-.ezLifts a:hover,.ezChoices button:hover{background:#ffffff10;color:white}
-.ezLifts a[aria-current]{background:#ff86451a;color:#ff965e}
-.ezBody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(396px,33vw,522px)}
-.ezViewer{display:flex;flex-direction:column;min-width:0;min-height:0}
-.ezStage{position:relative;isolation:isolate;flex:1;min-height:0;background:radial-gradient(ellipse at 50% 50%,#30333b 0%,#202229 53%,#131419 96%)}
-.ezStage canvas{z-index:0;position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-.ezCaption{position:absolute;pointer-events:none;left:clamp(24px,3vw,55px);top:clamp(24px,4vh,50px);text-shadow:0 2px 10px #000a}
-.ezCaption div{font-size:15px;gap:8px;color:#c0c3cb;font-weight:500}
-.ezCaption h1{font-size:clamp(26px,2.4vw,40px);line-height:1.25;letter-spacing:-.04em;margin:6px 0}
-.ezTools{position:absolute;right:24px;top:30px;display:grid;border:1px solid var(--ez-edge);border-radius:15px;background:#17181dd9;box-shadow:0 5px 16px #0002}
-.ezTools button,.ezPlayer [data-tool],.ezHelp{border:0;padding:0;width:44px;height:44px;border-radius:12px;color:#c4c8d0}
-.ezTools button+button{border-top:1px solid var(--ez-edge)}
-.ezCams{position:absolute;left:50%;transform:translateX(-50%);bottom:22px;background:#121318eb;box-shadow:0 2px 12px #0002}
-.ezCams button{height:37px;padding:0 16px;flex:auto}
-.ezLegend{position:absolute;gap:6px;bottom:36px;left:28px;line-height:1;color:#ced0d6;font-size:13px;pointer-events:none}
-.ezLegend em{width:9px;height:9px;border-radius:50%;background:#ff454d}
-.ezLegend em+em{background:#459bff;margin-left:8px}
-.ezLegend i{background:var(--heat-scale);border-radius:3px;width:48px;height:7px}
-.ezPlayer{border-top:1px solid var(--ez-edge);padding:18px clamp(18px,2.5vw,45px);gap:16px;background:#18191e}
-.ezPlayer .ezPlay{height:46px;width:46px;padding:0;flex:none;border-radius:50%;background:var(--ez-accent);color:#1b1411}
-.ezPlayer .ezPlay:hover{background:#ffa26d}
-.ezPosition{display:grid;min-width:52px;font-size:15px}
-.ezPosition span{font-size:13px;color:#b0b3bd}
-.ezPlayer input[type=range]{flex:1;min-width:30px;height:44px;margin:0;accent-color:var(--ez-accent);cursor:pointer}
-.ezPlayer input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:8px;background:linear-gradient(to right,var(--ez-accent) var(--v),#444650 var(--v))}
-.ezPlayer input[type=range]::-webkit-slider-thumb{background:#fff;width:16px;height:16px;margin-top:-5.5px;border-radius:50%}
-.ezPlayer .ezSpeed{background:#282a31;height:39px;border-radius:10px;font-size:15px;color:#eeeff2;min-width:54px}
 .ezPanel{min-width:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#484951 transparent;border-left:1px solid var(--ez-edge);background:var(--ez-panel)}
 .ezBlock{padding:clamp(16px,2.6vh,30px) clamp(21px,2vw,34px)}
 .ezHeading{justify-content:space-between;min-height:36px;margin-bottom:14px}
@@ -84,74 +48,6 @@ body[data-ui=easy] button{letter-spacing:0}
 .ezFine{font-size:13px;margin:3px 0;text-align:center;color:var(--ez-soft)}
 .ezStatus:not(:empty){font-size:14px;color:#ffbd8e;margin-top:10px}
 .ezDialog{color:white;border-radius:24px;background:#22242a;border:1px solid #ffffff21;width:min(430px,91vw);padding:25px;max-height:84dvh;overflow:auto}
-.ezDialog p{font-size:16px;line-height:1.65;color:#d0d2da}
-.ezDialog button{background:var(--ez-accent);color:#221911;height:45px;font-size:16px;width:100%}
-@media(max-height:820px) and (min-width:901px){
- .ezTop{min-height:64px;padding-block:9px}
- .ezBlock{padding-block:13px}
- .ezHeading{margin-bottom:9px}
- .ezChoices{margin-top:10px;gap:7px}
- .ezChoices button{height:43px}
- .ezNote{margin-top:9px}
- .ezLine{min-height:39px}
- .ezValue button{height:39px}
- .ezPlayer{padding-block:12px}
-}
-@media(max-width:1140px){
- .ezLifts a{padding:0 9px;font-size:14px}
- .ezLifts a svg{display:none}
- .ezLegend{bottom:83px;left:20px}
- .ezCams button{padding:0 12px}
-}
-@media(max-width:900px){
- body[data-ui=easy]{height:auto;min-height:100dvh;overflow:auto}
- .ezTop{flex-wrap:wrap;padding:10px 16px 0;gap:5px;min-height:0}
- .ezBrand{font-size:20px;gap:7px}
- .ezBrand svg{width:31px}
- .ezTop .mlModes button{height:34px;padding:0 11px}
- .ezLifts{order:3;width:100%;justify-content:space-between;gap:2px;overflow-x:auto;padding-block:4px}
- .ezLifts a{height:40px;padding:0 10px}
- .ezBody{display:block}
- .ezViewer{height:clamp(330px,50svh,590px)}
- .ezTools{right:12px;top:13px}
- .ezStage canvas{top:5px;height:calc(100% - 42px)}
- .ezTools button{width:39px;height:40px}
- .ezCaption{top:15px;left:16px}
- .ezCaption h1{font-size:21px;margin-top:3px}
- .ezCaption div{font-size:12px;gap:4px}
- .ezLegend{top:74px;bottom:auto;left:16px;font-size:12px;gap:4px}
- .ezLegend.ref{width:55px;flex-wrap:wrap}
- .ezCams{bottom:7px;max-width:98%}
- .ezCams button{height:33px;padding:0 12px;font-size:14px}
- .ezPlayer{gap:10px;padding:8px 15px}
- .ezPlayer .ezPlay{width:40px;height:40px}
- .ezPlayer .ezSpeed{padding:0 9px;font-size:14px;min-width:43px}
- .ezPlayer [data-tool]{width:33px}
- .ezPanel{border-left:0;border-top:1px solid var(--ez-edge);overflow:visible}
- .ezBlock{padding:14px 18px}
- .ezHeading{margin-bottom:8px}
- .ezHeading h2{font-size:19px}
- .ezChoices{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}
- .ezChoices button{height:44px;font-size:14px;padding:0 4px}
- .ezChoices button[aria-pressed=true] svg{display:none}
- .ezNote{margin-top:10px}
- .ezValue{font-size:14px}
- .ezValue button{font-size:14px}
- .ezReport{padding-bottom:calc(25px + env(safe-area-inset-bottom))}
-}
-@media(max-width:430px){
- .ezCams button{padding:0 9px}
- .ezTop .mlModes button{padding:0 9px}
- .ezLifts a{padding:0 8px}
- .ezLifts a:last-child{padding-right:6px}
- .ezBlock{padding-inline:15px}
-}
-@media(max-width:360px){
- .ezLifts a,.ezAB button,.ezChoices button,.ezValue,.ezValue button{font-size:13px}
- .ezTop .mlModes svg,.ezCams svg{display:none}
- .ezChoices{grid-template-columns:repeat(2,minmax(0,1fr))}
- .ezLine{gap:3px}
-}
 @media(prefers-reduced-motion:reduce){
  body[data-ui=easy] *{transition:none!important}
 }
@@ -165,33 +61,9 @@ body[data-ui=easy] button{letter-spacing:0}
 #loadsPanel .proPose select{width:100%;height:37px;margin-top:5px;font-size:14px;background:var(--inset)}
 #loadsPanel .proPose:not([open]){padding:0 0 6px}
 body[data-ui=pro] #personal>summary{font-size:15px;min-height:41px}
-.ezCaption .ezGuide{pointer-events:auto;margin-top:9px;padding:0 12px;height:36px;border-radius:18px;background:#16171cbf;backdrop-filter:blur(15px);border:1px solid #ffffff24;color:#cbced6;font-size:14px}
-.ezCaption .ezGuide[aria-pressed=true]{color:#86ebd8;border-color:#6ce8cb80}
 .ezGhost{position:absolute;pointer-events:none;inset:0;height:100%;width:100%;stroke:#94ffe7;stroke-width:2;fill:none;filter:drop-shadow(0 1px 3px #000)}
 .ezGhost polyline{stroke-dasharray:6 5}
 .ezGhost circle{fill:#1b3435}
-button.ezLegend{pointer-events:auto;bottom:25px;background:#14151ac7;border:1px solid #ffffff10;border-radius:18px;height:36px;color:#dddfe5}
-@media(min-width:901px){
- .ezStage canvas{height:calc(100% - 56px)}
- .ezCams{bottom:20px}
-}
-@media(min-width:901px) and (max-width:1240px){
- button.ezLegend{bottom:85px}
-}
-@media(max-width:900px){
- .ezCaption .ezGuide{margin-top:3px;height:34px;padding:0 9px;font-size:12px}
- button.ezLegend{bottom:auto;top:auto;left:13px;bottom:55px;font-size:12px;height:31px;padding:0 8px}
- button.ezLegend.ref{width:auto}
- .ezTop .mlModes button,.ezTabs button{min-height:38px}
- .ezCams button{min-height:36px}
-}
-.ezPeek{display:none}
-@media(max-width:900px){
- .ezPeek:not(:empty){display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid var(--ez-edge);justify-content:space-around;background:#16171b;font-size:13px;color:#ccced4}
- .ezPeek b{font-weight:600}
- .ezPeek [data-sign=up] b{color:var(--up)}
- .ezPeek [data-sign=down] b{color:var(--down)}
-}
 .ezTabs button{padding-inline:2px;white-space:nowrap;font-size:14px}
 .ezAB button{padding-inline:2px;white-space:nowrap;font-size:13px}
 .ezPick{position:relative;display:grid;place-items:center;align-self:stretch;min-width:36px;border-left:1px solid var(--ez-edge);color:#e1e2e8}
@@ -216,8 +88,66 @@ button.ezLegend{pointer-events:auto;bottom:25px;background:#14151ac7;border:1px 
 .ezWatch p{line-height:1.6;color:#b4b7c1;margin:0}
 .ezGaps:not([hidden]){display:grid;gap:5px;margin:12px 0 4px}
 .ezGaps button{color:#ffc78b;border-radius:10px;background:#ffa34d12;min-height:40px;text-align:left;font-size:13px;line-height:1.5;padding:7px 10px}
-.ezGaps button:hover{background:#ffa34d24}
-.ezLegend:not(.ref){min-width:192px;white-space:nowrap;justify-content:center}
-@media(min-width:1001px) and (max-width:1260px){
- button.ezLegend{bottom:83px}
+/* The Pro stage, navigation, layers and timeline stay mounted. */
+body[data-ui=pro] :is(.ezPanel,.ezGhost),
+body[data-ui=easy] :is(#loadsPanel,#quickPreset,#fixedLoad,#load,#save,#showPanel,#editMode,#deltaTools,#hint,#pins,#annotations,#heatPanel,#compare,#sqAnalysis,.motionNotes,aside),
+body[data-ui=easy] .left>:not(.stage,.timeline){display:none!important}
+body[data-ui=easy] [hidden]{display:none!important}
+body[data-ui=easy]{--ez-edge:var(--line);--ez-soft:#a6aab5;--ez-panel:var(--plate);--ez-accent:#ff8850}
+.ezPanel{flex:none;width:clamp(352px,29vw,456px);letter-spacing:0}
+.ezPanel button{border:0;letter-spacing:0}
+.ezBlock{padding:16px clamp(16px,1.48vw,25px)}
+.ezHeading,.ezSummary,.ezActions,.ezRegionTitle{display:flex;align-items:center}
+.ezHeading{margin-bottom:10px}
+.ezHeading h2{font-size:18px}
+.ezActions{gap:8px;margin-top:8px}
+.ezActions span{margin-left:auto;font-size:13px;color:var(--ez-soft)}
+.ezActions button,.ezHelp,.ezMore,.ezLegend{background:transparent;color:#c0c6d0}
+.ezHelp{width:40px;height:38px;padding:0}
+.ezActions button{height:32px;background:#ffffff09;padding:0 10px;font-size:13px;border-radius:9px}
+.ezActions button[aria-pressed=true]{color:#8de0d3;background:#75e6d015}
+.ezPanel .ezChoices button{height:42px;padding:0 10px;font-size:14px}
+.ezChoices button svg{right:6px}
+.ezChoices{gap:7px;margin-top:10px}
+.ezNote{margin-top:10px;font-size:13px}
+.ezLegend{display:flex;gap:8px;font-size:13px;padding:0;margin-top:6px;height:33px}
+.ezLegend i{height:8px;width:68px;border-radius:5px;background:linear-gradient(90deg,#ffa17a,#ee423c,#9c0b2a)}
+.ezLegend em{width:9px;height:9px;border-radius:50%;background:#ff7b80}
+.ezLegend em+em{background:#6eb5ff}
+.ezSummary{justify-content:space-between;font-size:13px;color:var(--ez-soft);border-top:1px solid var(--line);margin-top:5px}
+.ezSummary .ezMore{height:38px;width:auto;margin:0;padding:0 2px;font-size:13px;color:#ff9e69}
+.ezTable{font-variant-numeric:tabular-nums}
+.ezLabels{height:33px;position:sticky;top:0;z-index:1;background:var(--plate);margin-top:0}
+.ezRegion{margin-bottom:7px}
+.ezRegionTitle{width:100%;padding:0 11px;height:38px;gap:10px;border-radius:9px;background:#111318;color:#d8dae1;font-size:14px}
+.ezRegionTitle strong{font-weight:580}
+.ezRegionTitle span{margin-left:auto;color:#a0a6b1;font-size:12px}
+.ezRegionTitle[aria-expanded]::after{content:'';display:block;width:6px;height:6px;transform:rotate(45deg);border-right:1.5px solid;border-top:1.5px solid;margin-right:3px;color:#b1b7c0}
+.ezRegionTitle[aria-expanded=true]::after{transform:rotate(135deg);margin-top:-3px}
+.ezRegionTitle[aria-expanded]:hover{background:#282c34}
+.ezValue[data-major=false] button{color:#b7bdc6;font-weight:400}
+.ezValue button[aria-pressed=true]{color:#ff9a60}
+.ezValue:has([aria-pressed=true]){background:#ff864411}
+.ezValue:nth-child(2){border-top:0}
+.ezValue button,.ezValue{font-size:14px;min-height:42px}
+.ezFine{font-size:12px}
+@media(max-width:780px){
+ .ezPanel{width:100%;overflow:visible;border:0;border-top:1px solid var(--line)}
+ .ezBlock{padding:13px 16px}
+ .ezPanel .ezChoices{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .ezPanel .ezChoices button{padding:0 3px;height:44px}
+ .ezPanel .ezChoices button svg{display:none}
+ .ezReport{padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+ .ezLabels{position:static}
+}
+@media(max-width:365px){
+ .ezPanel .ezChoices{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ezValue button,.ezValue{font-size:13px}
+}
+.ezDialog p{font-size:16px;line-height:1.65;color:#d0d2da}
+.ezDialog button{background:var(--ez-accent);color:#221911;height:45px;font-size:16px;width:100%}
+.stagefoot #hint[hidden],.stagefoot #editMode[hidden],#deltaTools[hidden]{display:none!important}
+@media(max-width:780px) and (min-height:660px){
+ body[data-ui=easy] .left{position:sticky;top:0;z-index:2}
+ body[data-ui=easy] .stage{height:clamp(270px,41dvh,460px)}
 }

@@ -2,8 +2,8 @@ import {recordTrial} from '../simulation/trial.js'
 import {loadKg,parameters} from './scenarios.js'
 
 export const samples=61
-export function trialFor(m,s){
- return recordTrial(m,parameters(m,s),{},loadKg(m.id),samples,{},{retime:false,contactHz:120})
+export function trialFor(m,s,pose=parameters(m,s)){
+ return recordTrial(m,pose,{},loadKg(m.id),samples,{},{retime:false,contactHz:120})
 }
 export function indexAt(row,t){
  if(!row?.times)return t*(samples-1)

@@ -249,6 +249,13 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
   dimensions(model.dimensions)
   paint()
   return {
+    stage:{scene,layers,paint,present(frame,p){
+      if(vis.elbow&&pathKey!==JSON.stringify(p)){
+        elbows=model.elbowPath(p)
+        pathKey=JSON.stringify(p)
+      }
+      scene.update(frame,{...vis,isolate:false,joint:null,arm:vis.arm??'l'},elbows)
+    }},
     renderTrial(f){scene.update(f,{...vis,elbow:false,joint:null,alignment:false,path:false},elbows)},
     sync,render,resize:scene.resize,dispose:scene.dispose,
     onSide(side){if(side!=='both')vis.arm=side},

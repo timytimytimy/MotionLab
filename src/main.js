@@ -1,3 +1,4 @@
+import {mountEasy} from './easy/ui.js'
 import {mountConsole} from './presentation/console.js'
 import {library,parameters} from './easy/scenarios.js'
 import {mountTrial} from './presentation/trial-panel.js'
@@ -32,7 +33,7 @@ function icon(key) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" width="${solid ? 19 : 17}" height="${solid ? 19 : 17}" fill="${solid ? 'currentColor' : 'none'}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8"><path d="${paths[key]}"/></svg>`
 }
 
-export function start(motion,mount,{body,createView,avatarFactory,equipment,signal,switchMotion,drafts}={}) {
+export function start(motion,mount,{body,createView,avatarFactory,equipment,signal,switchMotion,drafts,easyStates,initialEasy=false}={}) {
   prepareControls(motion,$)
   const updateMetrics=metricRows(motion,$)
   all('[data-i]').forEach((el) =>
@@ -41,6 +42,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   const {presets,fields,initial,phases,duration}=motion
   const base=motion.makePreset(initial)
   let p=motion.makePreset(initial), t=motion.start, side='both'
+  let easy,showEasy=false,starting=initialEasy
   let playing=false, loop=true, compare=false, view, trial
   const menu=$('#motionMenu')
   if(menu)menu.onchange=()=>switchMotion(menu.value)
@@ -92,10 +94,11 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   let pendingEdit=false,syncConsole
   function draw(){
     pendingEdit=false
-    const sampled=trial?.read(t)
-    const frame=sampled??view.render(compare?base:p,t,side)
+    if(starting)return
+    const sampled=showEasy?null:trial?.read(t)
+    const frame=showEasy?easy.render(t):sampled??view.render(compare?base:p,t,side)
     if(sampled)view.renderTrial(frame)
-    else if(frame)updateMetrics(frame)
+    else if(!showEasy&&frame)updateMetrics(frame)
     const shown=frame?.replayTime??t
     slider($('#seek'),Math.round(shown*1000))
     $('#time').textContent=(sampled?.seconds??shown*duration).toFixed(2)
@@ -237,7 +240,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     t +=
       (Math.max(0, Math.min(0.2, (now - last) / 1000)) *
         Number($('#speed').value)) /
-      (trial?.duration()??duration)
+      (showEasy?duration:trial?.duration()??duration)
     last = now
     if (t >= 1) {
       if (loop) t %= 1
@@ -263,8 +266,8 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   $('#seek').oninput = (e) => jump(Number(e.target.value) / 1000)
   for (const el of all('[data-to]'))
     el.onclick = () => jump(Number(el.dataset.to))
-  $('#prev').onclick=()=>jump(trial?.seek(t,-1)??view.keyTime?.(t,-1)??stepTime(motion,t,-1))
-  $('#next').onclick=()=>jump(trial?.seek(t,1)??view.keyTime?.(t,1)??stepTime(motion,t,1))
+  $('#prev').onclick=()=>jump(showEasy?stepTime(motion,t,-1):trial?.seek(t,-1)??view.keyTime?.(t,-1)??stepTime(motion,t,-1))
+  $('#next').onclick=()=>jump(showEasy?stepTime(motion,t,1):trial?.seek(t,1)??view.keyTime?.(t,1)??stepTime(motion,t,1))
   $('#about').onclick = () => {
     play(false)
     $('#guide').showModal()
@@ -280,10 +283,11 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     }
     if (e.code === 'KeyB') {
       e.preventDefault()
-      if (!e.repeat && $('#compare').getClientRects().length) $('#compare').click()
+      if(showEasy&&!e.repeat)easy.toggleReference()
+      else if (!e.repeat && $('#compare').getClientRects().length) $('#compare').click()
     }
     if (!e.target.matches('input') && ['ArrowLeft', 'ArrowRight'].includes(e.key))
-      jump(trial?.seek(t,e.key==='ArrowLeft'?-1:1)??t + (e.key === 'ArrowLeft' ? -0.02/duration : 0.02/duration))
+      jump((showEasy?null:trial?.seek(t,e.key==='ArrowLeft'?-1:1))??t + (e.key === 'ArrowLeft' ? -0.02/duration : 0.02/duration))
   },{signal})
   $('#load').onclick = () => $('#file').click()
   $('#file').onchange = async (e) => {
@@ -324,6 +328,36 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     setTimeout(() => URL.revokeObjectURL(a.href), 2000)
   }
 
+  // A motion owns exactly one canvas, toolbar and playback loop. Switching
+  // the right panel never disposes the live scene or replaces its controls.
+  function setMode(mode,first=false){
+    const next=mode==='easy'
+    if(next===showEasy)return
+    if(next){
+      if(compare)comparing(false)
+      easy??=mountEasy({motion,stage:view.stage,signal,states:easyStates,
+        pause:()=>play(false),jump,draw,progress:()=>t})
+      showEasy=true
+      const scene=easy.enter({
+        preset:picker.value,carry:first&&!drafts?.has(motion.id),pose:first?null:p
+      })
+      if(first)t=scene.time
+      $('main').classList.remove('inTrial')
+    }else{
+      const chosen=easy.leave()
+      showEasy=false
+      if(!chosen&&trial?.duration())$('main').classList.add('inTrial')
+      if(chosen){
+        trial?.clear()
+        p=chosen.parameters
+        side='both'
+        markPreset('easy-'+chosen.id)
+        controls()
+      }
+    }
+    draw()
+    view.resize?.()
+  }
   signal?.addEventListener('abort',()=>{
     if(view)drafts?.set(motion.id,{p:structuredClone(p),t,side,preset:picker.value,extra:motion.readExtra?.(encode(motion,p,t,view.extras?.()))})
     playing=false
@@ -348,8 +382,11 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     play(false)
     draw()
     view.ready?.()
+    starting=false
+    if(initialEasy)setMode('easy',true)
     view.resize?.()
     $('#busy').hidden=true
+    return {setMode}
   }catch(err){
     $('#busy').textContent='无法启动动作视图，请检查浏览器与动作包。'
     throw err

@@ -36,6 +36,11 @@ const fields = [
   return {group,key,label,hint,min,max,step:1,unit:global?' cm':'°',scope:global?'global':'side'}
 })
 export default defineMotion({
+ majorMuscles:[
+  'pectoralis_major_sternocostal','pectoralis_major_clavicular','deltoid_anterior','triceps_lateral',
+  'triceps_long','serratus_anterior','latissimus_dorsi','trapezius',
+  'flexor_carpi_radialis','extensor_carpi_radialis_longus'
+ ],
   task:taskDefinition,
   navigation:{icon:'bench',order:1},
   apiVersion:1,id:'bench',name:'杠铃卧推',version,
