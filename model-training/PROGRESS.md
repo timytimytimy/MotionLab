@@ -1,5 +1,11 @@
 # 模型训练进度
 
+## CPU 105–112 · 上背承重与学生接口
+
+- [x] [纠正肩旋转角域、静力与几何复核](handbook/cpu-v105.md)。五握距 40 组输入，12 组几何通过，两档摩擦下 20 kg 均未平衡。
+- [x] [438 路策略复验](handbook/cpu-v112.md)完成，累计 88 模块 300 项测试。
+- [ ] 上背接触层、肩胛胸廓传力、新人体真实策略反馈和数据签收仍缺。未开始正式训练。
+
 ## CPU 101–104 · 手腕与上臂运动学
 
 - [x] [五条开发动作](handbook/cpu-v101.md)允许两腕轴调整后，左右各 2746 帧及 2741 条边通过手掌位姿与肩胛肋骨相交复核。累计 86 模块 294 项。
@@ -506,11 +512,11 @@
 
 | 阶段 | 当前状态 | 下一项验收证据 |
 | --- | --- | --- |
-| [首项交付 · 人体](handbook/body-acceptance.md) | [CPU 97 肩带路径](handbook/cpu-v96.md)与[联合发力](handbook/cpu-v64.md)仍有缺口 | 六模块证据、五个变体的整体验收和结论边界 |
+| [首项交付 · 人体](handbook/body-acceptance.md) | [上背承重](handbook/cpu-v105.md)未闭合 | 六模块证据、五个变体的整体验收和结论边界 |
 | [W0 复现](handbook/01-reproduce.md) | [公开权重和五条 KIT 开发回放](handbook/cpu-v20.md)已核验 | 资产、KIT 评估、短训练及推理重载四份记录 |
 | [W1a 数据](handbook/02-data.md) | [两人六次开发回放](handbook/cpu-v57.md)均拒绝训练，[足部刚体假设](handbook/cpu-v95.md)有偏差，[归档](handbook/cpu-v100.md)尚缺 | D0 五次独立重复、点名映射、质检与拒绝表 |
 | [W1b 人体](handbook/03-body.md) | [5 kg 台架](handbook/cpu-v31.md)和[三角度膝耦合](handbook/cpu-v34.md)未通过 | 背部失效、足部滑移及负重姿态复验 |
-| [W1c 策略](handbook/04-policy.md) | [无参考接口短回放](handbook/cpu-v59.md)，未训练 | 教师跟踪、学生接管、隐藏参考泄漏测试 |
+| [W1c 策略](handbook/04-policy.md) | [438 路无参考接口短回放](handbook/cpu-v112.md)，未训练 | 教师跟踪、学生接管、隐藏参考泄漏测试 |
 | [W1d 奖励](handbook/05-reward.md) | [逐步姿态](handbook/cpu-v99.md)及[锁定反例](handbook/cpu-v98.md)已接入，标定未通过 | 物理回放的达深、锁定、丢杠与终止联测 |
 | [W1e 徒手](handbook/06-learning.md) | [小型 WM 方向检查未通过](handbook/cpu-v63.md)，RL 未训练 | 动力学方向检验、物理 PPO 对照和自主完整重复 |
 | [W2 等效负重](handbook/07-load.md) | 未开发 | 逐档承重与隔离的 15 kg 插值报告 |

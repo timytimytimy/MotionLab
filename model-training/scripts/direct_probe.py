@@ -24,14 +24,22 @@ def inputs(obs, previous, request):
     )
 
 
-def replay(folder, lib, ms):
+def replay(folder, lib, ms, *, extended=False):
     torch.set_num_threads(1)
     torch.manual_seed(59)
-    session = Session(folder, lib, ms, 5, squat=True)
+    session = Session(
+        folder,
+        lib,
+        ms,
+        5,
+        squat=True,
+        include_levator=extended,
+        fiber_start="static" if extended else "legacy",
+    )
     start = session.reset()
     actor = Direct(session.names)
     request = torch.tensor([[1.0, 0.0, 0.0]])
-    previous = torch.zeros(1, 436)
+    previous = torch.zeros(1, len(session.names))
     out = actor(*inputs(start, previous, request))
     loss = out.square().mean()
     loss.backward()
@@ -48,7 +56,7 @@ def replay(folder, lib, ms):
                 saved.seek(0)
                 actor = Direct(session.names)
                 actor.load_state_dict(torch.load(saved, weights_only=True), strict=True)
-            previous = torch.zeros(1, 436)
+            previous = torch.zeros(1, len(session.names))
             obs = start
             for i in range(5):
                 u = actor(*inputs(obs, previous, request))
@@ -82,6 +90,11 @@ if __name__ == "__main__":
         [
             r
             for ms in (1, 0.5, 0.25)
-            for r in replay(Path(sys.argv[1]), sys.argv[2], ms)
+            for r in replay(
+                Path(sys.argv[1]),
+                sys.argv[2],
+                ms,
+                extended="--extended" in sys.argv[4:],
+            )
         ],
     )

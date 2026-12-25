@@ -39,14 +39,14 @@ class Feedback:
         return torch.cat([getattr(TrackingHeads, k)(self, ctx) for k in TERMS], -1)
 
 
-def setup(weights, folder, lib):
+def setup(weights, folder, lib, *, extended=False):
     torch.set_num_threads(1)
     torch.manual_seed(59)
     _, pi, _, _ = restore(weights)
     m = fixture(False).compile()
     kin = SkeletonKinematics(BODIES, "cpu", m)
     feedback = Feedback(kin, MuscleGeometry(m, "cpu"))
-    s = Session(folder, lib, 1, 1, squat=True)
+    s = Session(folder, lib, 1, 1, squat=True, include_levator=extended)
     s.reset()
     names = list(s.names)
     s.close()
@@ -58,8 +58,8 @@ def setup(weights, folder, lib):
     return m, feedback, pi, actor, ids
 
 
-def run(weights, folder, lib, files):
-    m, feedback, pi, actor, ids = setup(weights, folder, lib)
+def run(weights, folder, lib, files, *, extended=False):
+    m, feedback, pi, actor, ids = setup(weights, folder, lib, extended=extended)
     if len(files) != 5 or len(set(files)) != 5:
         raise ValueError("development set")
     kin = feedback.kin
@@ -76,7 +76,7 @@ def run(weights, folder, lib, files):
     a = torch.zeros(len(files), 354)
     state = state + (torch.zeros_like(a), sim.read()[-1])
     request = torch.tensor([[1.0, 0.0, 0.0]]).expand(len(files), 3)
-    others = [j for j in range(436) if j not in ids]
+    others = [j for j in range(len(actor.names)) if j not in ids]
     with torch.no_grad():
         for i in range(100):
             ctx = StepCtx(state, idx + i, a)
@@ -87,7 +87,7 @@ def run(weights, folder, lib, files):
             z = pi.enc(pi.goal_norm(goal)).tanh()
             u = pi(obs, goal)
             hand = torch.randn(len(files), 204)
-            shoulder = torch.randn(len(files), 60)
+            shoulder = torch.randn(len(files), actor.shoulder_width)
             out = actor.decode(body, z, hand, shoulder)
             err = (out[:, ids] - u).abs().max()
             new = (out[:, others] - 0.1).abs().max()
@@ -123,6 +123,7 @@ if __name__ == "__main__":
                 Path(os.environ["TSM_DIR"]),
                 os.environ["DN_PROBE"],
                 os.environ["KIT_DEV_FILES"].split(":"),
+                extended="--extended" in sys.argv[2:],
             )
         ),
     )

@@ -23,14 +23,15 @@ def closest(v):
     return points[np.argmin(np.linalg.norm(points[:, :2], axis=1))]
 
 
-def optimize(ex, d, q, rows, a, tangent):
+def optimize(ex, d, q, rows, a, tangent, *, domain=None, span=0.78):
     m = ex.m
     R = d.body("torso").xmat.reshape(3, 3).copy()
     base = d.body("torso").xpos.copy()
     names = [j + "_" + s for s in "rl" for j in JOINTS]
     idx = [ex.names.index(n) for n in names]
     start = {j + "_" + r["side"]: np.deg2rad(float(r[j])) for r in rows for j in JOINTS}
-    bounds = np.array([ex.source_ranges[n] for n in names] + [[0, np.inf]])
+    ranges = ex.source_ranges if domain is None else domain
+    bounds = np.array([ranges[n] for n in names] + [[0, np.inf]])
     x0 = np.r_[[start[n] for n in names], float(rows[0]["shift_mm"]) / 1000].clip(
         *bounds.T
     )
@@ -53,7 +54,7 @@ def optimize(ex, d, q, rows, a, tangent):
         }
         for s, sign in zip("rl", [1, -1], strict=True):
             pts = endpoints(d, s)
-            for i, z in enumerate([0.48, 0.30]):
+            for i, z in enumerate([span / 2 + 0.09, span / 2 - 0.09]):
                 count = 3 - i
                 residual.extend(((pts[i] - origin) @ R - [0, 0, z * sign])[:count])
                 jac.extend(deriv(pts[i], "capitate_" + s)[:count])
@@ -96,7 +97,7 @@ def optimize(ex, d, q, rows, a, tangent):
         target = np.array(
             [
                 [(a["x_mm"] - shift) / 1000, a["height_mm"] / 1000, z * sign]
-                for z in [0.48, 0.30]
+                for z in [span / 2 + 0.09, span / 2 - 0.09]
             ]
         )
         err = np.linalg.norm((endpoints(d, s) - base) @ R - target, axis=1).max() * 1000
@@ -114,7 +115,7 @@ def optimize(ex, d, q, rows, a, tangent):
         )
 
 
-def run(folder, records, tangent):
+def run(folder, records, tangent, *, domain=None, span=0.78):
     ex = build(folder)
     link = Exact(folder)
     d = mj.MjData(ex.m)
@@ -138,7 +139,7 @@ def run(folder, records, tangent):
             ]
             if len(rows) != 2 or {r["side"] for r in rows} != {"r", "l"}:
                 raise ValueError("grid")
-            yield from optimize(ex, d, q, rows, a, tangent)
+            yield from optimize(ex, d, q, rows, a, tangent, domain=domain, span=span)
 
 
 if __name__ == "__main__":

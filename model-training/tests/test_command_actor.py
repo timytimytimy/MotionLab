@@ -51,3 +51,32 @@ class CommandTests(unittest.TestCase):
             m(q, vel, act, act, torch.tensor([[2.0, 0.0, 0.0]]))
         with self.assertRaises(ValueError):
             Direct(self.names[::-1]).load_state_dict(m.state_dict())
+
+    def test_expanded(self):
+        names = [str(i) for i in range(438)]
+        m = Direct(names)
+        q = torch.zeros(2, 136)
+        q[:, 4] = torch.tensor([1.0, -1.0])
+        a = torch.zeros(2, 438)
+        y = m(q.requires_grad_(), torch.zeros(2, 135), a, a, self.request.expand(2, -1))
+        torch.testing.assert_close(y[0], y[1], rtol=0, atol=0)
+        y.mean().backward()
+        self.assertTrue(torch.isfinite(q.grad).all())
+        with self.assertRaises(ValueError):
+            m(
+                torch.zeros_like(q),
+                torch.zeros(2, 135),
+                a,
+                a,
+                self.request.expand(2, -1),
+            )
+        t = SimpleNamespace(dec=nn.Linear(2173, 354), obs_norm=nn.Identity())
+        actor = Actor(t, names[:354], names[::-1], names[354:416], names[416:])
+        x = torch.randn(1, 2141)
+        h = torch.randn(1, 204)
+        s = torch.randn(1, 64)
+        out = actor(x, self.request, h, s)
+        self.assertEqual(out.shape, (1, 438))
+        torch.testing.assert_close(out[:, :84], torch.full((1, 84), 0.1))
+        with self.assertRaises(ValueError):
+            actor(x, self.request, h, s[:, :60])

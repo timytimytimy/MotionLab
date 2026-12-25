@@ -23,7 +23,7 @@ def gap(v):
     return np.linalg.norm(a + t[:, None] * b, axis=1).min() - 0.0145
 
 
-def replay(folder, records):
+def replay(folder, records, *, span=0.78):
     ex = build(folder)
     link = Exact(folder)
     d = mj.MjData(ex.m)
@@ -69,7 +69,10 @@ def replay(folder, records):
             for r in rows:
                 s = r["side"]
                 expected = np.array(
-                    [[0, 0, (1 if s == "r" else -1) * z] for z in [0.48, 0.30]]
+                    [
+                        [0, 0, (1 if s == "r" else -1) * z]
+                        for z in [span / 2 + 0.09, span / 2 - 0.09]
+                    ]
                 )
                 err = (
                     np.linalg.norm(

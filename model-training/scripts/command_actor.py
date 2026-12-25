@@ -39,7 +39,10 @@ class Actor(nn.Module):
 
     def __init__(self, teacher, old, new, hand, shoulder):
         super().__init__()
-        if [len(x) for x in (old, new, hand, shoulder)] != [354, 436, 62, 20]:
+        if (len(old), len(new), len(hand), len(shoulder)) not in (
+            (354, 436, 62, 20),
+            (354, 438, 62, 22),
+        ):
             raise ValueError("inventory")
         plan = row_plan(old + hand + shoulder, new)
         if None in plan:
@@ -51,7 +54,8 @@ class Actor(nn.Module):
         self.dec = deepcopy(teacher.dec).requires_grad_(False)
         self.command = Command(2141)
         self.hand = self.head(40 * 2 + 62 * 2, 62)
-        self.shoulder = self.head(10 * 2 + 20 * 2, 20)
+        self.shoulder_width = 20 + 2 * len(shoulder)
+        self.shoulder = self.head(self.shoulder_width, len(shoulder))
 
     @staticmethod
     def head(width, n):
@@ -65,7 +69,7 @@ class Actor(nn.Module):
         check(body, 2141)
         check(z, 32, len(body))
         check(hand, 204, len(body))
-        check(shoulder, 60, len(body))
+        check(shoulder, self.shoulder_width, len(body))
         if (z.abs() > 1).any():
             raise ValueError("latent range")
         common = self.dec(torch.cat([z, self.norm(body)], -1))
@@ -90,15 +94,20 @@ class Direct(nn.Module):
     def __init__(self, names):
         super().__init__()
         self.names = tuple(names)
-        if len(self.names) != 436 or len(set(self.names)) != 436 or not all(self.names):
+        self.n = len(self.names)
+        if (
+            self.n not in (436, 438)
+            or len(set(self.names)) != self.n
+            or not all(self.names)
+        ):
             raise ValueError("names")
         self.trunk = nn.Sequential(
-            nn.Linear(134 + 135 + 436 * 2 + 3, 256),
+            nn.Linear(134 + 135 + self.n * 2 + 3, 256),
             nn.SiLU(),
             nn.Linear(256, 256),
             nn.SiLU(),
         )
-        self.action = nn.Linear(256, 436)
+        self.action = nn.Linear(256, self.n)
         with torch.no_grad():
             self.action.weight.mul_(0.01)
             self.action.bias.fill_(-2.1972245773362196)
@@ -113,7 +122,7 @@ class Direct(nn.Module):
     def forward(self, qpos, qvel, activation, previous, request):
         for x, w in zip(
             (qpos, qvel, activation, previous, request),
-            (136, 135, 436, 436, 3),
+            (136, 135, self.n, self.n, 3),
             strict=True,
         ):
             check(x, w, len(qpos))
@@ -123,6 +132,11 @@ class Direct(nn.Module):
             if (a < 0).any() or (a > 1).any():
                 raise ValueError("muscle range")
         q = qpos[:, 2:].clone()
-        q[:, 1:5] = torch.where(q[:, 1:2] < 0, -q[:, 1:5], q[:, 1:5])
+        quat = q[:, 1:5].clone()
+        nonzero = quat != 0
+        if not nonzero.any(dim=1).all():
+            raise ValueError("zero orientation")
+        first = quat.gather(1, nonzero.long().argmax(dim=1, keepdim=True))
+        q[:, 1:5] = torch.where(first < 0, -quat, quat)
         x = torch.cat([q, qvel, activation, previous, request], -1)
         return torch.sigmoid(self.action(self.trunk(x)))
