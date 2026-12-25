@@ -98,6 +98,8 @@ class Joint(Extra):
         A = np.vstack([arms(m, d, P)[b.ids], self.matrix(m, d) @ P]).T[6:]
         target = b.support_target(d, P)[6:]
         names = b.case.names + labels
+        if hasattr(self, "audit"):
+            self.audit(A, lo, hi, target, names, ex.names, np.r_[L, extra_lengths])
         self.summary = []
         self.details = []
         self.axes = []

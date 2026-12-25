@@ -1,5 +1,7 @@
 # W1a · 力量举数据与冷启动
 
+**[CPU 19 数据隔离](cpu-v19.md)**　[重定向数据条款](https://huggingface.co/datasets/amathislab/musclemimic-retargeted)限定非商业用途，数据及以此训练的模型和方法禁商用。研究环境私有保存，原始数据及衍生文件不入仓。拟商用路线独立核验数据、方法、检查点与代码授权，来源不清时禁用。
+
 **[CPU 18 核查](cpu-v18.md)**　另用旧工程 GroundLink 标定试次跑通六次开发回放。保留 Zenodo 路线，不混用两套来源的频率或授权。
 
 [总设计与路线图](../README.md) · 上一步 [W0 复现预训练模型](01-reproduce.md) · 下一步 [W1b 人体与物理环境](03-body.md)
