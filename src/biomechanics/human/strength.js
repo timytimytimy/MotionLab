@@ -1,3 +1,4 @@
+import {pectoralPaths} from './pectoral.js'
 import {elbowCapacity} from './physical.js'
 import {elbowGeometry,wristPaths} from './upper-paths.js'
 import {Quaternion} from 'three'
@@ -109,8 +110,10 @@ import {routeRadius} from './socket.js'
 import {norm,cross} from '../../../packages/engine/motor.js'
 export function flexionTest(s){
  const contributors={}
+ for(const p of pectoralPaths('l',s,[0,-1,0],[0,0,1],[1,0,0]))
+  if(p.arm[0]<0)contributors[p.id]=-p.arm[0]*p.F
  for(const [id,,force,x,y,z,t,lever] of anatomy.shoulder){
-  if(lever||id==='supraspinatus')continue
+  if(lever||id.startsWith('pectoralis_major')||id==='supraspinatus')continue
   const origin=[x*s.shoulder,y*s.torso,z*s.shoulder], [a,b]=offsets[id]??[0,0]
   const insert=[b*s.upper,-t*s.upper,a*s.upper]
   const radius=Math.min(routeRadius(id)*s.shoulder,-insert[1]*.8,norm(origin))

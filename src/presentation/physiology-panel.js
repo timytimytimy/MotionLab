@@ -1,3 +1,4 @@
+import {gripLever} from '../biomechanics/human/grasp.js'
 import {axialInterval} from '../biomechanics/human/observables.js'
 const n=(x,d=1)=>Number.isFinite(x)?x.toFixed(d):'—'
 export const boundaries=['wall','diaphragm','floor']
@@ -27,7 +28,17 @@ export function detail(f,s,open){
   (socket.deficitN>.01?'超出关节盂支撑范围，保持切向力时所缺轴向分力 '+n(socket.deficitN)+' N。肩反力仅供诊断。':'未扣除关节囊的几何利用率 '+n(socket.rimRatio==null?null:socket.rimRatio*100)+'%。')+'</p>':''
  const passive=socket?'<p>承受切向力 · 关节面 '+n(socket.bedN)+' N，盂唇 '+n(socket.labrumN)+' N，关节囊 '+n(socket.capsuleN)+' N。剩余剪切 '+n(socket.unbalancedShearN)+' N，等效位移 '+n(socket.translationMM,2)+' mm（上限假设 1.7 mm，按体型缩放）。</p>'+
   (socket.referenceRatio>1?'<p>剪压比超过低负荷离体实验参考。重负荷外推尚未验证。</p>':''):''
- const line=hip+capacity+support+passive+'<p>当前侧最高疲劳 '+n(p.fatigue[s]*100,2)+'%'+(g?' · 躯干 '+n(p.fatigue.spine*100,2)+'%':'')+'（模型状态）</p>'+
+ const arm=b[s].joints.upper_arm
+ const shift=arm?.centre?.localMM,load=f.simulation.inverse?.grip?.internal
+ const movement=arm?.centre?'<p>肱骨头相对关节盂 · '+(shift?
+  '前向 '+n(shift[0],2)+' mm，上向 '+n(shift[1],2)+' mm。位移估算用于下一帧力臂。':'支撑不足，下一帧不沿用位移。')+'</p>':''
+ const chest=arm?.pectoral?'<p>胸大肌张力 · '+arm.pectoral.map((v,i)=>['胸肋中束','锁骨束','下束'][i]+' '+n(v.forceN)+' N').join('，')+'。</p>':''
+ const grip=load?'<p>沿杠内力（'+(load.source==='provided'?'输入':'估算')+'） '+n(load.axialN)+' N，正值向外，负值向内。'+
+  (load.ratio==null?'':'占单手平均竖向力 '+n(load.ratio*100)+'%。')+'</p>':''
+ const hand=load&&arm?.centre&&f.simulation.inverse.grip.contacts.find(c=>c.id==='hand-'+s)
+ const lever=hand&&gripLever(hand,f.joints['upper_arm_'+s].world.map((x,i)=>x+arm.centre.offset[i]))
+ const torque=lever?.armM!=null?'<p>单手接触力 '+n(lever.forceN)+' N × 对肩垂直力臂 '+n(lever.armM*100)+' cm = '+n(lever.momentNm)+' N·m。仅计三维接触力，净力矩另计掌面力偶、肢段自重和惯性。预设轨迹可能低估峰值。</p>':''
+ const line=hip+capacity+support+passive+movement+chest+grip+torque+'<p>当前侧最高疲劳 '+n(p.fatigue[s]*100,2)+'%'+(g?' · 躯干 '+n(p.fatigue.spine*100,2)+'%':'')+'（模型状态）</p>'+
   (g?'<p>腹压目标 / 边界可达 / 腹壁虚功折算 '+[g.targetPa,g.pressurePa,w.supportedPa].map(x=>n(x/1000,2)).join(' / ')+' kPa。膈肌驱动 '+n(100*g.diaphragm)+'%，盆底 '+n(100*g.floor)+'%。</p>':'')
  if(!tissues)return line
  if(f.outputs.reaction!=='experimental')return line+'<p>本帧受力未充分确定，暂不展示组织负荷。肌肉表保留部分解。</p>'

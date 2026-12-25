@@ -20,8 +20,9 @@ export function step(frame,options,prev,dt=.04){
  const o={task:taskFor(frame.motionId),...options,power:options.power??1}
  if(o.unified){
   const left=prepareLimb(frame,'l',o),right=prepareLimb(frame,'r',o),back=prepareTrunk(frame,o,[left.blocks,right.blocks])
-  const {parts,state,actuators,ledger,extensions,floorGap,forces,driveGap}=solveSystem([...left.blocks,...right.blocks,back.block],motor,prev,dt,{...o,project:!!frame.personal})
+  const {parts,state,actuators,ledger,extensions,floorGap,forces,driveGap}=solveSystem([...left.blocks,...right.blocks,back.block],motor,prev,dt,{...o,project:!!frame.personal,supportToleranceNm:physics.supportToleranceNm})
   const l=left.finish(...parts.slice(0,3)),r=right.finish(...parts.slice(3,6)),spine=back.finish(parts[6])
+  if(frame.personal)state.head={l:l.joints.upper_arm.centre.localMM,r:r.joints.upper_arm.centre.localMM}
   const names=[...l.names,...r.names,...spine.names]
   const bounds=[...left.blocks,...right.blocks,back.block].flatMap((b,i)=>capacityReport(b,parts[i]))
   const report=frame.personal?seriesReport([...left.blocks,...right.blocks,back.block],state,forces,frame.personal.scale):undefined

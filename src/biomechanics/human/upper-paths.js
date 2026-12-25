@@ -1,3 +1,4 @@
+import {humeralStation} from './shoulder-frame.js'
 import {Quaternion,Vector3} from 'three'
 import {headPath,ballRadius} from './socket.js'
 import {add,sub,dot,mul,cross,unit,norm} from '../../../packages/engine/motor.js'
@@ -7,12 +8,12 @@ const labels={supraspinatus:'冈上肌',infraspinatus:'冈下肌',subscapularis:
 const rotate=(v,q)=>new Vector3(...v).applyQuaternion(q).toArray()
 // The source scapular origins are in its reference thorax frame, X
 // anterior, Y up, Z lateral. Editor bind coordinates are X left, Y up.
-export function cuffPaths(joints,s,scale,hum,anterior,lateral){
+export function cuffPaths(joints,s,scale,hum,anterior,lateral,delta=[0,0,0]){
  const side=s==='l'?1:-1
  const scap=new Quaternion(...joints['scapula_'+s].orientation)
  return Object.entries(cuff).flatMap(([group,rows])=>rows.map(([id,F,[x,y,z],[a,b,c],opt])=>{
-  const origin=mul(rotate([side*z,y,x],scap),scale.shoulder)
-  const insert=mul(add(add(mul(anterior,a),hum,-b),lateral,c),scale.upper)
+  const origin=sub(mul(rotate([side*z,y,x],scap),scale.shoulder),delta)
+  const insert=mul(humeralStation([a,b,c],hum,anterior,lateral),scale.upper)
   const radius=Math.min(ballRadius*scale.shoulder,norm(insert),norm(origin))
   const route=headPath(origin,insert,radius)
   return {id,group,label:labels[group],origin,insert,F,opt,...route,arm:cross(insert,route.pull)}

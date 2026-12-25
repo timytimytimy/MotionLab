@@ -1,3 +1,6 @@
+import {contactCones} from '../../../packages/engine/contact-cone.js'
+import {recut} from './inverse.js'
+import {assignAxial,grasp} from './grasp.js'
 import {physics} from './physical.js'
 import {prepareLimb} from './motor-limbs.js'
 import {solveSystem} from '../../../packages/engine/system.js'
@@ -23,7 +26,7 @@ export function pairRange(inv,hands,cap=physics.gripN){
   if(shares[i]<=0)continue
   for(const [sign,c] of [[1,a],[-1,b]]){
    const [x,y,z]=c.forceN
-   const bound=hands?Math.min(.25*total,Math.sqrt(Math.max(0,cap*cap-y*y-z*z))):physics.friction*y-Math.abs(z)
+   const bound=hands?Math.sqrt(Math.max(0,cap*cap-y*y-z*z)):physics.friction*y-Math.abs(z)
    lo=Math.max(lo,(-bound-sign*x)/shares[i])
    hi=Math.min(hi,(bound-sign*x)/shares[i])
   }
@@ -44,8 +47,16 @@ export function shiftPair(inv,pair){
 // solve. Only the affected blocks participate. The chosen forces are then
 // applied to the physical contacts and every section is cut again.
 export function coupleContact(f,solve,task,history,dt,policy={}){
- const hands=!!task.supine
- if(!hands&&!task.plateSupport)return
+ if(task.plateSupport)optimize(f,solve,task,history,dt,policy,false)
+ if(f.equipment.bar.axialN!==undefined)return
+ const inv=f.simulation.inverse
+ const load=grasp(inv.grip.contacts)
+ if(!load)return
+ const mobile=pair=>recut(f,{...inv,grip:{...inv.grip,
+  contacts:assignAxial(inv.grip.contacts,load.axialN+pair.change)}})
+ optimize(f,mobile,task,history,dt,policy,true)
+}
+function optimize(f,solve,task,history,dt,policy,hands){
  const inv=f.simulation.inverse
  const pair=pairRange(inv,hands,f.personal.profile.gripN)
  if(!pair)return
@@ -62,7 +73,14 @@ export function coupleContact(f,solve,task,history,dt,policy={}){
  const offset=solve({...pair,change:probe})
  if(offset.error)return // Preserve the original feasible contacts and report any recruitment gap.
  const t=base.flatMap(b=>b.target)
- const slope=blocks(offset).flatMap(b=>b.target).map((v,i)=>(v-t[i])/probe)
+ const perturbed=blocks(offset)
+ const projection=hands?base.flatMap((b,i)=>{
+  if(!b.contact)return []
+  const start=base.slice(0,i).reduce((a,r)=>a+r.ids.length,0)
+  return [{rows:b.ids.map((_,j)=>j+start),projection:b.contact,
+   delta:perturbed[i].contact.map((r,j)=>(r.offset-b.contact[j].offset)/probe)}]
+ }):[]
+ const slope=perturbed.flatMap(b=>b.target).map((v,i)=>(v-t[i])/probe)
  // A ground reaction inferred from kinematics is an upper bound. While
  // the plates touch, some of the weight can still be in the hands.
  const plate=!hands&&!f.contact.measured?inv.plate.forceN[1]:0
@@ -79,19 +97,23 @@ export function coupleContact(f,solve,task,history,dt,policy={}){
   const n=problem.capacity.length
   const limits=[pair.hi,pair.lo]
   const caps=limits.map(Math.abs)
-  const weights=limits.map(x=>(x/(.1*pair.total))**2+1e-8)
+  const weights=limits.map(x=>hands?(x/f.personal.profile.gripN)**2:(x/(.1*pair.total))**2+1e-8)
+  const exact=hands&&n===problem.E[0].length
   if(lift){
    caps.push(plate)
    weights.push((plate/(.05*f.equipment.bar.massKg*9.81))**2)
   }
-  // Nonnegative magnitudes with opposite signs. Independent of muscle
-  // capacity and fatigue. A 10% normal-load change costs one unit.
+  // Select the smallest departure from the minimum-moment split that
+  // allows muscle equilibrium and simultaneous bilateral socket contact.
+  // The next full solve selects actual tensions at that contact split.
   const insert=(a,b)=>[...a.slice(0,n),...b,...a.slice(n)]
   const solution=recruit({...problem,
    E:problem.E.map((a,i)=>insert(a,limits.map(x=>-x*slope[i]/100).concat(lift?[-lift[i]/100]:[]))),
    capacity:[...problem.capacity,...caps],
-   weights:insert(problem.weights,weights),
-   gradient:insert(problem.gradient,caps.map(()=>0))})
+   weights:insert(exact?problem.weights.map(()=>0):problem.weights,weights),
+   cones:exact?projection.flatMap(c=>contactCones(c,problem.capacity,problem.fixed,
+     limits.map(x=>c.delta.map(a=>a*x)))):[],
+   gradient:insert(exact?problem.gradient.map(()=>0):problem.gradient,caps.map(()=>0))})
   if(solution.y){
    change=solution.y[n]-solution.y[n+1]
    if(lift)preload=solution.y[n+2]
@@ -104,6 +126,7 @@ export function coupleContact(f,solve,task,history,dt,policy={}){
  if(adjusted.error)return
  const peak=d=>Math.max(...d.grip.contacts.filter(c=>c.id.startsWith('hand-')).map(c=>Math.hypot(...c.forceN)))
  if(peak(adjusted)>Math.max(f.personal.profile.gripN,peak(inv))+physics.forceToleranceN)return
- adjusted.paired={...pair,change,preload}
+ if(hands)adjusted.grip.paired={...pair,change}
+ else adjusted.paired={...pair,change,preload}
  f.simulation.inverse=adjusted
 }

@@ -53,7 +53,7 @@ test('deep posterior routes agree with OpenSim station and tangent audit',()=>{
  }
 })
 test('V88 replay, bounded hands, conditional strength curve and component UI',()=>{
- const t=structuredClone(recordTrial(bench,bench.makePreset('narrow'),{},100,61))
+ const t=structuredClone(recordTrial(bench,bench.makePreset('wide'),{},100,61))
  t.spec.model=t.spec.environment.revision='studio-si/9'
  t.spec.solver='NE-Clarabel/9'
  const rows=[...analyzeTrial(bench,t)]

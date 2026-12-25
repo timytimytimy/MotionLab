@@ -51,7 +51,8 @@ test('pressure work closes at lockout without hiding bilateral deficits at lift-
   if(j===30){
    assert.ok(b.unmet<.1)
    assert.equal(b.spine.discs.length,17)
-   assert.equal(b.state.ids.length,355)
+   assert.equal(b.state.ids.length,357)
+   for(const side of ['l','r'])assert.ok(b.state.ids.includes(side+'.pectoralis_major_abdominal'))
    const w=b.spine.wall
    near(w.target,12000*2*Math.PI*.01*.3303)
    near(w.actual,w.target)

@@ -14,7 +14,7 @@ def body_model(parts):
         inertia=' '.join(str(v) for v in p['I'])
         bodies+=f'<body><freejoint/><inertial pos="0 0 0" mass="{p["m"]}" diaginertia="{inertia}"/></body>'
     return mj.MjModel.from_xml_string('<mujoco><compiler balanceinertia="true"/><option gravity="0 -9.81 0"/><worldbody>'+bodies+'</worldbody></mujoco>')
-def moments(rows,check_bridge=None):
+def moments(rows,check_bridge=None,check_loads=None):
     parts=rows[0]['parts'];m=body_model(parts);d=mj.MjData(m)
     P=np.array([[p['pos'] for p in r['parts']] for r in rows])
     Q=np.array([[p['q'] for p in r['parts']] for r in rows])
@@ -37,6 +37,7 @@ def moments(rows,check_bridge=None):
         def wrench(items,point):
             p,f,t=map(np.array,zip(*items))
             return f.sum(0),(np.cross(p-point,f)+t).sum(0)
+        if check_loads:check_loads(r,loads,wrench)
         foot=[inv(a) for a in r['contacts'] if a['id']=='foot-l']
         legs=[loads[k+'_l'] for k in ['thigh','knee','shin','foot']]
         H=r['points']['thigh_l']

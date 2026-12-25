@@ -43,7 +43,7 @@ export function solveSystem(blocks,motor,prev,dt,options={}){
  const axes=blocks.flatMap(b=>b.axes)
  const protectedRows=blocks.flatMap(b=>b.axes.map(k=>!!b.protectedAxes?.includes(k)))
  if(options.project)problem.contacts=blocks.flatMap((b,i)=>b.contact?
-  [{rows:maps[i].rows,projection:b.contact,reserveN:b.reserveN}]:[])
+  [{rows:maps[i].rows,start:maps[i].start,count:b.target.length,projection:b.contact,reserveN:b.reserveN}]:[])
  if(blocks.some(b=>b.maxDrive)){
   problem.maxDrive=ids.map(()=>1)
   blocks.forEach((b,k)=>b.maxDrive?.forEach((a,i)=>{

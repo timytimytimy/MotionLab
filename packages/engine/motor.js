@@ -63,18 +63,20 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
  const penalty=caps.map((c,i)=>cost?(c/cost[i])**2:1)
  const weights=span.map((v,i)=>penalty[i]*v*v*(1+h))
  const gradient=span.map((v,i)=>2*v*penalty[i]*(baseline[i]+h*(baseline[i]-previous[i])))
- function solve(reserve){
+ function solve(reserve,support=false){
   // Free signed auxiliary variables in Nm, not counted as muscle work.
   // Protect prescribed virtual work separately from torque slack. If
   // outside its force box, keep a visible shortfall, never invent a force.
+  const locked=j=>support&&contacts.some(c=>j>=c.start&&j<c.start+c.count)
   const protect=j=>options.project&&options.protectedRows?.[j]
-  const mat=reserve?E.map((row,j)=>row.concat(b.map((_,k)=>+(j===k&&!protect(j))*.01))):E
+  const mat=reserve?E.map((row,j)=>row.concat(b.map((_,k)=>+(j===k&&!protect(j)&&!locked(j))*.01))):E
   const rhs=reserve?b.map((v,j)=>protect(j)?
    Math.max(E[j].reduce((s,x)=>s+Math.min(0,x),0),
    Math.min(v,E[j].reduce((s,x)=>s+Math.max(0,x),0))):v):b
   const w=reserve?(options.project?weights.map(()=>0):weights).concat(b.map(()=>options.project?1:2)):weights
   const g=reserve?(options.project?gradient.map(()=>0):gradient).concat(b.map(()=>0)):gradient
-  return recruit({E:mat,b:rhs,capacity,fixed,weights:w,gradient:g,R:[],bias:[]})
+  const cones=support?contacts.flatMap(c=>contactCones({...c,reserveN:0},capacity,fixed,[],b.length)):[]
+  return recruit({E:mat,b:rhs,capacity,fixed,weights:w,gradient:g,R:[],bias:[],cones})
  }
  let result=solve(false)
  const reserve=!result.y
@@ -82,10 +84,14 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
   // First project the requested moment onto the attainable set.
   // Then optimize sharing at that moment. Augmented contact solvers
   // have extra decision variables and keep their own regularization.
-  result=solve(true)
+  // A shared muscle may serve several joints. Preserve the supported
+  // upper-limb wrench before projecting an unattainable trunk demand.
+  const coupled=options.project&&contacts?.length?solve(true,true):null
+  result=coupled?.y?coupled:solve(true)
   if(result.y&&options.project){
    const feasible=E.map(row=>dot(row,result.x.slice(0,capacity.length)))
-   const chosen=recruit({E,b:feasible,capacity,weights,gradient,R:[],bias:[]})
+   const cones=coupled?.y?contacts.flatMap(c=>contactCones({...c,reserveN:0},capacity,fixed)):[]
+   const chosen=recruit({E,b:feasible,capacity,weights,gradient,R:[],bias:[],cones})
    if(chosen.y)result=chosen
   }
  }
@@ -103,6 +109,25 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
    if(!supported.y&&contacts.some(c=>c.reserveN))
     supported=recruit({...fixedMoment,cones:contacts.flatMap(c=>contactCones(c,capacity,fixed))})
    if(supported.y)result=supported
+   else if(reserve&&options.project){
+    // Shared columns (e.g. latissimus) couple the support reaction to
+    // other joints. Reproject the full system with exact contact torques,
+    // preserving virtual work. Never accept a newly deficient axis.
+    const candidate=solve(true,true)
+    if(candidate.y){
+     const rhs=E.map(row=>dot(row,candidate.x.slice(0,capacity.length)))
+     const tolerance=(options.supportToleranceNm??0)/100
+     const stable=rhs.every((v,i)=>{
+      const prior=Math.abs(fixedMoment.b[i]-b[i])
+      const limit=prior<=tolerance?tolerance:prior+tolerance
+      return Math.abs(v-b[i])<=limit+1e-8
+     })
+     if(stable){
+      const optimal=recruit({...fixedMoment,b:rhs,cones})
+      result=optimal.y?optimal:candidate
+     }
+    }
+   }
   }
  }
  const forces=add(fixed,result.y)

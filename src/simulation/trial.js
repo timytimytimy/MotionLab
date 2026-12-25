@@ -115,6 +115,10 @@ function configure(f,row,trial,task,body,parts=true){
  }
  const bar=f.equipment.bar={position:array(row.bar?.position,3,'杠心'),rotation:array(row.bar?.rotation,4,'杠姿'),
   dimensions:barSize,massKg:loadKg}
+ if(row.bar.axialN!==undefined){
+  if(!Number.isFinite(row.bar.axialN))throw RangeError('沿杠内力无效')
+  bar.axialN=row.bar.axialN
+ }
  if(row.bar.centerOfMass)bar.centerOfMass=array(row.bar.centerOfMass,3,'杠铃质心')
  const grip=range(trial.gripM,.1,1.31,'握距')
  if(!task.supine)f.toe=range(trial.toeRad??0,-1.4,1.4,'脚尖角')
@@ -229,6 +233,7 @@ function checkWrenches(f,prev){
 // L3. History belongs to the entire sequence, including any contact retries.
 function recruitFrame(f,dt,history,task,policy,grip,joint){
  const {needs}=f.simulation.inverse
+ if(f.equipment.bar)f.simulation.headHistory=history?.head
  if(joint&&f.equipment.bar)coupleContact(f,solveContact(f,task,grip,dt,needs),task,history,dt,policy)
  let b=f.simulation.motor=f.equipment.bar?
   step(f,{task,...policy},history,dt):hinge(f,needs,history,dt,policy)
@@ -247,14 +252,16 @@ function recruitFrame(f,dt,history,task,policy,grip,joint){
  // Balanced moments do not guarantee a supported shoulder. Retry the
  // free hand-wrench distribution, then verify every full-body equation.
  if(joint&&f.equipment.bar){
-  const gap=r=>Math.max(...[r.l,r.r].map(l=>l.joints.upper_arm.socket.deficitN))
+  // Prefer bone contact at alternate valid grips before relying on
+  // passive reserve. Fall back to the original support law if necessary.
+  const gap=(r,key='geometricGapN')=>Math.max(...[r.l,r.r].map(l=>l.joints.upper_arm.socket[key]))
   if(gap(b)>.01){
    const saved=f.simulation.inverse
    const next=distribute(f,true,history,dt,{task,...policy,bearings:true})
    if(next){
     f.simulation.inverse=next
     const test=step(f,{task,...policy},history,dt)
-    if(gap(test)<=.01&&test.unmet<=Math.max(physics.supportToleranceNm,b.unmet+1e-6)&&
+    if((gap(test)<=.01||gap(b,'deficitN')>.01&&gap(test,'deficitN')<=.01)&&test.unmet<=Math.max(physics.supportToleranceNm,b.unmet+1e-6)&&
       Math.abs(test.spine.wall.error)<=Math.max(.1,Math.abs(b.spine.wall.error)+1e-6)){
      b=f.simulation.motor=test
      next.shoulderRetry=true

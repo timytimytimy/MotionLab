@@ -1,3 +1,4 @@
+import {grasp,assignAxial} from './grasp.js'
 import {physics} from './physical.js'
 import {shiftPair} from './paired-contact.js'
 import {solveSupport} from '../../../packages/engine/support.js'
@@ -33,19 +34,18 @@ function grips(support,p,bar,need,plate,frame){
  hands[1].forceN=sum(hands[1].forceN,correction,-1)
  // A pair of equal and opposite axial grip forces does not alter the
  // bar wrench. Minimize the squared shoulder, elbow and wrist moments of the
- // hand forces, with a regularizer on the axial force. This split is
+ // hand forces, with equal moment weights. This split is
  // a modelling assumption, never inferred from the vertical GRF.
  if(frame&&!p.effort?.spread&&(p.response?.roll||Math.abs(u[1])+Math.abs(u[2])<1e-7)){
   const axis=p.response?.roll?u.map(v=>v/Math.hypot(...u)):[1,0,0]
-  let slope=0,curvature=.25**2
+  let slope=0,curvature=0
   for(const [i,h] of hands.entries())for(const k of ['upper_arm','forearm','hand']){
    const r=sum(h.point,frame.joints[k+'_'+h.id.at(-1)].world,-1)
    const m=cross(r,h.forceN),a=cross(r,i?neg(axis):axis)
-   const weight=k==='hand'?16:1
-   slope+=weight*a.reduce((s,v,j)=>s+v*m[j],0)
-   curvature+=weight*a.reduce((s,v)=>s+v*v,0)
+   slope+=a.reduce((s,v,j)=>s+v*m[j],0)
+   curvature+=a.reduce((s,v)=>s+v*v,0)
   }
-  const limit=.25*Math.min(...hands.map(h=>Math.abs(h.forceN[1])))
+  const limit=frame.personal?.profile.gripN??physics.gripN
   // The null-space correction is collinear with the shaft. Intersect
   // both force balls before choosing the effort-minimizing shear.
   let lo=-limit,hi=limit
@@ -57,12 +57,16 @@ function grips(support,p,bar,need,plate,frame){
    hi=Math.min(hi,-x+r)
   }
   // With no feasible interval, retain the required wrench for diagnosis.
-  const axial=lo<=hi?Math.max(lo,Math.min(hi,-slope/curvature)):0
+  const axial=lo<=hi&&curvature>1e-12?Math.max(lo,Math.min(hi,-slope/curvature)):0
   hands[0].forceN=sum(hands[0].forceN,axis,axial)
   hands[1].forceN=sum(hands[1].forceN,axis,-axial)
  }
  const torque=neg(residual().momentNm).map(v=>v/2)
  for(const h of hands)h.coupleNm=torque
+ if(bar.axialN!==undefined){
+  const pair=assignAxial(contacts,bar.axialN)
+  contacts.splice(0,contacts.length,...pair)
+ }
  return {contacts,residual:residual()}
 }
 
@@ -131,6 +135,9 @@ export function recut(f,result,linearize=false){
  const pad=feet.contacts.find(c=>c.id==='head')
  const loads=Object.fromEntries(needs.map(c=>[c.id,opposite(c)]))
  grip.residual=equilibrium([opposite(needs.at(-1)),plate,...grip.contacts])
+ grip.internal={...grasp(grip.contacts),source:f.equipment.bar.axialN===undefined?'estimated':'provided'}
+ if(!linearize&&f.equipment.bar.axialN!==undefined&&Math.abs(grip.internal.axialN-f.equipment.bar.axialN)>1e-5)
+  return {...result,error:'沿杠内力与输入不符'}
  const residual=equilibrium([...Object.values(loads),plate,...feet.contacts])
  result.residual=residual
  if(!linearize&&(!residual.balanced||!grip.residual.balanced))return {...result,error:'三维平衡残差超限'}

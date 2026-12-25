@@ -1,3 +1,4 @@
+import {grasp} from './grasp.js'
 import {contactCones} from '../../../packages/engine/contact-cone.js'
 import {solveSystem} from '../../../packages/engine/system.js'
 import {recruitDynamic,add,sub,mul,cross,norm,unit,dot} from '../../../packages/engine/motor.js'
@@ -85,6 +86,10 @@ export function distribute(f,hands,history,dt,options){
  const model=space(inv,hands,f.personal.profile.gripN,f.personal.scale.h)
  if(!model)return
  const {trial,columns,eq,rhs,constraints,weights,caps}=model
+ if(hands&&f.equipment.bar.axialN!==undefined){
+  eq.push(columns.map(x=>grasp(trial(x).grip.contacts).axialN/f.personal.profile.gripN))
+  rhs.push(f.equipment.bar.axialN/f.personal.profile.gripN)
+ }
  const blocks=d=>{
   const frame={...f,simulation:{...f.simulation,inverse:d}}
   return ['l','r'].flatMap(s=>{
@@ -112,15 +117,29 @@ export function distribute(f,hands,history,dt,options){
   const insert=(a,b)=>[...a.slice(0,n),...b,...a.slice(n)]
   const pad=row=>[...Array(n).fill(0),...row,...Array(extra).fill(0)]
   const supports=constraints.map(c=>({...c,linear:c.linear&&pad(c.linear),A:c.A.map(pad)}))
-  if(bearings.length&&!extra)
-   for(const c of bearings)supports.push(...contactCones(c,p.capacity,p.fixed,c.delta))
-  const sol=recruit({...p,capacity:p.capacity.concat(caps),
+  const physical=supports.length
+  for(const c of bearings)supports.push(...contactCones({...c,reserveN:0},p.capacity,p.fixed,c.delta,extra))
+  // For a partial solution retain the contact constraints during projection.
+  // Never trade torque slack against a cheaper hand distribution.
+  const projection=extra&&bearings.length
+  const costs=insert(p.weights,weights)
+  const problem={...p,capacity:p.capacity.concat(caps),
    E:[...p.E.map((row,j)=>insert(row,cols.map(x=>-x[j]/100))),...eq.map(pad)],
-   b:p.b.concat(rhs),weights:insert(p.weights,weights),gradient:insert(p.gradient,weights.map(()=>0)),
-   cones:supports})
+   b:p.b.concat(rhs),weights:projection?costs.map((v,i)=>+(i>=n+columns.length)):costs,
+   gradient:projection?costs.map(()=>0):insert(p.gradient,weights.map(()=>0)),cones:supports}
+  let sol=recruit(problem)
+  if(!sol.y&&bearings.length){
+   const relaxed=supports.slice(0,physical).concat(bearings.flatMap(c=>contactCones(c,p.capacity,p.fixed,c.delta,extra)))
+   sol=recruit({...problem,cones:relaxed})
+  }
+  if(!sol.y&&projection){
+   const fallback=recruit({...problem,cones:supports.slice(0,physical)})
+   if(fallback.y)fallback.y.length=n
+   return fallback
+  }
   if(sol.y){
    const x=sol.x.slice(n,n+columns.length)
-   if(!bearings.length||!extra)candidate=recut(f,trial(x))
+   candidate=recut(f,trial(x))
    sol.y.length=n
   }
   return sol

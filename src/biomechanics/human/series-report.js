@@ -22,7 +22,7 @@ export function attachSeries(blocks,state,forces,scale){
  const rows={},index=new Map(state.ids.map((k,i)=>[k,i]))
  for(const block of blocks)for(const [i,id] of block.ids.entries()){
   const axial=id.startsWith('spine.')
-  const spec=materials[axial?id.split('.').slice(0,2).join('.'):id.slice(2)]
+  const spec=materials[id.endsWith('.pectoralis_major_abdominal')?'pectoralis_major_sternocostal':axial?id.split('.').slice(0,2).join('.'):id.slice(2)]
   if(!spec||id in rows)continue
   const length=spec[0]*(axial?scale.torso:scale.upper)
   rows[id]=tendonState(forces[index.get(id)],block.structural?.[i]??block.caps[i],length)

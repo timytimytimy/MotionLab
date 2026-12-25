@@ -47,9 +47,10 @@ def test(arms):
  r=linprog(I[-1],U,B,A,b,bounds=bounds+[(0,None)],method='highs')
  assert r.success or r.status==2
  return r.fun if r.success else None
-totals=Counter()
-for x in map(json.loads,open(sys.argv[1])):
- v=test(x['arms'])
- totals[(x['key'][0],'moment' if v is None else 'off' if v>.01 else 'candidate')]+=1
- print(json.dumps([x['key'],v]))
-print(totals,file=sys.stderr)
+if __name__=='__main__':
+ totals=Counter()
+ for x in map(json.loads,open(sys.argv[1])):
+  v=test(x['arms'])
+  totals[(x['key'][0],'moment' if v is None else 'off' if v>.01 else 'candidate')]+=1
+  print(json.dumps([x['key'],v]))
+ print(totals,file=sys.stderr)

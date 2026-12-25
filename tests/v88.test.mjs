@@ -93,7 +93,11 @@ test('V87 migration, L4 tissue labels and honest socket warnings',()=>{
  t.spec.solver='NE-Clarabel/8'
  const rows=[...analyzeTrial(bench,t)]
  assert.ok(rows.every(f=>f.provenance.migrated&&!f.error))
- const f=rows.find(f=>f.outputs.shoulder==='unsupported')
+ assert.ok(rows.every(f=>f.outputs.shoulder!=='unsupported'))
+ // Retain a true stress case after the reference pose regained support.
+ const stress=recordTrial(bench,bench.makePreset('reference'),{},160,9)
+ const f=[...analyzeTrial(bench,stress)].find(f=>f.outputs.shoulder==='unsupported')
+ assert.ok(f)
  assert.ok(f.issues.some(x=>x.code==='socket-support'))
  assert.match(detail(f,'l',true),/关节盂支撑范围/)
  assert.match(detail(rows[0],'l',true),/胸廓分区传力/)
