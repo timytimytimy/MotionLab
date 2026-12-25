@@ -1,0 +1,17 @@
+{
+  "checkpoint": "b231d9bc15d4ca047465a8b66ac30755b9e6a2715652cd4c9ef2c9dcb5922c02",
+  "torch": "2.14.1+cpu",
+  "steps_metadata": 164102144,
+  "parameters": {
+    "wm": 10170446,
+    "pi": 10629506,
+    "critic": 695553
+  },
+  "order_sha256": "d492db9e4a3654d93837d127968bd6d729a0924b21ee0c427bda48cb894aebaa",
+  "local_actions": 354,
+  "independent": 31,
+  "synthetic_batch": 4,
+  "reload_exact": true,
+  "gradient_nonzero": true,
+  "kit_evaluated": false
+}

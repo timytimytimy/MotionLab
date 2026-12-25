@@ -1,5 +1,7 @@
 # W0 · 复现预训练模型
 
+**[CPU 18 核查](cpu-v18.md)**　公开检查点哈希及网络前向已核验。仅 KIT 路径匹配，未复现跟踪。
+
 [总设计与路线图](../README.md) · 下一步 [W1a 力量举数据与冷启动](02-data.md)
 
 **目标**　从可信权重跑通跟踪、训练、保存和重载。
@@ -56,9 +58,9 @@ uv sync --frozen --python 3.12
 uv run --frozen python -V
 uvx --from huggingface_hub hf auth login
 uvx --from huggingface_hub hf download amathislab/musclemimic-retargeted \
-  --repo-type dataset --include 'MyoFullBody/gmr/KIT/*' --local-dir data/musclemimic
+  --repo-type dataset --revision c3327a8013bf5213d0afe736f68b6393da10d84a --include 'MyoFullBody/gmr/KIT/*' --local-dir data/musclemimic
 export REL=myofullbody/kit_n4096_euler_sgc100/model_016000.pt
-uvx --from huggingface_hub hf download Beanpow/muscle-supermimic "$REL" --local-dir weights
+uvx --from huggingface_hub hf download Beanpow/muscle-supermimic --revision d3fdd54eedea09411f5c9750ff59a61996febc9f "$REL" --local-dir weights
 mkdir -p data/myofullbody
 cp data/musclemimic/MyoFullBody/gmr/KIT/314/walking_medium08_poses.npz data/myofullbody/walk.npz
 export RUN="$ROOT/runs/w0-$(date -u +%Y%m%dT%H%M%SZ)"

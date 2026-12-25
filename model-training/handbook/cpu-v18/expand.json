@@ -1,0 +1,13 @@
+{
+  "compiled_old": 354,
+  "compiled_new": 416,
+  "input_added": 40,
+  "output_untrained": 62,
+  "row_mismatch": 112,
+  "max_abs_zero": 0.0,
+  "max_abs_random": 0.0,
+  "wrong_positional": 1.0,
+  "wrong_laterality": 0.9999998211860657,
+  "wrong_feature_shift": 1.0,
+  "scope": "synthetic_fp32_no_actuation"
+}
