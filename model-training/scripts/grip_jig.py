@@ -5,8 +5,8 @@ import numpy as np
 from body_cpu import fixture
 
 
-def jig(side, mass, *, rack=False, opposition=False):
-    if side not in ("r", "l") or mass <= 0:
+def hand_spec(side, opposition=False):
+    if side not in ("r", "l"):
         raise ValueError("invalid fixture")
     s = fixture()
     for x in list(s.equalities) + list(s.pairs) + list(s.sensors):
@@ -32,6 +32,13 @@ def jig(side, mass, *, rack=False, opposition=False):
                 g.contype = 4
             elif "ph" in g.parent.name:
                 g.conaffinity = 4
+    return s
+
+
+def jig(side, mass, *, rack=False, opposition=False):
+    if mass <= 0:
+        raise ValueError("invalid mass")
+    s = hand_spec(side, opposition)
     if rack:
         support = s.worldbody.add_body(name="rack", mocap=True, pos=[0, 0, -5])
         for x in (-0.078, 0.078):
