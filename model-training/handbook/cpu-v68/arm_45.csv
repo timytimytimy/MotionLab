@@ -1,0 +1,6 @@
+elbow_deg,group,axes,norm,lower_bound,largest_axis,peak
+45,left_ac,2,5.57977357,5.57977357,acromioclavicular_r1_l,5.07185105
+45,girdle,10,10.2909206,10.2909206,acromioclavicular_r1_l,6.17366217
+45,arm,20,10.2909206,10.2909206,acromioclavicular_r1_l,6.17366217
+45,trunk,2,5.68434189e-14,0,flex_extension,5.68434189e-14
+45,all,84,12.6208811,12.6208811,acromioclavicular_r1_l,6.17366217
