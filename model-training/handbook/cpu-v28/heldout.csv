@@ -1,0 +1,3 @@
+mode,name,N,spine,fold,max_bend,rib_mm,min_piece,neutral_mm,min_mm,max_mm,max_fd,reversed_FE,reversed_T12
+segment,rect_abd_r,2049,0,0,55.162141,0.333215237,6.78861074,382.845412,262.785279,464.653274,5.02664538e-10,0,0
+segment,rect_abd_l,2049,0,0,62.0117901,12.7414183,6.85204651,382.845412,258.670394,462.935276,4.53717938e-10,0,0

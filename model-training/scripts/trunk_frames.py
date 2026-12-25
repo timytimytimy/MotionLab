@@ -15,7 +15,18 @@ from mechanics import project, setup
 from paired_mechanics import paired
 
 
-def variant(folder, mode="pivot", straight=False, shaft=False, *, spec_hook=None):
+def variant(
+    folder,
+    mode="pivot",
+    straight=False,
+    shaft=False,
+    *,
+    spec_hook=None,
+    direct_il=False,
+    guides=None,
+):
+    if guides is not None and not straight:
+        raise ValueError("straight required")
     if mode not in ("base", "parent", "pivot"):
         raise ValueError(mode)
     with tempfile.TemporaryDirectory() as temp:
@@ -37,12 +48,36 @@ def variant(folder, mode="pivot", straight=False, shaft=False, *, spec_hook=None
             l5.remove(abdomen)
             sac.append(abdomen)
             tree.write(chain)
-        if straight:
+        if straight or direct_il:
             assets = dest / "torso/assets/myotorso_assets.xml"
             a = ET.parse(assets)
             for s in "rl":
-                t = a.find(f".//spatial[@name='rect_abd_{s}_tendon']")
-                t.remove(t.find("geom[@geom='Cylinder_abdomen']"))
+                targets = [("rect_abd", "Cylinder_abdomen")] if straight else []
+                if direct_il:
+                    targets += [(f"IL_L{k}", "back_cylinder_l") for k in (2, 3, 4)]
+                for name, geom in targets:
+                    t = a.find(f".//spatial[@name='{name}_{s}_tendon']")
+                    if [v.tag for v in t] != ["site", "geom", "site"] or t[1].get(
+                        "geom"
+                    ) != geom:
+                        raise ValueError("review path before removing wrap")
+                    t.remove(t[1])
+            if guides is not None:
+                if not straight or set(guides) != set("rl"):
+                    raise ValueError("abdominal guides")
+                for side, items in guides.items():
+                    t = a.find(f".//spatial[@name='rect_abd_{side}_tendon']")
+                    for j, (body, xyz) in enumerate(items):
+                        key = f"guide_{side}_{j}"
+                        ET.SubElement(
+                            tree.find(f".//body[@name='{body}']"),
+                            "site",
+                            name=key,
+                            pos=" ".join(map(str, xyz)),
+                            rgba="0 0 0 0",
+                        )
+                        t.insert(j + 1, ET.Element("site", site=key))
+                tree.write(chain)
             a.write(assets)
         spec = fixture(source=dest / "body" / SOURCE.name)
         mobilize(spec)
