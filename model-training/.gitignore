@@ -1,0 +1,20 @@
+# Local training assets, generated traces and credentials
+/data/
+/weights/
+/runs/
+/logs/
+/artifacts/
+/checkpoints/
+/wandb/
+/.cache/
+/vendor/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.npz
+*.c3d
+*.onnx
+*.env
+*.pem
+*.key

@@ -27,4 +27,4 @@ node experiments/m1/worker.mjs
 
 ## 后续工作
 
-[路线图](ROADMAP.md) 优先推进视频复盘和个体化对比。[肌肉驱动控制研究](MUSCLE-CONTROL.md) 独立进行。V92 未包含强化学习权重、自动视频识别或个体诊断。
+[路线图](ROADMAP.md) 优先推进视频复盘和个体化对比。[肌肉驱动控制研究](../model-training/README.md) 独立进行。V92 未包含强化学习权重、自动视频识别或个体诊断。

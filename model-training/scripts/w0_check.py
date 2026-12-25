@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -30,6 +31,26 @@ def indices():
         groups.append(set(files))
     check(groups[0].isdisjoint(groups[1]), "train/test overlap")
     return sorted(groups[0] | groups[1])
+
+
+def manifest_report():
+    files = indices()
+    participants = []
+    for split in ("train", "test"):
+        lines = (BASE / f"kit_kinesis_{split}.txt").read_text().splitlines()
+        paths = [line.split("#", 1)[0].strip() for line in lines]
+        participants.append({Path(s).parent.name for s in paths if s})
+    return dict(clips=len(files), train_subject_dirs=len(participants[0]),
+                test_subject_dirs=len(participants[1]),
+                shared_subject_dirs=len(participants[0] & participants[1]))
+
+
+def expected_names():
+    lines = (BASE / "kit_kinesis_test.txt").read_text().splitlines()
+    paths = [s.split("#", 1)[0].strip() for s in lines]
+    files = [Path(s) for s in paths if s]
+    root = Path(os.path.commonpath([f.parent for f in files]))
+    return [str(f.relative_to(root).with_suffix("")) for f in files]
 
 
 def assets():
@@ -70,13 +91,19 @@ def evaluate(log, rollout):
     with np.load(rollout, allow_pickle=False) as data:
         names = data["names"].tolist()
         check(len(names) == len(set(names)) == 108, "expected 108 unique evaluation clips")
+        check(names == expected_names(), "wrong clips or order for pinned KIT test list")
         check(abs(float(data["fps"].item()) - 100) < 0.01, "expected 100 Hz")
         act, q = data["act"], data["qpos"]
         check(act.ndim == 3 and act.shape[1:] == (108, 354), "expected [time,108,354]")
-        check(q.shape[:2] == act.shape[:2] and np.isfinite(q).all()
+        alive = data["alive"]
+        check(len(act) > 0 and alive.shape == act.shape[:2] and alive.dtype.kind == "b"
+              and alive[0].all() and not (alive[1:] & ~alive[:-1]).any(), "bad episode masks")
+        check(q.ndim == 3 and q.shape[-1] >= 7 and q.shape[:2] == act.shape[:2] and np.isfinite(q).all()
               and np.isfinite(act).all(), "invalid rollout")
     score, failures = float(res["norm_return"]), res["n_failed"]
-    check(isinstance(failures, int) and 0 <= failures <= 2
+    check(len(res["failed"]) == len(set(res["failed"])) == failures
+          and set(res["failed"]) <= set(names), "failure list mismatch")
+    check(type(failures) is int and 0 <= failures <= 2
           and math.isfinite(score) and abs(score - 0.903) <= 0.02,
           f"outside provisional regression band: return={score}, failed={failures}")
     return dict(norm_return=score, n_failed=failures, clips=108, fps=100)
@@ -85,6 +112,8 @@ def evaluate(log, rollout):
 def smoke(log):
     with log.open(newline="") as stream:
         rows = list(csv.DictReader(stream))
+    steps = [int(r["iteration"]) for r in rows]
+    check(steps == list(range(50, 601, 50)), "expected one W0 run with logs every 50 iterations")
     active = [r for r in rows if int(r["iteration"]) > 500]
     check(active and int(active[-1]["iteration"]) >= 600, "no complete post-warmup smoke run")
     check(all(float(r["nonfinite"]) == 0 for r in rows), "nonfinite updates")
@@ -103,9 +132,9 @@ if __name__ == "__main__":
     if len(args.paths) != {"lists": 0, "assets": 0, "eval": 2, "smoke": 1}[args.stage]:
         p.error("lists/assets: no arguments, eval: LOG NPZ, smoke: TRAIN_CSV")
     try:
-        result = {"lists": lambda: dict(clips=len(indices())), "assets": assets,
+        result = {"lists": manifest_report, "assets": assets,
                   "eval": evaluate, "smoke": smoke}[args.stage](*args.paths)
         print(json.dumps({"stage": args.stage, "pass": True, **result}))
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.CalledProcessError) as error:
         print(f"STOP: {error}", file=sys.stderr)
         sys.exit(1)
