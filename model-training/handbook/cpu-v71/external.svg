@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="468" viewBox="0 0 900 468"><rect width="900" height="468" fill="#132336"/><g fill="#eaf4fb" font-size="16" font-family="Noto Sans CJK SC,sans-serif"><text x="30" y="42" font-size="22">真人肩胛运动对照 · 右侧额状面抬臂</text><text x="30" y="79" fill="#9dbde5">蓝带　20 人第 10–90 百分位</text><text x="301" y="79">白线　样本中位数</text><text x="530" y="79" fill="#efb25c">橙点　原联动模型</text>
+<text x="68" y="119">从 30° 起，肩胛相对转角</text>
+<text x="58" y="368.0" text-anchor="end">0°</text><path d="M68 363.0h345" stroke="#2b445b"/>
+<text x="58" y="326.0" text-anchor="end">9°</text><path d="M68 321.0h345" stroke="#2b445b"/>
+<text x="58" y="284.0" text-anchor="end">18°</text><path d="M68 279.0h345" stroke="#2b445b"/>
+<text x="58" y="242.0" text-anchor="end">27°</text><path d="M68 237.0h345" stroke="#2b445b"/>
+<text x="58" y="200.0" text-anchor="end">36°</text><path d="M68 195.0h345" stroke="#2b445b"/>
+<text x="58" y="158.0" text-anchor="end">45°</text><path d="M68 153.0h345" stroke="#2b445b"/>
+<polygon points="68.00,345.04 137.00,325.26 206.00,302.44 275.00,277.99 344.00,261.26 413.00,240.08 413.00,168.57 344.00,204.74 275.00,234.14 206.00,264.67 137.00,297.42 68.00,329.48" fill="#30597e"/><polyline points="68.00,334.28 137.00,305.38 206.00,280.20 275.00,259.17 344.00,235.24 413.00,209.94" fill="none" stroke="#edf4ff" stroke-width="2.5"/>
+<circle cx="68.0" cy="332.80611553333335" r="5" fill="#efb25c"/><text x="68.0" y="391" text-anchor="middle">45°</text>
+<circle cx="137.0" cy="302.7608882" r="5" fill="#efb25c"/><text x="137.0" y="391" text-anchor="middle">60°</text>
+<circle cx="206.0" cy="272.8817606" r="5" fill="#efb25c"/><text x="206.0" y="391" text-anchor="middle">75°</text>
+<circle cx="275.0" cy="243.18340146666668" r="5" fill="#efb25c"/><text x="275.0" y="391" text-anchor="middle">90°</text>
+<circle cx="344.0" cy="213.67915233333332" r="5" fill="#efb25c"/><text x="344.0" y="391" text-anchor="middle">105°</text>
+<circle cx="413.0" cy="184.38049086666666" r="5" fill="#efb25c"/><text x="413.0" y="391" text-anchor="middle">120°</text>
+<text x="503" y="119">相邻 15° 区间，旋转轴夹角</text>
+<text x="493" y="368.0" text-anchor="end">0°</text><path d="M503 363.0h345" stroke="#2b445b"/>
+<text x="493" y="326.0" text-anchor="end">5°</text><path d="M503 321.0h345" stroke="#2b445b"/>
+<text x="493" y="284.0" text-anchor="end">10°</text><path d="M503 279.0h345" stroke="#2b445b"/>
+<text x="493" y="242.0" text-anchor="end">15°</text><path d="M503 237.0h345" stroke="#2b445b"/>
+<text x="493" y="200.0" text-anchor="end">20°</text><path d="M503 195.0h345" stroke="#2b445b"/>
+<text x="493" y="158.0" text-anchor="end">25°</text><path d="M503 153.0h345" stroke="#2b445b"/>
+<polygon points="503.00,334.52 589.25,343.95 675.50,338.84 761.75,326.78 848.00,345.11 848.00,173.92 761.75,254.23 675.50,257.33 589.25,258.43 503.00,220.35" fill="#30597e"/><polyline points="503.00,300.11 589.25,304.90 675.50,309.68 761.75,300.59 848.00,299.15" fill="none" stroke="#edf4ff" stroke-width="2.5"/>
+<circle cx="503.0" cy="339.881567712" r="5" fill="#efb25c"/><text x="503.0" y="391" text-anchor="middle">45°</text>
+<circle cx="589.25" cy="339.288550644" r="5" fill="#efb25c"/><text x="589.25" y="391" text-anchor="middle">60°</text>
+<circle cx="675.5" cy="338.727816876" r="5" fill="#efb25c"/><text x="675.5" y="391" text-anchor="middle">75°</text>
+<circle cx="761.75" cy="338.202509772" r="5" fill="#efb25c"/><text x="761.75" y="391" text-anchor="middle">90°</text>
+<circle cx="848.0" cy="337.715624856" r="5" fill="#efb25c"/><text x="848.0" y="391" text-anchor="middle">105°</text>
+<text x="30" y="440">横轴为上臂抬举角。右图用相邻两段的中心交界角。仅核对运动学，未测接触力。</text></g></svg>
