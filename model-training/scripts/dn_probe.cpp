@@ -49,7 +49,8 @@ extern "C" void evaluate(const void **a, const double *q, double *length, double
   }
 }
 
-extern "C" void fiber(const void **a, const double *length, const double *prev, double activation,
+template <class Activation>
+static void solve_fibers(const void **a, const double *length, const double *prev, Activation input,
                       double dt, double *next, double *force, double *residual) {
   MuscleTables<double> t{};
   int i=0;
@@ -61,8 +62,19 @@ extern "C" void fiber(const void **a, const double *length, const double *prev, 
   t.law=kLawMillard; t.nmset=7; t.ncurve=100;
   gpu::ModelView<gpu::MVShared> view(0);
   for(int m=0;m<416;m++){
+    const double activation=input(m);
     auto p=millard_par<double>(t,view,m);
     next[m]=millard_fiber<double>(t,length[m],prev[m],activation,dt,p,40,1e-12,force+m);
     residual[m]=p.rigid ? 0 : millard_eval<double>(t,next[m],length[m],prev[m],activation,dt,p).R;
   }
+}
+
+extern "C" void fiber(const void **a, const double *length, const double *prev, double activation,
+                 double dt, double *next, double *force, double *residual) {
+  solve_fibers(a,length,prev,[activation](int i){return activation;},dt,next,force,residual);
+}
+
+extern "C" void fiber_vector(const void **a, const double *length, const double *prev, const double *activation,
+                 double dt, double *next, double *force, double *residual) {
+  solve_fibers(a,length,prev,[activation](int i){return activation[i];},dt,next,force,residual);
 }

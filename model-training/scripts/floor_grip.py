@@ -165,6 +165,8 @@ def run(
     chart=None,
     swept=False,
     centre=None,
+    duration_ms=2000,
+    release_ms=1200,
 ):
     m.opt.timestep = h = ms / 1000
     # Near pairs only. The hard solve uses the full signed distance, not margin.
@@ -190,8 +192,12 @@ def run(
     rod = m.geom("rod").id
     cap_radius = m.geom_size[ids, 0] + m.geom_size[rod, 0]
     tail = []
-    for t in np.arange(0.0, 2000.0, ms):
-        if release and t == 1200:
+    if duration_ms < 2000 or (
+        release and (release_ms % ms or not 0 <= release_ms < duration_ms)
+    ):
+        raise ValueError("timeline")
+    for t in np.arange(0.0, duration_ms, ms):
+        if release and t == release_ms:
             d.ctrl[:] = 0
             for key in ("EDC2", "EDC3", "EDC4", "EDC5", "EPL", "EPB", "EIP", "EDM"):
                 d.ctrl[m.actuator(key + ("_left" if side == "l" else "")).id] = 1
@@ -279,7 +285,7 @@ def run(
             frames.append(row)
             if record:
                 record(m, d, frames[-1])
-        if t >= 1500:
+        if t >= duration_ms - 500:
             tail.append(
                 [low * 1000, hand, ground, 1000 * np.linalg.norm(d.qvel[-6:-3])]
             )

@@ -44,6 +44,10 @@ class Case:
         self.t = t
         self.names = [x["name"] for x in model["muscles"]]
         lib = ct.CDLL(str(Path(library).resolve()))
+        self.vector = getattr(lib, "fiber_vector", None)
+        if self.vector is not None:
+            self.vector.argtypes = [ct.c_void_p] * 4 + [ct.c_double] + [ct.c_void_p] * 3
+            self.vector.restype = None
         self.fn = lib.evaluate
         self.fiber = lib.fiber
         self.fiber.argtypes = [ct.c_void_p] * 3 + [ct.c_double] * 2 + [ct.c_void_p] * 3
@@ -115,14 +119,25 @@ class Case:
 
     def step(self, L, prev, activation, dt):
         L, prev = [np.ascontiguousarray(v, dtype=np.float64) for v in (L, prev)]
+        fn = self.fiber
+        a = np.asarray(activation, dtype=np.float64)
+        if a.ndim:
+            if self.vector is None:
+                raise ValueError("rebuild CPU bridge for per-muscle activation")
+            if a.shape != (416,):
+                raise ValueError("activation shape")
+            fn = self.vector
+            a = np.ascontiguousarray(a)
+            activation = a.ctypes.data
         if (
             L.shape != (416,)
             or prev.shape != (416,)
-            or not (dt > 0 and 0 <= activation <= 1)
+            or not (np.isfinite(dt) and dt > 0 and np.all((0 <= a) & (a <= 1)))
+            or not (np.isfinite(L).all() and np.isfinite(prev).all())
         ):
             raise ValueError("state")
         result = np.empty((3, 416))
-        self.fiber(
+        fn(
             self.ft,
             L.ctypes.data,
             prev.ctypes.data,

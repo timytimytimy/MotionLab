@@ -30,13 +30,19 @@ def motion(folder, library, alpha):
         x.setPrescribedFunction(f)
         x.setDefaultIsPrescribed(True)
     ctrl = os.PrescribedController()
-    for a in ms:
+    varying = alpha == "vary"
+    for j, a in enumerate(ms):
         ctrl.addActuator(a)
-        ctrl.prescribeControlForActuator(a.getName(), os.Constant(alpha))
+        ctrl.prescribeControlForActuator(
+            a.getName(),
+            os.Sine(0.3, 4 * np.pi, j * np.pi / 4, 0.4)
+            if varying
+            else os.Constant(alpha),
+        )
     o.addController(ctrl)
     s = o.initSystem()
     for a in ms:
-        a.setActivation(s, alpha)
+        a.setActivation(s, 0.4 if varying else alpha)
     o.equilibrateMuscles(s)
     mgr = os.Manager(o)
     mgr.setIntegratorAccuracy(1e-8)
@@ -51,9 +57,10 @@ def motion(folder, library, alpha):
         st = mgr.integrate(t)
         o.realizeDynamics(st)
         if i % 100 == 0:
-            np.testing.assert_allclose(
-                [a.getActivation(st) for a in ms], alpha, atol=1e-7
-            )
+            if not varying:
+                np.testing.assert_allclose(
+                    [a.getActivation(st) for a in ms], alpha, atol=1e-7
+                )
             np.testing.assert_allclose(
                 o.getCoordinateSet().get("knee_angle_r").getValue(st),
                 0.85 + 0.22 * np.cos(4 * np.pi * t),
@@ -61,10 +68,14 @@ def motion(folder, library, alpha):
             )
         L[ids] = [a.getLength(st) for a in ms]
         ref = np.array([a.getTendonForce(st) for a in ms])
+        activation = alpha
+        if varying:
+            activation = np.full(416, 0.4)
+            activation[ids] = [a.getActivation(st) for a in ms]
         for k in states:
             if i % k:
                 continue
-            states[k], F, _ = case.step(L, states[k], alpha, k * 0.00025)
+            states[k], F, _ = case.step(L, states[k], activation, k * 0.00025)
             if i % 8 == 0:
                 errors[k].append(F[ids] - ref)
     for k, data in errors.items():
@@ -83,5 +94,9 @@ def motion(folder, library, alpha):
 
 
 if __name__ == "__main__":
-    for r in motion(Path(sys.argv[1]), sys.argv[2], float(sys.argv[3])):
+    for r in motion(
+        Path(sys.argv[1]),
+        sys.argv[2],
+        "vary" if sys.argv[3] == "vary" else float(sys.argv[3]),
+    ):
         print(json.dumps(r, allow_nan=False))
