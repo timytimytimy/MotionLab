@@ -1157,3 +1157,26 @@ select {
 #personal .solvePlan select{display:block;width:100%;margin:4px 0 0;font:inherit;font-size:14px;min-width:0}
 #personal .solvePlan label[hidden]{display:none}
 #personal [data-info]{font-size:12px}
+
+/* Fit the shared player to the 3D pane, including narrow desktop layouts. */
+.timeline { container-type: inline-size }
+.cheerControls { display:flex; align-items:center; gap:5px }
+#cheerVolume { width:clamp(70px,14cqw,112px); height:32px; min-width:0 }
+#cheerLevel { width:4ch; text-align:right; color:var(--muted); font-size:12px }
+@container (max-width: 490px) {
+  .timeline .row { gap:3px }
+  .cheerControls { gap:1px }
+  #cheerLevel { display:none }
+  #clock { white-space:nowrap; margin:0; font-size:11px }
+  #speed { width:67px; padding-left:5px }
+  .timeline button.icon { width:30px }
+}
+@container (max-width: 390px) {
+  #clock .totalTime { display:none }
+  #cheerVolume { width:clamp(50px,18cqw,70px) }
+  .timeline .row { gap:1px }
+}
+@container (max-width: 310px) {
+  .timeline button.icon { width:27px }
+  #speed { width:60px }
+}

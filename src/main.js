@@ -229,7 +229,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   compareBtn.addEventListener('click',e=>{
     if(held&&e.detail){held=false;e.stopImmediatePropagation()}
   },true)
-  const cheers=cheerControl($('#cheer'),icon,(a,s)=>view?.stage?.scene.speak?.(a,s,!playing),toast,signal)
+  const cheers=cheerControl($,icon,(a,s)=>view?.stage?.scene.speak?.(a,s,!playing),toast,signal)
   let last, handle
   function play(value) {
     cheers.stop()
