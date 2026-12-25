@@ -15,7 +15,37 @@ const remaining=(a,x,z=0)=>Math.sqrt(a*a-x*x-z*z)
 function shankLimit(K,u){
  return K.z*u+.038+.014*Math.min(1,Math.max(0,(u-.45)/.3))
 }
-export function geometry(p,t,d,curve=0){
+// Plan one spatial path per body and pose definition. f is the original
+// hip excursion coordinate. No choice here changes the lift clock.
+// A degree-six Bézier with the first five controls at start depth
+// and the last two at terminal depth has zero slope at both endpoints.
+// The nonnegative quartic basis adds clearance without moving either end.
+const plans=new WeakMap()
+const bendWeight=f=>16*f*f*(1-f)**2
+const towardLock=f=>f**5*(6-5*f)
+function plan(p,d,curve,z0){
+ const entry=plans.get(d)
+ const key=JSON.stringify([p,curve])
+ if(entry?.key===key)return entry
+ const aim=geometry(p,liftoff,d,curve).legs.l.cop.z
+ // At lockout, solve the hand reach and anterior thigh boundary once.
+ const path={aim,finish:aim+.042,bow:0,key}
+ path.finish=geometry(p,.5,d,curve,path).bar.z
+ // Each shank contact constrains the same clearance coefficient.
+ // Probe independently of the requested frame grid, then recheck the
+ // actual contact at every pose. Keep the original envelope for extremes.
+ let bow=0
+ for(let i=1;i<128;i++){
+  const t=liftoff+(.46-liftoff)*i/128
+  const g=geometry(p,t,d,curve,path)
+  const free=interpolate(z0,path.finish,towardLock(g.f))
+  if(g.bar.z>free)bow=Math.max(bow,(g.bar.z-free)/bendWeight(g.f))
+ }
+ path.bow=bow>0?Math.min(bow+physics.gapM,z0):0
+ plans.set(d,path)
+ return path
+}
+export function geometry(p,t,d,curve=0,path){
  const {thigh,shin,halfHip,shoulder,palm,arm}=d
  const half=p.stance/200,toe=p.toe*rad
  const phase=Math.min(t,1-t)
@@ -91,14 +121,11 @@ export function geometry(p,t,d,curve=0){
    bar.y=shoulders.y-remaining(reach,shoulders.z-bar.z+palm.z)+palm.y
    if(!f&&p.preRise&&Math.abs(bar.y-floor)<1e-10)bar.y=floor
    if(i===4)break
-   // Near lockout the shaft contacts the anterior thigh envelope.
-   // Approach the hanging hand line subject to nonpenetration.
-   const u=Math.max(0,Math.min(1,(f-.44)/.56))
-   const alpha=u*u*(3-2*u)
-   const leg=joints.l
-   const h=Math.min(1,Math.max(0,(bar.y-leg.K.y)/(hip.y-leg.K.y||1)))
-   const surface=interpolate(leg.K.z,hip.z,h)+.052+.042*h
-   bar.z=steady?interpolate(target,Math.max(surface,shoulders.z+palm.z),alpha):target
+   if(steady&&f===1){
+    const {K}=joints.l
+    const h=Math.min(1,Math.max(0,(bar.y-K.y)/(hip.y-K.y||1)))
+    bar.z=Math.max(interpolate(K.z,hip.z,h)+.052+.042*h,shoulders.z+palm.z)
+   }else bar.z=target
    for(const {K,A} of Object.values(joints)){
     const u=Math.min(1,(bar.y-A.y)/(K.y-A.y))
     const fade=Math.min(1,Math.max(0,(bar.y-K.y)/.18))
@@ -113,15 +140,14 @@ export function geometry(p,t,d,curve=0){
  if(!steady)return at(hz*(1-drive*drive)-.05*Math.sin(Math.PI*f)**2,interpolate(z0,.112,f))
  if(!f)return at(hz,z0)
  // Hold the loaded system COM at its own lift-off projection. The arm
- // triangle determines bar height. Return the shaft toward the legs late
- // in the pull, using a free approach target before thigh contact.
- const aim=geometry(p,liftoff,d,curve).legs.l.cop.z
- const target=interpolate(z0,aim+.042,f**5)
+ // triangle determines bar height. Solve the pelvis again at each point.
+ const {aim,finish,bow}=path??plan(p,d,curve,z0)
+ const target=interpolate(z0,finish,towardLock(f))+bow*bendWeight(f)
  let z=hz*(1-drive)+drive*(aim-.06),prev,best,err=Infinity
- for(let i=0;i<12;i++){
+ for(let i=0;i<20;i++){
   const g=at(z,target),delta=aim-g.legs.l.cop.z
   if(Math.abs(delta)<err){best=g;err=Math.abs(delta)}
-  if(err<1e-8)break
+  if(err<1e-11)break
   const slope=prev?(prev.delta-delta)/(z-prev.z):.4
   prev={z,delta}
   const next=z+delta/(slope>.2&&slope<1.6?slope:.4)

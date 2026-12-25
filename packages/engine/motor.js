@@ -1,4 +1,4 @@
-import {bearingSolve} from './bearing.js'
+import {bearingSolve,projectedBearingSolve} from './bearing.js'
 import {contactCones} from './contact-cone.js'
 // Causal muscle sharing. Variables are increments above the activation
 // reachable by switching excitation off. Never clip an infeasible torque
@@ -85,7 +85,10 @@ export function recruitDynamic({recruit,rates},{arms,caps,target,passive,floor,c
  }
  result??=solve(false)
  const reserve=!result.y
- if(reserve){
+ if(reserve&&options.project&&bearings?.length){
+  result=projectedBearingSolve(recruit,{E,b,capacity,fixed,weights,gradient,contacts,bearings,transfer},options.protectedRows)??result
+ }
+ if(!result.y){
   // First project the requested moment onto the attainable set.
   // Then optimize sharing at that moment. Augmented contact solvers
   // have extra decision variables and keep their own regularization.

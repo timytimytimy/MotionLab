@@ -204,7 +204,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   breathing:boundaries.map(k=>input(k).valueAsNumber/100),
   tests:readTests(),hipMVC:Number(input('hipMVC').value),kneeMVC:Number(input('kneeMVC').value),ankleMVC:Number(input('ankleMVC').value),
   pressurePa:input('pressure').valueAsNumber*1000,limit:input('limit').valueAsNumber,
-  backLimit:input('back').valueAsNumber,region:input('region').value}: {})})
+  backLimit:input('back').valueAsNumber,region:input('region').value}: {})},{retime:false,contactHz:120})
  async function compute(imported,replay=false){
   pause();clear();draw()
   const id=token

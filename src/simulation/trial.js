@@ -39,15 +39,14 @@ function array(v,n,key){
  return v.slice()
 }
 // Presets are only a source of examples. No pose generator in the reader.
-export function recordTrial(motion,p,profile,loadKg,count=61,intervention={},{retime=true}={}){
+export function recordTrial(motion,p,profile,loadKg,count=61,intervention={},{retime=true,contactHz=0}={}){
  const body=compileHuman(profile),spec=manifest(motion,body)
  const settings=controls({...intervention,effort:p.effort&&p.offsetM!=null?{...p.effort,left:50}:p.effort??intervention.effort})
  const model=motion.createModel(body)
  const frames=[]
  try{
   if(!Number.isInteger(count)||count<3||count>1800)throw RangeError('帧数无效')
-  for(let i=0;i<count;i++){
-   const t=i/(count-1)
+  const sample=t=>{
    const f=model.solve(p,t,{kg:loadKg,massKg:loadKg,motor:true,inverse:false,muscles:false,column:true})
    const row={seconds:t*motion.duration,root:f.joints.root.position,rotations:{},offsets:{}}
    for(const [k,v] of Object.entries(f.joints)){
@@ -64,8 +63,21 @@ export function recordTrial(motion,p,profile,loadKg,count=61,intervention={},{re
      row.flex={lumbar,thoracic}
     }
    }
+   return row
+  }
+  if(!Number.isFinite(contactHz)||contactHz<0||contactHz>240)throw RangeError('接触采样率无效')
+  const subdivisions=Math.ceil(contactHz*motion.duration/(count-1))
+  for(let i=0;i<count;i++){
+   const row=sample(i/(count-1))
+   // Subdivide changing plate support in physical time. Keep each original
+   // timestamp and position, including both sides of the contact boundary.
+   if(i&&subdivisions>1&&((frames.at(-1).plateN??0)>0||(row.plateN??0)>0)){
+    if(frames.length+subdivisions>1800)throw RangeError('帧数无效')
+    for(let k=1;k<subdivisions;k++)frames.push(sample((i-1+k/subdivisions)/(count-1)))
+   }
    frames.push(row)
   }
+  if(frames.length>1800)throw RangeError('帧数无效')
  }finally{model.local?.dispose()}
  const trial={schema,spec,controls:settings,motionId:motion.id,profile:body.personal.profile,loadKg,gripM:p.grip/100||undefined,toeRad:(p.toe??0)*rad,frames}
  if(retime&&spec.task.scope==='body-bar'&&!spec.task.allowed.includes('thorax-pad')){
@@ -219,7 +231,7 @@ function netFrame(rows,i,task,grip){
 
 function checkWrenches(f,prev){
  const d=f.simulation.inverse
- const patches=patchHistory([...d.contacts,d.plate],prev,physics.friction)
+ const patches=patchHistory([...d.contacts.flatMap(c=>c.patches?.map(r=>({...r,id:c.id}))??[c]),d.plate],prev,physics.friction)
  f.simulation.inverse={...d,patches}
  wrenchCheck(f)
  if(f.issues.some(x=>x.impact==='invalid')){
@@ -239,7 +251,7 @@ function recruitFrame(f,dt,history,task,policy,grip,joint){
  // The inferred loads may move within each patch. External wrenches and
  // supplied measurements stay fixed. Preserve the feasible pair as fallback.
  if(joint&&f.equipment.bar&&!task.supine&&!f.contact.measured){
-  const feet=distribute(f,false,history,dt,{task,...policy})
+  const feet=distribute(f,false,history,dt,{task,...policy,transferPlate:task.plateSupport})
   if(feet)f.simulation.inverse=feet
  }
  if(joint&&f.equipment.bar&&f.equipment.bar.axialN===undefined){

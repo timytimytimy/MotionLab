@@ -5,7 +5,7 @@ import {encode,decode} from '../src/core/motion.js'
 import {compileHuman} from '../src/simulation/contract.js'
 import squat from '../src/motions/squat/index.js'
 import {readFileSync,readdirSync,existsSync} from 'node:fs'
-import {samples,trialFor,phaseAt,elapsed,pairFor,complete} from '../src/easy/data.js'
+import {samples,trialFor,indexAt,gapEvents} from '../src/easy/data.js'
 
 test('Easy scenarios are legal Pro documents with distinct motion parameters',async()=>{
  let count=0
@@ -60,25 +60,29 @@ if(existsSync(dir)&&readdirSync(dir).some(f=>f.startsWith('easy-')))test('Hosted
   for(const s of cases(id)){
    const r=table[s.id]
    assert.deepEqual(r.groups,table.base.groups)
-   assert.equal(r.values.length,samples)
-   for(const ref of Object.values(table)){
-    const pair=pairFor(r,ref)
-    assert.ok(complete(pair.current)&&complete(pair.reference),id+'/'+s.id)
-    assert.equal(pair.current.seconds,pair.reference.seconds)
-    assert.equal(pair.paced,!!(ref.gaps||r.gaps))
-    assert.equal(pairFor(r,ref,true).current,r)
-   }
-   if(r.paced){
-    assert.deepEqual(r.paced.groups,r.groups)
-    assert.equal(r.paced.seconds,r.seconds)
-    assert.ok(!r.paced.gaps)
-   }
+   const pull=id.endsWith('deadlift')
+   assert.equal(r.values.length,pull?103:samples)
+   assert.equal(r.seconds,table.base.seconds)
+   assert.equal(r.paced,undefined)
+   assert.deepEqual(r.times,table.base.times)
    const limited=r.values.flatMap((v,i)=>v?.[0]===0?[i]:[])
-   // Known infeasible start. Keep the gap visible and guard every other sample.
-   if(id==='deadlift'&&s.id==='lowFar'){
-    assert.deepEqual(limited,[3,4,5,6,7,8,9,10,11])
-    assert.ok(limited.every(i=>r.gaps[i]>.1))
-   }else assert.deepEqual(limited,[])
+   if(!pull)assert.deepEqual(limited,[])
+   else {
+    assert.equal(r.seconds,4)
+    r.times.forEach((time,i)=>{
+     assert.ok(!i||time>r.times[i-1])
+     assert.equal(indexAt(r,time/r.seconds),i)
+     assert.equal(r.values[i][0]===0,(r.gaps?.[i]??0)>.1)
+    })
+    for(const i of limited){
+     assert.ok(r.axes[i].length>0)
+     assert.ok(r.times[i]<.7||r.times[i]>3.8)
+    }
+    if(s.id==='lowFar'&&id==='deadlift'){
+     assert.ok(limited.length)
+     assert.ok(limited.every(i=>r.axes[i].every(k=>k.endsWith('.hip'))))
+    }
+   }
    assert.ok(r.values.every(v=>[0,1].includes(v?.[0])&&v.length===1+r.groups.length*(id==='elbow-demo'?1:2)&&v.every(Number.isFinite)))
    if(s.id!=='base')assert.notDeepEqual(r.values,table.base.values)
   }
@@ -125,22 +129,26 @@ test('Ascent-only knee motion and grounded hip rise occur in their intended phas
  }
 })
 
-test('Matched pacing keeps the original poses, mass and duration and never masks a failed trial',async()=>{
- const motion=(await import('../src/motions/deadlift/index.js')).default
- const scene=cases('deadlift').find(s=>s.id==='lowFar')
- const a=trialFor(motion,scene),b=trialFor(motion,scene,true)
- assert.equal(a.loadKg,b.loadKg)
- assert.equal(a.frames.at(-1).seconds,b.frames.at(-1).seconds)
- assert.ok(b.frames[1].seconds>a.frames[1].seconds)
- b.frames.forEach(({seconds,...row},i)=>{
-  assert.deepEqual({...row,seconds:a.frames[i].seconds},a.frames[i])
-  assert.ok(Math.abs(phaseAt(elapsed(i/60))-i/60)<1e-8)
-  if(i)assert.ok(seconds>b.frames[i-1].seconds)
- })
- const failed={gaps:[1],paced:{values:Array(samples).fill([0,5])}}
- const ok={paced:{values:Array(samples).fill([1,5])}}
- assert.equal(pairFor(failed,ok).current,failed)
- assert.equal(pairFor(ok,failed).reference,failed)
+test('Substeps keep every original sample, including at plate transfer',async()=>{
+ const {recordTrial}=await import('../src/simulation/trial.js')
+ for(const id of ['deadlift','sumo-deadlift']){
+  const m=(await import('../src/motions/'+id+'/index.js')).default
+  for(const name of ['lowFar','rise']){
+   const scene=cases(id).find(s=>s.id===name)
+   const a=recordTrial(m,parameters(m,scene),{},100,samples,{},{retime:false})
+   const b=trialFor(m,scene)
+   const original=new Set(a.frames.map(x=>x.seconds))
+   assert.equal(b.timing,undefined)
+   assert.equal(b.loadKg,a.loadKg)
+   assert.deepEqual(b.frames.filter(x=>original.has(x.seconds)),a.frames)
+   assert.equal(b.frames.length,103)
+  }
+ }
+})
+test('Short deficits are discoverable even between baseline samples',()=>{
+ const row={seconds:4,times:[0,.01,.02,.03,.04,4],gaps:[0,3,8,0,2,0],axes:[[],['l.hip'],['r.hip'],[],['l.ankle'],[]]}
+ assert.deepEqual(gapEvents(row).map(e=>[e.at,e.name,e.peak]),[[.02,'髋',8],[.04,'踝',2]])
+ assert.ok(Math.abs(indexAt(row,.015/4)-1.5)<1e-10)
 })
 test('Tension is independent of the comparison. A tiny signed change stays neutral on both sides',async()=>{
  const {displayTint}=await import('../src/easy/colors.js')

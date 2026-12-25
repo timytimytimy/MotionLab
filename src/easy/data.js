@@ -2,35 +2,19 @@ import {recordTrial} from '../simulation/trial.js'
 import {loadKg,parameters} from './scenarios.js'
 
 export const samples=61
-// An alternate clock for prescribed examples only. Keep the same samples,
-// total time, body, bar and phases. Never rewrite a recorded or Pro trial.
-export const elapsed=u=>u+.45*Math.sin(2*Math.PI*u)/(2*Math.PI)
-export function phaseAt(time){
- let lo=0,hi=1
- if(time<=0||time>=1)return time
- for(let i=0;i<32;i++){
-  const u=(lo+hi)/2
-  if(elapsed(u)<time)lo=u
-  else hi=u
- }
- return (lo+hi)/2
+export function trialFor(m,s){
+ return recordTrial(m,parameters(m,s),{},loadKg(m.id),samples,{},{retime:false,contactHz:120})
 }
-export function trialFor(m,s,progressive=false){
- const trial=recordTrial(m,parameters(m,s),{},loadKg(m.id),samples)
- if(progressive){
-  const total=trial.frames.at(-1).seconds
-  for(const row of trial.frames)row.seconds=total*elapsed(row.seconds/total)
+export function indexAt(row,t){
+ if(!row?.times)return t*(samples-1)
+ const at=Math.max(0,Math.min(1,t))*row.seconds
+ let a=0,b=row.times.length-1
+ while(b-a>1){
+  const k=(a+b)>>1
+  if(row.times[k]<=at)a=k
+  else b=k
  }
- return trial
-}
-export const complete=r=>r?.values?.length===samples&&!needsPace(r)&&r.values.every(v=>v?.[0]===1&&v.length>1&&v.every(Number.isFinite))
-export const needsPace=r=>r?.gaps?.some(gap=>gap>0)??false
-export function pairFor(current,reference,original=false){
- const requested=needsPace(current)||needsPace(reference)
- const available=requested&&complete(current?.paced)&&complete(reference?.paced)&&
-  current.paced.seconds===current.seconds&&reference.paced.seconds===current.seconds
- const paced=available&&!original
- return {current:paced?current.paced:current,reference:paced?reference.paced:reference,available,paced}
+ return a+(at-row.times[a])/(row.times[b]-row.times[a])
 }
 export function compress(frames){
  let groups
@@ -43,7 +27,29 @@ export function compress(frames){
   if(left.length!==groups.length||left.some((x,i)=>x.label!==groups[i][0]||right.length&&right[i]?.label!==x.label))throw Error('肌群映射不一致')
   return [f.feasible&&f.validity!=='partial'?1:0,...[...left,...right].map(x=>Number.isFinite(x.sum)?Math.round(x.sum*10)/10:null)]
  })
- if(!groups||values.length!==samples)throw Error('张力数据不完整')
+ if(!groups||values.length<samples)throw Error('张力数据不完整')
  const gaps=frames.map(f=>Math.max(0,...(f.issues??[]).filter(x=>x.code==='moment-gap').map(x=>x.value)))
- return {groups,values,seconds:frames.at(-1).seconds,...(gaps.some(Boolean)?{gaps}:{})}
+ const axes=frames.map((f,i)=>gaps[i]?[...new Set(f.simulation.motor.ledger
+  .filter(r=>Math.abs(r.error)>.1).map(r=>r.axis))]:[])
+ const time=frames.length>samples?{times:frames.map(f=>f.seconds)}:{}
+ return {groups,values,seconds:frames.at(-1).seconds,...time,...(gaps.some(Boolean)?{gaps,axes}:{})}
+}
+
+// Report each contiguous interval, even when playback skips a short event.
+export function gapEvents(row){
+ const events=[]
+ const region=k=>({hip:'髋',knee:'膝',ankle:'踝',adduction:'髋内收',wrist:'腕',elbow:'肘',shoulder:'肩'}[k.split('.').at(-1)]??(k.includes('/')?'脊柱':'关节'))
+ let event
+ for(const [i,v] of (row?.gaps??[]).entries()){
+  if(!v){event=null;continue}
+  const time=row.times?.[i]??row.seconds*i/(row.values.length-1)
+  if(!event){event={start:time,peak:0};events.push(event)}
+  event.end=time
+  if(v>event.peak){
+   const axes=row.axes?.[i]??[]
+   const name=[...new Set(axes.map(region))].join('、')||'关节'
+   Object.assign(event,{at:time,peak:v,name})
+  }
+ }
+ return events
 }
