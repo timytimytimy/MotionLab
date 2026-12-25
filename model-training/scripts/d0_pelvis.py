@@ -62,7 +62,7 @@ def evaluate(rig, x, target, neutral, obs):
     U = left(x[3:6])
     B[3:6, 3:6] = d.xmat[1].reshape(3, 3).T @ U
     for i, n in enumerate(rig.names):
-        B[m.joint(n).dofadr[0], 6 + i] = 1
+        B[m.joint(n).dofadr[0], 6 + i] = getattr(rig, "factors", {}).get(n, 1)
     for k, j in enumerate(m.eq_obj2id):
         if j < 0:
             continue
@@ -70,6 +70,8 @@ def evaluate(rig, x, target, neutral, obs):
         B[m.jnt_dofadr[m.eq_obj1id[k]]] = B[m.jnt_dofadr[j]] * (
             m.eq_data[k, 1:5] @ [1, 2 * u, 3 * u * u, 4 * u**3]
         )
+    if hasattr(rig, "refine_basis"):
+        rig.refine_basis(x, B)
     pos = neutral @ Q.T
     error = np.r_[(fit - target).ravel(), (pos - obs).ravel()]
     J = []
@@ -77,10 +79,27 @@ def evaluate(rig, x, target, neutral, obs):
     for j in np.ravel(rig.joints):
         mj.mj_jac(m, d, a, None, d.xanchor[j], m.jnt_bodyid[j])
         J.append(a @ B)
+    if getattr(rig, "segment_only", False):
+        # Both acromia participate in the centered trunk cluster only.
+        if rig.torso_cluster is None:
+            raise ValueError("missing trunk")
+        mask = np.ones(len(error), dtype=bool)
+        mask[15:18] = False
+        mask[33:36] = False
+        error = error[mask]
+        J = [v for i, v in enumerate(J) if i not in (5, 11)]
     for pt in pos:
         jac = np.zeros((3, len(x)))
         jac[:, 3:6] = -cross(pt) @ U
         J.append(jac)
+    if hasattr(rig, "torso_cluster") and rig.torso_cluster is not None:
+        template, observed = rig.torso_cluster
+        btorso = m.body("torso").id
+        pts = template @ d.xmat[btorso].reshape(3, 3).T
+        error = np.r_[error, (pts - observed).ravel()]
+        mj.mj_jacBody(m, d, None, b, btorso)
+        for p in pts:
+            J.append(-cross(p) @ b @ B)
     delta = d.xpos[rig.feet] - rig.goal_pos
     w = Rotation.from_matrix(
         d.xmat[rig.feet].reshape(2, 3, 3) @ rig.goal_R.transpose(0, 2, 1)
@@ -116,9 +135,9 @@ def solve(rig, x, target, neutral, obs):
         jac=True,
         bounds=rig.bounds.T,
         constraints=[
-            dict(type="eq", fun=lambda y: call(y)[2], jac=lambda y: call(y)[3])
+            {"type": "eq", "fun": lambda y: call(y)[2], "jac": lambda y: call(y)[3]}
         ],
-        options=dict(ftol=1e-10, maxiter=150),
+        options={"ftol": 1e-10, "maxiter": 150},
     )
     if not res.success or max(abs(call(res.x)[2])) > 1e-6:
         raise RuntimeError(res.message)

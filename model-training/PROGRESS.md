@@ -4,6 +4,11 @@
 
 **2026-12-25　首个独立交付为[人体模型完整性验收](handbook/body-acceptance.md)。尚未签收，六组均未完成物理验证。** W0 在 1.1 并行准备资产。 目前没有项目 GPU 训练成绩。已校验公开检查点。KIT 目录可读，已获批并核验五条训练样本，云机尚未启用。
 
+## 第一阶段开发 · 2026-12-26 · CPU 第五十七轮
+
+- [x] [D0 三组重拟合](handbook/cpu-v57.md)及独立刚体检查，4 项回归通过。原腰椎错误只影响基线 5/1,156 帧。
+- [ ] 角度与位置误差仍冲突，六次不入库。站立台架高度中断与完整深蹲不兼容。
+
 ## 第一阶段开发 · 2026-12-26 · CPU 第五十六轮
 
 - [x] [腰椎主坐标复核](handbook/cpu-v56.md)确认 5 个从属轴过早限位，120 对 OpenSim 与 MuJoCo 对照、两项测试通过。
@@ -393,7 +398,7 @@
 | --- | --- | --- |
 | [首项交付 · 人体](handbook/body-acceptance.md) | [CPU 55 双手与肩胛几何](handbook/cpu-v55.md)，物理阻塞 | 六模块证据、五个变体的整体验收和结论边界 |
 | [W0 复现](handbook/01-reproduce.md) | [公开权重和五条 KIT 开发回放](handbook/cpu-v20.md)已核验 | 资产、KIT 评估、短训练及推理重载四份记录 |
-| [W1a 数据](handbook/02-data.md) | [两人六次开发回放](handbook/cpu-v33.md)均拒绝训练，[测力台映射](handbook/cpu-v43.md)已核对 | D0 五次独立重复、点名映射、质检与拒绝表 |
+| [W1a 数据](handbook/02-data.md) | [两人六次开发回放](handbook/cpu-v57.md)均拒绝训练，[测力台映射](handbook/cpu-v43.md)已核对 | D0 五次独立重复、点名映射、质检与拒绝表 |
 | [W1b 人体](handbook/03-body.md) | [5 kg 台架](handbook/cpu-v31.md)和[三角度膝耦合](handbook/cpu-v34.md)未通过 | 背部失效、足部滑移及负重姿态复验 |
 | [W1c 策略](handbook/04-policy.md) | [436 路交互台架](handbook/cpu-v46.md)，未训练 | 教师跟踪、学生接管、隐藏参考泄漏测试 |
 | [W1d 奖励](handbook/05-reward.md) | [子步支撑检查](handbook/cpu-v42.md)已接入否决逻辑 | 物理回放的达深、锁定、丢杠与终止联测 |

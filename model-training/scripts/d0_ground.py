@@ -2,6 +2,7 @@
 No held-out trials, no inferred bar load, no force labels from kinematics.
 """
 
+import itertools
 import sys
 from pathlib import Path
 
@@ -69,7 +70,7 @@ def read(path):
     sides = []
     for s in "lr":
 
-        def avg(*tags):
+        def avg(*tags, s=s):
             return select(*[s + "_" + t for t in tags])
 
         sides.append(
@@ -114,7 +115,9 @@ def split(points):
     if len(peaks) != 3:
         raise ValueError(peaks)
     cuts = (
-        [0] + [int(a + np.argmax(z[a:b])) for a, b in zip(peaks, peaks[1:])] + [len(z)]
+        [0]
+        + [int(a + np.argmax(z[a:b])) for a, b in itertools.pairwise(peaks)]
+        + [len(z)]
     )
     for i, k in enumerate(peaks):
         a, b = cuts[i : i + 2]
@@ -125,8 +128,8 @@ def split(points):
 
 
 class Retarget:
-    def __init__(self):
-        self.m = m = fixture(False).compile()
+    def __init__(self, *, model=None):
+        self.m = m = fixture(False).compile() if model is None else model
         self.d = d = mj.MjData(m)
         self.names = ["flex_extension", "lat_bending", "axial_rotation"] + [
             k + "_" + s
@@ -184,10 +187,14 @@ class Retarget:
             Rotation.from_rotvec(x[3:6]) * Rotation.from_quat(m.qpos0[[4, 5, 6, 3]])
         ).as_quat()[[3, 0, 1, 2]]
         d.qpos[self.index] = x[6:]
+        if hasattr(self, "scale_masters"):
+            self.scale_masters(x)
         u = np.where(m.eq_obj2id < 0, 0, d.qpos[self.parent] - m.qpos0[self.parent])
         d.qpos[self.child] = m.qpos0[self.child] + (
             self.coef * u[:, None] ** np.arange(5)
         ).sum(1)
+        if hasattr(self, "refine"):
+            self.refine(x)
         mj.mj_kinematics(m, d)
         return d.xanchor[self.joints].copy()
 
@@ -250,8 +257,8 @@ class Retarget:
             guess,
             method="SLSQP",
             bounds=self.bounds.T,
-            constraints=[dict(type="eq", fun=anchors)],
-            options=dict(ftol=1e-10, maxiter=150),
+            constraints=[{"type": "eq", "fun": anchors}],
+            options={"ftol": 1e-10, "maxiter": 150},
         )
         if not fit.success or np.max(abs(anchors(fit.x))) > 1e-6:
             raise RuntimeError(fit.message)
@@ -283,7 +290,7 @@ class Retarget:
         limits = []
         for target in targets:
             fit = least_squares(
-                lambda v: (self.fk(v) - target).ravel(),
+                lambda v, target=target: (self.fk(v) - target).ravel(),
                 x,
                 bounds=self.bounds,
                 max_nfev=75,
@@ -333,21 +340,21 @@ def process(path, out, correct=True, planted=False):
             labels=labels,
         )
         slide = np.linalg.norm(pred[:, :, 3:5, :2] - pred[0, :, 3:5, :2], axis=-1)
-        yield dict(
-            dev_case=case,
-            source_sha256=digest(path),
-            start=lo + start_frame,
-            bottom=k + start_frame,
-            end=hi + start_frame,
-            samples=len(ids),
-            mean_error_mm=1000 * err.mean(),
-            worst_mm=1000 * err.max(),
-            worst_frame=ids[err.reshape(len(ids), -1).max(1).argmax()] + start_frame,
-            slide_mm=1000 * slide.max(),
-            penetration_mm=1000 * max(0, -depth.min()),
-            limit_frames=int(sum(margin < 1e-5)),
-            status="review",
-        )
+        yield {
+            "dev_case": case,
+            "source_sha256": digest(path),
+            "start": lo + start_frame,
+            "bottom": k + start_frame,
+            "end": hi + start_frame,
+            "samples": len(ids),
+            "mean_error_mm": 1000 * err.mean(),
+            "worst_mm": 1000 * err.max(),
+            "worst_frame": ids[err.reshape(len(ids), -1).max(1).argmax()] + start_frame,
+            "slide_mm": 1000 * slide.max(),
+            "penetration_mm": 1000 * max(0, -depth.min()),
+            "limit_frames": int(sum(margin < 1e-5)),
+            "status": "review",
+        }
 
 
 if __name__ == "__main__":

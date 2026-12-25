@@ -1,0 +1,4 @@
+subject,rep,mode,n,held_mae_deg,held_max_deg,mean_mm,leg_mm,shoulder_mm,max_speed_rad_s,gap_mm,lumbar_conflict,axis,max_axial_deg,saturated_axes,source_saturation
+s001,1,base,186,25.163461,34.1046919,25.234111,22.8569115,37.1201086,2.78655727,-3.76866593e-09,0,,6.03847863,ankle_angle_l|ankle_angle_r|subtalar_angle_r,145
+s001,2,base,188,22.9020902,31.4984577,23.1673656,20.9829613,34.0893872,4.03374138,-4.11500348e-09,0,,7.21173012,ankle_angle_l|ankle_angle_r|subtalar_angle_r,131
+s001,3,base,194,23.2037865,31.3703282,23.4623235,21.4577577,33.4851528,2.79181027,-2.51790255e-09,5,L3_L4_AR,7.76970615,ankle_angle_l|ankle_angle_r|subtalar_angle_r,140
