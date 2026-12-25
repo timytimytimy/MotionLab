@@ -1,0 +1,18 @@
+{
+  "training_authorized": false,
+  "minimum_cells": 4500,
+  "regression": {
+    "modules": 93,
+    "passed": 311
+  },
+  "body": "missing",
+  "archive": "invalid",
+  "failed_modules": [],
+  "mode": "fresh",
+  "cpu111": {
+    "poses": 40,
+    "bilateral": 12,
+    "trials": 24,
+    "min_residual_Nm": 0.680480938
+  }
+}

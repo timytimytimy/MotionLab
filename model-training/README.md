@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+**[训练前总验收](handbook/pre-rl-review.md) · 不放行**　[复验入口](scripts/pre_rl_review.py)统一执行 CPU 回归、归档及人体证据结构检查。311 项回归通过。物理与数据缺口见总表。
+
 [旧权重反馈与台架动量](handbook/cpu-v117.md)已分项复核。旧解码器只用于兼容对照。保留真实物理反馈与随机直连基线。
 
 **首个独立交付目标 · [人体模型完整性验收](handbook/body-acceptance.md)**　冻结可重建的三项人体，按[六模块实施方案](handbook/body-modules.md)逐项给出结构、主动控制、可达性、负重及外部验证证据。缺失、未测和代理项不能当作必验通过。验收前只做复现、台架和短程诊断，不开正式通用训练。
@@ -108,6 +110,8 @@ PYTHONPATH=model-training/scripts python -m unittest discover -s model-training/
 **[力量三项人体覆盖与训练准入](handbook/lift-coverage.md)**　现有 354 路人体仅作简化深蹲基线。正式三项训练前先验证主动手、独立肩带、躯干和足地传力。关节可动、肌肉可控和受力可信分开验收。
 
 ## 开发路线图
+
+先完成[同版人体、D0、W0 与环境复验](handbook/pre-rl-review.md)。独立复核通过后进入对应训练阶段。握法与持续控制留给 RL。
 
 [438 路策略复验](handbook/cpu-v112.md)完成短回放，保留无参考直连对照。真实迁移反馈及人体承重验收仍需分别通过。
 

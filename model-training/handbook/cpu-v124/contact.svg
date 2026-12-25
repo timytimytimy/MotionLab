@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="486" font-family="DejaVu Sans" fill="#192d45">
+<rect width="800" height="486" fill="#f7fafc"/>
+<text x="28" y="37" font-size="23" font-weight="bold">Bar position relative to first skin contact</text>
+<text x="28" y="65" font-size="15">Static atlas  /  29 mm shaft  /  signed offset in mm</text>
+<text x="30" y="106" fill="#08716a">Rigid</text>
+<text x="97" y="106" fill="#ab4514">Scaled</text>
+<text x="280" y="106">Gap</text><text x="475" y="106">Past first contact</text>
+<path d="M418 116 V438" stroke="#51677e" stroke-dasharray="4 3"/>
+<text x="28" y="146">0°  /  T2</text>
+<rect x="418.0" y="128" width="14.7" height="10" fill="#08716a"/>
+<text x="438.7" y="138" font-size="14" fill="#08716a" text-anchor="start">+0.9</text>
+<rect x="200.2" y="146" width="217.8" height="10" fill="#ab4514"/>
+<text x="194.2" y="156" font-size="14" fill="#ab4514" text-anchor="end">-12.8</text>
+<text x="28" y="190">0°  /  T4</text>
+<rect x="418.0" y="172" width="72.5" height="10" fill="#08716a"/>
+<text x="496.5" y="182" font-size="14" fill="#08716a" text-anchor="start">+4.3</text>
+<rect x="296.4" y="190" width="121.6" height="10" fill="#ab4514"/>
+<text x="290.4" y="200" font-size="14" fill="#ab4514" text-anchor="end">-7.2</text>
+<text x="28" y="234">30°  /  T2</text>
+<rect x="418.0" y="216" width="30.8" height="10" fill="#08716a"/>
+<text x="454.8" y="226" font-size="14" fill="#08716a" text-anchor="start">+1.8</text>
+<rect x="216.3" y="234" width="201.7" height="10" fill="#ab4514"/>
+<text x="210.3" y="244" font-size="14" fill="#ab4514" text-anchor="end">-11.9</text>
+<text x="28" y="278">30°  /  T4</text>
+<rect x="418.0" y="260" width="166.6" height="10" fill="#08716a"/>
+<text x="590.6" y="270" font-size="14" fill="#08716a" text-anchor="start">+9.8</text>
+<rect x="390.5" y="278" width="27.5" height="10" fill="#ab4514"/>
+<text x="384.5" y="288" font-size="14" fill="#ab4514" text-anchor="end">-1.6</text>
+<text x="28" y="322">60°  /  T2</text>
+<rect x="418.0" y="304" width="44.0" height="10" fill="#08716a"/>
+<text x="468.0" y="314" font-size="14" fill="#08716a" text-anchor="start">+2.6</text>
+<rect x="229.5" y="322" width="188.5" height="10" fill="#ab4514"/>
+<text x="223.5" y="332" font-size="14" fill="#ab4514" text-anchor="end">-11.1</text>
+<text x="28" y="366">60°  /  T4</text>
+<rect x="418.0" y="348" width="244.5" height="10" fill="#08716a"/>
+<text x="668.5" y="358" font-size="14" fill="#08716a" text-anchor="start">+14.4</text>
+<rect x="418.0" y="366" width="50.4" height="10" fill="#ab4514"/>
+<text x="474.4" y="376" font-size="14" fill="#ab4514" text-anchor="start">+3.0</text>
+<text x="28" y="410">90°  /  T4</text>
+<rect x="418.0" y="392" width="279.8" height="10" fill="#08716a"/>
+<text x="703.8" y="402" font-size="14" fill="#08716a" text-anchor="start">+16.5</text>
+<rect x="418.0" y="410" width="85.7" height="10" fill="#ab4514"/>
+<text x="509.7" y="420" font-size="14" fill="#ab4514" text-anchor="start">+5.0</text>
+<text x="28" y="465" font-size="15">5 of 7 contact classifications change. Offsets do not measure pressure.</text></svg>
