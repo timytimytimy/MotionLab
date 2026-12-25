@@ -1,27 +1,27 @@
-#compareGraph{background:#181b21;padding:8px 22px 0;border-top:1px solid #40444b}
+:is(#compareGraph,.compareGraph){background:#181b21;padding:8px 22px 0;border-top:1px solid #40444b}
 .graphTitle{gap:22px}
-#foldGraph{font-size:16px;padding:0;gap:11px;color:#edf1f6;height:32px}
-#foldGraph i{margin-left:3px;color:#b9c1cf}
+:is(#foldGraph,.foldGraph){font-size:16px;padding:0;gap:11px;color:#edf1f6;height:32px}
+:is(#foldGraph,.foldGraph) i{margin-left:3px;color:#b9c1cf}
 .seriesKey{display:flex;align-items:center;gap:7px;color:#c9ced7;font-size:13px}
 .seriesKey i{border-top:3px solid var(--accent);width:26px}
 .seriesKey i+i{border-top:2px dashed #cbd1dd;margin-left:10px}
-#graphValue{font-size:16px;font-weight:600;color:#ff955e}
-#graphBody{height:clamp(88px,15dvh,190px);margin:12px 7px 10px 41px;position:relative}
-#graphAxis{position:absolute;right:calc(100% + 10px);top:-8px;bottom:-8px;color:#aeb4bf;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;line-height:16px;text-align:right}
-#graphPlot,#graphPlot svg{width:100%;height:100%;position:relative;display:block;overflow:visible}
-#graphPlot{touch-action:none;user-select:none;cursor:crosshair}
-#graphCursor{position:absolute;width:1.5px;background:#ff8e57;top:0;bottom:0;pointer-events:none}
-#graphCursor :is(b,i){position:absolute;left:1px;border-radius:50%;background:#c8cdd6;width:8px;height:8px;transform:translate(-50%,-50%)}
-#graphCursor i{width:11px;height:11px;z-index:1;background:#ff763e;border:1.5px solid white}
-#graphCursor span{position:absolute;left:11px;white-space:nowrap;font-size:13px;padding:2px 7px;border-radius:5px;background:#191c22ed;border:1px solid #8c929f}
-#graphCursor.flip span{right:11px;left:auto}
-#foldGraph i{width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin-top:-3px}
-#foldGraph[aria-expanded=false] i{transform:rotate(-135deg);margin-top:4px}
-#compareGraph [hidden]{display:none!important}
+:is(#graphValue,.graphValue){font-size:16px;font-weight:600;color:#ff955e}
+:is(#graphBody,.graphBody){height:clamp(88px,15dvh,190px);margin:12px 7px 10px 41px;position:relative}
+:is(#graphAxis,.graphAxis){position:absolute;right:calc(100% + 10px);top:-8px;bottom:-8px;color:#aeb4bf;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;line-height:16px;text-align:right}
+:is(#graphPlot,.graphPlot),:is(#graphPlot,.graphPlot) svg{width:100%;height:100%;position:relative;display:block;overflow:visible}
+:is(#graphPlot,.graphPlot){touch-action:none;user-select:none;cursor:crosshair}
+:is(#graphCursor,.graphCursor){position:absolute;width:1.5px;background:#ff8e57;top:0;bottom:0;pointer-events:none}
+:is(#graphCursor,.graphCursor) :is(b,i){position:absolute;left:1px;border-radius:50%;background:#c8cdd6;width:8px;height:8px;transform:translate(-50%,-50%)}
+:is(#graphCursor,.graphCursor) i{width:11px;height:11px;z-index:1;background:#ff763e;border:1.5px solid white}
+:is(#graphCursor,.graphCursor) span{position:absolute;left:11px;white-space:nowrap;font-size:13px;padding:2px 7px;border-radius:5px;background:#191c22ed;border:1px solid #8c929f}
+:is(#graphCursor,.graphCursor).flip span{right:11px;left:auto}
+:is(#foldGraph,.foldGraph) i{width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin-top:-3px}
+:is(#foldGraph,.foldGraph)[aria-expanded=false] i{transform:rotate(-135deg);margin-top:4px}
+:is(#compareGraph,.compareGraph) [hidden]{display:none!important}
 @media(max-width:780px){
-  #compareGraph{padding:5px 12px}
+  :is(#compareGraph,.compareGraph){padding:5px 12px}
   .graphTitle{gap:8px;flex-wrap:wrap}
-  #foldGraph{font-size:14px}
-  #graphBody{margin:10px 6px 9px 31px;height:82px}
-  #graphCursor span{display:none}
+  :is(#foldGraph,.foldGraph){font-size:14px}
+  :is(#graphBody,.graphBody){margin:10px 6px 9px 31px;height:82px}
+  :is(#graphCursor,.graphCursor) span{display:none}
 }

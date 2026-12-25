@@ -1,5 +1,11 @@
 import {definePull} from '../../families/deadlift/package.js'
 export default definePull({
+ majorMuscles:[
+  'gluteus_maximus','gluteus_medius','rectus_femoris','adductor_magnus',
+  'adductor_longus','biceps_femoris_long','erector_spinae','transversus_abdominis',
+  'internal_oblique','external_oblique','latissimus_dorsi','trapezius',
+  'flexor_carpi_radialis','extensor_carpi_radialis_longus'
+ ],
  id:'sumo-deadlift',name:'相扑硬拉',icon:'sumo',order:4,
  normal:{track:'steady',kneeStart:55,hip:51,distance:11,stance:74,toe:40,grip:42,shift:0},
  ranges:{hip:[43,57],distance:[9,15],stance:[60,84],toe:[25,55],grip:[36,48],shift:[-4,4]},

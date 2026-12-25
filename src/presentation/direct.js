@@ -159,7 +159,7 @@ export function directEdit({signal,$,motion,model,scene,vis,pause,draw}){
     }
   }
   scene.onProjection?.((pose,project,w,h)=>{
-    if(pose.personal){for(const {el,stem} of pins)el.hidden=stem.hidden=true;return}
+    if(pose.personal||pose.preview){for(const {el,stem} of pins)el.hidden=stem.hidden=true;return}
     const taken=[]
     const priority=pin=>pin.s===side?1:0
     const hideAll=!visible||comparing()

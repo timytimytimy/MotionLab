@@ -1,12 +1,12 @@
+import {postureRegions} from '../../core/muscle-groups.js'
 import {stackPanel} from './core-panel.js'
 import {compensationPanel} from '../../presentation/compensation.js'
 import {liftPlan} from './compensation.js'
 import {mountInspector,mountMuscles,comparisonHeader,comparisonRow,drawRow} from '../../presentation/inspector.js'
 import {massKg} from './support.js'
 import {mountAnnotations} from '../../presentation/annotations.js'
-import {neutral,forceTint,deltaTint} from '../../render/palette.js'
+import {neutral,forceTint,relativeTint} from '../../render/palette.js'
 import {mountLayers} from '../../presentation/layers.js'
-import {compareValues} from '../../presentation/difference.js'
 import {groups as legs,bundles as legNames,readExtra as readLegs,matchStrength} from './recruit.js'
 
 const fmt=v=>Number.isFinite(v)?v.toFixed(1):'—'
@@ -99,8 +99,8 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
  const metrics=groups.map((g,index)=>({id:'force-'+g.id,label:g.label,unit:' N',index}))
  const byId=new Map(groups.map((g,i)=>[g.id,metrics[i]]))
  // Multifidus has a force estimate but no separately selectable mesh.
- const regions=motion.display.inspector.regions.map(r=>!pull&&r.keys.includes('erector_spinae')?
-  {...r,keys:[...r.keys,'multifidus']}:r)
+ const regions=postureRegions(motion,upper.length&&!pull?
+  [...groups,{id:'multifidus',label:'多裂肌',meshes:['deep_spinal_muscles']}]:groups)
  const list=mountMuscles($,regions,
    id=>({title:id==='multifidus'?'多裂肌':byId.get(id).label}),id=>select(byId.get(id)))
  if(upper.length&&!pull){
@@ -170,7 +170,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
      const sum=r=>indices.reduce((v,i)=>v+value(r,i),0)
      if(indices.some(i=>value(a,i)==null||diff&&value(b,i)==null)){colors[mesh]=neutral;return}
      const force=sum(a)
-     colors[mesh]=diff?deltaTint(compareValues(force,sum(b),'N').ratio):forceTint(force/(scale*indices.length))
+     colors[mesh]=diff?relativeTint(sum(b),force):forceTint(force/(scale*indices.length))
     })
    }
   }
@@ -271,7 +271,7 @@ export function musclePanel(ctx,model,select,getSide,setSide,getMode,setMode,pai
   }]
   annotate(marks,[side],project,w,h,view.layers.anchor)
  }
- return {metrics,replay,update,choose,layers,restore,trajectory,projectLabel,
+ return {anatomy,metrics,replay,update,choose,layers,restore,trajectory,projectLabel,
   get open(){return inspector.open},
   ready(){inspector.layout(true);draw()},
   options:()=>inspector.open?(stack?.options(settings)??settings):settings,extras:()=>({recruitment:{...settings}}),

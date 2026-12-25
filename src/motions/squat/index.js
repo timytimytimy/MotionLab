@@ -30,6 +30,10 @@ const fields=[
  {group:'pose',key:'rack',label:'杠位',scope:'global',options:[{label:'高杠',value:'high'},{label:'低杠',value:'low'}]},
  range('pose','depth','下蹲深度','°',45,105,'底部大腿相对向下竖线的侧面投影角，90° 为水平'),
  range('pose','shin','小腿前倾目标','°',24,44,'底部沿脚尖方向的前移量由该目标角控制'),
+ range('pose','inward','双膝内移旋转','°',0,18,'膝绕同侧髋踝连线向内旋转，底部最大，并非临床膝外翻角'),
+ range('pose','cave','起身膝内收','°',0,15,'起身前段膝绕髋踝轴向内旋转，随后还原'),
+ range('pose','rise','起身收胫','°',0,12,'起身前段小腿提前回正，观察髋与肩的上升差'),
+ range('pose','extend','脊柱偏伸展','%',0,100,'底部向偏伸展参考曲度过渡，百分比表示姿态插值'),
  range('feet','stance','站距',' cm',26,60,'两侧踝关节中心的距离'),
  range('feet','toe','脚尖外展','°',0,40,'双足相对正前方的外展角度'),
  range('load','shift','底部横移',' cm',-6,6,'正值向人体左侧，负值向右侧'),
@@ -39,7 +43,8 @@ const fields=[
 function validate({parameters:p}){
  const result={}
  for(const f of fields){
-  const n=p?.[f.key]
+  const extra=['inward','rise','extend','cave'].includes(f.key)
+  const n=extra&&p?.[f.key]===undefined?0:p?.[f.key]
   if(f.options?!f.options.some(x=>x.value===n):!Number.isInteger(n)||n<f.min||n>f.max)throw Error('深蹲参数无效 · '+f.label)
   result[f.key]=n
  }
@@ -49,6 +54,11 @@ const [hip,thigh,calf]=lowerBodyDisplay('',{}).inspector.regions
 const [trunk,...shoulders]=regions
 const squatRegions=[hip,thigh,trunk,calf,...shoulders].map((r,i)=>({...r,preview:0,expanded:i<3}))
 export default defineMotion({
+ majorMuscles:[
+  'gluteus_maximus','gluteus_medius','rectus_femoris','biceps_femoris_long',
+  'adductor_magnus','erector_spinae','transversus_abdominis','rectus_abdominis',
+  'internal_oblique','external_oblique','soleus','gastrocnemius_medial'
+ ],
   task:taskDefinition,
   navigation:{icon:'squat',order:2},
  apiVersion:1,readExtra,id:'squat',name:'杠铃深蹲',version:'motionlab.squat/1',duration,start:.5,

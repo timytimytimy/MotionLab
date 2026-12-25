@@ -36,6 +36,9 @@ const registry=packages.map(({m,dir},i)=>{
   imports.push("import motion"+i+" from './"+dir+"/index.js'")
   if(has('editor.js'))imports.push("import {mount as mount"+i+"} from './"+locate('editor.js')+"'")
   if(has('equipment.js'))imports.push("import {createEquipment as gear"+i+"} from './"+locate('equipment.js')+"'")
+  const image=dir+'/thumbnail.webp'
+  const thumbnail=existsSync(image)?'thumbnail'+i:'null'
+  if(existsSync(image))imports.push("import thumbnail"+i+" from './"+image+"'")
   const menu=packages.length===1?'<strong>'+escape(m.name)+'</strong>':
     '<select id="motionMenu" aria-label="切换动作">'+packages.map(({m:item})=>
       '<option value="'+item.id+'"'+(item.id===m.id?' selected':'')+'>'+escape(item.name)+'</option>'
@@ -44,14 +47,16 @@ const registry=packages.map(({m,dir},i)=>{
   for(const slot of ['stage','sidebar','analysis','guide','dialogs'])slots[slot]=optional(slot+'.html')
   let css=optional('style.css')
   slots.inspector=''
+  if(m.display?.inspector||m.display?.stageControls)
+    slots.stage+=read('src/presentation/stage-controls.html').replace('{{layerOptions}}',()=>optional('layer-options.html'))
   if(m.display?.inspector){
     const shared=file=>read('src/presentation/'+file)
     slots.inspector=shared('inspector.html').replace('{{experiment}}',()=>optional('experiment.html'))
-    slots.stage+=shared('stage-controls.html').replace('{{layerOptions}}',()=>optional('layer-options.html'))
     css+='\n'+shared('inspector.css')
   }
   if(m.display?.customChart||m.display?.metrics?.some(x=>x.curve)){
-    slots.analysis+=read('src/presentation/chart.html')
+    const chart=read('src/presentation/chart.html')
+    slots.analysis+=chart+'<template id="tensionTemplate">'+chart+'</template>'
     css=read('src/presentation/chart.css')+'\n'+css
   }
   if(m.display?.parts){
@@ -61,7 +66,7 @@ const registry=packages.map(({m,dir},i)=>{
   }
   const html=template.replace(/{{(\w+)}}/g,(_,key)=>slots[key])
   if(!m.display)for(const f of m.fields)if(!html.includes('id="'+f.group+'Fields"'))throw Error('缺少分组 '+f.group+'Fields')
-  return '{motion:motion'+i+',html:'+JSON.stringify(html)+',css:'+JSON.stringify(css)+
+  return '{motion:motion'+i+',thumbnail:'+thumbnail+',html:'+JSON.stringify(html)+',css:'+JSON.stringify(css)+
     (has('editor.js')?',mount:mount'+i:'')+(has('equipment.js')?',equipment:gear'+i:'')+'}'
 })
 const contents=imports.join('\n')+'\nrun(['+registry.join(',')+'],'+JSON.stringify(defaultMotion)+')'
@@ -69,7 +74,19 @@ const contents=imports.join('\n')+'\nrun(['+registry.join(',')+'],'+JSON.stringi
 // optional tables by content hash. No knowledge of a specific motion here.
 const assets=new Map()
 const hosted=process.argv.includes('--hosted')
-const externalTables={name:'motion-tables',setup(builder){
+const externalAssets={name:'motion-assets',setup(builder){
+  builder.onLoad({filter:/\/MotionLab-Portrait-V2\.glb$/},({path})=>{
+    const bytes=readFileSync(path)
+    const name='portrait-'+createHash('sha256').update(bytes).digest('hex').slice(0,20)+'.glb'
+    assets.set(name,bytes)
+    return {contents:JSON.stringify('./'+name),loader:'json'}
+  })
+  builder.onLoad({filter:/\/thumbnail\.webp$/},({path})=>{
+    const bytes=readFileSync(path)
+    const name='thumb-'+createHash('sha256').update(bytes).digest('hex').slice(0,20)+'.webp'
+    assets.set(name,bytes)
+    return {contents:JSON.stringify('./'+name),loader:'json'}
+  })
   builder.onLoad({filter:/\.atlas\.json$/},({path})=>{
     const bytes=readFileSync(path)
     const name='atlas-'+createHash('sha256').update(bytes).digest('hex').slice(0,20)+'.json'
@@ -80,8 +97,8 @@ const externalTables={name:'motion-tables',setup(builder){
 const bundle=await build({
   define:{STATIC_WASM:process.argv.includes('--split-clarabel')?'globalThis.motionLabClarabel':JSON.stringify(gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')).toString('base64')),'import.meta.url':'self.location.href'},
   external:['node:*','module','fs','path','url'],
-  metafile:true,plugins:hosted?[externalTables]:[],
-  stdin:{contents,resolveDir:process.cwd()},loader:{'.glb':'binary'},bundle:true,
+  metafile:true,plugins:hosted?[externalAssets]:[],
+  stdin:{contents,resolveDir:process.cwd()},loader:{'.glb':'binary','.webp':'dataurl'},bundle:true,
   minify:true,write:false,format:'iife',target:'es2020',charset:'utf8',legalComments:'none'
 })
 // A Worker import must never pull an optional runtime into the main bundle.
@@ -89,7 +106,7 @@ for(const path of Object.keys(bundle.metafile.inputs)){
   if(/^(node_modules\/@mujoco|packages\/backend-mujoco|vendor\/opensim|packages\/adapter-opensim)\//.test(path))throw Error('Optional backend leaked into Studio: '+path)
 }
 const script=bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
-const index=head.replace('{{name}}',()=>escape(home.m.name)).replace('/*STYLE*/',()=>paletteCSS()+read('src/style.css')+read('src/presentation/theme.css'))+
+const index=head.replace('{{name}}',()=>escape(home.m.name)).replace('/*STYLE*/',()=>paletteCSS()+read('src/style.css')+read('src/presentation/theme.css')+read('src/easy/easy.css'))+
   '<body><script>'+script.replace(/[ \t]+$/gm,'')+'</script></body></html>'
 const outputs=new Map([['index.html',index]])
 // Preserve previous filenames as small offline links, keeping the model in index.html once.
@@ -106,7 +123,7 @@ for(const [file,html] of outputs){
   console.log('Built dist/'+file)
 }
 for(const file of readdirSync('dist')){
-  if(/^atlas-[0-9a-f]{20}\.json$/.test(file)&&!assets.has(file))rmSync('dist/'+file)
+  if(/^(atlas-[0-9a-f]{20}\.json|portrait-[0-9a-f]{20}\.glb|thumb-[0-9a-f]{20}\.webp)$/.test(file)&&!assets.has(file))rmSync('dist/'+file)
   if(!outputs.has(file)&&/^[a-z][a-z0-9-]*\.html$/.test(file)&&
     read('dist/'+file).includes('<!-- motionlab-generated -->'))rmSync('dist/'+file)
 }

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import male from '../../assets/male-head.json' with {type:'json'}
+import male from '../../assets/athletic-head.json' with {type:'json'}
 
 // MakeHuman / MPFB hm08 (CC0). See assets/male-head.NOTICE.md.
 // Normalized to the head cell in bind space. One opaque draw on both renderers.

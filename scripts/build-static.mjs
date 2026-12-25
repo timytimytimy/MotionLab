@@ -14,7 +14,7 @@ const bundle=html.slice(pos,end)
 const hash=createHash('sha256').update(bundle).digest('hex').slice(0,16)
 rmSync('dist/client',{recursive:true,force:true})
 mkdirSync('dist/client',{recursive:true})
-for(const name of readdirSync('dist'))if(/\.(json|html)$/.test(name))renameSync('dist/'+name,'dist/client/'+name)
+for(const name of readdirSync('dist'))if(/\.(json|html|webp|glb)$/.test(name))renameSync('dist/'+name,'dist/client/'+name)
 const base=process.argv.includes('--without-opensim')
 const full=process.argv.includes('--with-opensim')
 let workers='{}'
@@ -42,7 +42,23 @@ const name='trial-'+createHash('sha256').update(trial).digest('hex').slice(0,16)
 write('dist/client/'+name,trial)
 workers=workers.slice(0,-1)+(workers==='{}'?'':',')+'trial:"/'+name+'"}'
 console.log('Local workers',workers)
-const shell=html.slice(0,pos-8)+'<script>window.motionLabSolvers='+workers+'</script><script src="/'+kernel+'"></script><script src="/studio-'+hash+'.js">'+html.slice(end)
+// Resolve the fixed Easy scenarios at build time. Offline builds can solve locally.
+const easy={}
+if(full){
+ const {library}=await import('../src/easy/scenarios.js')
+ const {execFileSync}=await import('node:child_process')
+ const dir=process.env.EASY_OUTPUT??'dist/client'
+ for(const id of Object.keys(library)){
+  const path=dir+'/easy-'+id+'.json'
+  if(!process.env.EASY_OUTPUT)execFileSync(process.execPath,['scripts/build-easy.mjs',id],{stdio:'inherit'})
+  const bytes=read(path)
+  const file='easy-'+id+'-'+createHash('sha256').update(bytes).digest('hex').slice(0,16)+'.json'
+  write('dist/client/'+file,bytes)
+  if(dir==='dist/client')rmSync(path)
+  easy[id]='/'+file
+ }
+}
+const shell=html.slice(0,pos-8)+'<script>window.motionLabEasy='+JSON.stringify(easy)+';window.motionLabSolvers='+workers+'</script><script src="/'+kernel+'"></script><script src="/studio-'+hash+'.js">'+html.slice(end)
 write('dist/client/index.html',shell)
 write('dist/client/studio-'+hash+'.js',bundle)
 

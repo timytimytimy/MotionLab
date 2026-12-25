@@ -1,3 +1,4 @@
+import {postureRegions} from '../../core/muscle-groups.js'
 import {mountAnnotations} from '../../presentation/annotations.js'
 import {effortPanel} from './effort-panel.js'
 import {supportsTension} from './tension.js'
@@ -30,7 +31,8 @@ export function makeComparison({$,layers,motion,base,model,scene,vis,draw,pause,
     }
     draw()
   }
-  const list=mountMuscles($,[{keys:[...mainKeys,...extraKeys],preview:mainKeys.length}],key=>{
+  const groups=[...mainKeys,...extraKeys].map(id=>({id,label:label(id),meshes:targets(id)}))
+  const list=mountMuscles($,postureRegions(motion,groups),key=>{
     const child=['0','1'].includes(key)
     return {title:child?label(key).split(' · ')[1]:label(key).replace(' · ',''),child}
   },focus)

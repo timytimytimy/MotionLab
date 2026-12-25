@@ -1,10 +1,11 @@
+import {soleOffset} from './sole.js'
 import {grasp} from './grasp.js'
 import {contactCones} from '../../../packages/engine/contact-cone.js'
 import {solveSystem} from '../../../packages/engine/system.js'
 import {recruitDynamic,add,sub,mul,cross,norm,unit,dot} from '../../../packages/engine/motor.js'
 import {recruit} from '../../../packages/optimizer-clarabel/recruit.js'
 import {physics} from './physical.js'
-import {recut} from './inverse.js'
+import {recut,transferPlate} from './inverse.js'
 import {prepareLimb} from './motor-limbs.js'
 
 const zero=[0,0,0]
@@ -13,7 +14,7 @@ const wrench=list=>list.reduce((v,c)=>add(v,[...c.forceN,...add(cross(c.point,c.
 const axes=[[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]]
 // The forward model already has two transverse pads at each endpoint.
 // Keep their full wrench when a centreline footprint cannot recruit.
-function space(inv,hands,limit,scale,toe){
+function space(inv,hands,limit,scale,toe,f,transfer){
  const list=hands?inv.grip.contacts:inv.contacts
  const sites=list.filter(c=>c.id.startsWith(hands?'hand-':'foot-'))
  const basis=[],caps=[],cones=[],weights=[]
@@ -22,10 +23,8 @@ function space(inv,hands,limit,scale,toe){
  const shaft=hands?unit(sub(sites[0].point,sites[1].point)):null
  // A grasp has finite width along the shaft. Two edge resultants share
  // one force budget. Only torsion about the shaft uses the shaft radius.
- const half=(hands?physics.handWidth/2:.038)*scale
- function tangent(site){
-  return hands?shaft:[Math.cos(toe),0,(site.id==='foot-l'?-1:1)*Math.sin(toe)]
- }
+ const half=physics.handWidth/2*scale
+ const offset=site=>hands?mul(shaft,half):soleOffset(site.id,toe,scale)
  const radius=physics.bar.shaft/2
  function variable(site,forceN,coupleNm,weight,patch){
   basis.push({site,forceN,coupleNm,patch})
@@ -43,7 +42,7 @@ function space(inv,hands,limit,scale,toe){
    variable(site,zero,zero,1e-7,null) // fraction of force budget at edge +1
   }else for(const patch of [-1,1])for(const [x,,z] of axes){
    const force=mul([x*physics.friction,1,z*physics.friction],max)
-   variable(site,force,cross(mul(tangent(site),patch*half),force),1,patch)
+   variable(site,force,cross(mul(offset(site),patch),force),1,patch)
    caps.push(max)
   }
  }
@@ -58,7 +57,7 @@ function space(inv,hands,limit,scale,toe){
  const assign=x=>list.map(c=>{
   if(!sites.includes(c))return c
   const out={...c,forceN:zero,coupleNm:zero}
-  out.patches=[-1,1].map(p=>({point:add(c.point,tangent(c),p*half),forceN:zero}))
+  out.patches=[-1,1].map(p=>({point:add(c.point,offset(c),p),forceN:zero}))
   basis.forEach(({site,forceN,coupleNm,patch},j)=>{
    if(site!==c)return
    out.forceN=add(out.forceN,forceN,x[j])
@@ -70,11 +69,20 @@ function space(inv,hands,limit,scale,toe){
   })
   return out
  })
+ // Optimise the inferred preload with the whole sole. Otherwise a
+ // centre-line-only solve can unload the plate to balance an ankle
+ // moment that a finite contact patch can carry without moving the bar.
+ const plate=transfer&&!hands?inv.plate.forceN[1]:0
+ if(plate>0){
+  variable(inv.plate,[0,-plate,0],zero,(plate/(.05*f.equipment.bar.massKg*physics.gravity))**2,null)
+  caps.push(plate)
+ }
  const orig=wrench(sites)
  const n=basis.length
  const columns=map(n,j=>map(n,k=>+(k===j)))
  const trial=x=>({...inv,grip:{...inv.grip,...(hands?{contacts:assign(x)}:{})},
-  contacts:hands?inv.contacts:assign(x)})
+  contacts:hands?inv.contacts:assign(x),
+  ...(plate>0?transferPlate(f,inv,plate*x.at(-1)):{})})
  const rhs=orig.map(v=>v/max)
  const A=basis.map(({site,forceN,coupleNm})=>wrench([{point:site.point,forceN,coupleNm}]))
  const eq=rhs.map((_,j)=>A.map(col=>col[j]/max))
@@ -89,7 +97,7 @@ export function distribute(f,hands,history,dt,options){
  // when the muscle system also lacks force. No infeasible cone on retry.
  if(hands&&inv.grip.contacts.some(c=>c.id.startsWith('hand-')&&
     (gripUse(c).force>f.personal.profile.gripN+1e-5||gripUse(c).twist>f.personal.profile.gripN*physics.bar.shaft/2+1e-5)))return
- const model=space(inv,hands,f.personal.profile.gripN,f.personal.scale.h,f.toe??0)
+ const model=space(inv,hands,f.personal.profile.gripN,f.personal.scale.h,f.toe??0,f,options.transferPlate&&!f.contact.measured)
  if(!model)return
  const {trial,columns,eq,rhs,constraints,weights,caps}=model
  if(hands&&f.equipment.bar.axialN!==undefined){
@@ -158,7 +166,9 @@ export function distribute(f,hands,history,dt,options){
  if(candidate.contacts.flatMap(c=>c.patches??[c]).some(c=>c.forceN[1]<-1e-6||Math.abs(c.forceN[0])+Math.abs(c.forceN[2])>physics.friction*c.forceN[1]+1e-5))return
  if(candidate.grip.contacts.some(c=>c.id.startsWith('hand-')&&
   (gripUse(c).force>f.personal.profile.gripN+1e-5||gripUse(c).twist>f.personal.profile.gripN*physics.bar.shaft/2+1e-5)))return
- return {...candidate,redistributed:hands?'hands':'feet',paired:undefined}
+ const kind=hands?'hands':'feet'
+ const both=inv.redistributed&&inv.redistributed!==kind
+ return {...candidate,redistributed:both?'both':kind,paired:undefined}
 }
 
 export function gripUse(c){

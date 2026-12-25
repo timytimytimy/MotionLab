@@ -21,6 +21,19 @@ export const boneTints={scapula:'#ff762d',clavicle:'#29cec1'}
 export const forceLevel=ratio=>Math.sqrt(Math.max(0,Math.min(1,ratio)))
 export const forceTint=ratio=>Number.isFinite(ratio)?heatTint(forceLevel(ratio)):neutral
 const rise=[255,49,63],fall=[39,141,255]
+// Display only. The table still reports the signed difference to 0.1 N.
+// Use symmetric scales so swapping A and B changes only the hue.
+export function relativeTint(a,b){
+ if(!Number.isFinite(a)||!Number.isFinite(b))return neutral
+ const delta=b-a,scale=Math.max(a,b,500)
+ const u=Math.min(1,Math.max(0,(Math.abs(delta)/scale-.02)/.10))
+ const mix=u*u*(3-2*u)
+ const rgb=delta>0?rise:fall
+ return rgb.reduce((hex,x,i)=>{
+  const base=(neutral>>(16-8*i))&255
+  return hex*256+Math.round(base+(x-base)*mix)
+ },0)
+}
 export function deltaTint(r){
   if(!Number.isFinite(r)||r===0)return neutral
   const dest=r>0?rise:fall

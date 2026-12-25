@@ -1,6 +1,6 @@
 import {createTrialSession} from './trial.js'
 
-const session=createTrialSession()
+const session=createTrialSession({maxFrames:128})
 self.onmessage=({data:{motionId,task,trial,options}})=>{
  try{
   let batch=[]

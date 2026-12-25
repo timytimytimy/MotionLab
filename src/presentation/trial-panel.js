@@ -1,3 +1,4 @@
+import {trialSeries} from './tension-series.js'
 import {historyQuality} from '../simulation/demand.js'
 import {boundaries,activity,limits,detail} from './physiology-panel.js'
 import {demandPanel,sectionReport} from './demand-panel.js'
@@ -30,7 +31,7 @@ const paint=frame=>{
   }
  }
 }
-export function mountTrial({$,motion,draw,signal,params,pause}){
+export function mountTrial({$,motion,draw,signal,params,pause,onSide,onArchive}){
  const full=descriptor(motion).scope==='body-bar'
  const regional=regionalKeys.filter(k=>full||['elbowMVC','tricepsMVC'].includes(k))
  const mvc={backMVC:'背伸',elbowMVC:'屈肘',tricepsMVC:'伸肘',wristMVC:'屈腕',shoulderMVC:'肩屈'}
@@ -92,6 +93,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   legacy.className='archiveToggle'
   legacy.onclick=()=>{
    const open=panel.classList.toggle('showArchive')
+   if(open)onArchive?.()
    legacy.textContent=open?'收起 V71 演示 · 旧倍率仅供对照':'展开 V71 演示 · 含历史倍率'
   }
   legacy.textContent='展开 V71 演示 · 含历史倍率'
@@ -165,13 +167,13 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
  write(initial,full?100:5,saved)
  let job
  signal?.addEventListener('abort',()=>job?.abort(),{once:true})
- let quality,rows,trial,token=0,selected='l',last
+ let quality,rows,trial,series,token=0,selected='l',last
  const main=$('main')
  const end=$('#endTime')
  function clear(){
   probe.reset();token++;job?.abort();job=null;run.disabled=false
   if(rows){
-   rows=trial=last=null
+   rows=trial=last=series=null
    result.innerHTML=''
    host.append(status,exit)
    host.open=true
@@ -204,7 +206,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   breathing:boundaries.map(k=>input(k).valueAsNumber/100),
   tests:readTests(),hipMVC:Number(input('hipMVC').value),kneeMVC:Number(input('kneeMVC').value),ankleMVC:Number(input('ankleMVC').value),
   pressurePa:input('pressure').valueAsNumber*1000,limit:input('limit').valueAsNumber,
-  backLimit:input('back').valueAsNumber,region:input('region').value}: {})})
+  backLimit:input('back').valueAsNumber,region:input('region').value}: {})},{retime:false,contactHz:120})
  async function compute(imported,replay=false){
   pause();clear();draw()
   const id=token
@@ -229,11 +231,12 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
     const stored=Object.fromEntries(mvcKeys.map(k=>[k,Number(input(k).value)]))
     localStorage.setItem(store+'.mvc',JSON.stringify({...saved,...stored}))}catch{}
    const fitReport=options.level>1&&overview.bind(motion,source,data)
+   series=options.level>=3?trialSeries(data):null
    rows=data;quality=historyQuality(rows);trial=source
    main.classList.add('inTrial')
    end.textContent=fmt(rows.at(-1).seconds,2)
    host.open=false
-   host.after(exit,status,result)
+   host.after(exit,status)
    if(panel)panel.scrollTop=0
    const errors=rows.filter(f=>f.error).length
    const partial=rows.filter(f=>f.simulation.motor?.unmet>.1).length
@@ -332,7 +335,7 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   const warning=f.issues.filter(x=>labels[x.code]).map(x=>labels[x.code]+(x.value==null?'':' '+fmt(x.value)+' / '+fmt(x.bound)+' '+x.unit))
   const peakHand=Math.max(0,...(inv.grip?.contacts??[]).filter(c=>c.id.startsWith('hand-')).map(c=>Math.hypot(...c.forceN)))
   const warn=[quality[i]==='conditional'?'本帧可解，但继承了先前部分解、肩部支撑不足或中断的状态。激活、疲劳与反力仅供条件比较。':'',f.provenance.migrated?'旧版本输入已按当前模型重算':'',
-   inv.redistributed?(inv.redistributed==='hands'?'掌面':'足底')+'接触力与募集联合调整':'',
+   inv.redistributed?(inv.redistributed==='both'?'掌面和足底':inv.redistributed==='hands'?'掌面':'足底')+'接触力与募集联合调整':'',
    f.outputs.tension==='experimental'?'实验估算':'仅供诊断 · 不报告完整反力',...new Set(warning),
    full?'单手需求峰值 '+fmt(peakHand)+' / '+fmt(f.personal.profile.gripN)+' N':'局部屈肘 · 肘前绕行与伸肘滑轮估算',
    q?'髋屈曲 '+fmt(q[0],2)+'° · 屈膝 '+fmt(q[2],2)+'°':'',
@@ -363,15 +366,13 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   result.innerHTML=title+(b.r?'<button data-switch>切换到'+(selected==='l'?'右':'左')+'侧</button>':'')+
    '<p>'+warn+'</p>'+diagnosis+info+sectionReport(b.spine,d?.regions)+'<table><tr><th>'+(selected==='l'?'左':'右')+'侧</th><th>净力 N</th><th>反力估算 N</th><th>力矩 N·m</th></tr>'+
    Object.entries(a.joints).map(([k,j])=>'<tr><td>'+keys[k]+'</td><td>'+fmt(Math.hypot(...j.net))+'</td><td>'+fmt(f.outputs.reaction==='experimental'?j.total:null)+'</td><td>'+fmt(Math.hypot(...inv.rows[k+'_'+selected].momentNm))+'</td></tr>').join('')+
-   '</table><p>力矩取三维模长。反力含等效肌拉力，接触分配为模型假设。</p>'+tissue+'<details class="paths" '+(open?'open':'')+'><summary>肌肉路径与力臂</summary><select aria-label="力矩轴"></select><div></div></details>'+
-   '<table><tr><th>肌群</th><th>张力 N</th><th>激活</th></tr>'+
-   [...a.names,...(b.spine?.names??[])].map(g=>'<tr><td>'+g.label+'</td><td>'+fmt(g.sum)+'</td><td>'+fmt(100*g.activation,0)+'%</td></tr>').join('')+'</table>'
+   '</table><p>力矩取三维模长。反力含等效肌拉力，接触分配为模型假设。</p>'+tissue+'<details class="paths" '+(open?'open':'')+'><summary>肌肉路径与力臂</summary><select aria-label="力矩轴"></select><div></div></details>'
   if(patches)result.insertAdjacentHTML('beforeend','<details><summary>接触与支撑</summary><p>'+patches+'</p></details>')
   result.querySelector('h3').after(overview.node,probe.node)
   if(level===3)result.querySelector('h3').after(upgrade)
   if(expanded&&result.querySelector('.sectionLoad'))result.querySelector('.sectionLoad').open=true
   const swap=result.querySelector('[data-switch]')
-  if(swap)swap.onclick=()=>{selected=selected==='l'?'r':'l';show(f,i)}
+  if(swap)swap.onclick=()=>{setSide(+(selected==='l'));draw()}
   const select=result.querySelector('select')
   for(const x of b.ledger.filter(r=>!r.axis.includes('.')||r.axis.startsWith(selected+'.')))select.add(new Option(x.axis==='abdominalWall'?'腹壁虚功':x.axis,x.axis))
   if(axis&&Array.from(select.options).some(o=>o.value===axis))select.value=axis
@@ -391,7 +392,18 @@ export function mountTrial({$,motion,draw,signal,params,pause}){
   }
   select.onchange()
  }
- return {clear,duration:()=>rows?rows.at(-1).seconds-rows[0].seconds:undefined,
+ function setSide(side){
+  const next=side?'r':'l'
+  if(next===selected)return
+  selected=next;last=null
+  onSide?.(side)
+ }
+ return {clear,side:setSide,series:()=>series,load:()=>trial.loadKg,
+  solveMuscles(){
+   if(plan().level<3){input('level').value='3';describe()}
+   compute()
+  },
+  duration:()=>rows?rows.at(-1).seconds-rows[0].seconds:undefined,
   seek:(t,d)=>rows?.[Math.min(rows.length-1,Math.max(0,index(t)+d))]?.t,
   read(t){
    if(!rows)return

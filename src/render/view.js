@@ -83,6 +83,8 @@ export function standardView(canvas,onCamera,avatarFactory=createAvatar,{display
     pan(x,y){dx-=x*(cam.right-cam.left)/w;dy+=y*(cam.top-cam.bottom)/h},
     rotate(x,y){yaw-=x*.38;pitch=MathUtils.clamp(pitch+y*.38,-90,90);onCamera()}
   })
+  // Redraw even if playback is paused. Keep the fitted mesh on load failure.
+  avatar.ready?.then(changed=>{if(changed)render()},error=>console.warn('Portrait unavailable',error))
   const release=observeStage(canvas,resize,scene,renderer)
   return {layers:avatar.layers,focusCore,setView,resize,zoom,project,
     onProjection(fn){projections.add(fn);return ()=>projections.delete(fn)},
@@ -95,6 +97,6 @@ export function standardView(canvas,onCamera,avatarFactory=createAvatar,{display
       overlay?.update?.(frame,visible,...args)
       render()
     },
-    dispose(){try{gear?.dispose?.()}finally{release()}}
+    dispose(){try{avatar.dispose?.();gear?.dispose?.()}finally{release()}}
   }
 }

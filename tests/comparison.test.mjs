@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import bench from '../src/motions/bench/index.js'
 import {sample,regions} from '../src/motions/bench/tension.js'
 import {difference,differenceColors,estimate,trajectory,value,mainKeys,extraKeys} from '../src/motions/bench/comparison.js'
+import {neutral} from '../src/render/palette.js'
 import {chartPaths} from '../src/motions/bench/compare-chart.js'
 
 const model=bench.createModel()
@@ -15,7 +16,12 @@ test('肩胛示例对比动态最优，不将固定后缩或固定方向作为�
   assert.equal(difference(value(a,'E'),value(b,'E'),'E').text,'↑ 15.7%')
   assert.ok(value(estimate(zero,.78,options),'2')<value(estimate(optimal,.78,options),'2'))
   const palette=differenceColors(a,b)
-  assert.ok((palette.pectoralis_minor>>16)>(palette.pectoralis_minor&255))
+  // +6.8% here is only 3.89 N. Keep the table precise and the tint neutral.
+  assert.ok(Math.abs(value(a,'2')-value(b,'2'))<10)
+  assert.equal(palette.pectoralis_minor,neutral)
+  const higher=differenceColors(estimate(optimal,.75,options),estimate(zero,.75,options)).pectoralis_minor
+  assert.ok((higher>>16)>(higher&255))
+  assert.notEqual(palette.pectoralis_major_clavicular,neutral)
   assert.ok((palette.pectoralis_major_clavicular>>16)<(palette.pectoralis_major_clavicular&255))
   assert.equal(new Set([...mainKeys,...extraKeys]).size,regions.length+1)
 })

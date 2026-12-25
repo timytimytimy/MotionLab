@@ -42,7 +42,7 @@ test('selected side, three signed hamstring moments, other muscles and residual 
    assert.match(text,/压力中心仅计受压区域/)
    assert.match(text,/髓核压力估算/)
    assert.match(text,/半腱肌受拉起点偏晚/)
-   near(f.simulation.tissues.l.hip.posterior.passiveNm,75.58,.01)
+   near(f.simulation.tissues.l.hip.posterior.passiveNm,75.60533,.001)
    break
   }
  }

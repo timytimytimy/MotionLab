@@ -1,5 +1,11 @@
 import {definePull} from '../../families/deadlift/package.js'
 export default definePull({
+ majorMuscles:[
+  'gluteus_maximus','gluteus_medius','biceps_femoris_long','adductor_magnus',
+  'rectus_femoris','erector_spinae','transversus_abdominis','internal_oblique',
+  'external_oblique','latissimus_dorsi','trapezius','flexor_carpi_radialis',
+  'extensor_carpi_radialis_longus'
+ ],
  id:'deadlift',name:'传统硬拉',icon:'pull',order:3,
  normal:{track:'steady',kneeStart:60,hip:58,distance:11,stance:32,toe:10,grip:56,shift:0},
  ranges:{hip:[49,64],distance:[9,15],stance:[22,38],toe:[0,22],grip:[52,72],shift:[-4,4]},

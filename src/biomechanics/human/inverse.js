@@ -1,3 +1,4 @@
+import {soleOffset} from './sole.js'
 import {grasp,assignAxial} from './grasp.js'
 import {physics} from './physical.js'
 import {shiftPair} from './paired-contact.js'
@@ -88,7 +89,30 @@ function supportSolve(f,support,target){
    sites.push({id:c.id,point:[x+d*sn,0,z+d*cs],forceN:c.forceN.map(v=>v*(d<0?1-t:t))})
   }
  }
- return solveSupport(sites,target,recruit,physics.friction)
+ const foot=solveSupport(sites,target,recruit,physics.friction)
+ if(!foot.error||f.toe==null||!sites.every(c=>c.id.startsWith('foot-')))return foot
+ // A turned foot can support a centre of pressure beyond the projected
+ // centreline. Test the identical finite footprint used in recruitment.
+ const corners=sites.flatMap(({id,point,forceN})=>{
+  const offset=soleOffset(id,f.toe,f.personal?.scale.h??1)
+  return [-1,1].map(sign=>({id,point:sum(point,offset,sign),forceN:forceN.map(x=>x/2)}))
+ })
+ const full=solveSupport(corners,target,recruit,physics.friction)
+ if(full.error)return foot
+ return {contacts:sites.map(({id,point},i)=>{
+  const patches=full.contacts.slice(i*2,i*2+2)
+  const forceN=sum(patches[0].forceN,patches[1].forceN)
+  const coupleNm=patches.reduce((v,c)=>sum(v,cross(sum(c.point,point,-1),c.forceN)),zero)
+  return {id,point,forceN,coupleNm,patches}
+ })}
+}
+
+// A ground load transferred to the hands changes both grip reactions.
+// Reconstruct them using the original shaft, axial constraints and inertia.
+export function transferPlate(f,inv,load){
+ const plate={...inv.plate,forceN:[0,Math.max(0,inv.plate.forceN[1]-load),0]}
+ const grip=grips(f.simulation.support,{},f.equipment.bar,inv.needs.at(-1),plate,f)
+ return {plate,grip,aggregate:equilibrium([...inv.needs,opposite(plate)])}
 }
 
 export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
@@ -109,7 +133,6 @@ export function inverse(f,p,prev,next,dt,axial=false,task={},sampled){
    plate.forceN[1]=Math.max(0,Math.min(plate.forceN[1],maxPlate))
   }
  }
- if(p.pair?.preload)plate.forceN[1]=Math.max(0,plate.forceN[1]-p.pair.preload)
  const grip=grips(support,p,bar,needs.at(-1),plate,axial?f:null)
  const aggregate=equilibrium([...needs,opposite(plate)])
  // Supine replay assumes the head rests on the pad. Subtract its

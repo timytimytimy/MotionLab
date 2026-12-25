@@ -76,9 +76,9 @@ for(const [m,name,kind] of [[bench,'neutralScapula','hands'],[squat,'left','feet
    if(!f.feasible)assert.ok(f.issues.some(x=>x.code==='moment-gap'))
    const d=f.simulation.inverse
    assert.ok(d.closure.balanced&&d.grip.residual.balanced&&d.residual.balanced)
-   if(d.redistributed!==kind)continue
+   if(d.redistributed!==kind&&d.redistributed!=='both')continue
    n++
-   if(kind==='feet')for(const c of d.contacts){
+   if(kind==='feet'||d.redistributed==='both')for(const c of d.contacts){
     assert.equal(c.patches.length,2)
     const [a,b]=c.patches
     for(let j=0;j<3;j++)near(c.forceN[j],a.forceN[j]+b.forceN[j])
@@ -87,7 +87,7 @@ for(const [m,name,kind] of [[bench,'neutralScapula','hands'],[squat,'left','feet
    for(const c of d.grip.contacts.filter(c=>c.id.startsWith('hand-'))){
     const u=gripUse(c)
     assert.ok(u.force<=550.00001&&u.twist<=550*.0145+1e-5)
-    if(kind==='hands')assert.equal(c.patches.length,2)
+    if(kind==='hands'||d.redistributed==='both')assert.equal(c.patches.length,2)
    }
   }
   assert.ok(n>0)
