@@ -42,12 +42,15 @@ class Live:
 
 
 class Session:
-    def __init__(self, folder, lib, ms, windows, *, method="euler"):
+    def __init__(self, folder, lib, ms, windows, *, method="euler", squat=False):
         if method not in ("euler", "rk4", "split", "left_half"):
             raise ValueError("integrator")
         self.method = method
         if type(windows) is not int or windows <= 0 or ms not in (0.25, 0.5, 1):
             raise ValueError("clock")
+        if type(squat) is not bool:
+            raise ValueError("squat mode")
+        self.squat = squat
         self.args = folder, lib, ms, windows
         self.run = None
 
@@ -60,7 +63,12 @@ class Session:
         self.close()
         folder, lib, ms, windows = self.args
         j = Joint(folder)
-        self.clock = Clock()
+        if self.squat:
+            from squat_clock import SquatClock
+
+            self.clock = SquatClock(folder)
+        else:
+            self.clock = Clock()
         self.live = Live(j, windows, self.method)
         self.run = integrate(
             folder,
@@ -76,8 +84,12 @@ class Session:
             observer=self.clock.after,
             excitation=self.live,
             interactive=True,
+            task_monitor=self.clock if self.squat else None,
         )
-        return self._receive(None)[0]
+        obs, stop, _, info = self._receive(None)
+        if stop:
+            raise RuntimeError(info.get("invalid_reason", "reset"))
+        return obs
 
     def _receive(self, u):
         try:
@@ -101,13 +113,16 @@ class Session:
                     dict(r) for r in self.clock.finish(k // self.live.repeat)[-2:]
                 )
             )
+            info = {"substep": k, "time_s": float(d.time), "support": rows}
+            if self.squat:
+                info.update(self.clock.report(stop))
             if stop or end:
                 self.close()
             return (
                 obs,
                 bool(stop),
                 bool(end and not stop),
-                {"substep": k, "time_s": float(d.time), "support": rows},
+                info,
             )
         except BaseException:
             self.close()

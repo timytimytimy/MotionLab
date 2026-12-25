@@ -99,7 +99,14 @@ def integrate(
     preserve_chart=False,
     excitation=None,
     interactive=False,
+    task_monitor=None,
 ):
+    if task_monitor is not None and (
+        not interactive
+        or observer != task_monitor.after
+        or before_step != task_monitor.before
+    ):
+        raise ValueError("unbound task monitor")
     free = "chart" if preserve_chart else True
     b = Body(folder, lib, free)
 
@@ -161,8 +168,13 @@ def integrate(
             raise ValueError("drive bound to another shoulder bank")
         excitation.bind(m, b.ids, b.case.names, act, h, ticks)
     for k in range(ticks + 1):
+        # The standing perturbation stop is not a squat depth threshold.
+        stop = (
+            abs(d.qpos[2] - z0) > 0.15
+            if task_monitor is None
+            else task_monitor.invalid(m, d, k)
+        )
         if interactive:
-            stop = abs(d.qpos[2] - z0) > 0.15
             if stop or k == ticks or k % excitation.repeat == 0:
                 command = yield (k, d, stop, k == ticks)
                 if stop or k == ticks:
@@ -195,7 +207,7 @@ def integrate(
                 impulse,
             ]
         )
-        if k == round(steps / ms) or abs(d.qpos[2] - z0) > 0.15:
+        if k == round(steps / ms) or stop:
             break
         if before_step is not None:
             before_step(ex, d, k * ms)
@@ -214,15 +226,15 @@ def integrate(
         )
         if np.any(d.warning.number) or not np.isfinite(d.qpos).all():
             raise RuntimeError(d.time)
-    return dict(
-        ms=ms,
-        cone=cone,
-        extra=extra is not None,
-        trace=trace,
-        qpos=poses,
-        limits=dict(zip(shoulder, impulses)),
-        levels=[] if extra is None else extra.codes,
-    )
+    return {
+        "ms": ms,
+        "cone": cone,
+        "extra": extra is not None,
+        "trace": trace,
+        "qpos": poses,
+        "limits": dict(zip(shoulder, impulses)),
+        "levels": [] if extra is None else extra.codes,
+    }
 
 
 if __name__ == "__main__":
