@@ -73,7 +73,18 @@ def tangent(ex, d):
     return err
 
 
-def native(folder, lib, ms, cone, steps=100, extra=None, *, observer=None):
+def native(
+    folder,
+    lib,
+    ms,
+    cone,
+    steps=100,
+    extra=None,
+    *,
+    observer=None,
+    muscle_observer=None,
+    joint_start=False,
+):
     b = Body(folder, lib, True)
 
     def hook(spec):
@@ -95,7 +106,10 @@ def native(folder, lib, ms, cone, steps=100, extra=None, *, observer=None):
     b.routes.apply(m, d)
     P = np.column_stack([np.eye(m.nv)[:, :6], B])
     L = d.actuator_length[b.ids].copy()
-    act, _ = b.recruit(d, arms(m, d, P)[b.ids], L, P)
+    if joint_start:
+        act = extra.recruit_all(b, m, d, P, ex, L)
+    else:
+        act, _ = b.recruit(d, arms(m, d, P)[b.ids], L, P)
     state, _ = b.equilibrate(L, act)
     h = m.opt.timestep = 0.001 * ms
     m.opt.cone = int(getattr(mj.mjtCone, "mjCONE_" + cone.upper()))
@@ -122,9 +136,11 @@ def native(folder, lib, ms, cone, steps=100, extra=None, *, observer=None):
         mj.mj_step1(m, d)
         b.routes.apply(m, d)
         state, F, _ = b.case.step(d.actuator_length[b.ids], state, act, h)
+        if muscle_observer is not None:
+            muscle_observer(k * ms, b, d, act, state, F)
         d.qfrc_applied[:] = arms(m, d, np.eye(m.nv))[b.ids].T @ F
         if extra is not None:
-            if k == 0:
+            if k == 0 and not joint_start:
                 extra.prepare(m, d, P, ex)
             d.qfrc_applied[:] += extra.step(m, d, h)
         if k * ms % 1 == 0:

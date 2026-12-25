@@ -58,9 +58,9 @@ class Body:
             state, F, _ = self.case.step(L, state, a, 0.001)
         return state, F
 
-    def recruit(self, d, R, L, P):
+    def support_target(self, d, P):
         # Independent muscle force bounds and zero net root acceleration at the standing pose.
-        from scipy.optimize import linprog, lsq_linear
+        from scipy.optimize import linprog
 
         m = self.m
         d0 = mj.MjData(m)
@@ -105,7 +105,12 @@ class Body:
         )
         if max(abs(support[:6] @ sol.x - rhs[:6])) > 1e-5:
             raise ValueError("unbalanced contact")
-        target = rhs - support @ sol.x
+        return rhs - support @ sol.x
+
+    def recruit(self, d, R, L, P):
+        from scipy.optimize import lsq_linear
+
+        target = self.support_target(d, P)
         _, low = self.equilibrate(L, 0.0)
         _, high = self.equilibrate(L, 1.0)
         force_map = R.T * (high - low)
