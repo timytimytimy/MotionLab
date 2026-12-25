@@ -89,7 +89,30 @@ export function discSection(j,N,M,flex=0,size=1){
  if(!(err<1e-6))throw Error('椎间盘截面未收敛')
  // Distinct fiber direction. Kinematic extension proxy, not axial traction.
  const stretch=Math.max(0,flex*b/((10-4*j/16)*size))
- return {area:A,mean:N/A,front,rear,nucleus,peakTension,posteriorStretch:stretch,error:err}
+ // The signed resultant M/N includes axial tension. A pressure centre
+ // uses only compressive tractions. Integrate the converged field without
+ // changing recruitment or the section solution. The centre of the
+ // uniform nucleus has zero first moment.
+ const netMM=N>0?1000*M/N:null
+ const mixed=e<Math.abs(c)
+ let pressureMM=netMM
+ if(mixed&&N>0){
+  let total=core**2*nucleus,moment=0
+  const nr=12,nt=48,weight=(1-core**2)/(nr*nt)
+  for(let i=0;i<nr;i++){
+   const radius=Math.sqrt(core**2+(1-core**2)*(i+.5)/nr)
+   for(let j=0;j<nt;j++){
+    const x=radius*Math.cos(2*Math.PI*j/nt)
+    const z=Math.max(0,e+c*x)
+    const load=weight*(35*z+240*z**3)
+    total+=load
+    moment+=x*b*load
+   }
+  }
+  pressureMM=total>0?moment/total:null
+ }
+ const centre={netMM,pressureMM,mixed}
+ return {area:A,mean:N/A,front,rear,nucleus,peakTension,posteriorStretch:stretch,error:err,centre}
 }
 
 // Minimum complementary energy with in-plane translation and pitch.

@@ -1,3 +1,4 @@
+import {posteriorReport} from './posterior-report.js'
 import {hipReference} from './hip-dynamometry.js'
 import {dot,sub,mul,norm,unit} from '../../../packages/engine/motor.js'
 
@@ -59,6 +60,7 @@ export function tissueLoads(f,b){
   lines.shoulder.socket=j.upper_arm.socket
   lines.shoulder.cuffAxial=-dot(j.upper_arm.cuffN,out)
   lines.hip=resolveLoad(j.thigh.reactionN,sub(at('shin'),at('thigh')))
+  lines.hip.posterior=posteriorReport(b,s)
   lines.knee=resolveLoad(j.shin.reactionN,sub(at('foot'),at('shin')))
  }
  return report

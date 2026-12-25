@@ -56,6 +56,10 @@ function validation(b,d,i,f){
   min:b.actuators.range.min.slice(0,40),span:b.actuators.range.span.slice(0,40)
  }:undefined
  const tracking=process.env.V90?{...(process.env.V91?{
+  ...(process.env.V92?{v92:{
+   ham:['l','r'].map(s=>f.simulation.tissues[s].hip.posterior),
+   centres:b.spine.discs.map(d=>d.stress?.centre??null)
+  }}:{}),
   fiberCheck:[b.l,b.r].map(a=>Object.fromEntries(['bflh','semimem','semiten'].map(id=>{
    const u=a.fibers[id]
    return [id,[u.forceN,u.passiveN,u.normalized,u.activation,u.errorN,u.outside]]

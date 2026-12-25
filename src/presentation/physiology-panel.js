@@ -1,3 +1,4 @@
+import {posteriorSummary,posteriorTable,pressureTable} from './posterior-panel.js'
 import {gripLever} from '../biomechanics/human/grasp.js'
 import {axialInterval} from '../biomechanics/human/observables.js'
 const n=(x,d=1)=>Number.isFinite(x)?x.toFixed(d):'—'
@@ -40,13 +41,14 @@ export function detail(f,s,open){
  const torque=lever?.armM!=null?'<p>单手接触力 '+n(lever.forceN)+' N × 对肩垂直力臂 '+n(lever.armM*100)+' cm = '+n(lever.momentNm)+' N·m。仅计三维接触力，净力矩另计掌面力偶、肢段自重和惯性。预设轨迹可能低估峰值。</p>':''
  const distributed=b.ledger.filter(r=>Math.abs(r.bearingNm)>.0001)
  const bearing=distributed.length?'<p>椎间载荷偏心估算 · '+distributed.length+' 个节段使用分布支撑。压力中心由力矩平衡推定，未实测。</p>':''
- const route=b.l?.fibers?.bflh?'<p>后侧链采用分层绕行，深屈髋下的肌腱位置及被动张力为模型估计。</p>':''
+ const posterior=f.outputs.reaction==='experimental'?tissues?.[s]?.hip?.posterior:null
+ const route=posteriorSummary(posterior,b.spine?.discs)
  const line=hip+capacity+support+passive+movement+chest+grip+torque+bearing+route+'<p>当前侧最高疲劳 '+n(p.fatigue[s]*100,2)+'%'+(g?' · 躯干 '+n(p.fatigue.spine*100,2)+'%':'')+'（模型状态）</p>'+
   (g?'<p>腹压目标 / 边界可达 / 腹壁虚功折算 '+[g.targetPa,g.pressurePa,w.supportedPa].map(x=>n(x/1000,2)).join(' / ')+' kPa。膈肌驱动 '+n(100*g.diaphragm)+'%，盆底 '+n(100*g.floor)+'%。</p>':'')
  if(!tissues)return line
  if(f.outputs.reaction!=='experimental')return line+'<p>本帧受力未充分确定，暂不展示组织负荷。肌肉表保留部分解。</p>'
  const labels={shoulder:'肩',hip:'髋',knee:'膝',elbow:'肘'},j=tissues[s]
- return line+'<details class="tissueRead" '+(open?'open':'')+'><summary>关节分力'+(g?'与脊柱组织':'')+' · 估算</summary>'+
+ return line+'<details class="tissueRead" '+(open?'open':'')+'><summary>关节分力'+(g?'与脊柱组织':'')+' · 估算</summary>'+posteriorTable(posterior)+
  '<table><tr><th>部位</th><th>轴向 N</th><th>剪切 N</th><th>轴偏 5° 范围</th></tr>'+
  Object.entries(j).filter(([,v])=>v).map(([k,v])=>'<tr><td>'+labels[k]+'</td><td>'+n(v.axial,0)+'</td><td>'+n(v.shear,0)+'</td><td>'+axialInterval(v,5).map(x=>n(x,0)).join(' 至 ')+'</td></tr>').join('')+
  '</table><p>沿远端骨长轴，正为压缩。肩采用骨网格拟合的关节盂法向，支撑面按椭圆球冠近似。5° 仅用于敏感性测试。'+(j.shoulder?'肩袖向内分力 '+n(j.shoulder.cuffAxial)+' N，已计入肩反力。肩袖单肌激活仍有偏差。':'')+'</p>'+
@@ -54,8 +56,7 @@ export function detail(f,s,open){
  b.spine.discs.filter(d=>d.rib).map(({name,rib:r})=>'<tr><td>'+name+'</td><td>'+n(r.down)+'</td><td>'+n(r.back)+'</td><td>'+n(r.z*r.down-r.y*r.back)+'</td><td>'+n(r.stiffness,2)+'</td></tr>').join('')+
  '</table><table><tr><th>节段</th><th>压缩 N</th><th>剪切 N</th><th>前 / 后 MPa</th></tr>'+
  b.spine.discs.map(d=>'<tr><td>'+d.name+'</td><td>'+n(d.compression,0)+'</td><td>'+n(d.shear,0)+'</td><td>'+n(d.stress?.front,2)+' / '+n(d.stress?.rear,2)+'</td></tr>').join('')+
- '</table>'+(distributed.length?'<p>肌肉、腹压和组织预载之外的偏心支撑。正值为压力中心向前，范围取自截面全受压假设。</p><table><tr><th>节段</th><th>偏心力矩 N·m</th><th>总偏心 / 限值 mm</th></tr>'+
- b.spine.discs.map(d=>'<tr><td>'+d.name+'</td><td>'+n(d.bearingNm,2)+'</td><td>'+n(d.compression>0?1000*d.discNm/d.compression:null,2)+' / '+n(1000*d.coreM,2)+'</td></tr>').join('')+'</table>':'')+
+ '</table>'+pressureTable(b.spine.discs)+
  (b.spine.discs.some(d=>d.rib?.deltaDown!==undefined)?'<p>肋骨分力与肌肉联合重算，肩带合力和合力矩不变。</p>':'')+
  '<p>椎间盘截面假设值。以下为韧带、筋膜、肌肉、椎间盘的被动力矩（N·m）与局部切线刚度（N·m/rad）。</p><table>'+
  b.spine.discs.map(({name,tissues:t})=>'<tr><td>'+name+'</td><td>'+[t.ligament,t.fascia,t.muscle,t.disc].map(x=>n(x)).join(' / ')+'</td><td>'+n(t.tangent,0)+'</td></tr>').join('')+'</table>':'')+'</details>'
