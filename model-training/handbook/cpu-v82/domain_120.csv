@@ -1,0 +1,3 @@
+mode,line,channel,cell,max_step_mm,max_gap_mm,refined_mm,span_rad
+release,120,host,398,0.00285439812,2.49386549,,
+release,120,donor,398,0.00382875657,2.49386549,,

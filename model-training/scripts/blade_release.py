@@ -20,7 +20,7 @@ def select(folder, deg):
     return min(rows, key=lambda a: float(a["upper"]))
 
 
-def run(folder, lib, source, data, deg, ms, *, radius=False):
+def run(folder, lib, source, data, deg, ms, *, radius=False, observe=None):
     selected = select(data, deg)
     with (source / "pose.csv").open() as f:
         (row,) = [
@@ -58,6 +58,8 @@ def run(folder, lib, source, data, deg, ms, *, radius=False):
         return q
 
     def before(ex, d, t):
+        if observe is not None:
+            observe(ex, d, t)
         if not samples:
             check["initial_Nm"] = np.linalg.norm(
                 check["B"].T @ (d.qfrc_applied + d.qfrc_passive - d.qfrc_bias)

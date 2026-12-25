@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="360"><rect width="840" height="360" fill="#132336"/>
+<text x="28" y="38" font-family="sans-serif" fill="#eff4fc" font-size="23">OpenSim    /    long head of biceps</text>
+<text x="28" y="77" font-family="sans-serif" fill="#eff4fc" font-size="15">Path length (mm)     •     line 1</text>
+<text x="28" y="265.0" font-family="sans-serif" fill="#eff4fc" font-size="15">400</text>
+<path d="M70 260.0h300" stroke="#43586a"/>
+<text x="28" y="193.0" font-family="sans-serif" fill="#eff4fc" font-size="15">440</text>
+<path d="M70 188.0h300" stroke="#43586a"/>
+<text x="28" y="121.0" font-family="sans-serif" fill="#eff4fc" font-size="15">480</text>
+<path d="M70 116.0h300" stroke="#43586a"/>
+<polyline points="70.000,264.925 73.000,264.920 76.000,264.914 79.000,264.908 82.000,264.902 85.000,264.897 88.000,264.891 91.000,264.885 94.000,264.879 97.000,264.874 100.000,264.868 103.000,264.863 106.000,264.857 109.000,264.851 112.000,264.845 115.000,264.840 118.000,264.834 121.000,264.828 124.000,264.822 127.000,264.817 130.000,264.811 133.000,264.805 136.000,264.800 139.000,112.008 142.000,111.999 145.000,111.990 148.000,111.981 151.000,111.972 154.000,111.963 157.000,111.953 160.000,111.944 163.000,111.935 166.000,111.926 169.000,111.917 172.000,111.908 175.000,111.898 178.000,111.889 181.000,111.880 184.000,111.871 187.000,111.862 190.000,111.852 193.000,111.843 196.000,111.834 199.000,111.825 202.000,111.815 205.000,111.806 208.000,111.797 211.000,111.788 214.000,111.778 217.000,111.769 220.000,111.760 223.000,111.750 226.000,111.741 229.000,111.732 232.000,111.722 235.000,264.611 238.000,264.605 241.000,264.599 244.000,264.594 247.000,264.588 250.000,264.582 253.000,264.576 256.000,264.571 259.000,264.565 262.000,264.559 265.000,264.554 268.000,264.548 271.000,264.542 274.000,264.536 277.000,264.531 280.000,264.525 283.000,264.519 286.000,264.514 289.000,264.508 292.000,264.502 295.000,264.497 298.000,264.491 301.000,264.485 304.000,264.479 307.000,264.474 310.000,264.468 313.000,264.462 316.000,264.457 319.000,264.451 322.000,264.445 325.000,264.439 328.000,264.434 331.000,264.428 334.000,264.422 337.000,264.417 340.000,264.411 343.000,264.405 346.000,264.400 349.000,264.394 352.000,264.388 355.000,264.383 358.000,264.377 361.000,264.371 364.000,264.365 367.000,264.360 370.000,264.354" fill="none" stroke="#ffac76" stroke-width="3"/>
+<text x="65" y="296" font-family="sans-serif" fill="#eff4fc" font-size="15">6</text>
+<text x="215" y="296" font-family="sans-serif" fill="#eff4fc" font-size="15">7</text>
+<text x="365" y="296" font-family="sans-serif" fill="#eff4fc" font-size="15">8</text>
+<text x="28" y="332" font-family="sans-serif" fill="#bfd2e5" font-size="14">Interpolated frame    /    0.02 spacing</text>
+<text x="425" y="77" font-family="sans-serif" fill="#eff4fc" font-size="15">Largest jump after 22 bisections (mm)</text>
+<text x="426" y="134" font-family="sans-serif" fill="#eff4fc" font-size="15">hybrid</text>
+<rect x="510" y="119" width="218.439976" height="17" fill="#4cdbc5"/>
+<text x="745" y="134" font-family="sans-serif" fill="#eff4fc" font-size="15">109.22</text>
+<text x="426" y="194" font-family="sans-serif" fill="#eff4fc" font-size="15">axial</text>
+<rect x="510" y="179" width="216.058454" height="17" fill="#4cdbc5"/>
+<text x="745" y="194" font-family="sans-serif" fill="#eff4fc" font-size="15">108.03</text>
+<text x="426" y="254" font-family="sans-serif" fill="#eff4fc" font-size="15">midpoint</text>
+<rect x="510" y="239" width="218.182966" height="17" fill="#4cdbc5"/>
+<text x="745" y="254" font-family="sans-serif" fill="#eff4fc" font-size="15">109.09</text>
+<text x="425" y="332" font-family="sans-serif" fill="#bfd2e5" font-size="14">16 stress paths    /    independent shoulder</text>
+</svg>
