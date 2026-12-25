@@ -1,3 +1,4 @@
+import {mountTrial} from './presentation/trial-panel.js'
 import {prepareControls,addFields,metricRows} from './presentation/controls.js'
 import {decode,encode,phaseIndex,stepTime,storageKey} from './core/motion.js'
 const $ = (s) => document.querySelector(s),
@@ -29,7 +30,7 @@ function icon(key) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" width="${solid ? 19 : 17}" height="${solid ? 19 : 17}" fill="${solid ? 'currentColor' : 'none'}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8"><path d="${paths[key]}"/></svg>`
 }
 
-export function start(motion,mount,{body,createView,avatarFactory,equipment,signal,switchMotion}={}) {
+export function start(motion,mount,{body,createView,avatarFactory,equipment,signal,switchMotion,drafts}={}) {
   prepareControls(motion,$)
   const updateMetrics=metricRows(motion,$)
   all('[data-i]').forEach((el) =>
@@ -38,7 +39,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   const {presets,fields,initial,phases,duration}=motion
   const base=motion.makePreset(initial)
   let p=motion.makePreset(initial), t=motion.start, side='both'
-  let playing=false, loop=true, compare=false, view
+  let playing=false, loop=true, compare=false, view, trial
   const menu=$('#motionMenu')
   if(menu)menu.onchange=()=>switchMotion(menu.value)
   const phaseBar=$('.phases')
@@ -88,10 +89,13 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   let pendingEdit=false
   function draw(){
     pendingEdit=false
-    const frame=view.render(compare?base:p,t,side)
-    if(frame)updateMetrics(frame)
-    slider($('#seek'),Math.round(t*1000))
-    $('#time').textContent=(t*duration).toFixed(2)
+    const sampled=trial?.read(t)
+    const frame=sampled??view.render(compare?base:p,t,side)
+    if(sampled)view.renderTrial(frame)
+    else if(frame)updateMetrics(frame)
+    const shown=frame?.replayTime??t
+    slider($('#seek'),Math.round(shown*1000))
+    $('#time').textContent=(sampled?.seconds??shown*duration).toFixed(2)
     const index=phaseIndex(motion,t)
     active('.phases button',el=>Number(el.dataset.to)===phases[index].target)
   }
@@ -133,6 +137,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     }
   }
   function replace(key,params){
+    trial?.clear()
     p=params??motion.makePreset(key,custom??p)
     comparing(false)
     if(key==='custom'&&!params&&notice)toast(notice)
@@ -142,6 +147,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     draw()
   }
   function edit(change,key){
+    trial?.clear()
     if(compare)comparing(false)
     change(p)
     if(!playing)t=view.focus?.(key,t)??t
@@ -215,7 +221,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     t +=
       (Math.max(0, Math.min(0.2, (now - last) / 1000)) *
         Number($('#speed').value)) /
-      duration
+      (trial?.duration()??duration)
     last = now
     if (t >= 1) {
       if (loop) t %= 1
@@ -241,8 +247,8 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   $('#seek').oninput = (e) => jump(Number(e.target.value) / 1000)
   for (const el of all('[data-to]'))
     el.onclick = () => jump(Number(el.dataset.to))
-  $('#prev').onclick=()=>jump(stepTime(motion,t,-1))
-  $('#next').onclick=()=>jump(stepTime(motion,t,1))
+  $('#prev').onclick=()=>jump(trial?.seek(t,-1)??view.keyTime?.(t,-1)??stepTime(motion,t,-1))
+  $('#next').onclick=()=>jump(trial?.seek(t,1)??view.keyTime?.(t,1)??stepTime(motion,t,1))
   $('#about').onclick = () => {
     play(false)
     $('#guide').showModal()
@@ -252,7 +258,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     if ($('dialog[open]')||e.metaKey||e.ctrlKey||e.altKey||
         e.target.matches('input:not([type=range]),textarea')||
         (e.target.matches('select')&&e.code!=='KeyB'))return
-    if (e.code === 'Space') {
+    if (e.code === 'Space' && !e.target.matches('button,a,summary')) {
       e.preventDefault()
       if (!e.repeat) play(!playing)
     }
@@ -261,7 +267,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
       if (!e.repeat && $('#compare').getClientRects().length) $('#compare').click()
     }
     if (!e.target.matches('input') && ['ArrowLeft', 'ArrowRight'].includes(e.key))
-      jump(t + (e.key === 'ArrowLeft' ? -0.02/duration : 0.02/duration))
+      jump(trial?.seek(t,e.key==='ArrowLeft'?-1:1)??t + (e.key === 'ArrowLeft' ? -0.02/duration : 0.02/duration))
   },{signal})
   $('#load').onclick = () => $('#file').click()
   $('#file').onchange = async (e) => {
@@ -303,6 +309,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   }
 
   signal?.addEventListener('abort',()=>{
+    if(view)drafts?.set(motion.id,{p:structuredClone(p),t,side,preset:picker.value,extra:motion.readExtra?.(encode(motion,p,t,view.extras?.()))})
     playing=false
     cancelAnimationFrame(handle)
     clearTimeout(holdTimer)
@@ -312,6 +319,14 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   try{
     markPreset(initial)
     view=mount({signal,playing:()=>playing,equipment,body,createView,avatarFactory,$,all,active,motion,base,draw,jump,edit,pause:()=>play(false),toast})
+    trial=mountTrial({$,motion,draw,signal,params:()=>p,pause:()=>{play(false);comparing(false)}})
+    const cached=drafts?.get(motion.id)
+    if(cached){
+      ;({p,t,side}=cached)
+      markPreset(cached.preset)
+      view.restore?.(cached.extra??{})
+      view.onSide?.(side)
+    }
     controls()
     play(false)
     draw()

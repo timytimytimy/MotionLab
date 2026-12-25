@@ -1,3 +1,5 @@
+import {gunzipSync} from 'node:zlib'
+import {paletteCSS} from './src/render/palette.js'
 import {build} from 'esbuild'
 import {createHash} from 'node:crypto'
 import {readFileSync,writeFileSync,existsSync,readdirSync,mkdirSync,rmSync} from 'node:fs'
@@ -23,11 +25,17 @@ const [head,body]=page.split('<body>')
 const template=body.split('<script>')[0].replace('THREE_LICENSE',()=>escape(read('assets/THREE-LICENSE.txt')))
 const imports=["import {run} from './src/presentation/runtime.js'"]
 const registry=packages.map(({m,dir},i)=>{
-  const has=file=>existsSync(dir+'/'+file)
-  const optional=file=>has(file)?read(dir+'/'+file):''
+  const layout=m.display?.layout
+  if(layout && !validId(layout))throw Error('无效公共布局 '+layout)
+  const locate=file=>{
+    const local=dir+'/'+file,shared='src/families/'+layout+'/'+file
+    return existsSync(local)?local:layout&&existsSync(shared)?shared:null
+  }
+  const has=file=>!!locate(file)
+  const optional=file=>has(file)?read(locate(file)):''
   imports.push("import motion"+i+" from './"+dir+"/index.js'")
-  if(has('editor.js'))imports.push("import {mount as mount"+i+"} from './"+dir+"/editor.js'")
-  if(has('equipment.js'))imports.push("import {createEquipment as gear"+i+"} from './"+dir+"/equipment.js'")
+  if(has('editor.js'))imports.push("import {mount as mount"+i+"} from './"+locate('editor.js')+"'")
+  if(has('equipment.js'))imports.push("import {createEquipment as gear"+i+"} from './"+locate('equipment.js')+"'")
   const menu=packages.length===1?'<strong>'+escape(m.name)+'</strong>':
     '<select id="motionMenu" aria-label="切换动作">'+packages.map(({m:item})=>
       '<option value="'+item.id+'"'+(item.id===m.id?' selected':'')+'>'+escape(item.name)+'</option>'
@@ -35,6 +43,13 @@ const registry=packages.map(({m,dir},i)=>{
   const slots={menu,name:escape(m.name),duration:m.duration.toFixed(2)}
   for(const slot of ['stage','sidebar','analysis','guide','dialogs'])slots[slot]=optional(slot+'.html')
   let css=optional('style.css')
+  slots.inspector=''
+  if(m.display?.inspector){
+    const shared=file=>read('src/presentation/'+file)
+    slots.inspector=shared('inspector.html').replace('{{experiment}}',()=>optional('experiment.html'))
+    slots.stage+=shared('stage-controls.html').replace('{{layerOptions}}',()=>optional('layer-options.html'))
+    css+='\n'+shared('inspector.css')
+  }
   if(m.display?.customChart||m.display?.metrics?.some(x=>x.curve)){
     slots.analysis+=read('src/presentation/chart.html')
     css=read('src/presentation/chart.css')+'\n'+css
@@ -63,12 +78,18 @@ const externalTables={name:'motion-tables',setup(builder){
   })
 }}
 const bundle=await build({
-  plugins:hosted?[externalTables]:[],
+  define:{STATIC_WASM:process.argv.includes('--split-clarabel')?'globalThis.motionLabClarabel':JSON.stringify(gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')).toString('base64')),'import.meta.url':'self.location.href'},
+  external:['node:*','module','fs','path','url'],
+  metafile:true,plugins:hosted?[externalTables]:[],
   stdin:{contents,resolveDir:process.cwd()},loader:{'.glb':'binary'},bundle:true,
   minify:true,write:false,format:'iife',target:'es2020',charset:'utf8',legalComments:'none'
 })
+// A Worker import must never pull an optional runtime into the main bundle.
+for(const path of Object.keys(bundle.metafile.inputs)){
+  if(/^(node_modules\/@mujoco|packages\/backend-mujoco|vendor\/opensim|packages\/adapter-opensim)\//.test(path))throw Error('Optional backend leaked into Studio: '+path)
+}
 const script=bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
-const index=head.replace('{{name}}',()=>escape(home.m.name)).replace('/*STYLE*/',()=>read('src/style.css'))+
+const index=head.replace('{{name}}',()=>escape(home.m.name)).replace('/*STYLE*/',()=>paletteCSS()+read('src/style.css')+read('src/presentation/theme.css'))+
   '<body><script>'+script.replace(/[ \t]+$/gm,'')+'</script></body></html>'
 const outputs=new Map([['index.html',index]])
 // Preserve previous filenames as small offline links, keeping the model in index.html once.

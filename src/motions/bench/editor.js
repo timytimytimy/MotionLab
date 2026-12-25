@@ -1,3 +1,12 @@
+import {motorPanel} from '../../presentation/motor-panel.js'
+import {inversePanel} from '../../presentation/inverse-panel.js'
+import {loadPanel} from '../../presentation/load-path.js'
+import {compensationPanel} from '../../presentation/compensation.js'
+import {benchPlan} from './compensation.js'
+import {neutral} from './effort.js'
+import {zoomStep} from '../../render/view.js'
+import {mountLayers} from '../../presentation/layers.js'
+import {boneTints} from '../../render/palette.js'
 import {benchSource} from './clip-source.js'
 import {jointData} from './joint-atlas.js'
 import { makeComparison } from './compare-panel.js'
@@ -17,22 +26,40 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
   $('#localGuide').hidden=!globalThis.motionLabSolvers?.bench
   const vis=Object.fromEntries(motion.display.objects.map(o=>[o.id,!!o.visible]))
   const groups=new Set([0,1,2])
-  const headCover=$('#headCover')
-  const bridges=$('#bridges')
-  const tendons=$('#tendons')
-  const connective=$('#connective')
+  const layers=mountLayers({$,signal},$('#layers'),$('#layerPanel'),()=>{paint();draw()})
   let mode='muscles', cam='iso', study=null, previous=null
   const source=benchSource({draw,signal,playing})
   const model=motion.createModel(body,source)
   const scene=createView($('canvas'),()=>active('[data-cam]',()=>false),avatarFactory,{equipment})
   let pathKey,elbows,priorMode,startKey,startPose
   const analysis=makeAnalysis(model,vis,base,draw,jump)
+  const loadsPanel=loadPanel($('#muscleCompare'))
+ const inverseRead=inversePanel($('#muscleCompare'))
+ const motor=motorPanel({$,motion,model,signal,pause,draw,jump})
   const heat=makeHeat({$,draw,pause,paint,analysis,jump,reader:source.read})
   const direct=directEdit({signal,$,motion,model,scene,vis,pause,draw})
-  const comparison=makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,
+  const comparison=makeComparison({$,layers,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,
     choose(key){
       if(mode==='bones')mode='muscles'
       heat.select(key)
+    }
+  })
+  const planView=compensationPanel({
+    host:$('#effortLab'),signal,pause,title:'卧推底部',
+    modes:[['major','胸大肌受限'],['front','前三角受限'],['long','三头长头受限']],
+    labels:['开肘 °','落点 cm','最高激活 %','胸大肌 N','前三角 N','三头长头 N','肘辅助 N·m','肩反力 N'],
+    note:()=> '目标肌群双侧保留 60%，固定握距和力量，调整开肘与落点。按激活、肘辅助与姿态变化排序。仅检查对称底部，显示右侧。',
+    describe:({pose:p})=>'开肘 '+p.r.flare+'° · 落点 '+p.touch+' cm',
+    search:({p,options},...args)=>benchPlan(model,p,options,...args),
+    capacity:on=>edit(p=>{p.effort={...neutral,...p.effort,fixedCapacity:on}},'effort'),
+    apply:(candidate,original)=>{
+      edit(p=>{
+        const next=structuredClone(candidate?.pose??original.p)
+        if(candidate)next.effort=candidate.settings
+        delete p.effort
+        Object.assign(p,next)
+      },'effort')
+      jump(.51)
     }
   })
   const names = categories.map((c) => c.title)
@@ -70,20 +97,9 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
       box.checked=groups.has(i)
       box.disabled=mode==='focus'&&!study&&!only&&groups.size===1&&box.checked
     })
-    $('#tendonOptions').hidden=!muscular
-    $('#linkOptions').hidden=!muscular||!tendons.checked
-    $('#connectiveOptions').hidden=mode!=='muscles'||vis.isolate
-    const linkState=scene.layers(muscular?'tension':'bones',[...groups],muscular?only:null,heat.surface(),visible,
-      {head:headCover.checked,connective:connective.checked,tendons:tendons.checked,bridges:bridges.value})
-    $('#atlasOptions').hidden=!muscular||!!linkState?.only
-    if(linkState){
-      $('#linkOptions').hidden=!linkState.available
-      if(!linkState.available)bridges.value='on'
-      $('#linkHint').hidden=!linkState.only
-      if(linkState.only)$('#connectiveOptions').hidden=true
-    }
+    layers.apply(scene,{mode,groups:[...groups],study:muscular?only:null,targets:heat.targets(),solo:vis.isolate,visible})
     $('#legend').hidden=muscular
-    $('#legend').innerHTML='<span><i style="--dot:#29cec1"></i>锁骨</span><span><i style="--dot:#ff762d"></i>肩胛骨</span>'
+    $('#legend').innerHTML=`<span><i style="--dot:${boneTints.clavicle}"></i>锁骨</span><span><i style="--dot:${boneTints.scapula}"></i>肩胛骨</span>`
     if(cam==='girdle')$('#legend').insertAdjacentHTML('beforeend','<span id="acTravel"></span>')
     active('[data-mode]', (b) => b.dataset.mode === mode)
     active('[data-study]', (b) => mode==='focus' && b.dataset.study===study)
@@ -115,6 +131,7 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
       mark.classList.toggle('selected', side === s)
     }
     analysis.prepare(p)
+    planView(p,{massKg:analysis.kg,...heat.settings()},p.effort?.fixedCapacity)
     if (vis.elbow && pathKey!==JSON.stringify(p)) {
       pathKey=JSON.stringify(p)
       elbows=model.elbowPath(p)
@@ -127,12 +144,23 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
         startKey=key
       }
     }
-    const pose = model.solve(p,t,{massKg:analysis.kg,...heat.settings(),muscles:mode!=='bones'})
+    const replay=motor.read(p,t,{massKg:analysis.kg,power:ratioForStrength(heat.settings().strength)})
+    if(replay){
+      comparison.motorMark(mode==='bones'?null:replay.motorMark)
+      inverseRead(replay);scene.update(replay,{...vis,elbow:false,joint:null},elbows)
+      return replay
+    }
+    const pose = model.solve(p,t,{inverse:true,massKg:analysis.kg,...heat.settings(),side:vis.arm,muscles:mode!=='bones'})
+    inverseRead(pose);loadsPanel(pose)
+    const support=pose.simulation.support
+    const force=id=>support.contacts.filter(c=>c.id.startsWith(id)).reduce((n,c)=>n+c.forceN[1],0).toFixed(0)
+    $('#benchSupport').textContent=support.error??('竖向支撑估算 · 背 '+force('back')+' N · 臀 '+force('pelvis')+' N · 双脚 '+force('foot')+' N。未计蹬腿，支撑分配非唯一。'+(support.barResidual.balanced?'':'杠铃力矩未闭合。'))
     if(showTravel){
       const mm=s=> (1000*Math.hypot(...pose[s].girdle.ac.map((v,i)=>v-startPose[s].girdle.ac[i]))).toFixed(1)
       $('#acTravel').textContent='锁骨外端距起点 · 左 '+mm('l')+' / 右 '+mm('r')+' mm'
     }
     if(mode==='bones')source.stop('current')
+    if(!pose.simulation.recruitment.otherHeat)source.stop('opposite')
     if(mode==='bones'||$('#heatRegion').value!=='2')source.stop('minor')
     const result=mode==='bones'?null:heat.update(p,pose)
     comparison.update(p,pose,result)
@@ -185,12 +213,6 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
       draw()
     }
   }
-  headCover.onchange = bridges.onchange = tendons.onchange = connective.onchange = () => { paint(); draw() }
-  $('#layers').onclick = () =>
-    ($('#layerPanel').hidden = !$('#layerPanel').hidden)
-  document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('#layerPanel,#layers')) $('#layerPanel').hidden = true
-  },{signal})
   function chooseCamera(id) {
     if(id==='girdle'){
       if(cam!=='girdle')priorMode=mode
@@ -218,8 +240,8 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
   }
   for (const el of all('[data-cam]'))
     el.onclick = () => chooseCamera(el.dataset.cam)
-  $('#plus').onclick = () => scene.zoom(0.82)
-  $('#minus').onclick = () => scene.zoom(1 / 0.82)
+  $('#plus').onclick = () => scene.zoom(zoomStep)
+  $('#minus').onclick = () => scene.zoom(1 / zoomStep)
   $('#fit').onclick = () => {
     scene.setView(cam)
     active('[data-cam]', (b) => b.dataset.cam === cam)
@@ -227,10 +249,11 @@ export function mount({ equipment, signal, playing, $, all, active, base, motion
   dimensions(model.dimensions)
   paint()
   return {
+    renderTrial(f){scene.update(f,{...vis,elbow:false,joint:null,alignment:false,path:false},elbows)},
     sync,render,resize:scene.resize,dispose:scene.dispose,
     onSide(side){if(side!=='both')vis.arm=side},
     ready:comparison.ready,
-    reset(){headCover.checked=headCover.defaultChecked;bridges.value="on";tendons.checked=tendons.defaultChecked;connective.checked=connective.defaultChecked;comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;priorMode=null;mode='muscles';chooseCamera('iso')},
+    reset(){motor.clear();layers.reset();comparison.reset();direct.close();vis.arm='l';vis.joint=null;heat.resetStrength();heat.defaults();study=null;priorMode=null;mode='muscles';chooseCamera('iso')},
     extras(){
       const {strength,...options}=heat.settings()
       return {massKg:analysis.kg,strengthRatio:ratioForStrength(strength),...options}

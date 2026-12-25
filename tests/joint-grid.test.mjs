@@ -78,8 +78,11 @@ test('七项联调保留双侧约束、力量上限、动态前伸与锁定端',
   assert.ok(weak.limited)
   assert.equal(weak.values,undefined)
   const near=at(setup(80,73,28,14,3),.98)
-  assert.match(near.error,/相邻采样点力量不足.*1.2×/)
-  assert.equal(near.values,undefined)
+  assert.equal(near.error,undefined)
+  assert.equal(near.matchedStrength,strengthForRatio(1.2))
+  assert.ok(near.values.every(Number.isFinite))
+  const explicit=at(setup(80,73,28,14,3),.98,{strength:strengthForRatio(1.2)})
+  assert.deepEqual(near.values,explicit.values)
 })
 
 test('含不可达节点时张力和着色留空，力矩继续计算，不把无解标为力量不足',()=>{

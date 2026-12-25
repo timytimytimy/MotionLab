@@ -88,7 +88,7 @@ test('六类附着配置覆盖全部肌群，缺失路径有显式标记',()=>{
 test('切换连接时隐藏无关网格，深层目标不受浅层连接遮挡',()=>{
   const links=scene.getObjectByName('tendon-links')
   const active=()=>inspectTendons(links).filter(p=>p.visible).map(p=>p.id)
-  layers('tension',[])
+  layers('tension',[],null,null) // explicitly opaque, including every connector
   assert.equal(active().length,16)
   layers('tension',[],['triceps_long'],null,null,{bridges:'only'})
   assert.ok(links.visible&&!mesh.visible)

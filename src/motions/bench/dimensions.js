@@ -1,5 +1,5 @@
 // SI units. Grip anchors and proximal interphalangeal joints are separate measurements.
-export const barSize = Object.freeze({length:2.2, collars:1.32, shaft:.029, sleeve:.05, rings:.81, plate:.45})
+export {barSize} from '../../biomechanics/barbell.js'
 
 // Compatibility for v0.9 scripts measuring a specific asset.
 import {measureSurface} from '../../human/measure.js'

@@ -12,6 +12,13 @@
     "audit:tendons": "node scripts/tendon-audit.mjs",
     "audit:forearm": "node scripts/forearm-audit.mjs",
     "body:extract": "node scripts/extract-body.mjs",
+    "build:base": "node scripts/build-static.mjs --without-opensim --without-mujoco",
+    "build:full": "node scripts/build-static.mjs --with-opensim --with-mujoco",
+    "test:e22": "node experiments/e22/check.mjs",
+    "test:e2": "node experiments/e2/check.mjs",
+    "test:worker:mujoco": "node scripts/check-mujoco.mjs",
+    "test:engine": "node scripts/verify-engine.mjs",
+    "test:replay": "node scripts/compare-engine.mjs . experiments/e1/v61.json",
     "build": "node scripts/build-static.mjs",
     "test": "node --test tests/*.test.mjs",
     "offline": "node build.mjs"
@@ -21,5 +28,8 @@
   },
   "devDependencies": {
     "esbuild": "0.25.10"
+  },
+  "optionalDependencies": {
+    "@mujoco/mujoco": "4.2.0"
   }
 }

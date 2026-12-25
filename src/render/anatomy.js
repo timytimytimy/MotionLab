@@ -1,3 +1,5 @@
+import {coreLayer} from './core.js'
+import {surfaceLayer} from './surface.js'
 import {headLayer} from './head.js'
 import {fitForearms} from './forearm.js'
 import {createTendonLinks} from './tendon-links.js'
@@ -6,7 +8,7 @@ import {fiberUV, fiberSurface} from './fibers.js'
 import { canvasRenderer } from './canvas.js'
 import * as T from 'three'
 import meta from '../../assets/human-muscle-rig.json' with { type: 'json' }
-const muscleBase=0xd47b65, neutral=0xa4a7af
+import {muscleBase,neutral,roles} from './palette.js'
 const color = (x) => new T.Color(x)
 function applyFibers(geo, material, cells) {
   const {position,palette}=geo.attributes
@@ -181,12 +183,12 @@ export function anatomy(scene, asset, rig, {
     const ivory=w*(.72+.28*ao), belly=ao*(1-w)
     c.setXYZ(i,r*belly+1.18*ivory,g*belly+1.10*ivory,b*belly+1.02*ivory)
   }
-  function layers(mode, groups, study, surface, visible=null, {connective=true,tendons=true,bridges=true,head=true}={}) {
+  function layers(mode, groups, study, surface=surfaceLayer(), visible=null, {connective=true,tendons=true,bridges=true,head=true}={}) {
     if(!tendons)edge.array.fill(0)
     else if(study || visible || mode!=='tension')edge.array.set(tendonMask)
     else for(let i=0;i<edge.count;i++)edge.array[i]=Math.max(tendonMask[i],sheath[i])
     edge.needsUpdate=true
-    const fade=mode==='tension' && !study && surface?.opacity<1 && surface.bases.size
+    const fade=(mode==='tension'||mode==='focus') && !study && surface?.opacity<1 && surface.bases.size
     mask.visible=overlay.visible=!!fade && surface.opacity>0
     if(fade)overlay.material.opacity=surface.opacity
     heat=mode==='tension'
@@ -214,7 +216,7 @@ export function anatomy(scene, asset, rig, {
         const tint = bone
           ? heat && targeted ? '#808894' : (boneTint(base,mode) ?? '#efe7d9')
           : active
-            ? categories[group].color
+            ? roles[categories[group].role]??categories[group].color
             : shell
               ? '#b8bbc1'
               : muscle
@@ -222,7 +224,7 @@ export function anatomy(scene, asset, rig, {
                 : '#e3d8cc'
         // Fixed ivory, independent of active tension and comparison colours.
         const selected = name === 'connective' && heat ? '#f4eee6' : muscle && heat
-          ? ((targeted ? study.includes(base) : !visible || visible.has(base)) ? '#a4a7af' : null)
+          ? ((targeted ? study.includes(base) : !visible || visible.has(base)) ? neutral : null)
           : muscle && targeted ? studyColor(study, base) : tint
         table[i] = selected ? color(selected) : null
         if (muscle && selected && (heat || targeted || active)) {
@@ -302,7 +304,10 @@ export function anatomy(scene, asset, rig, {
     }
     return sum.divideScalar(count).applyMatrix4(body.matrixWorld)
   }
+  let core
   layers.animate = (frame) => {
+    if(frame.core?.show&&!core)core=coreLayer(scene,rig,body.geometry,cells,whole)
+    core?.(frame)
     updateElbows?.()
     links.update()
     if (!meshes.muscles.visible) return
@@ -315,7 +320,7 @@ export function anatomy(scene, asset, rig, {
         // Keep unmeasured tissue in anatomical colour. Grey still means
         // missing or unchanged in comparison and unavailable frames.
         const fallback=frame.muscleView==='difference'||frame.muscleView==='missing'?neutral:muscleBase
-        b.tint.setHex(atlas?muscleBase:(frame.tensionColors?.[b.base]??fallback))
+        b.tint.setHex(atlas?muscleBase:((frame.tensionColorsBySide?.[b.side]??frame.tensionColors)?.[b.base]??fallback))
         if(!atlas&&frame.focusMuscles?.includes(b.base))b.tint.multiplyScalar(1.13)
       }
       const { r, g, b: blue } = b.tint

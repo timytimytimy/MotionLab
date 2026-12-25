@@ -101,7 +101,8 @@ export function canvasRenderer(canvas) {
       pts[k + 6] = ca ? ca[j + 2] : base.b
     }
     const count = Math.min(g.drawRange.count,idx ? idx.length : position.count)
-    const surface=obj.material.userData.surface
+    const xray=obj.material.userData.coreLayer
+    const surface=xray||obj.material.userData.surface
     const alpha=obj.material.opacity
     for (let i = 0; i < count; i += 3) {
       const a = (idx ? idx[i] : i) * 7,
@@ -155,7 +156,7 @@ export function canvasRenderer(canvas) {
         for (let x = x0, q = y * w + x; x <= x1; x++, q++, u += ux, vv += vx) {
           if (u < -0.00001 || vv < -0.00001 || u + vv > 1.00001) continue
           const z = az + dz * u + ez * vv
-          if (z >= depth[q] && obj.renderOrder < 8) continue
+          if (z >= depth[q] && (xray || obj.renderOrder < 8)) continue
           depth[q] = z
           let f = l + dl * u + el * vv, silk=0
           if(uv){
@@ -210,11 +211,12 @@ export function canvasRenderer(canvas) {
       proj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
       depth.fill(Infinity)
       pixels.fill(0)
-      const lines = [],surfaces=[]
+      const lines = [],surfaces=[],core=[]
       scene.traverseVisible((o) => {
         if (o.isMesh) {
           o.skeleton?.update()
-          if(o.material.userData.surface)surfaces.push(o)
+          if(o.material.userData.coreLayer)core.push(o)
+          else if(o.material.userData.surface)surfaces.push(o)
           else mesh(o)
         }
         if (o.isLine) lines.push(o)
@@ -224,6 +226,17 @@ export function canvasRenderer(canvas) {
         backdrop??=new Uint32Array(pixels.length)
         backdrop.set(pixels)
         for(const surface of surfaces)mesh(surface)
+      }
+      // Resolve the nearest fragment of each deep structure independently.
+      let order=-1
+      for(const item of core.sort((a,b)=>a.renderOrder-b.renderOrder)){
+        if(order!==item.renderOrder){
+          order=item.renderOrder
+          backdrop??=new Uint32Array(pixels.length)
+          backdrop.set(pixels)
+          depth.fill(Infinity)
+        }
+        mesh(item)
       }
       ctx.putImageData(im, 0, 0)
       for (const l of lines) {

@@ -1,92 +1,27 @@
           <div id="wristGuide" hidden>
             <svg width="100%" height="100%" aria-hidden="true">
-              <path id="continuation" stroke="#fafafa" stroke-width="1.5" stroke-dasharray="4 4"/>
-              <path id="forearm" stroke="#58e7da" stroke-width="2.5"/>
-              <path id="handAxis" stroke="#ff974f" stroke-width="3"/>
-              <circle id="wristMark" r="3.5" fill="#fff"/>
+              <path id="continuation" stroke="var(--guide-light)" stroke-width="1.5" stroke-dasharray="4 4"/>
+              <path id="forearm" stroke="var(--guide)" stroke-width="2.5"/>
+              <path id="handAxis" stroke="var(--guide-accent)" stroke-width="3"/>
+              <circle id="wristMark" r="3.5" fill="var(--white)"/>
             </svg>
             <span id="wristLabel"></span>
           </div>
           <div id="alignment" hidden>
             <svg width="100%" height="100%" aria-hidden="true">
-              <g stroke="#fbfaf8" stroke-width="1.5" stroke-dasharray="4 4"><path id="plumb-l"/><path id="plumb-r"/></g>
-              <g stroke="#58e7da" stroke-width="2.5" stroke-linecap="round"><path id="actual-l"/><path id="actual-r"/></g>
+              <g stroke="var(--guide-light)" stroke-width="1.5" stroke-dasharray="4 4"><path id="plumb-l"/><path id="plumb-r"/></g>
+              <g stroke="var(--guide)" stroke-width="2.5" stroke-linecap="round"><path id="actual-l"/><path id="actual-r"/></g>
             </svg>
             <div id="ringScale"><span>力环 81 cm</span></div>
           </div>
           <span class="mark" id="mark-l" hidden>左</span
           ><span class="mark" id="mark-r" hidden>右</span>
-          <div class="views segmented" id="cameras"></div>
-          <div class="tools segmented">
-            <button class="icon" id="plus" title="放大" data-i="plus"></button>
-            <button
-              class="icon"
-              id="minus"
-              title="缩小"
-              data-i="minus"
-            ></button>
-            <button
-              class="icon"
-              id="fit"
-              title="恢复当前机位"
-              data-i="fit"
-            ></button>
-          </div>
-          <div class="stagefoot">
-            <div class="segmented" id="modes">
-              <button data-mode="muscles" class="active" title="显示完整肌肉与骨骼">完整</button
-              ><button data-mode="bones">骨骼</button
-              ><button data-mode="focus" title="只显示所选肌群和骨骼">
-                局部
-              </button>
-            </div>
-            <button id="layers" class="float" data-i="layers">图层</button>
-            <div class="grow"></div>
-            <div id="hint">
-              <i data-i="drag"></i>拖动圆点调姿势<span></span>拖空白旋转
-            </div>
-            <div class="popup" id="layerPanel" hidden>
-              <div id="atlasOptions">
-                <label title="仅切换肌肉底色，保留负荷计算和读数">解剖原色<input id="atlasColor" type="checkbox"></label>
-              </div>
-              <div id="tendonOptions">
-                <label title="显示短发男性头部，切到骨骼视图可查看颅骨">头部外观<input id="headCover" type="checkbox" checked></label>
-                <label title="浅色示意肌腱和腱膜区域，不代表张力，范围为近似值">肌腱与腱膜示意<input id="tendons" type="checkbox" checked></label>
-              </div>
-              <div id="linkOptions">
-                <label title="沿肌肉和骨骼表面生成的局部三维连接，随动作变形，仅供示意">三维连接<select id="bridges" aria-label="三维肌腱连接">
-                  <option value="on">融合显示</option>
-                  <option value="only">单看连接</option>
-                  <option value="off">隐藏</option>
-                </select></label>
-                <small id="linkHint" hidden>仅显示新增连接片和骨骼，肌腹已隐藏。</small>
-              </div>
-              <div id="connectiveOptions">
-                <label title="显示模型已有的跟腱、髌韧带、髂胫束、胸腰筋膜、腹白线、屈肌支持带和足底长韧带">原生结缔组织<input id="connective" type="checkbox" checked></label>
-              </div>
-              <div id="surfaceOptions" hidden>
-                <div class="row">
-                  <label for="surfaceAlpha">表层不透明度</label>
-                  <output id="surfaceValue" for="surfaceAlpha"></output>
-                  <button id="surfaceAuto" aria-pressed="true" title="自动淡化遮挡所选肌肉的表层">自动</button>
-                </div>
-                <input id="surfaceAlpha" type="range" min="0" max="100" step="1" value="50">
-                <small id="surfaceNote"></small>
-              </div>
-              <div id="studyTabs" hidden></div>
-              <h4>局部肌群 <small>可多选</small></h4>
-              <div id="groups"></div>
-              <h4>场景</h4>
-              <div id="objects"></div>
-            </div>
-          </div>
           <div id="legend"></div>
           <div id="heatPanel" hidden>
             <div class="heatLine">
               <select id="heatRegion" aria-label="查看肌肉主动张力"></select>
               <output id="heatForce"></output>
-              <button id="heatOnly" aria-pressed="false">单看</button>
-              <button id="heatDetails">详情</button>
+              <span data-edit-actions></span>
             </div>
             <div id="focusRead" hidden>
               <div id="heatDelta"></div>
@@ -95,9 +30,3 @@
             <div id="heatSource"></div>
             <div id="heatScale"><i></i> 低 → 高 · 暖棕为原色 <span id="triLegend"> · 三头内外侧为伸肘示意</span></div>
           </div>
-<div id="deltaTools">
- <button id="deltaToggle" class="float" aria-pressed="false">差异着色</button>
- <div id="atlasKey" hidden>解剖原色</div>
- <div id="deltaKey" hidden><span>减少</span><span>持平</span><span>增加</span></div>
-</div>
-<div id="annotations" aria-hidden="true"><div><i></i><span></span></div><div><i></i><span></span></div></div>

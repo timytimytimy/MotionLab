@@ -22,12 +22,25 @@ export function validateDisplay(m,check){
   ids(d.muscles,'肌群')
   for(const x of d.muscles??[])check(x.meshes?.length&&x.meshes.every(k=>typeof k==='string'&&k),'肌群网格 '+x.id)
   const keys=new Set()
-  for(const item of d.quick??[]){
+  const quick=d.quick??(d.inspector?m.fields:[])
+  for(const item of quick){
     const f=fields.get(item.key)
-    check(f&&!f.options&&!keys.has(item.key),'快捷参数 '+item.key)
+    check(f&&!keys.has(item.key),'快捷参数 '+item.key)
     keys.add(item.key)
+    if(f.options){check(f.scope==='global'&&item.min==null&&item.max==null,'选项型快捷参数 '+item.key);continue}
     const min=item.min??f.min,max=item.max??f.max
     check(min>=f.min&&min<max&&max<=f.max,'快捷范围 '+item.key)
+  }
+  if(d.inspector){
+    check(d.parts&&quick.length>0&&d.customChart,'负荷对比缺少部位、曲线或快捷参数')
+    if(d.inspector.regions){
+      const ids=new Set((d.muscles??[]).map(x=>x.id))
+      for(const {label,keys,preview=keys.length,note} of d.inspector.regions){
+        check(label&&Number.isInteger(preview)&&preview>=0&&preview<=keys.length&&(keys.length||note),'肌群分组 '+label)
+        for(const key of keys)check(ids.delete(key),'重复或未知肌群 '+key)
+      }
+      check(!ids.size,'未分组的肌群 '+[...ids].join('、'))
+    }
   }
   for(const [name,part] of Object.entries(d.parts??{})){
     check(part.name&&part.keys?.length&&part.keys.every(k=>fields.has(k)&&!fields.get(k).options),'控制点 '+name)
@@ -41,5 +54,5 @@ export function metricText(metric,frame,side){
 }
 
 export function quickFields(m){
-  return (m.display?.quick??[]).map(item=>({...m.fields.find(f=>f.key===item.key),...item}))
+  return (m.display?.quick??(m.display?.inspector?m.fields.map(({key})=>({key})):[])).map(item=>({...m.fields.find(f=>f.key===item.key),...item}))
 }

@@ -1,0 +1,11 @@
+{
+  "name": "@motionlab/engine",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./light": "./light/inverse.js"
+  },
+  "sideEffects": false,
+  "files": ["*.js", "light/*.js"]
+}

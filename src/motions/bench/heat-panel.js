@@ -1,26 +1,25 @@
 import {ratios,ratioForStrength,strengthForRatio} from './capacity.js'
-import {targets as muscleTargets} from './comparison.js'
-import {surfaceLayer} from './surface.js'
+import {comparable,targets as muscleTargets} from './comparison.js'
 import {regions,cellRegion,maxima,maxExtension,sample,bundleNames} from './tension.js'
 
-import {heatTint} from '../../render/palette.js'
+import {heatTint,forceTint,forceLevel} from '../../render/palette.js'
 export {heatTint}
 export function colorsFor(result){
   const colors={}
   if(!result.ratios)return colors
   for(const [base,id] of Object.entries(cellRegion))
-    colors[base]=heatTint(Math.sqrt(result.ratios[id]))
+    colors[base]=forceTint(result.ratios[id])
   // There are no independent medial/lateral bundle forces in this model.
   // Display the shared residual EXTENSION torque, never the flexion magnitude.
-  const tint=heatTint(Math.sqrt(result.extensionNm/maxExtension))
+  const tint=forceTint(result.extensionNm/maxExtension)
   colors.triceps_medial=colors.triceps_lateral=tint
   return colors
 }
 export function minorDifference(p,pose,kg,level,shift,result,reader=sample){
   if(result.error)return null
   const fixed={...p,l:{...p.l,retract:10,travel:0},r:{...p.r,retract:10,travel:0}}
-  const ref=reader(fixed,{...pose,r:{...pose.r,retract:10}},kg,level,shift,result.strength,'minor')
-  return ref.error?null:result.sums[2]-ref.sums[2]
+  const ref=reader(fixed,{...pose,r:{...pose.r,retract:10}},kg,level,shift,result.strength,'minor',result.selectedSide)
+  return !comparable(result,ref)?null:result.sums[2]-ref.sums[2]
 }
 const triMeshes=['triceps_long','triceps_medial','triceps_lateral']
 const limits=['关闭','放宽','默认','收紧']
@@ -35,22 +34,6 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
   setPower(1)
   let solo=false,latest=null
   const targets=()=>region.value==='group'?triMeshes:muscleTargets(region.value)
-  const alpha=$('#surfaceAlpha'),auto=$('#surfaceAuto')
-  let manual=null, surface=null
-  alpha.oninput=()=>{manual=alpha.valueAsNumber/100;paint();draw()}
-  auto.onclick=()=>{manual=null;paint();draw()}
-  function syncSurface(enabled){
-    surface=enabled&&!solo?surfaceLayer(targets(),manual):null
-    $('#surfaceOptions').hidden=!surface
-    if(!surface)return
-    const value=Math.round(surface.opacity*100)
-    alpha.value=value
-    alpha.style.setProperty('--v',value+'%')
-    $('#surfaceValue').textContent=value+'%'
-    auto.setAttribute('aria-pressed',String(manual===null))
-    $('#surfaceNote').textContent=manual!==null?'手动调节，所选肌肉保持清晰':
-      '选择深层肌肉时自动淡化遮挡部位'
-  }
   const rows=regions.map(([label,ids],i)=>{
     region.add(new Option(label,String(i)))
     const row=document.createElement('div')
@@ -102,7 +85,6 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
     shift.value='-5'
     region.value='0'
     solo=false
-    manual=null
   }
   function demo(key){
     info.close()
@@ -121,7 +103,7 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
       region.value=key
       paint()
     },
-    defaults,surface:()=>surface,targets,
+    defaults,targets,
     endSolo(){solo=false},
     selectMesh(base){region.value=String(cellRegion[base])},
     resetStrength(){setPower(1)},
@@ -135,7 +117,6 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
       $('#heatPanel').hidden=!enabled
       $('#heatOnly').textContent=solo?'返回':'单看'
       $('#heatOnly').setAttribute('aria-pressed',String(solo))
-      syncSurface(enabled)
       $('#triLegend').hidden=solo
       return solo?targets():null
     },
@@ -155,16 +136,16 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
           ratio=result.ratios[6]
         }else{
           const delta=minorDifference(p,pose,kg,+levels.value,+shift.value,result,reader)
-          note.textContent=delta==null?'后缩 10° 缺少参考解':
+          note.textContent=delta==null?'后缩 10° 暂无可比结果':
             '较同帧后缩 10°  '+(Math.abs(delta)<.005?'持平':(delta>0?'↑ +':'↓ −')+fmt(Math.abs(delta)))
           ratio=result.ratios[2]
         }
-        $('#heatTrack i').style.width=(Math.sqrt(ratio)*100)+'%'
+        $('#heatTrack i').style.width=(forceLevel(ratio)*100)+'%'
       }
       const source=$('#heatSource')
       source.classList.toggle('empty',!!result.error)
       const method=result.mirrored?'同深度估算':result.interpolated?'插值':'采样'
-      const origin=result.source==='opensim-wasm'?(result.interpolated?'本机插值':'本机直解')+
+      const origin=result.unverified?'跨姿态估算':result.source==='opensim-wasm'?(result.interpolated?'本机插值':'本机直解')+
         (result.refining?' · 补算中':''):result.preparing?'预计算 · 本机加载中':result.source==='opensim-clip'?'预计算曲线':'原采样表 · '+method
       const adjustment=Math.abs(result.lowerMm)>=.05?
         ' · 杠高'+(result.lowerMm>0?'降低':'抬高')+Math.abs(result.lowerMm).toFixed(1)+' mm':''
@@ -175,6 +156,11 @@ export function makeHeat({$,draw,pause,paint,analysis,jump,reader}){
       source.textContent+=' · 力量 '+power.value+'×'
       $('#heatScale').hidden=!!result.error||!detail.hidden
       pose.tensionColors=colorsFor(result)
+      if(result.otherHeat){
+        const side=result.selectedSide
+        pose.tensionColorsBySide={[side]:pose.tensionColors,[side==='l'?'r':'l']:colorsFor(result.otherHeat)}
+        source.textContent+=' · '+(side==='l'?'左侧':'右侧')
+      }
       if(info.open)details()
       return result
     }

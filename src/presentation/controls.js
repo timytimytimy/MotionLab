@@ -34,7 +34,7 @@ export function prepareControls(motion,$){
 }
 export function metricRows(motion,$){
   const metrics=motion.display?.metrics??[]
-  if(!metrics.length)return ()=>{}
+  if(!metrics.length||motion.display.customMetrics)return ()=>{}
   const dual=!!motion.display.bilateralMetrics
   let body=$('#metrics')
   if(!body){

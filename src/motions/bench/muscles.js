@@ -1,24 +1,25 @@
+import {studyTints} from '../../render/palette.js'
 // Educational overlays. They do not solve for muscle tension or estimate EMG.
 export const categories = [
-  { title: '主动力肌', color: '#ee3035', match: /^pectoralis_major|^triceps_/ },
+  { title: '主动力肌', role: 'primary', match: /^pectoralis_major|^triceps_/ },
   {
     title: '辅助肌',
-    color: '#ff795b',
+    role: 'assist',
     match: /^deltoid_anterior|deltoid_lateral|coracobrachialis|anconeus|teres_major/,
   },
   {
     title: '肩胛稳定肌',
-    color: '#ff9b95',
+    role: 'stabilizer',
     match: /^(pectoralis_minor|rhomboids|trapezius_.*|serratus_anterior|levator_scapulae)$/,
   },
   {
     title: '拮抗肌',
-    color: '#8ba8ff',
+    role: 'antagonist',
     match: /biceps_brachii|deltoid_posterior|latissimus_dorsi/,
   },
   {
     title: '肩袖',
-    color: '#e9888c',
+    role: 'rotator',
     match: /infraspinatus|subscapularis|supraspinatus|teres_minor/,
   },
 ]
@@ -40,7 +41,7 @@ export const groupFor = (base) =>
 export function studyColor(id, name) {
   const index = studies[id].muscles.indexOf(name)
   if (index < 0) return null
-  return ['#fd3139', '#ff7565', '#ff9b95'][index]
+  return studyTints[index]
 }
 // Interpolate only visual emphasis. Stage, pose, and muscle role are illustrative.
 export function highlight(name, arm, depth, t) {

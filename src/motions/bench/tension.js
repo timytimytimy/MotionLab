@@ -3,7 +3,7 @@ import {dimensions as dims,phases,retractions} from './grid-spec.js'
 import {jointData,jointRecord,jointPeaks} from './joint-atlas.js'
 import atlas from './heat.json' with {type:'json'}
 import {readAtlas,solutionAt} from './strength-atlas.js'
-import {strengths,capacities,minimumRatio} from './capacity.js'
+import {strengths,capacities,minimumRatio,defaultStrength} from './capacity.js'
 import {depth} from './solver.js'
 
 // The two male releases have identical bind transforms, hand anchors and
@@ -58,6 +58,7 @@ function bracket(values,x,keys=values){
 // A trajectory has 201 frames but only 12 sampled depths. Fold the static
 // slider weights once per depth and retraction. Keep the finer reference
 // column separate. Never average a strength bound or blend over a missing row.
+const strengthForMax=Math.max(...capacities)
 const plans=new Map()
 function columns(target,kg,level,shift,strength,mixed,original){
   const id=[...target,kg,level,shift,strength,+mixed].join(',')
@@ -165,6 +166,11 @@ export function sample(p,pose,kg,level=2,shift=-5,strength=1){
       elbowNm+=u*w*cell.sum[34]
       for(let j=0;j<33;j++)result[j]+=u*w*cell.sum[j]
     }
+  }
+  if(limited&&kg===100&&strength>=defaultStrength&&strength<strengthForMax){
+    const larger=capacities.filter(x=>x>strength&&x>=required).sort((a,b)=>a-b)[0]??strengthForMax
+    const matched=sample(p,pose,kg,level,shift,larger)
+    if(!matched.error)return {...matched,strength,matchedStrength:matched.matchedStrength??larger}
   }
   if(limited){
     const min=minimumRatio(required)

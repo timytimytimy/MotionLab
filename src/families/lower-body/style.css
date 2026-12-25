@@ -1,0 +1,27 @@
+#presetHint{font-size:12px;line-height:1.55;color:var(--secondary);margin:8px 0}
+#balanceBlock{padding:14px;background:var(--sheet);border:1px solid var(--divider);border-radius:12px;margin:14px 0}
+aside small{color:var(--secondary);font-size:12px}
+#balanceBlock h3{font-size:14px}
+.splitFoot{font-size:12px;margin:12px 0 6px;color:var(--caption)}
+.splitFoot b{font-size:16px;letter-spacing:.2px;color:var(--warm)}
+.splitFoot span:last-child b{color:var(--cool)}
+.footBar{position:relative;height:5px;border-radius:6px;overflow:hidden;background:var(--cool)}
+.footBar i{display:block;height:100%;background:var(--warm);border-right:2px solid var(--sheet)}
+.live{width:100%;text-align:right;font-size:13px;border-spacing:0;margin:13px 0 7px;table-layout:fixed}
+.live :is(td,th):first-child{text-align:left;width:42%}
+.live td{border-top:1px solid var(--divider);height:33px;color:var(--label)}
+.live th{color:var(--secondary);font-size:12px;font-weight:450;padding-bottom:6px}
+.live button{height:27px;color:var(--label);padding:0 6px;margin-right:-5px;font-size:14px}
+.live button.active{background:var(--selected);color:var(--warm-light)}
+
+
+#poseFields .field:has(.fieldChoice){display:flex;align-items:center;justify-content:space-between}
+#rack{width:56%}
+#poseFields .field:has(.fieldChoice) label{margin:0}
+
+#sqAnalysis{position:absolute;inset:0;pointer-events:none}
+#sqAnalysis button{position:absolute;top:0;left:0;pointer-events:auto;font-size:12px;width:100px;padding:0 4px;height:28px;background:var(--glass);border:1px solid var(--dim);color:var(--text)}
+#sqAnalysis button.chosen{color:var(--warm-light);border-color:var(--warm-edge);background:var(--selected)}
+@media(max-width:500px){
+ #sqAnalysis button{font-size:11px;width:96px}
+}

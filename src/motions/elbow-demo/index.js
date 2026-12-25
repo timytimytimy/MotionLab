@@ -1,3 +1,4 @@
+import {hinge as taskDefinition} from '../../tasks/lifts.js'
 import {defineMotion} from '../../core/motion.js'
 import {createSkeleton} from '../../human/skeleton.js'
 import {bodyProfile} from '../../human/body.js'
@@ -37,7 +38,7 @@ function createModel(source){
     rig.root.updateMatrixWorld(true)
     return {...captureFrame(rig,id,t),angle}
   }
-  const simulation=createSimulation({
+  const simulation=createSimulation({id,body,
     duration,pose:solve,
     loads(frame,p,{massKg=0}) {
       if(!Number.isFinite(massKg)||massKg<0)throw new RangeError('手部负重无效')
@@ -49,6 +50,8 @@ function createModel(source){
   return {dimensions:{...body.dimensions},...simulation}
 }
 export default defineMotion({
+  task:taskDefinition,
+  navigation:{icon:'arm',order:100},
   apiVersion:1,id,name:'屈肘示例',version,duration,start:.25,
   phases:[{name:'屈曲',end:.5,target:.25},{name:'伸展',end:1,target:.75}],
   display:{
@@ -57,8 +60,8 @@ export default defineMotion({
       {id:'side',label:'侧面',pose:[90,0,2.1,.9,0]},
       {id:'iso',label:'立体',pose:[60,4,2.1,.9,.12]}],
     muscles:[
-      {id:'flexors',label:'肱二头肌',meshes:['biceps_brachii_long','biceps_brachii_short'],color:'#f37654'},
-      {id:'extensors',label:'肱三头肌',meshes:['triceps_long','triceps_lateral','triceps_medial'],color:'#76bded'}
+      {id:'flexors',label:'肱二头肌',meshes:['biceps_brachii_long','biceps_brachii_short'],role:'flexor'},
+      {id:'extensors',label:'肱三头肌',meshes:['triceps_long','triceps_lateral','triceps_medial'],role:'extensor'}
     ],
     metrics:[{id:'rotation',label:'当前旋转角',unit:'°',read:frame=>frame.angle,curve:angleAt}]
   },

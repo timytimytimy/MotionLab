@@ -1,3 +1,4 @@
+import {mountAnatomy} from './layers.js'
 import {mountSeries} from './series.js'
 import {standardView} from '../render/view.js'
 import {directEdit} from './direct.js'
@@ -10,9 +11,11 @@ export function mountStandard(ctx){
   const muscles=d.muscles??[],objects=d.objects??[]
   const vis=Object.fromEntries(objects.map(x=>[x.id,!!x.visible]))
   const groups=new Set()
-  let tendons=true
+  const host=document.createElement('div')
+  host.dataset.anatomyLayers=''
+  const layers=mountAnatomy(host,()=>{paint();draw()},{tension:false})
   function paint(){
-    scene.layers(groups.size?'focus':'bones',[...groups],null,null,null,{tendons})
+    layers.apply(scene,{mode:groups.size?'focus':'bones',groups:[...groups]})
   }
   function choice(label,initial,toggle){
     const row=document.createElement('label')
@@ -33,8 +36,8 @@ export function mountStandard(ctx){
       if(visible)groups.add(i)
       block.append(choice(label,!!visible,on=>{if(on)groups.add(i);else groups.delete(i);paint()}))
     })
-    if(muscles.length)block.append(choice("肌腱与腱膜示意",tendons,on=>{tendons=on;paint()}))
     for(const obj of objects)block.append(choice(obj.label,vis[obj.id],on=>{vis[obj.id]=on}))
+    if(muscles.length)block.append(host)
     $('aside .scroll').append(block)
   }
   paint()
@@ -46,6 +49,7 @@ export function mountStandard(ctx){
   return {
     resize:scene.resize,dispose:scene.dispose,
     sync:direct?.sync,reset(){direct?.close()},
+    renderTrial(f){scene.update(f,vis)},
     render(p,t){
       const frame=model.solve(p,t)
       direct?.frame(frame)

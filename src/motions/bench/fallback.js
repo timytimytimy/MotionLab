@@ -1,4 +1,4 @@
-import {curve} from '../../simulation/pchip.js'
+import {curve} from '../../../packages/engine/pchip.js'
 import samples from './fallback-knots.json' with {type:'json'}
 
 const axes=['grip','touch','stop','palm','flare','travel','retract']
@@ -14,7 +14,8 @@ function params(p){
   // With a fixed contact target the unused anchor must not affect the cache.
   return [...row,p.follow?p.anchor:p.r.palm]
 }
-const cases=samples.map(s=>({input:params(s.parameters),points:s.points}))
+import fixed from './fixed-knots.json' with {type:'json'}
+const cases=[...fixed,...samples].map(s=>({input:params(s.parameters),points:s.points}))
 function neighbors(row){
   let low=null,high=null,axis=-1
   for(const c of cases){
@@ -29,6 +30,10 @@ function neighbors(row){
   }
   if(!low||!high)return null
   return [low,high,(row[axis]-low.input[axis])/(high.input[axis]-low.input[axis])]
+}
+export function exactFallback(p){
+  const row=params(p)
+  return !!row&&cases.some(c=>row.every((v,i)=>c.input[i]===v))
 }
 export function fallbackFrames(p){
   const input=params(p)

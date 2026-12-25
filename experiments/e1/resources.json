@@ -1,0 +1,143 @@
+{
+  "baseline": "f3b26377fe3bc767228996de0a52e63df0349195",
+  "files": [
+    {
+      "path": "src/biomechanics/human/leg/knee.json",
+      "source": "RajagopalLaiUhlrich2023 · scripts/sample-lower.py + experiments/compensation/rectus.py",
+      "optional": false,
+      "sha256": "a660a0033e179867e171e6afb5f5ea983ac7ddb79a58ee52a8bd527f35f67daf"
+    },
+    {
+      "path": "src/biomechanics/human/leg/physiology.json",
+      "source": "RajagopalLaiUhlrich2023 · scripts/sample-lower.py + experiments/compensation/rectus.py",
+      "optional": false,
+      "sha256": "20819277bd6bc0e10e80a58c5e0c61758bcc2c7bef25bdc0d4e82ab4674f7e99"
+    },
+    {
+      "path": "src/biomechanics/human/leg/rectus.json",
+      "source": "RajagopalLaiUhlrich2023 · scripts/sample-lower.py + experiments/compensation/rectus.py",
+      "optional": false,
+      "sha256": "914a61b923f820eae95a760b8550f518f101d9b0b83c37bf76b11e0aae486678"
+    },
+    {
+      "path": "src/biomechanics/human/column.json",
+      "source": "V61 spine · experiments/column, sections, stack, dynamics",
+      "optional": false,
+      "sha256": "6ec8a83ff394651fa2322ec9d9637883e78e4d749909d3c0b87ae096a18e5ee6"
+    },
+    {
+      "path": "src/biomechanics/human/stack-grid.json",
+      "source": "V61 spine · experiments/column, sections, stack, dynamics",
+      "optional": false,
+      "sha256": "14b697fbf97635eb8de364903dc0bfcc1060cae030aa66b7a5218423068a6ff8"
+    },
+    {
+      "path": "src/biomechanics/human/trunk-groups.json",
+      "source": "V61 spine · experiments/column, sections, stack, dynamics",
+      "optional": false,
+      "sha256": "836e1d237d7262ff34932f7d13afcda3358ffc8cc780a6e24da89366d952a6c1"
+    },
+    {
+      "path": "src/biomechanics/human/vertebral.json",
+      "source": "V61 spine · experiments/column, sections, stack, dynamics",
+      "optional": false,
+      "sha256": "ad308af455818fe42ca84ea30aa55d59b7a071e02cd4b3bc309840b9b7aa4c7f"
+    },
+    {
+      "path": "src/families/deadlift/pull-atlas.json",
+      "source": "V61 pull · experiments/pull",
+      "optional": false,
+      "sha256": "7708439f920bfff6f5fd285ae25782f2738346e4d471a480b24a857e3dfa06a0"
+    },
+    {
+      "path": "src/motions/squat/wasm/basis.json",
+      "source": "V61 OpenSim coefficients + E2.2 hand moment response · experiments/squat/compile.mjs",
+      "optional": false,
+      "sha256": "e82f5322bc0314d0bfa0a84e69429fa7263151648def64c83235918d398e4652"
+    },
+    {
+      "path": "src/motions/squat/wasm/girdle.json",
+      "source": "V61 OpenSim coefficients · experiments/squat",
+      "optional": false,
+      "sha256": "9b873c9ed0638a7f76159961dc6b49c0834ccb7c83d1d1e1bdc3aaccadd36e84"
+    },
+    {
+      "path": "src/motions/squat/wasm/setup.json",
+      "source": "V61 OpenSim coefficients · experiments/squat",
+      "optional": false,
+      "sha256": "d0b353677f8dcf8306815cedfa3c456303ff08cf7be52e069908c37f6fb91aad"
+    },
+    {
+      "path": "src/motions/bench/fallback-knots.json",
+      "source": "V61 shoulder model · bench",
+      "optional": false,
+      "sha256": "0f4400e3c7a1e1f0d4f10940f63d9c331e52940e2018f506111fe5b8c06778e4"
+    },
+    {
+      "path": "src/motions/bench/fixed-knots.json",
+      "source": "V61 shoulder model · bench",
+      "optional": false,
+      "sha256": "b6f29850e7f0054fc84d93bac3f2f914ab896ece679a4a98d70d10e497213e78"
+    },
+    {
+      "path": "src/motions/bench/verified-clips.json",
+      "source": "V61 shoulder model · bench",
+      "optional": false,
+      "sha256": "8ee5cc3be23b6a5c81af0a9e8b9266db717ef17a03ab411629d19ec6870e91bd"
+    },
+    {
+      "path": "src/motions/bench/wasm/model.json",
+      "source": "V61 shoulder model · bench",
+      "optional": false,
+      "sha256": "8d6999fc0e74dea4f61abdb26b71659c2b021d926064b3b5f8533fbf3351cfb1"
+    },
+    {
+      "path": "packages/engine/light/inverse-bytes.js",
+      "source": "MotionLab Newton–Euler · native/inverse/build.sh",
+      "optional": false,
+      "sha256": "36f66ea072c3d0b782c8c9301081e6de27c160bdabfc46f1ea37c469f22cbc1c"
+    },
+    {
+      "path": "vendor/clarabel/clarabel.mjs",
+      "source": "Clarabel via cvxjs 0.1.4",
+      "optional": false,
+      "sha256": "fef0586cf0ed70c767adfcf695e9f9865479ff1b3f46adf5e16945d6f41f175b"
+    },
+    {
+      "path": "vendor/clarabel/clarabel.wasm.gz",
+      "source": "Clarabel via cvxjs 0.1.4",
+      "optional": false,
+      "sha256": "1173970f2a134448b3091cd2a8738501a8c968621794da404ecb586bba1d181c"
+    },
+    {
+      "path": "vendor/opensim/NOTICE.txt",
+      "source": "OpenSim 4.6 + Simbody 3.8 · vendor/opensim/NOTICE.txt",
+      "optional": true,
+      "sha256": "c6bc9f4434607ad5cf72733cade87604dd1a903fc4ed6c0fa085c3d17548eea8"
+    },
+    {
+      "path": "vendor/opensim/bench.osim.gz",
+      "source": "OpenSim 4.6 + Simbody 3.8 · vendor/opensim/NOTICE.txt",
+      "optional": true,
+      "sha256": "bc6a90761cc57a327bda3cdce25877adb2efddd93b5b2ef82fbcd160bd15376d"
+    },
+    {
+      "path": "vendor/opensim/opensim.wasm.gz",
+      "source": "OpenSim 4.6 + Simbody 3.8 · vendor/opensim/NOTICE.txt",
+      "optional": true,
+      "sha256": "50e9d7372f754068fd1af4b76754ecb79127c7a3a2a562b3e9ae9fb2ff143b34"
+    },
+    {
+      "path": "vendor/opensim/osim.mjs",
+      "source": "OpenSim 4.6 + Simbody 3.8 · vendor/opensim/NOTICE.txt",
+      "optional": true,
+      "sha256": "ebe8c07bff0aae82e1e9922a6bfae1d9c5e2fa13195bb2f034c4112b0605b304"
+    },
+    {
+      "path": "vendor/opensim/spine.osim.gz",
+      "source": "OpenSim 4.6 + Simbody 3.8 · vendor/opensim/NOTICE.txt",
+      "optional": true,
+      "sha256": "cb1d0cb2d43af0f5e8b1f68d2b8b09160e12bd672e070769f1752542ac8d5ec6"
+    }
+  ]
+}

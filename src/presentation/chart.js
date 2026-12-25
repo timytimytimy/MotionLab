@@ -1,5 +1,7 @@
-export function chartPaths(a,b){
-  const low=Math.min(0,...a,...b),peak=Math.max(0,...a,...b)-low
+export function chartPaths(a,b,zoom=false){
+  const values=[...a,...b].filter(Number.isFinite)
+  if(!zoom||!values.length)values.push(0)
+  const low=Math.min(...values),peak=Math.max(...values)-low
   const step=peak>200?50:peak>40?5:peak>12?2:peak>3?.5:.1
   const bottom=Math.floor(low/step)*step
   const top=bottom+Math.max(step*4,Math.ceil((peak+low-bottom)/(4*step))*4*step)
@@ -20,7 +22,7 @@ export function chartPaths(a,b){
   }
   return {top,bottom,live:path(a),base:path(b),areas}
 }
-export function makeChart($,jump,{unit,trajectory,seriesTitle,signatureFor,digits=k=>unit(k)==='N'?1:2}){
+export function makeChart($,jump,{unit,trajectory,seriesTitle,signatureFor,zoom=()=>false,digits=k=>unit(k)==='N'?1:2}){
   const plot=$('#graphPlot'),cursor=$('#graphCursor'),fold=$('#foldGraph'),body=$('#graphBody')
   let position=0,signature='',ceiling=1,floor=0
   function scrub(e){
@@ -54,7 +56,7 @@ export function makeChart($,jump,{unit,trajectory,seriesTitle,signatureFor,digit
     const id=JSON.stringify([p,ref,key,signatureFor(opts)])
     if(signature!==id){
       signature=id
-      const c=chartPaths(trajectory(p,key,opts),trajectory(ref,key,opts))
+      const c=chartPaths(trajectory(p,key,opts),trajectory(ref,key,opts),zoom())
       ceiling=c.top
       floor=c.bottom
       $('#graphAxis').innerHTML=[4,3,2,1,0].map(i=>'<span>'+Number((floor+i*(ceiling-floor)/4).toFixed(1))+'</span>').join('')

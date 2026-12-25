@@ -1,3 +1,5 @@
+import {bend} from '../../kinematics/two-link.js'
+import {physics} from '../../biomechanics/human/physical.js'
 import { parseGLB, createSkeleton } from '../../human/skeleton.js'
 export { parseGLB }
 import { calibrate, wristConfig, maxHeight, linkage } from './wrist.js'
@@ -35,6 +37,7 @@ export const ranges = {
 }
 export const version = 'motionlab.bench/2'
 export const legacyVersion = 'motionlab.bench/1'
+import {readEffort} from './effort.js'
 export function validate(data) {
   const legacy=data?.version===legacyVersion
   if (!legacy && data?.version !== version) throw Error('文件格式不兼容')
@@ -63,6 +66,12 @@ export function validate(data) {
       ;(side ? out[side] : out)[key] = v
     }
   }
+  if(data.parameters?.offsetM!==undefined){
+    const x=data.parameters.offsetM
+    if(!Number.isFinite(x)||Math.abs(x)>out.grip/200)throw Error('偏载超出握距')
+    out.offsetM=x
+  }
+  if(data.parameters?.effort!==undefined)out.effort=readEffort(data.parameters.effort)
   return out
 }
 export function depth(t) {
@@ -101,6 +110,12 @@ export function createRig(source) {
   const {bones,root,skeleton}=createSkeleton(body)
   root.quaternion.setFromAxisAngle(V(1, 0, 0), -Math.PI / 2)
   root.position.set(0, 0.025, 1.315096)
+  // Keep the GH line at the same station on the bench as proportions
+  // change. Bar coordinates and the bench remain fixed in world space.
+  if(body.personal){
+    const ref=bodyProfile()
+    root.position.z+=body.axes.upper_arm_l.position[1]-ref.axes.upper_arm_l.position[1]
+  }
   const arms = []
   for (const side of sides) {
     const s = side === 'l' ? 1 : -1,
@@ -113,6 +128,15 @@ export function createRig(source) {
       foot = get('foot')
     const kneeDir = V(s * 0.16, -0.01, 0.39).normalize(),
       ankleDir = V(s * 0.018, -0.397, -0.043).normalize()
+    // Keep the requested horizontal stance. Reconstruct the knee with
+    // immutable link lengths and the actual support plane of the equipment.
+    const H=thigh.getWorldPosition(V()),a=shin.position.length(),b=foot.position.length()
+    const pole=H.clone().addScaledVector(kneeDir,a)
+    const A=pole.clone().addScaledVector(ankleDir,b)
+    A.y=physics.padY-physics.padHeight+physics.ankle*(body.surface.footScale??1)
+    const K=bend(H,A,a,b,pole)
+    kneeDir.subVectors(K,H).normalize()
+    ankleDir.subVectors(A,K).normalize()
     setWorld(
       thigh,
       align(shin.position, V(0, 0, 1), kneeDir, V(s * 0.04, 1, 0)),
@@ -190,7 +214,7 @@ export function createRig(source) {
   }
   function solve(p, t, geometryOnly = false) {
     const {contact,limited}=bottomPath(p)
-    const k = depth(t)
+    const k = p.response ? 1 : depth(t)
     let top = Infinity
     for (const a of arms) {
       const param=p[a.side]
@@ -203,20 +227,23 @@ export function createRig(source) {
       a.gripX=a.s*p.grip/200
       top=Math.min(top,a.S.y+maxHeight(a.a,a.b,a.gripX-a.wrist.dx-a.S.x,-a.S.z,a.wrist)-.001)
     }
-    const z=contact*k,target=top*(1-k)+(.259+p.stop/100)*k
+    const roll=p.response?.roll??0
+    const z=contact*k,target=p.response?.height??top*(1-k)+(.259+p.stop/100)*k
     let cap=Infinity
     for(const a of arms){
       shoulder(a,p[a.side],k,t)
-      cap=Math.min(cap,a.S.y+maxHeight(a.a,a.b,a.gripX-a.wrist.dx-a.S.x,z-a.S.z,a.wrist)-.0001)
+      if(p.response)a.gripX*=Math.cos(roll)
+      cap=Math.min(cap,a.S.y+maxHeight(a.a,a.b,a.gripX-a.wrist.dx-a.S.x,z-a.S.z,a.wrist)-.0001-a.s*p.grip/200*Math.sin(roll))
     }
     const y=Math.min(target,cap),result={y,z,top,k,contact,limited,clamp:target-y}
     for(const a of arms){
       const {side,s,S,fore,upper,lower,hinge,hand,handQ,wrist}=a
       const angle=p[side].flare*rad
-      const kinematics=linkage(a.work,a.a,a.b,a.gripX-wrist.dx-S.x,y-S.y,z-S.z,s*Math.sin(angle),Math.cos(angle),wrist)
+      const handY=y+s*p.grip/200*Math.sin(roll)
+      const kinematics=linkage(a.work,a.a,a.b,a.gripX-wrist.dx-S.x,handY-S.y,z-S.z,s*Math.sin(angle),Math.cos(angle),wrist)
       if(!kinematics.valid)throw Error('当前腕角和握距无法同时满足')
       const {ex,ey,ez,wx,wy,wz,cos,sin}=kinematics
-      const E=V(ex,ey,ez).add(S), W=V(wx,wy,wz).add(S), G=V(a.gripX,y,z)
+      const E=V(ex,ey,ez).add(S), W=V(wx,wy,wz).add(S), G=V(a.gripX,handY,z)
       a.gripOffset.copy(G).sub(W)
       if (geometryOnly) {
         result[side] = { S, E, W, G }

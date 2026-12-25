@@ -1,109 +1,24 @@
+import {mountAnnotations} from '../../presentation/annotations.js'
+import {effortPanel} from './effort-panel.js'
 import {supportsTension} from './tension.js'
-import {quickFields} from '../../core/descriptors.js'
-import {mainKeys,extraKeys,jointKeys,label,unit,value,difference,differenceColors,estimate,targets} from './comparison.js'
+import {mountInspector,mountMuscles,comparisonHeader,comparisonRow,drawRow} from '../../presentation/inspector.js'
+import {comparable,sourceLabel,mainKeys,extraKeys,jointKeys,label,unit,value,difference,differenceColors,estimate,targets} from './comparison.js'
 import {makeChart} from './compare-chart.js'
 
-export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,choose}){
-  const panel=$('#loadsPanel'),graph=$('#compareGraph'),plot=makeChart($,jump)
-  const ref=$('#refPose'),range=$('#scapRange'),delta=$('#deltaToggle'),toggle=$('#foldPanel')
-  const rows={},header='<div class="cmpHeader"><span>部位</span><span>基准</span><span>当前</span><span>变化</span></div>'
-  const region=$('#heatRegion'),actions=$('#heatActions'),arm=$('#armChoice'),load=$('#fixedLoad')
-  const quick=$('#quickPreset'),bar=$('header'),tools=$('#deltaTools')
-  const notes=$('#annotations'),axis=$('#quickAxis')
-  const axes=quickFields(motion)
-  for(const field of axes)axis.add(new Option(field.label,field.key))
-  const currentAxis=()=>axes[axis.selectedIndex]
-  const configure=()=>{
-    const field=currentAxis()
-    const {min,max}=field
-    Object.assign(range,{min,max,step:field.step})
-    range.setAttribute('aria-label',field.aria??field.label)
-    const mid=Math.floor((min+max)/2)
-    Array.from($('#scapBox .ticks').children).forEach((item,i)=>{
-      item.textContent=[min,mid,max][i]+field.unit
-    })
-  }
-  axis.onchange=()=>{configure();draw()}
-  configure()
-  let open=false,diff=false,reference=base,latest,selected=null,previous='',snapshot,marks=[]
-  $('main').append(panel)
-  const enter=document.createElement('button')
-  enter.id='showPanel'
-  enter.textContent='负荷对比'
-  enter.onclick=()=>{layout(true);draw()}
-  bar.querySelector('.grow').before(enter)
-  const editButton=document.createElement('button')
-  editButton.textContent='编辑动作'
-  editButton.id='editMode'
-  editButton.onclick=()=>{layout(false);draw()}
-  const restoreControl=(el)=>{
-    const hole=document.createComment(el.id||el.className)
-    el.before(hole)
-    return ()=>hole.after(el)
-  }
-  const restore=[load,arm,quick,$('#heatOnly'),$('#heatDetails')].map(restoreControl)
-  function layout(on){
-    open=on
-    if(!on)model.source?.stop?.('reference')
-    document.body.classList.toggle('inspecting',on)
-    enter.hidden=on
-    panel.hidden=tools.hidden=graph.hidden=!on
-    if(on){
-      if(!$('#allSettings').hidden)$('#moreSettings').click()
-      vis.joint=null
-      if($('#compare').classList.contains('active'))$('#compare').click()
-      bar.querySelector('.grow').before(quick)
-      bar.querySelector('.grow').after(load)
-      $('#torqueHeading').append(arm)
-      actions.append($('#heatOnly'),$('#heatDetails'))
-      $('#hint').before(editButton)
-    }else{
-      $('#heatOnly').disabled=false
-      editButton.remove()
-      for(const restoreEl of restore)restoreEl()
-      vis.joint=null
-      selected=null
+export function makeComparison({$,layers,motion,base,model,scene,vis,draw,pause,jump,edit,analysis,heat,choose}){
+  const panel=$('#loadsPanel'),plot=makeChart($,jump)
+  const region=$('#heatRegion'),notes=$('#annotations'),annotate=mountAnnotations(notes)
+  const rows={},syncEffort=effortPanel($,edit,vis,draw)
+  let reference=base,latest,selected=null,previous='',marks=[]
+  const inspector=mountInspector({$,motion,base,edit,draw},layers,{
+    example,
+    onLayout(on){
+      vis.joint=selected=null
+      if(!on)for(const role of ['reference','otherReference'])model.source?.stop?.(role)
     }
-    updateDelta()
-  }
-  const atlas=$('#atlasColor')
-  atlas.onchange=()=>{
-    diff=false
-    updateDelta()
-    draw()
-  }
-  function updateDelta(){
-    if(diff)atlas.checked=false
-    delta.setAttribute('aria-pressed',String(diff))
-    $('#deltaKey').hidden=!diff
-  }
-  toggle.onclick=()=>{layout(false);draw()}
-  delta.onclick=()=>{diff=!diff;updateDelta();draw()}
+  })
   $('#foldGraph').onclick=()=>{plot.expand($('#graphBody').hidden);draw()}
-  for(const id of motion.menu.flatMap(group=>group.ids).filter(id=>id!=='custom')){
-    ref.add(new Option(motion.presets[id].name,id))
-  }
-  ref.onchange=()=>{
-    reference=ref.value==='snapshot'?snapshot:motion.makePreset(ref.value)
-    draw()
-  }
-  $('#capturePose').onclick=()=>{
-    snapshot=structuredClone(latest)
-    if(!ref.querySelector('[value=snapshot]'))ref.add(new Option('已保存的姿势','snapshot'))
-    ref.value='snapshot'
-    ref.onchange()
-  }
-  range.oninput=()=>{
-    // Parameter edits preserve the colour mode selected by the user.
-    const k=axis.value,v=range.valueAsNumber
-    edit(p=>{
-      if(k in p)p[k]=v
-      else for(const s of ['l','r']){
-        if(currentAxis().set)currentAxis().set(p[s],v)
-        else p[s][k]=v
-      }
-    },k)
-  }
+  $('#isolateEffort').onclick=()=>{$('#refPose').value='unlimited';draw()}
   function focus(key){
     plot.expand(true)
     if(jointKeys.includes(key)){
@@ -115,124 +30,86 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
     }
     draw()
   }
-  function build(id,keys){
-    const container=$(id)
-    if(id!=='#otherRows')container.innerHTML=header
-    for(const key of keys){
-      const row=document.createElement('button')
-      row.dataset.metric=key
-      row.className='cmpRow'
-      const child=['0','1'].includes(key)
-      if(child)row.classList.add('subRow')
-      row.innerHTML='<span>'+(child?label(key).split(' · ')[1]:label(key).replace(' · ',''))+'</span><span></span><span></span><strong></strong>'
-      row.onclick=()=>focus(key)
-      rows[key]=row
-      container.append(row)
-    }
-  }
-  build('#muscleRows',mainKeys)
-  build('#otherRows',extraKeys)
-  build('#jointRows',jointKeys)
-  const more=$('#allMuscles')
-  function expandList(v){
-    more.setAttribute('aria-expanded',String(v))
-    $('#otherRows').hidden=!v
-    more.textContent=v?'收起肌群':'全部肌群'
-  }
-  more.onclick=()=>{expandList($('#otherRows').hidden);draw()}
+  const list=mountMuscles($,[{keys:[...mainKeys,...extraKeys],preview:mainKeys.length}],key=>{
+    const child=['0','1'].includes(key)
+    return {title:child?label(key).split(' · ')[1]:label(key).replace(' · ',''),child}
+  },focus)
+  Object.assign(rows,list.rows)
+  comparisonHeader($('#jointRows'))
+  for(const key of jointKeys)rows[key]=comparisonRow($('#jointRows'),key,label(key),focus)
   function reset(){
-    axis.selectedIndex=0
-    configure()
-    ref.value=motion.initial
-    reference=base
+    inspector.reset()
     selected=vis.joint=null
-    atlas.checked=false
-    diff=false
-    updateDelta()
   }
   function example(){
     pause()
     reset()
-    diff=true
+    inspector.setDiff(true)
     heat.defaults()
     $('#preset').value='neutralScapula'
     $('#preset').dispatchEvent(new Event('change'))
-    updateDelta()
     choose('2')
     plot.expand(true)
-    expandList(false)
+    list.expand(false)
     panel.scrollTop=0
     jump(.82)
   }
-  $('#examplePose').onclick=example
   function ready(){
-    layout(true)
+    inspector.layout(true)
     if(new URLSearchParams(location.search).get('compare')==='scapula')example()
     else draw()
   }
   function update(p,pose,result){
+    const {open,diff}=inspector
     latest=p
     marks=[]
     notes.hidden=true
     if(result){
-      pose.muscleView=atlas.checked?'atlas':open&&diff?'difference':result.error?'missing':'heat'
-      if(atlas.checked||open&&diff)$('#heatScale').hidden=true
-      if(atlas.checked)$('#heatSource').textContent='解剖原色 · '+$('#heatSource').textContent
+      pose.muscleView=layers.colorMode(open&&diff,result.error)
+      if(layers.atlas||open&&diff)$('#heatScale').hidden=true
+      if(layers.atlas)$('#heatSource').textContent='解剖原色 · '+$('#heatSource').textContent
     }
+    inspector.update(p,pose,!!result)
     if(!open)return
+    syncEffort(p,analysis.kg)
+    const baselinePose=inspector.baseline
+    reference=baselinePose.id==='unlimited'?(p.effort?{...p,effort:{...p.effort,capacity:100}}:p):baselinePose.p
     const {heatLevel:level,heatShift:shift,strength}=heat.settings()
     const opts={kg:analysis.kg,side:vis.arm,level,shift,strength,model,supported:supportsTension(pose.bodyId)}
     const now={heat:result||{},torque:pose.moments[vis.arm]}
     const baseline=estimate(reference,pose.t,opts)
     const muscles=!!result
-    $('#atlasKey').hidden=!atlas.checked
-    $('#muscleKey').hidden=pose.muscleView!=='heat'||!muscles
-    $('#muscleCompare').hidden=tools.hidden=!muscles
     if(previous!==region.value){
       selected=vis.joint=null
       previous=region.value
-      if(extraKeys.includes(previous))expandList(true)
+      list.reveal(previous)
     }
     const key=selected||(muscles?region.value:'S')
-    const k=axis.value
-    const global=k in p
-    const field=currentAxis()
-    const read=s=>field.read?.(p,pose,s)??(global?p[k]:p[s][k])
-    const r=read('r'),l=read('l')
-    const suffix=field.unit
-    const fmt=n=>Number(n.toFixed(1))+suffix
-    $('#scapKind').textContent=global?'':r!==l?'左 / 右':(field.kind?.(p)??'双侧')
-    $('#scapValue').textContent=r===l?fmt(r):fmt(l)+' / '+fmt(r)
-    range.value=Math.round((r+l)/2)
-    range.style.setProperty('--v',100*(range.valueAsNumber-range.min)/(range.max-range.min)+'%')
-    range.setAttribute('aria-valuetext',$('#scapValue').textContent)
-    const issue=result?.error?'当前 · '+result.error:baseline.heat.error?'基准 · '+baseline.heat.error:''
+    const provisional=result?.unverified||baseline.heat.unverified
+    const suppress=opts.suppress=muscles&&!comparable(result,baseline.heat)
+    const issue=result?.error?'当前 · '+result.error:baseline.heat.error?'基准 · '+baseline.heat.error:provisional?'跨姿态估算仅供参考，暂停肌肉差值和着色':suppress?'正在补算，暂不判断升降':''
     const unitNote=$('#tensionUnit')
     const approximate=!issue&&(result?.interpolated||baseline.heat.interpolated)
-    unitNote.textContent=result?.preparing?'N · 预计算':result?.source==='opensim-wasm'?(result.interpolated?'N · 本机插值':'N · 本机直解'):
-      result?.source==='opensim-clip'?'N · 预计算':approximate?'N · 插值估算':'N'
+    const liveLabel=sourceLabel(result),baseLabel=sourceLabel(baseline.heat)
+    unitNote.textContent=(vis.arm==='l'?'左':'右')+' · N · '+(liveLabel===baseLabel?liveLabel:'基准 '+baseLabel+' / 当前 '+liveLabel)
     unitNote.title=[result?.source==='opensim-wasm'?'OpenSim WASM · 最近一次求解 '+result.solveMs+' ms · '+result.samples+' 个曲线采样点':'',approximate?'当前或基准使用邻近姿势插值。不同肌群误差不同，微小差值可能来自插值。':''].filter(Boolean).join(' · ')
     const quality=$('#quality')
     $('#heatOnly').disabled=!!selected && $('#heatOnly').getAttribute('aria-pressed')!=='true'
     quality.hidden=!issue
     quality.textContent=issue
     $('#basisNote').textContent=(muscles?'单侧估算'+(pose.t<.46?' · 下放按同深度估算':'')+' · ':'')+'外力矩不代表关节压力'
-    if(diff&&muscles)pose.tensionColors=differenceColors(now,baseline)
-    for(const [k,row] of Object.entries(rows)){
-      if($('#otherRows').hidden&&extraKeys.includes(k))continue
-      const a=value(now,k),b=value(baseline,k),{text,ratio}=difference(a,b,k)
-      const digits=unit(k)==='N'?1:2
-      const [,refOut,curOut,change]=row.children
-      const number=n=>Number.isFinite(n)?n.toFixed(digits):'—'
-      refOut.textContent=number(b)
-      curOut.textContent=number(a)
-      row.setAttribute('aria-pressed',String(k===key))
-      change.textContent=text
-      change.className=ratio>0?'up':ratio<0?'down':''
-      change.style.setProperty('--change',Math.min(100,Math.abs(ratio||0)*400)+'%')
-      row.title=ratio==null?'缺少对比数据':label(k)+' · 差值 '+(a>b?'+':'')+number(a-b)+' '+unit(k)
+    if(diff&&muscles){
+      pose.tensionColors=suppress?{}:differenceColors(now,baseline)
+      if(result.otherHeat||baseline.otherHeat){
+        const a=result.otherHeat??result,b=baseline.otherHeat??baseline.heat
+        const colors=comparable(a,b)?differenceColors({heat:a},{heat:b}):{}
+        pose.tensionColorsBySide={[vis.arm]:pose.tensionColors,[vis.arm==='l'?'r':'l']:colors}
+      }
     }
-    plot.update(key,p,reference,pose.t,opts,value(now,key),value(baseline,key))
+    for(const [k,row] of Object.entries(rows)){
+      drawRow(row,value(now,k),value(baseline,k),unit(k),k===key,suppress&&!jointKeys.includes(k))
+    }
+    plot.update(key,p,reference,pose.t,opts,...(suppress&&!jointKeys.includes(key)?[null,null]:[value(now,key),value(baseline,key)]))
     if(!muscles||selected||result.error||diff&&issue)return
     pose.focusMuscles=targets(key)
     const ids=diff&&['2','major'].includes(key)?[key,key==='2'?'major':'2']:[key]
@@ -247,7 +124,7 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
       item.hidden=true
       const m=marks[i]
       if(!m||w<470&&i===1)return
-      const positions=m.joint?[project(m.joint)]:['l','r'].map(s=>anchor(m.mesh,s)).filter(Boolean).map(project).sort((a,b)=>a.x-b.x)
+      const positions=m.joint?[project(m.joint)]:(m.side?[m.side]:latest?.effort||reference.effort?[vis.arm]:['l','r']).map(s=>anchor(m.mesh,s)).filter(Boolean).map(project).sort((a,b)=>a.x-b.x)
       if(!positions.length)return
       const point=i?positions.at(-1):positions[0]
       const {x,y}=point
@@ -267,5 +144,5 @@ export function makeComparison({$,motion,base,model,scene,vis,draw,pause,jump,ed
       line.style.transform='translate('+x+'px,'+y+'px) rotate('+Math.atan2(dy,dx)+'rad)'
     })
   })
-  return {ready,update,reset}
+  return {ready,update,reset,motorMark(mark){marks=mark?[mark]:[]}}
 }

@@ -1,0 +1,6 @@
+MuJoCo WASM 4.2.0 · Google DeepMind
+https://github.com/google-deepmind/mujoco/tree/4.2.0/wasm
+The optional worker packages the single-threaded @mujoco/mujoco npm distribution,
+without changes to the WASM binary. See the lockfile for package integrity.
+The licenses below accompany the upstream distribution. Some components are
+specific to other targets and may not be included in the WebAssembly module.

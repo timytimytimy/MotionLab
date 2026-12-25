@@ -1,18 +1,32 @@
 # MotionLab · 交互式人体运动编辑器
 
-v1.1.0 · 2026-12-23 · Web 站点
+**首个正式版 V92** · 2026-12-25 · 人体资源 v1.1.0
+
+[版本说明](docs/RELEASE-V92.md) · [验证范围](docs/V92.md) · [路线图](docs/ROADMAP.md) · [肌肉控制与强化学习研究计划](docs/MUSCLE-CONTROL.md)
+
+当前 Web 端用于参数调试、动作回放和同一条件下的受力对比。力矩、肌肉张力和椎间负荷均为模型估计。视频还原、个体诊断及自主肌肉控制不在本版交付范围内。
+
+[C13 四个动作共用负荷对比与参数编辑面板](docs/C13.md)
+
+[C12 公共渲染组件与新动作接入](docs/C12.md)
+
+[C11 下肢主动张力、表层透明度和验证记录](docs/C11.md)
+
+[传统硬拉](https://motionlab-bench-studio.haoduofan.chatgpt.site/#motion=deadlift) · [相扑硬拉](https://motionlab-bench-studio.haoduofan.chatgpt.site/#motion=sumo-deadlift) · [C10 硬拉动作包与共用下肢模型](docs/C10.md)
+
+[在线杠铃深蹲](https://motionlab-bench-studio.haoduofan.chatgpt.site/#motion=squat) · [C9 深蹲模型、假设与复现](docs/C9.md)
 
 [卧推锁定修复、离线示例与浏览器求解](docs/LOCKOUT.md)
 
 [通用仿真内核、卧推验证与复现](docs/SIMULATION.md)
 
-在浏览器里编辑一次杠铃卧推。调整左右肩胛后缩、活动幅度或握距，在同一帧观察肩、肘、腕与杠铃之间的几何关系。编辑器用于制作可复现的动作案例，游戏在后续阶段接入。
+从动作包侧边栏切换卧推、杠铃深蹲、传统硬拉、相扑硬拉和屈肘示例。在深蹲和两种硬拉中查看双侧 19 组肌肉的主动张力、左右脚分担、髋膝踝外力矩和轨迹。切换至卧推后，调整左右肩胛后缩、活动幅度或握距，在同一帧观察肩、肘、腕与杠铃之间的几何关系。编辑器用于制作可复现的动作案例。
 
 ## 参与开发
 
-[在线卧推](https://motionlab-bench-studio.haoduofan.chatgpt.site/) · [在线屈肘](https://motionlab-bench-studio.haoduofan.chatgpt.site/#motion=elbow-demo) · [架构与协作指南](docs/ARCHITECTURE.md) · [动作包接口](MOTION_PACKAGE.md)
+[在线卧推](https://motionlab-bench-studio.haoduofan.chatgpt.site/) · [在线屈肘](https://motionlab-bench-studio.haoduofan.chatgpt.site/#motion=elbow-demo) · [架构与协作指南](docs/ARCHITECTURE.md) · [动作包接口](docs/MOTION_PACKAGE.md)
 
-使用 Node.js 24。首次拉取协作分支后运行以下命令，将 `dist/client` 作为静态站点根目录。若只需可双击打开的预计算版，执行 `npm run offline`，打开 `dist/index.html`。切换动作时，参数、机位、指标、图层和时间轴会在同一页面内更新。
+使用 Node.js 24。首次拉取仓库后运行以下命令，将 `dist/client` 作为静态站点根目录。若只需可双击打开的预计算版，执行 `npm run offline`，打开 `dist/index.html`。切换动作时，参数、机位、指标、图层和时间轴会在同一页面内更新。
 
 ```sh
 npm ci
@@ -80,17 +94,17 @@ v1.1.0 更新了男性模型的躯干网格和部分补面。升级人体时须�
 
 选择肌肉会保留视角、缩放、平移和单看状态。完整和局部视图默认表层不透明度为 50%，选择深层目标后自动将遮挡部位调至 32%。「图层」中的滑块可手动调整胸、肩、背和上臂表层肌肉的不透明度，所选肌肉保持清晰。点「自动」恢复按部位淡化。透明度仅改变显示效果。
 
-## v1.0 的变化
+## 早期编辑器 v1.0 的变化
 
-- 卧推与屈肘共享独立的 [人体配置](assets/body.json)。运动求解可脱离网页和三维网格运行，输出可以跨进程传输的 [姿态帧](MOTION_PACKAGE.md#姿态帧-motionlabframe1)。
-- 显示端独立绑定骨架。通过 [渲染接口](MOTION_PACKAGE.md#三种接入方式) 接入不同的外观或视图。附带一个 [SVG 火柴人示例](examples/stick-figure.js)。
+- 卧推与屈肘共享独立的 [人体配置](assets/body.json)。运动求解可脱离网页和三维网格运行，输出可以跨进程传输的 [姿态帧](docs/MOTION_PACKAGE.md#姿态帧-motionlabframe1)。
+- 显示端独立绑定骨架。通过 [渲染接口](docs/MOTION_PACKAGE.md#三种接入方式) 接入不同的外观或视图。附带一个 [SVG 火柴人示例](examples/stick-figure.js)。
 - `npm run optimize` 只计算快速搜索结果。`npm run optimize:full` 校验全量网格。仅 `npm run optimize:publish` 写入本地发布预设。当前默认人体下，快速搜索访问 45,859 组参数，三个目标与下文全量基准一致。新人体和新约束需要重新复核。
 
 [查看后续计划](docs/ROADMAP.md)
 
 ## 扩展动作
 
-先看 [动作包构建与调优流程](MotionLab-Build-and-Tuning.md)，再按 [动作包开发指南](MOTION_PACKAGE.md) 接入编辑器。卧推在 `src/motions/bench/`，公共骨架和渲染分别在 `src/human/` 和 `src/render/`。
+先看 [动作包构建与调优流程](docs/BUILD-AND-TUNING.md)，再按 [动作包开发指南](docs/MOTION_PACKAGE.md) 接入编辑器。卧推在 `src/motions/bench/`，公共骨架和渲染分别在 `src/human/` 和 `src/render/`。
 
 ## 打开与第一次实验
 
