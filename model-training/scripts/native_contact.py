@@ -87,6 +87,7 @@ def native(
     joint_start=False,
     initial_pose=None,
     preserve_chart=False,
+    excitation=None,
 ):
     free = "chart" if preserve_chart else True
     b = Body(folder, lib, free)
@@ -141,7 +142,12 @@ def native(
     impulses = np.zeros(len(shoulder))
     impulse = 0.0
     poses = []
-    for k in range(round(steps / ms) + 1):
+    ticks = round(steps / ms)
+    if excitation is not None:
+        if abs(ticks * ms - steps) > 1e-10:
+            raise ValueError("nonintegral control window")
+        excitation.bind(m, b.ids, b.case.names, act, h, ticks)
+    for k in range(ticks + 1):
         err = tangent(ex, d)
         mj.mj_step1(m, d)
         b.routes.apply(m, d)
@@ -173,6 +179,8 @@ def native(
         if before_step is not None:
             before_step(ex, d, k * ms)
         mj.mj_step2(m, d)
+        if excitation is not None:
+            act = excitation.advance(k, act)
         if observer is not None:
             observer(m, d, k * ms)
         impulse += h * abs(d.qfrc_constraint[axis.dofadr[0]])

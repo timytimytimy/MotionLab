@@ -1,0 +1,4 @@
+ms,command,changed,first_ms,peak_activation_delta,peak_force_delta_N,root_delta_mm,hinge_delta_rad,slide_delta_mm
+0.25,hold,0,,0,0,0,0,0
+0.25,vaslat_r,1,10.25,0.551289457,1004.8742,0.615871801,0.0179934512,0.807347681
+0.25,RI2,1,10.25,0.625535375,36.2800663,0.000111649921,0.03858428,1.62308881e-05
