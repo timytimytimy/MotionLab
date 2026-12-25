@@ -9,6 +9,7 @@ import {recruitLegs,atGeometry} from '../../families/lower-body/recruit.js'
 import {poseLowerBody,poseArm} from '../../families/lower-body/rig.js'
 import {Quaternion} from 'three'
 import {bodyProfile} from '../../human/body.js'
+import {spineLinks} from '../../human/stack.js'
 import {createSkeleton} from '../../human/skeleton.js'
 import {captureFrame} from '../../core/frame.js'
 import {createSimulation} from '../../simulation/kernel.js'
@@ -46,8 +47,8 @@ export function createModel(source){
  const body=bodyProfile(source),rig={...createSkeleton(body),body}
  const {bones,root}=rig
  const center=bones.thigh_l.getWorldPosition(V()).lerp(bones.thigh_r.getWorldPosition(V()),.5)
- const dimensions={...body.dimensions,halfHip:bones.thigh_l.getWorldPosition(V()).x}
- const project=(p,t,o={})=>geometry(p,t,dimensions,{massKg:o.kg??o.massKg??massKg,profile:body.personal?.mass,footScale:dimensions.footScale})
+ const dimensions={...body.dimensions,links:spineLinks(bones,center),halfHip:bones.thigh_l.getWorldPosition(V()).x}
+ const project=(p,t,o={})=>geometry(p,t,dimensions,{curve:o.curve,massKg:o.kg??o.massKg??massKg,profile:body.personal?.mass,footScale:dimensions.footScale})
  let lastGrip
  function pose(p,t,opts){
   const g=opts.dynamic?.pose??project(p,t,opts)
@@ -66,6 +67,7 @@ export function createModel(source){
   }
   const frame=captureFrame(rig,'squat',t)
   frame.stack=stack
+  if(g.flex)frame.columnPose={pitch:g.pitch,pelvis:stack.pelvis,flex:g.flex}
   frame.equipment.bar={position:g.bar.toArray(),rotation:[0,0,0,1],dimensions:barSize,massKg:opts.kg??opts.massKg??massKg}
   if(g.rackContact){
    const {plate,shaft}=g.rackContact
@@ -96,7 +98,7 @@ export function createModel(source){
   const g=project(p,.5)
   const moved=g.bar.clone()
   moved.z+=mm/1000
-  Object.assign(g,supports(g.hip,g.toe,g.pitch,moved,g.legs,{hand:g.bar}))
+  Object.assign(g,supports(g.hip,g.toe,g.pitch,moved,g.legs,{hand:g.bar,flex:g.flex}))
   return atGeometry(g,measures(g),'l',{optimizer:legs.solve}).sums
  }
  return {...simulation,free:(p,loss,dt)=>freeSquat(p,project(p,.5),local,legs.solve,dt,loss),release:(p,loss,dt)=>releaseTrial(p,project(p,.5),local,legs.solve,loss,dt),supportAt,local,dimensions,muscleAt,measure:(p,t)=>measures(project(p,t)),geometry:project}
