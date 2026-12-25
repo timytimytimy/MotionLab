@@ -59,7 +59,14 @@ class Session:
             self.run.close()
             self.run = None
 
-    def reset(self):
+    def checkpoint(self):
+        from body_checkpoint import snapshot
+
+        if self.run is None or not self.squat:
+            raise RuntimeError("active squat session required")
+        return snapshot(self.live, self.clock)
+
+    def reset(self, *, snapshot=None):
         self.close()
         folder, lib, ms, windows = self.args
         j = Joint(folder)
@@ -70,6 +77,10 @@ class Session:
         else:
             self.clock = Clock()
         self.live = Live(j, windows, self.method)
+        self.live.library = lib
+        if snapshot is not None and not self.squat:
+            raise ValueError("squat only")
+        self.live.resume = snapshot
         self.run = integrate(
             folder,
             lib,

@@ -17,20 +17,20 @@ def summarize(samples):
     a = np.array(samples)
     if a.ndim != 2 or a.shape[1] != 7 or not len(a) or not np.isfinite(a).all():
         raise ValueError("invalid samples")
-    return dict(
-        min_rear_N=a[:, 1].min(),
-        min_N=a[:, 0].min(),
-        avg_N=a[:, 0].mean(),
-        last_N=a[-1, 0],
-        unloaded=int((a[:, 0] <= 0).sum()),
-        rear_missing=int((a[:, 1] <= 0).sum()),
-        last_rear_N=a[-1, 1],
-        max_move_mm=a[:, 2].max(),
-        hip_peak_rad=a[:, 3].max(),
-        knee_peak_rad=a[:, 4].max(),
-        torso_peak_rad_s=a[:, 5].max(),
-        floor_peak_mm=a[:, 6].max(),
-    )
+    return {
+        "min_rear_N": a[:, 1].min(),
+        "min_N": a[:, 0].min(),
+        "avg_N": a[:, 0].mean(),
+        "last_N": a[-1, 0],
+        "unloaded": int((a[:, 0] <= 0).sum()),
+        "rear_missing": int((a[:, 1] <= 0).sum()),
+        "last_rear_N": a[-1, 1],
+        "max_move_mm": a[:, 2].max(),
+        "hip_peak_rad": a[:, 3].max(),
+        "knee_peak_rad": a[:, 4].max(),
+        "torso_peak_rad_s": a[:, 5].max(),
+        "floor_peak_mm": a[:, 6].max(),
+    }
 
 
 def with_support(interval, rows, *, tick, steps, min_total_N, min_rear_N):
@@ -73,6 +73,25 @@ class Clock:
         self.pending = False
         self.interval = {k: [] for k in "rl"}
 
+    def configure(self, m):
+        h = m.opt.timestep
+        self.n = round(0.01 / h)
+        if self.n <= 0 or abs(self.n * h - 0.01) > 1e-12:
+            raise ValueError("window")
+        self.floor = m.geom("floor").id
+        self.ids = {
+            side: {
+                i
+                for i in range(m.ngeom)
+                if m.geom_contype[i]
+                and m.body(m.geom_bodyid[i]).name in ("calcn_" + side, "toes_" + side)
+            }
+            for side in "rl"
+        }
+        self.ports = Ports(
+            m, {side: (ids, {self.floor}) for side, ids in self.ids.items()}
+        )
+
     def before(self, ex, d, t):
         m = ex.m
         h = m.opt.timestep
@@ -83,23 +102,7 @@ class Clock:
         ):
             raise ValueError("clock")
         if not self.steps:
-            self.n = round(0.01 / h)
-            if self.n <= 0 or abs(self.n * h - 0.01) > 1e-12:
-                raise ValueError("window")
-            self.floor = m.geom("floor").id
-            self.ids = {
-                side: {
-                    i
-                    for i in range(m.ngeom)
-                    if m.geom_contype[i]
-                    and m.body(m.geom_bodyid[i]).name
-                    in ("calcn_" + side, "toes_" + side)
-                }
-                for side in "rl"
-            }
-            self.ports = Ports(
-                m, {side: (ids, {self.floor}) for side, ids in self.ids.items()}
-            )
+            self.configure(m)
         self.pending = True
         self.data = {}
         v = np.zeros(6)

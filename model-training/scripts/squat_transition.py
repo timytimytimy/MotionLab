@@ -161,8 +161,53 @@ class Episode:
         self.reviewer = reviewer
         self.stream = None
 
-    def reset(self):
+    def checkpoint(self):
+        from dataclasses import asdict
+
+        from body_checkpoint import checksum
+
+        if self.stream is None or self.stream.closed:
+            raise RuntimeError("no open episode")
+        j = self.stream.judge
+        data = {
+            "physics": self.session.checkpoint(),
+            "spec": asdict(self.spec),
+            "rules": asdict(self.rules),
+            "phi": self.stream.phi,
+            "tick": self.stream.tick,
+            "judge": {k: v for k, v in vars(j).items() if k != "spec"},
+        }
+        return {"data": data, "checksum": checksum(data)}
+
+    def reset(self, *, snapshot=None):
         self.close()
+        if snapshot is not None:
+            from dataclasses import asdict
+
+            from body_checkpoint import checksum
+
+            data = snapshot["data"]
+            if (
+                checksum(data) != snapshot["checksum"]
+                or data["spec"] != asdict(self.spec)
+                or data["rules"] != asdict(self.rules)
+            ):
+                raise ValueError("configuration")
+            stream = Stream(self.spec, self.rules, self.session.args[2])
+            j = stream.judge
+            if (
+                set(data["judge"]) != set(vars(j)) - {"spec"}
+                or data["judge"]["ended"]
+                or data["tick"] * stream.steps != data["physics"]["data"]["step"]
+            ):
+                raise ValueError("invalid task boundary")
+            for k, v in data["judge"].items():
+                setattr(j, k, v)
+            stream.tick = data["tick"]
+            stream.phi = data["phi"]
+            obs = self.session.reset(snapshot=data["physics"])
+            self.stream = stream
+            return obs
         obs = self.session.reset()
         self.stream = Stream(self.spec, self.rules, self.session.args[2])
         return obs

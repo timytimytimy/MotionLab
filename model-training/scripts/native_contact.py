@@ -167,15 +167,21 @@ def integrate(
         if getattr(excitation, "joint", extra) is not extra:
             raise ValueError("drive bound to another shoulder bank")
         excitation.bind(m, b.ids, b.case.names, act, h, ticks)
-    for k in range(ticks + 1):
+    first = 0
+    if interactive and getattr(excitation, "resume", None) is not None:
+        from body_checkpoint import restore
+
+        first, state, act = restore(excitation, ex, d, task_monitor)
+    for k in range(first, ticks + 1):
         # The standing perturbation stop is not a squat depth threshold.
         stop = (
             abs(d.qpos[2] - z0) > 0.15
             if task_monitor is None
-            else task_monitor.invalid(m, d, k)
+            else (False if first and k == first else task_monitor.invalid(m, d, k))
         )
         if interactive:
             if stop or k == ticks or k % excitation.repeat == 0:
+                excitation.boundary = (k, d, state)
                 command = yield (k, d, stop, k == ticks)
                 if stop or k == ticks:
                     return
