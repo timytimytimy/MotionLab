@@ -1,0 +1,540 @@
+kind,name,W0,body_or_path,dependency_or_tendon,declared_range
+joint,Abs_r3,kept,Abdomen,flex_extension,-40.107 .. 40.107 deg
+joint,Abs_t1,kept,Abdomen,locked,-0.05 .. 0.015 m
+joint,Abs_t2,kept,Abdomen,locked,-0.03 .. 0.03 m
+joint,L1_L2_AR,kept,lumbar1,axial_rotation,-4.7382 .. 4.7382 deg
+joint,L1_L2_FE,kept,lumbar1,flex_extension,-17.8539 .. 6.6302 deg
+joint,L1_L2_LB,kept,lumbar1,lat_bending,-4.6997 .. 4.6997 deg
+joint,L2_L3_AR,kept,lumbar2,axial_rotation,-5.9832 .. 5.9832 deg
+joint,L2_L3_FE,kept,lumbar2,flex_extension,-16.1736 .. 6.0062 deg
+joint,L2_L3_LB,kept,lumbar2,lat_bending,-9.1143 .. 9.1143 deg
+joint,L3_L4_AR,kept,lumbar3,axial_rotation,-1.701 .. 1.701 deg
+joint,L3_L4_FE,kept,lumbar3,flex_extension,-14.2832 .. 5.3042 deg
+joint,L3_L4_LB,kept,lumbar3,lat_bending,-8.9893 .. 8.9893 deg
+joint,L4_L5_AR,kept,lumbar4,axial_rotation,-18.156 .. 18.156 deg
+joint,L4_L5_FE,kept,lumbar4,flex_extension,-10.661 .. 4.8102 deg
+joint,L4_L5_LB,kept,lumbar4,lat_bending,-5.0976 .. 5.1396 deg
+joint,acromioclavicular_r1_l,kept,scapula_l,shoulder_elv_l,0.0 .. 31.6273 deg
+joint,acromioclavicular_r1_r,kept,scapula_r,shoulder_elv_r,0.0 .. 31.6273 deg
+joint,acromioclavicular_r2_l,kept,scapula_l,shoulder_elv_l,-8.709 .. -0.0 deg
+joint,acromioclavicular_r2_r,kept,scapula_r,shoulder_elv_r,-8.709 .. -0.0 deg
+joint,acromioclavicular_r3_l,kept,scapula_l,shoulder_elv_l,0.0 .. 70.3592 deg
+joint,acromioclavicular_r3_r,kept,scapula_r,shoulder_elv_r,0.0 .. 70.3592 deg
+joint,ankle_angle_l,kept,talus_l,independent,-40.0 .. 30.0 deg
+joint,ankle_angle_r,kept,talus_r,independent,-40.0 .. 30.0 deg
+joint,axial_rotation,kept,lumbar5,independent,-45.0001 .. 45.0001 deg
+joint,cmc_abduction_l,removed,firstmc_l,independent,-28.6479 .. 44.6907 deg
+joint,cmc_abduction_r,removed,firstmc_r,independent,-28.6479 .. 44.6907 deg
+joint,cmc_flexion_l,removed,firstmc_l,independent,-44.6907 .. 40.107 deg
+joint,cmc_flexion_r,removed,firstmc_r,independent,-44.6907 .. 40.107 deg
+joint,deviation_l,kept,lunate_l,independent,-10.0 .. 25.0 deg
+joint,deviation_r,kept,lunate_r,independent,-10.0 .. 25.0 deg
+joint,elbow_flex_l,kept,ulna_l,independent,0.0 .. 130.0041 deg
+joint,elbow_flex_r,kept,ulna_r,independent,0.0 .. 130.0041 deg
+joint,elv_angle_l,kept,humphant_l,independent,-94.9964 .. 130.0041 deg
+joint,elv_angle_r,kept,humphant_r,independent,-94.9964 .. 130.0041 deg
+joint,flex_extension,kept,lumbar5,independent,-77.3493 .. 43.1896 deg
+joint,flexion_l,kept,lunate_l,independent,-45.0 .. 45.0 deg
+joint,flexion_r,kept,lunate_r,independent,-45.0 .. 45.0 deg
+joint,hip_adduction_l,kept,femur_l,independent,-50.0 .. 30.0 deg
+joint,hip_adduction_r,kept,femur_r,independent,-50.0 .. 30.0 deg
+joint,hip_flexion_l,kept,femur_l,independent,-30.0 .. 120.0003 deg
+joint,hip_flexion_r,kept,femur_r,independent,-30.0 .. 120.0003 deg
+joint,hip_rotation_l,kept,femur_l,independent,-40.0 .. 40.0 deg
+joint,hip_rotation_r,kept,femur_r,independent,-40.0 .. 40.0 deg
+joint,ip_flexion_l,removed,distal_thumb_l,independent,-75.0002 .. 25.0 deg
+joint,ip_flexion_r,removed,distal_thumb_r,independent,-75.0002 .. 25.0 deg
+joint,knee_angle_beta_rotation1_l,kept,patella_l,knee_angle_l,-102.6975 .. 0.6019 deg
+joint,knee_angle_beta_rotation1_r,kept,patella_r,knee_angle_r,-102.6975 .. 0.6019 deg
+joint,knee_angle_beta_translation1_l,kept,patella_l,knee_angle_l,-0.0227731 .. 0.0524192 m
+joint,knee_angle_beta_translation1_r,kept,patella_r,knee_angle_r,-0.0227731 .. 0.0524192 m
+joint,knee_angle_beta_translation2_l,kept,patella_l,knee_angle_l,-0.0408267 .. -0.0108281 m
+joint,knee_angle_beta_translation2_r,kept,patella_r,knee_angle_r,-0.0408267 .. -0.0108281 m
+joint,knee_angle_l,kept,tibia_l,independent,0.0 .. 120.0003 deg
+joint,knee_angle_r,kept,tibia_r,independent,0.0 .. 120.0003 deg
+joint,knee_angle_rotation2_l,kept,tibia_l,knee_angle_l,-0.0962 .. 1.9214 deg
+joint,knee_angle_rotation2_r,kept,tibia_r,knee_angle_r,-0.0962 .. 1.9214 deg
+joint,knee_angle_rotation3_l,kept,tibia_l,knee_angle_l,-15.0566 .. 15.0688 deg
+joint,knee_angle_rotation3_r,kept,tibia_r,knee_angle_r,-15.0566 .. 15.0688 deg
+joint,knee_angle_translation1_l,kept,tibia_l,knee_angle_l,9.53733e-08 .. 0.00159883 m
+joint,knee_angle_translation1_r,kept,tibia_r,knee_angle_r,9.53733e-08 .. 0.00159883 m
+joint,knee_angle_translation2_l,kept,tibia_l,knee_angle_l,7.69254e-11 .. 0.006792 m
+joint,knee_angle_translation2_r,kept,tibia_r,knee_angle_r,7.69254e-11 .. 0.006792 m
+joint,lat_bending,kept,lumbar5,independent,-24.9981 .. 24.9981 deg
+joint,mcp2_abduction_l,removed,2proxph_l,independent,-15.0 .. 15.0 deg
+joint,mcp2_abduction_r,removed,2proxph_r,independent,-15.0 .. 15.0 deg
+joint,mcp2_flexion_l,removed,2proxph_l,independent,0.0 .. 90.0002 deg
+joint,mcp2_flexion_r,removed,2proxph_r,independent,0.0 .. 90.0002 deg
+joint,mcp3_abduction_l,removed,3proxph_l,independent,-15.0 .. 15.0 deg
+joint,mcp3_abduction_r,removed,3proxph_r,independent,-15.0 .. 15.0 deg
+joint,mcp3_flexion_l,removed,3proxph_l,independent,0.0 .. 90.0002 deg
+joint,mcp3_flexion_r,removed,3proxph_r,independent,0.0 .. 90.0002 deg
+joint,mcp4_abduction_l,removed,4proxph_l,independent,-15.0 .. 15.0 deg
+joint,mcp4_abduction_r,removed,4proxph_r,independent,-15.0 .. 15.0 deg
+joint,mcp4_flexion_l,removed,4proxph_l,independent,0.0 .. 90.0002 deg
+joint,mcp4_flexion_r,removed,4proxph_r,independent,0.0 .. 90.0002 deg
+joint,mcp5_abduction_l,removed,5proxph_l,independent,-15.0 .. 15.0 deg
+joint,mcp5_abduction_r,removed,5proxph_r,independent,-15.0 .. 15.0 deg
+joint,mcp5_flexion_l,removed,5proxph_l,independent,0.0 .. 90.0002 deg
+joint,mcp5_flexion_r,removed,5proxph_r,independent,0.0 .. 90.0002 deg
+joint,md2_flexion_l,removed,2distph_l,independent,0.0 .. 90.0002 deg
+joint,md2_flexion_r,removed,2distph_r,independent,0.0 .. 90.0002 deg
+joint,md3_flexion_l,removed,3distph_l,independent,0.0 .. 90.0002 deg
+joint,md3_flexion_r,removed,3distph_r,independent,0.0 .. 90.0002 deg
+joint,md4_flexion_l,removed,4distph_l,independent,0.0 .. 90.0002 deg
+joint,md4_flexion_r,removed,4distph_r,independent,0.0 .. 90.0002 deg
+joint,md5_flexion_l,removed,5distph_l,independent,0.0 .. 90.0002 deg
+joint,md5_flexion_r,removed,5distph_r,independent,0.0 .. 90.0002 deg
+joint,mp_flexion_l,removed,proximal_thumb_l,independent,-45.0 .. 40.0 deg
+joint,mp_flexion_r,removed,proximal_thumb_r,independent,-45.0 .. 40.0 deg
+joint,mtp_angle_l,kept,toes_l,independent,-30.0 .. 30.0 deg
+joint,mtp_angle_r,kept,toes_r,independent,-30.0 .. 30.0 deg
+joint,pm2_flexion_l,removed,2midph_l,independent,0.0 .. 90.0002 deg
+joint,pm2_flexion_r,removed,2midph_r,independent,0.0 .. 90.0002 deg
+joint,pm3_flexion_l,removed,3midph_l,independent,0.0 .. 90.0002 deg
+joint,pm3_flexion_r,removed,3midph_r,independent,0.0 .. 90.0002 deg
+joint,pm4_flexion_l,removed,4midph_l,independent,0.0 .. 90.0002 deg
+joint,pm4_flexion_r,removed,4midph_r,independent,0.0 .. 90.0002 deg
+joint,pm5_flexion_l,removed,5midph_l,independent,0.0 .. 90.0002 deg
+joint,pm5_flexion_r,removed,5midph_r,independent,0.0 .. 90.0002 deg
+joint,pro_sup_l,kept,radius_l,independent,-90.0002 .. 90.0002 deg
+joint,pro_sup_r,kept,radius_r,independent,-90.0002 .. 90.0002 deg
+joint,root,kept,Full Body,free_root,
+joint,shoulder1_r2_l,kept,humphant1_l,elv_angle_l,-128.4571 .. 94.9964 deg
+joint,shoulder1_r2_r,kept,humphant1_r,elv_angle_r,-128.4571 .. 94.9964 deg
+joint,shoulder_elv_l,kept,humphant1_l,independent,0.0 .. 180.0233 deg
+joint,shoulder_elv_r,kept,humphant1_r,independent,0.0 .. 180.0233 deg
+joint,shoulder_rot_l,kept,humerus_l,independent,-90.0117 .. 119.9774 deg
+joint,shoulder_rot_r,kept,humerus_r,independent,-90.0117 .. 119.9774 deg
+joint,sternoclavicular_r2_l,kept,clavicle_l,shoulder_elv_l,-42.9718 .. -0.0 deg
+joint,sternoclavicular_r2_r,kept,clavicle_r,shoulder_elv_r,-42.9718 .. -0.0 deg
+joint,sternoclavicular_r3_l,kept,clavicle_l,shoulder_elv_l,0.0 .. 18.2201 deg
+joint,sternoclavicular_r3_r,kept,clavicle_r,shoulder_elv_r,0.0 .. 18.2201 deg
+joint,subtalar_angle_l,kept,calcn_l,independent,-20.0 .. 20.0 deg
+joint,subtalar_angle_r,kept,calcn_r,independent,-20.0 .. 20.0 deg
+joint,unrothum_r1_l,kept,scapphant_l,shoulder_elv_l,-31.6273 .. -0.0 deg
+joint,unrothum_r1_r,kept,scapphant_r,shoulder_elv_r,-31.6273 .. -0.0 deg
+joint,unrothum_r2_l,kept,scapphant_l,shoulder_elv_l,0.0 .. 8.709 deg
+joint,unrothum_r2_r,kept,scapphant_r,shoulder_elv_r,0.0 .. 8.709 deg
+joint,unrothum_r3_l,kept,scapphant_l,shoulder_elv_l,-70.3592 .. -0.0 deg
+joint,unrothum_r3_r,kept,scapphant_r,shoulder_elv_r,-70.3592 .. -0.0 deg
+joint,unrotscap_r2_l,kept,clavphant_l,shoulder_elv_l,0.0 .. 42.9718 deg
+joint,unrotscap_r2_r,kept,clavphant_r,shoulder_elv_r,0.0 .. 42.9718 deg
+joint,unrotscap_r3_l,kept,clavphant_l,shoulder_elv_l,-18.2201 .. -0.0 deg
+joint,unrotscap_r3_r,kept,clavphant_r,shoulder_elv_r,-18.2201 .. -0.0 deg
+actuator,ANC,kept,humerus_r > ulna_r,ANC_tendon,
+actuator,ANC_left,kept,humerus_l > ulna_l,ANC_tendon_left,
+actuator,APL,removed,radius_r > firstmc_r,APL_tendon,
+actuator,APL_left,removed,radius_l > firstmc_l,APL_tendon_left,
+actuator,BIClong,kept,scapula_r > humerus_r > radius_r,BIClong_tendon,
+actuator,BIClong_left,kept,scapula_l > humerus_l > radius_l,BIClong_tendon_left,
+actuator,BICshort,kept,scapula_r > humerus_r > radius_r,BICshort_tendon,
+actuator,BICshort_left,kept,scapula_l > humerus_l > radius_l,BICshort_tendon_left,
+actuator,BRA,kept,humerus_r > ulna_r,BRA_tendon,
+actuator,BRA_left,kept,humerus_l > ulna_l,BRA_tendon_left,
+actuator,BRD,kept,humerus_r > radius_r,BRD_tendon,
+actuator,BRD_left,kept,humerus_l > radius_l,BRD_tendon_left,
+actuator,CORB,kept,scapula_r > humerus_r,CORB_tendon,
+actuator,CORB_left,kept,scapula_l > humerus_l,CORB_tendon_left,
+actuator,DELT1,kept,humerus_r > scapula_r > clavicle_r,DELT1_tendon,
+actuator,DELT1_left,kept,humerus_l > scapula_l > clavicle_l,DELT1_tendon_left,
+actuator,DELT2,kept,humerus_r > scapula_r,DELT2_tendon,
+actuator,DELT2_left,kept,humerus_l > scapula_l,DELT2_tendon_left,
+actuator,DELT3,kept,scapula_r > humerus_r,DELT3_tendon,
+actuator,DELT3_left,kept,scapula_l > humerus_l,DELT3_tendon_left,
+actuator,ECRB,kept,humerus_r > radius_r > lunate_r > thirdmc_r,ECRB_tendon,
+actuator,ECRB_left,kept,humerus_l > radius_l > lunate_l > thirdmc_l,ECRB_tendon_left,
+actuator,ECRL,kept,humerus_r > radius_r > lunate_r > secondmc_r,ECRL_tendon,
+actuator,ECRL_left,kept,humerus_l > radius_l > lunate_l > secondmc_l,ECRL_tendon_left,
+actuator,ECU,kept,humerus_r > ulna_r > radius_r > fifthmc_r,ECU_tendon,
+actuator,ECU_left,kept,humerus_l > ulna_l > radius_l > fifthmc_l,ECU_tendon_left,
+actuator,EDC2,removed,humerus_r > radius_r > lunate_r > secondmc_r > 2proxph_r > 2midph_r > 2distph_r,EDC2_tendon,
+actuator,EDC2_left,removed,humerus_l > radius_l > lunate_l > secondmc_l > 2proxph_l > 2midph_l > 2distph_l,EDC2_tendon_left,
+actuator,EDC3,removed,humerus_r > radius_r > lunate_r > thirdmc_r > 3proxph_r > 3midph_r > 3distph_r,EDC3_tendon,
+actuator,EDC3_left,removed,humerus_l > radius_l > lunate_l > thirdmc_l > 3proxph_l > 3midph_l > 3distph_l,EDC3_tendon_left,
+actuator,EDC4,removed,humerus_r > radius_r > lunate_r > fourthmc_r > 4proxph_r > 4midph_r > 4distph_r,EDC4_tendon,
+actuator,EDC4_left,removed,humerus_l > radius_l > lunate_l > fourthmc_l > 4proxph_l > 4midph_l > 4distph_l,EDC4_tendon_left,
+actuator,EDC5,removed,humerus_r > radius_r > lunate_r > fifthmc_r > 5proxph_r > 5midph_r > 5distph_r,EDC5_tendon,
+actuator,EDC5_left,removed,humerus_l > radius_l > lunate_l > fifthmc_l > 5proxph_l > 5midph_l > 5distph_l,EDC5_tendon_left,
+actuator,EDM,removed,humerus_r > ulna_r > radius_r > lunate_r > fifthmc_r > 5proxph_r > 5midph_r > 5distph_r,EDM_tendon,
+actuator,EDM_left,removed,humerus_l > ulna_l > radius_l > lunate_l > fifthmc_l > 5proxph_l > 5midph_l > 5distph_l,EDM_tendon_left,
+actuator,EIP,removed,ulna_r > radius_r > lunate_r > secondmc_r > 2proxph_r > 2midph_r > 2distph_r,EIP_tendon,
+actuator,EIP_left,removed,ulna_l > radius_l > lunate_l > secondmc_l > 2proxph_l > 2midph_l > 2distph_l,EIP_tendon_left,
+actuator,EO1_l,kept,Abdomen > torso,EO1_l_tendon,
+actuator,EO1_r,kept,Abdomen > torso,EO1_r_tendon,
+actuator,EO2_l,kept,torso > Abdomen,EO2_l_tendon,
+actuator,EO2_r,kept,torso > Abdomen,EO2_r_tendon,
+actuator,EO3_l,kept,torso > Abdomen,EO3_l_tendon,
+actuator,EO3_r,kept,torso > Abdomen,EO3_r_tendon,
+actuator,EO4_l,kept,torso > Abdomen,EO4_l_tendon,
+actuator,EO4_r,kept,torso > Abdomen,EO4_r_tendon,
+actuator,EO5_l,kept,torso > sacrum,EO5_l_tendon,
+actuator,EO5_r,kept,torso > sacrum,EO5_r_tendon,
+actuator,EO6_l,kept,torso > sacrum,EO6_l_tendon,
+actuator,EO6_r,kept,torso > sacrum,EO6_r_tendon,
+actuator,EPB,removed,radius_r > capitate_r > firstmc_r > proximal_thumb_r,EPB_tendon,
+actuator,EPB_left,removed,radius_l > capitate_l > firstmc_l > proximal_thumb_l,EPB_tendon_left,
+actuator,EPL,removed,ulna_r > radius_r > capitate_r > trapezium_r > firstmc_r > proximal_thumb_r > distal_thumb_r,EPL_tendon,
+actuator,EPL_left,removed,ulna_l > radius_l > capitate_l > trapezium_l > firstmc_l > proximal_thumb_l > distal_thumb_l,EPL_tendon_left,
+actuator,FCR,kept,humerus_r > radius_r > lunate_r > secondmc_r,FCR_tendon,
+actuator,FCR_left,kept,humerus_l > radius_l > lunate_l > secondmc_l,FCR_tendon_left,
+actuator,FCU,kept,humerus_r > radius_r > pisiform_r > fifthmc_r,FCU_tendon,
+actuator,FCU_left,kept,humerus_l > radius_l > pisiform_l > fifthmc_l,FCU_tendon_left,
+actuator,FDP2,removed,ulna_r > radius_r > lunate_r > capitate_r > secondmc_r > 2proxph_r > 2midph_r > 2distph_r,FDP2_tendon,
+actuator,FDP2_left,removed,ulna_l > radius_l > lunate_l > capitate_l > secondmc_l > 2proxph_l > 2midph_l > 2distph_l,FDP2_tendon_left,
+actuator,FDP3,removed,ulna_r > radius_r > lunate_r > capitate_r > thirdmc_r > 3proxph_r > 3midph_r > 3distph_r,FDP3_tendon,
+actuator,FDP3_left,removed,ulna_l > radius_l > lunate_l > capitate_l > thirdmc_l > 3proxph_l > 3midph_l > 3distph_l,FDP3_tendon_left,
+actuator,FDP4,removed,ulna_r > radius_r > lunate_r > capitate_r > thirdmc_r > fourthmc_r > 4proxph_r > 4midph_r > 4distph_r,FDP4_tendon,
+actuator,FDP4_left,removed,ulna_l > radius_l > lunate_l > capitate_l > thirdmc_l > fourthmc_l > 4proxph_l > 4midph_l > 4distph_l,FDP4_tendon_left,
+actuator,FDP5,removed,ulna_r > radius_r > lunate_r > capitate_r > fourthmc_r > fifthmc_r > 5proxph_r > 5midph_r > 5distph_r,FDP5_tendon,
+actuator,FDP5_left,removed,ulna_l > radius_l > lunate_l > capitate_l > fourthmc_l > fifthmc_l > 5proxph_l > 5midph_l > 5distph_l,FDP5_tendon_left,
+actuator,FDS2,removed,ulna_r > radius_r > lunate_r > capitate_r > secondmc_r > 2proxph_r > 2midph_r,FDS2_tendon,
+actuator,FDS2_left,removed,ulna_l > radius_l > lunate_l > capitate_l > secondmc_l > 2proxph_l > 2midph_l,FDS2_tendon_left,
+actuator,FDS3,removed,ulna_r > radius_r > lunate_r > capitate_r > thirdmc_r > 3proxph_r > 3midph_r,FDS3_tendon,
+actuator,FDS3_left,removed,ulna_l > radius_l > lunate_l > capitate_l > thirdmc_l > 3proxph_l > 3midph_l,FDS3_tendon_left,
+actuator,FDS4,removed,humerus_r > radius_r > lunate_r > capitate_r > thirdmc_r > fourthmc_r > 4proxph_r > 4midph_r,FDS4_tendon,
+actuator,FDS4_left,removed,humerus_l > radius_l > lunate_l > capitate_l > thirdmc_l > fourthmc_l > 4proxph_l > 4midph_l,FDS4_tendon_left,
+actuator,FDS5,removed,humerus_r > radius_r > lunate_r > capitate_r > fourthmc_r > fifthmc_r > 5proxph_r > 5midph_r,FDS5_tendon,
+actuator,FDS5_left,removed,humerus_l > radius_l > lunate_l > capitate_l > fourthmc_l > fifthmc_l > 5proxph_l > 5midph_l,FDS5_tendon_left,
+actuator,FPL,removed,radius_r > capitate_r > lunate_r > firstmc_r > proximal_thumb_r > distal_thumb_r,FPL_tendon,
+actuator,FPL_left,removed,radius_l > capitate_l > lunate_l > firstmc_l > proximal_thumb_l > distal_thumb_l,FPL_tendon_left,
+actuator,IL_L1_l,kept,sacrum > lumbar5 > lumbar1,IL_L1_l_tendon,
+actuator,IL_L1_r,kept,sacrum > lumbar5 > lumbar1,IL_L1_r_tendon,
+actuator,IL_L2_l,kept,sacrum > torso > lumbar2,IL_L2_l_tendon,
+actuator,IL_L2_r,kept,sacrum > torso > lumbar2,IL_L2_r_tendon,
+actuator,IL_L3_l,kept,sacrum > torso > lumbar3,IL_L3_l_tendon,
+actuator,IL_L3_r,kept,sacrum > torso > lumbar3,IL_L3_r_tendon,
+actuator,IL_L4_l,kept,sacrum > torso > lumbar4,IL_L4_l_tendon,
+actuator,IL_L4_r,kept,sacrum > torso > lumbar4,IL_L4_r_tendon,
+actuator,IL_R10_l,kept,sacrum > lumbar2 > torso,IL_R10_l_tendon,
+actuator,IL_R10_r,kept,sacrum > lumbar2 > torso,IL_R10_r_tendon,
+actuator,IL_R11_l,kept,sacrum > lumbar2 > torso,IL_R11_l_tendon,
+actuator,IL_R11_r,kept,sacrum > lumbar2 > torso,IL_R11_r_tendon,
+actuator,IL_R12_l,kept,sacrum > torso,IL_R12_l_tendon,
+actuator,IL_R12_r,kept,sacrum > torso,IL_R12_r_tendon,
+actuator,IL_R5_l,kept,sacrum > lumbar5 > lumbar2 > torso,IL_R5_l_tendon,
+actuator,IL_R5_r,kept,sacrum > lumbar5 > lumbar2 > torso,IL_R5_r_tendon,
+actuator,IL_R6_l,kept,sacrum > lumbar5 > lumbar2 > torso,IL_R6_l_tendon,
+actuator,IL_R6_r,kept,sacrum > lumbar5 > lumbar2 > torso,IL_R6_r_tendon,
+actuator,IL_R7_l,kept,sacrum > lumbar2 > torso,IL_R7_l_tendon,
+actuator,IL_R7_r,kept,sacrum > lumbar2 > torso,IL_R7_r_tendon,
+actuator,IL_R8_l,kept,sacrum > lumbar2 > torso,IL_R8_l_tendon,
+actuator,IL_R8_r,kept,sacrum > lumbar2 > torso,IL_R8_r_tendon,
+actuator,IL_R9_l,kept,sacrum > lumbar2 > torso,IL_R9_l_tendon,
+actuator,IL_R9_r,kept,sacrum > lumbar2 > torso,IL_R9_r_tendon,
+actuator,INFSP,kept,humerus_r > scapula_r,INFSP_tendon,
+actuator,INFSP_left,kept,humerus_l > scapula_l,INFSP_tendon_left,
+actuator,IO1_l,kept,Abdomen > sacrum,IO1_l_tendon,
+actuator,IO1_r,kept,Abdomen > sacrum,IO1_r_tendon,
+actuator,IO2_l,kept,Abdomen > sacrum,IO2_l_tendon,
+actuator,IO2_r,kept,Abdomen > sacrum,IO2_r_tendon,
+actuator,IO3_l,kept,Abdomen > sacrum,IO3_l_tendon,
+actuator,IO3_r,kept,Abdomen > sacrum,IO3_r_tendon,
+actuator,IO4_l,kept,torso > sacrum,IO4_l_tendon,
+actuator,IO4_r,kept,torso > sacrum,IO4_r_tendon,
+actuator,IO5_l,kept,torso > sacrum,IO5_l_tendon,
+actuator,IO5_r,kept,torso > sacrum,IO5_r_tendon,
+actuator,IO6_l,kept,torso > sacrum,IO6_l_tendon,
+actuator,IO6_r,kept,torso > sacrum,IO6_r_tendon,
+actuator,LAT1,kept,humerus_r > scapula_r > thorax,LAT1_tendon,
+actuator,LAT1_left,kept,humerus_l > scapula_l > thorax,LAT1_tendon_left,
+actuator,LAT2,kept,humerus_r > scapula_r > thorax,LAT2_tendon,
+actuator,LAT2_left,kept,humerus_l > scapula_l > thorax,LAT2_tendon_left,
+actuator,LAT3,kept,humerus_r > scapula_r > thorax,LAT3_tendon,
+actuator,LAT3_left,kept,humerus_l > scapula_l > thorax,LAT3_tendon_left,
+actuator,LTpL_L1_l,kept,sacrum > lumbar5 > lumbar1,LTpL_L1_l_tendon,
+actuator,LTpL_L1_r,kept,sacrum > lumbar5 > lumbar1,LTpL_L1_r_tendon,
+actuator,LTpL_L2_l,kept,sacrum > lumbar2,LTpL_L2_l_tendon,
+actuator,LTpL_L2_r,kept,sacrum > lumbar2,LTpL_L2_r_tendon,
+actuator,LTpL_L3_l,kept,sacrum > lumbar3,LTpL_L3_l_tendon,
+actuator,LTpL_L3_r,kept,sacrum > lumbar3,LTpL_L3_r_tendon,
+actuator,LTpL_L4_l,kept,sacrum > lumbar4,LTpL_L4_l_tendon,
+actuator,LTpL_L4_r,kept,sacrum > lumbar4,LTpL_L4_r_tendon,
+actuator,LTpL_L5_l,kept,sacrum > lumbar5,LTpL_L5_l_tendon,
+actuator,LTpL_L5_r,kept,sacrum > lumbar5,LTpL_L5_r_tendon,
+actuator,LTpT_R10_l,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_R10_l_tendon,
+actuator,LTpT_R10_r,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_R10_r_tendon,
+actuator,LTpT_R11_l,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_R11_l_tendon,
+actuator,LTpT_R11_r,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_R11_r_tendon,
+actuator,LTpT_R12_l,kept,sacrum > lumbar5 > lumbar4 > lumbar5 > lumbar3 > lumbar2 > lumbar5 > torso,LTpT_R12_l_tendon,
+actuator,LTpT_R12_r,kept,sacrum > lumbar5 > lumbar4 > lumbar5 > lumbar3 > lumbar2 > lumbar5 > torso,LTpT_R12_r_tendon,
+actuator,LTpT_R4_l,kept,lumbar4 > lumbar2 > torso,LTpT_R4_l_tendon,
+actuator,LTpT_R4_r,kept,lumbar4 > lumbar2 > torso,LTpT_R4_r_tendon,
+actuator,LTpT_R5_l,kept,lumbar4 > lumbar2 > torso,LTpT_R5_l_tendon,
+actuator,LTpT_R5_r,kept,lumbar4 > lumbar2 > torso,LTpT_R5_r_tendon,
+actuator,LTpT_R6_l,kept,lumbar5 > lumbar3 > lumbar2 > torso,LTpT_R6_l_tendon,
+actuator,LTpT_R6_r,kept,lumbar5 > lumbar3 > lumbar2 > torso,LTpT_R6_r_tendon,
+actuator,LTpT_R7_l,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_R7_l_tendon,
+actuator,LTpT_R7_r,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_R7_r_tendon,
+actuator,LTpT_R8_l,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_R8_l_tendon,
+actuator,LTpT_R8_r,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_R8_r_tendon,
+actuator,LTpT_R9_l,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_R9_l_tendon,
+actuator,LTpT_R9_r,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_R9_r_tendon,
+actuator,LTpT_T10_l,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_T10_l_tendon,
+actuator,LTpT_T10_r,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_T10_r_tendon,
+actuator,LTpT_T11_l,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_T11_l_tendon,
+actuator,LTpT_T11_r,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_T11_r_tendon,
+actuator,LTpT_T12_l,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_T12_l_tendon,
+actuator,LTpT_T12_r,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_T12_r_tendon,
+actuator,LTpT_T1_l,kept,lumbar1 > torso,LTpT_T1_l_tendon,
+actuator,LTpT_T1_r,kept,lumbar1 > torso,LTpT_T1_r_tendon,
+actuator,LTpT_T2_l,kept,lumbar2 > torso,LTpT_T2_l_tendon,
+actuator,LTpT_T2_r,kept,lumbar2 > torso,LTpT_T2_r_tendon,
+actuator,LTpT_T3_l,kept,lumbar3 > lumbar1 > torso,LTpT_T3_l_tendon,
+actuator,LTpT_T3_r,kept,lumbar3 > lumbar1 > torso,LTpT_T3_r_tendon,
+actuator,LTpT_T4_l,kept,lumbar4 > lumbar1 > torso,LTpT_T4_l_tendon,
+actuator,LTpT_T4_r,kept,lumbar4 > lumbar1 > torso,LTpT_T4_r_tendon,
+actuator,LTpT_T5_l,kept,lumbar4 > lumbar2 > torso,LTpT_T5_l_tendon,
+actuator,LTpT_T5_r,kept,lumbar4 > lumbar2 > torso,LTpT_T5_r_tendon,
+actuator,LTpT_T6_l,kept,lumbar5 > lumbar2 > torso,LTpT_T6_l_tendon,
+actuator,LTpT_T6_r,kept,lumbar5 > lumbar2 > torso,LTpT_T6_r_tendon,
+actuator,LTpT_T7_l,kept,sacrum > lumbar2 > torso,LTpT_T7_l_tendon,
+actuator,LTpT_T7_r,kept,sacrum > lumbar2 > torso,LTpT_T7_r_tendon,
+actuator,LTpT_T8_l,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_T8_l_tendon,
+actuator,LTpT_T8_r,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_T8_r_tendon,
+actuator,LTpT_T9_l,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_T9_l_tendon,
+actuator,LTpT_T9_r,kept,sacrum > lumbar4 > lumbar3 > lumbar2 > torso,LTpT_T9_r_tendon,
+actuator,LU_RB2,removed,secondmc_r > 2proxph_r > 2midph_r,LU_RB2_tendon,
+actuator,LU_RB2_left,removed,secondmc_l > 2proxph_l > 2midph_l,LU_RB2_tendon_left,
+actuator,LU_RB3,removed,thirdmc_r > 3proxph_r > 3midph_r,LU_RB3_tendon,
+actuator,LU_RB3_left,removed,thirdmc_l > 3proxph_l > 3midph_l,LU_RB3_tendon_left,
+actuator,LU_RB4,removed,thirdmc_r > fourthmc_r > 4proxph_r > 4midph_r,LU_RB4_tendon,
+actuator,LU_RB4_left,removed,thirdmc_l > fourthmc_l > 4proxph_l > 4midph_l,LU_RB4_tendon_left,
+actuator,LU_RB5,removed,thirdmc_r > fifthmc_r > 5proxph_r > 5midph_r,LU_RB5_tendon,
+actuator,LU_RB5_left,removed,thirdmc_l > fifthmc_l > 5proxph_l > 5midph_l,LU_RB5_tendon_left,
+actuator,MF_m1.laminar_l,kept,lumbar3 > lumbar1,MF_m1.laminar_l_tendon,
+actuator,MF_m1.laminar_r,kept,lumbar3 > lumbar1,MF_m1.laminar_r_tendon,
+actuator,MF_m1s_l,kept,lumbar4 > lumbar1,MF_m1s_l_tendon,
+actuator,MF_m1s_r,kept,lumbar4 > lumbar1,MF_m1s_r_tendon,
+actuator,MF_m1t.1_l,kept,lumbar5 > lumbar1,MF_m1t.1_l_tendon,
+actuator,MF_m1t.1_r,kept,lumbar5 > lumbar1,MF_m1t.1_r_tendon,
+actuator,MF_m1t.2_l,kept,sacrum > lumbar1,MF_m1t.2_l_tendon,
+actuator,MF_m1t.2_r,kept,sacrum > lumbar1,MF_m1t.2_r_tendon,
+actuator,MF_m1t.3_l,kept,sacrum > lumbar1,MF_m1t.3_l_tendon,
+actuator,MF_m1t.3_r,kept,sacrum > lumbar1,MF_m1t.3_r_tendon,
+actuator,MF_m2.laminar_l,kept,lumbar4 > lumbar2,MF_m2.laminar_l_tendon,
+actuator,MF_m2.laminar_r,kept,lumbar4 > lumbar2,MF_m2.laminar_r_tendon,
+actuator,MF_m2s_l,kept,lumbar5 > lumbar2,MF_m2s_l_tendon,
+actuator,MF_m2s_r,kept,lumbar5 > lumbar2,MF_m2s_r_tendon,
+actuator,MF_m2t.1_l,kept,sacrum > lumbar2,MF_m2t.1_l_tendon,
+actuator,MF_m2t.1_r,kept,sacrum > lumbar2,MF_m2t.1_r_tendon,
+actuator,MF_m2t.2_l,kept,sacrum > lumbar2,MF_m2t.2_l_tendon,
+actuator,MF_m2t.2_r,kept,sacrum > lumbar2,MF_m2t.2_r_tendon,
+actuator,MF_m2t.3_l,kept,sacrum > lumbar2,MF_m2t.3_l_tendon,
+actuator,MF_m2t.3_r,kept,sacrum > lumbar2,MF_m2t.3_r_tendon,
+actuator,MF_m3.laminar_l,kept,lumbar5 > lumbar3,MF_m3.laminar_l_tendon,
+actuator,MF_m3.laminar_r,kept,lumbar5 > lumbar3,MF_m3.laminar_r_tendon,
+actuator,MF_m3s_l,kept,sacrum > lumbar3,MF_m3s_l_tendon,
+actuator,MF_m3s_r,kept,sacrum > lumbar3,MF_m3s_r_tendon,
+actuator,MF_m3t.1_l,kept,sacrum > lumbar3,MF_m3t.1_l_tendon,
+actuator,MF_m3t.1_r,kept,sacrum > lumbar3,MF_m3t.1_r_tendon,
+actuator,MF_m3t.2_l,kept,sacrum > lumbar3,MF_m3t.2_l_tendon,
+actuator,MF_m3t.2_r,kept,sacrum > lumbar3,MF_m3t.2_r_tendon,
+actuator,MF_m3t.3_l,kept,sacrum > lumbar3,MF_m3t.3_l_tendon,
+actuator,MF_m3t.3_r,kept,sacrum > lumbar3,MF_m3t.3_r_tendon,
+actuator,MF_m4.laminar_l,kept,sacrum > lumbar4,MF_m4.laminar_l_tendon,
+actuator,MF_m4.laminar_r,kept,sacrum > lumbar4,MF_m4.laminar_r_tendon,
+actuator,MF_m4s_l,kept,sacrum > lumbar4,MF_m4s_l_tendon,
+actuator,MF_m4s_r,kept,sacrum > lumbar4,MF_m4s_r_tendon,
+actuator,MF_m4t.1_l,kept,sacrum > lumbar4,MF_m4t.1_l_tendon,
+actuator,MF_m4t.1_r,kept,sacrum > lumbar4,MF_m4t.1_r_tendon,
+actuator,MF_m4t.2_l,kept,sacrum > lumbar4,MF_m4t.2_l_tendon,
+actuator,MF_m4t.2_r,kept,sacrum > lumbar4,MF_m4t.2_r_tendon,
+actuator,MF_m4t.3_l,kept,sacrum > lumbar4,MF_m4t.3_l_tendon,
+actuator,MF_m4t.3_r,kept,sacrum > lumbar4,MF_m4t.3_r_tendon,
+actuator,MF_m5.laminar_l,kept,sacrum > lumbar5,MF_m5.laminar_l_tendon,
+actuator,MF_m5.laminar_r,kept,sacrum > lumbar5,MF_m5.laminar_r_tendon,
+actuator,MF_m5s_l,kept,sacrum > lumbar5,MF_m5s_l_tendon,
+actuator,MF_m5s_r,kept,sacrum > lumbar5,MF_m5s_r_tendon,
+actuator,MF_m5t.1_l,kept,sacrum > lumbar5,MF_m5t.1_l_tendon,
+actuator,MF_m5t.1_r,kept,sacrum > lumbar5,MF_m5t.1_r_tendon,
+actuator,MF_m5t.2_l,kept,sacrum > lumbar5,MF_m5t.2_l_tendon,
+actuator,MF_m5t.2_r,kept,sacrum > lumbar5,MF_m5t.2_r_tendon,
+actuator,MF_m5t.3_l,kept,sacrum > lumbar5,MF_m5t.3_l_tendon,
+actuator,MF_m5t.3_r,kept,sacrum > lumbar5,MF_m5t.3_r_tendon,
+actuator,OP,removed,trapezium_r > firstmc_r,OP_tendon,
+actuator,OP_left,removed,trapezium_l > firstmc_l,OP_tendon_left,
+actuator,PECM1,kept,humerus_r > clavicle_r,PECM1_tendon,
+actuator,PECM1_left,kept,humerus_l > clavicle_l,PECM1_tendon_left,
+actuator,PECM2,kept,humerus_r > thorax,PECM2_tendon,
+actuator,PECM2_left,kept,humerus_l > thorax,PECM2_tendon_left,
+actuator,PECM3,kept,humerus_r > thorax,PECM3_tendon,
+actuator,PECM3_left,kept,humerus_l > thorax,PECM3_tendon_left,
+actuator,PL,kept,humerus_r > radius_r > capitate_r > thirdmc_r,PL_tendon,
+actuator,PL_left,kept,humerus_l > radius_l > capitate_l > thirdmc_l,PL_tendon_left,
+actuator,PQ,kept,radius_r > ulna_r,PQ_tendon,
+actuator,PQ_left,kept,radius_l > ulna_l,PQ_tendon_left,
+actuator,PT,kept,humerus_r > ulna_r > radius_r,PT_tendon,
+actuator,PT_left,kept,humerus_l > ulna_l > radius_l,PT_tendon_left,
+actuator,Ps_L1_L2_IVD_l,kept,lumbar1 > sacrum,Ps_L1_L2_IVD_l_tendon,
+actuator,Ps_L1_L2_IVD_r,kept,lumbar1 > sacrum,Ps_L1_L2_IVD_r_tendon,
+actuator,Ps_L1_TP_l,kept,lumbar1 > sacrum,Ps_L1_TP_l_tendon,
+actuator,Ps_L1_TP_r,kept,lumbar1 > sacrum,Ps_L1_TP_r_tendon,
+actuator,Ps_L1_VB_l,kept,lumbar1 > sacrum,Ps_L1_VB_l_tendon,
+actuator,Ps_L1_VB_r,kept,lumbar1 > sacrum,Ps_L1_VB_r_tendon,
+actuator,Ps_L2_L3_IVD_l,kept,lumbar2 > sacrum,Ps_L2_L3_IVD_l_tendon,
+actuator,Ps_L2_L3_IVD_r,kept,lumbar2 > sacrum,Ps_L2_L3_IVD_r_tendon,
+actuator,Ps_L2_TP_l,kept,lumbar2 > sacrum,Ps_L2_TP_l_tendon,
+actuator,Ps_L2_TP_r,kept,lumbar2 > sacrum,Ps_L2_TP_r_tendon,
+actuator,Ps_L3_L4_IVD_l,kept,lumbar3 > sacrum,Ps_L3_L4_IVD_l_tendon,
+actuator,Ps_L3_L4_IVD_r,kept,lumbar3 > sacrum,Ps_L3_L4_IVD_r_tendon,
+actuator,Ps_L3_TP_l,kept,lumbar3 > sacrum,Ps_L3_TP_l_tendon,
+actuator,Ps_L3_TP_r,kept,lumbar3 > sacrum,Ps_L3_TP_r_tendon,
+actuator,Ps_L4_L5_IVD_l,kept,lumbar4 > sacrum,Ps_L4_L5_IVD_l_tendon,
+actuator,Ps_L4_L5_IVD_r,kept,lumbar4 > sacrum,Ps_L4_L5_IVD_r_tendon,
+actuator,Ps_L4_TP_l,kept,lumbar4 > sacrum,Ps_L4_TP_l_tendon,
+actuator,Ps_L4_TP_r,kept,lumbar4 > sacrum,Ps_L4_TP_r_tendon,
+actuator,Ps_L5_TP_l,kept,lumbar5 > sacrum,Ps_L5_TP_l_tendon,
+actuator,Ps_L5_TP_r,kept,lumbar5 > sacrum,Ps_L5_TP_r_tendon,
+actuator,Ps_L5_VB_l,kept,lumbar5 > sacrum,Ps_L5_VB_l_tendon,
+actuator,Ps_L5_VB_r,kept,lumbar5 > sacrum,Ps_L5_VB_r_tendon,
+actuator,QL_ant_I.2-12.1_l,kept,sacrum > torso,QL_ant_I.2-12.1_l_tendon,
+actuator,QL_ant_I.2-12.1_r,kept,sacrum > torso,QL_ant_I.2-12.1_r_tendon,
+actuator,QL_ant_I.2-T12_l,kept,sacrum > torso,QL_ant_I.2-T12_l_tendon,
+actuator,QL_ant_I.2-T12_r,kept,sacrum > torso,QL_ant_I.2-T12_r_tendon,
+actuator,QL_ant_I.3-12.1_l,kept,sacrum > torso,QL_ant_I.3-12.1_l_tendon,
+actuator,QL_ant_I.3-12.1_r,kept,sacrum > torso,QL_ant_I.3-12.1_r_tendon,
+actuator,QL_ant_I.3-12.2_l,kept,sacrum > torso,QL_ant_I.3-12.2_l_tendon,
+actuator,QL_ant_I.3-12.2_r,kept,sacrum > torso,QL_ant_I.3-12.2_r_tendon,
+actuator,QL_ant_I.3-12.3_l,kept,sacrum > torso,QL_ant_I.3-12.3_l_tendon,
+actuator,QL_ant_I.3-12.3_r,kept,sacrum > torso,QL_ant_I.3-12.3_r_tendon,
+actuator,QL_ant_I.3-T12_l,kept,sacrum > torso,QL_ant_I.3-T12_l_tendon,
+actuator,QL_ant_I.3-T12_r,kept,sacrum > torso,QL_ant_I.3-T12_r_tendon,
+actuator,QL_mid_L2-12.1_l,kept,torso > lumbar2,QL_mid_L2-12.1_l_tendon,
+actuator,QL_mid_L2-12.1_r,kept,torso > lumbar2,QL_mid_L2-12.1_r_tendon,
+actuator,QL_mid_L3-12.1_l,kept,torso > lumbar3,QL_mid_L3-12.1_l_tendon,
+actuator,QL_mid_L3-12.1_r,kept,torso > lumbar3,QL_mid_L3-12.1_r_tendon,
+actuator,QL_mid_L3-12.2_l,kept,torso > lumbar3,QL_mid_L3-12.2_l_tendon,
+actuator,QL_mid_L3-12.2_r,kept,torso > lumbar3,QL_mid_L3-12.2_r_tendon,
+actuator,QL_mid_L3-12.3_l,kept,torso > lumbar3,QL_mid_L3-12.3_l_tendon,
+actuator,QL_mid_L3-12.3_r,kept,torso > lumbar3,QL_mid_L3-12.3_r_tendon,
+actuator,QL_mid_L4-12.3_l,kept,torso > lumbar4,QL_mid_L4-12.3_l_tendon,
+actuator,QL_mid_L4-12.3_r,kept,torso > lumbar4,QL_mid_L4-12.3_r_tendon,
+actuator,QL_post_I.1-L3_l,kept,sacrum > lumbar3,QL_post_I.1-L3_l_tendon,
+actuator,QL_post_I.1-L3_r,kept,sacrum > lumbar3,QL_post_I.1-L3_r_tendon,
+actuator,QL_post_I.2-L2_l,kept,sacrum > lumbar2,QL_post_I.2-L2_l_tendon,
+actuator,QL_post_I.2-L2_r,kept,sacrum > lumbar2,QL_post_I.2-L2_r_tendon,
+actuator,QL_post_I.2-L3_l,kept,sacrum > lumbar3,QL_post_I.2-L3_l_tendon,
+actuator,QL_post_I.2-L3_r,kept,sacrum > lumbar3,QL_post_I.2-L3_r_tendon,
+actuator,QL_post_I.2-L4_l,kept,sacrum > lumbar4,QL_post_I.2-L4_l_tendon,
+actuator,QL_post_I.2-L4_r,kept,sacrum > lumbar4,QL_post_I.2-L4_r_tendon,
+actuator,QL_post_I.3-L1_l,kept,lumbar1 > sacrum,QL_post_I.3-L1_l_tendon,
+actuator,QL_post_I.3-L1_r,kept,lumbar1 > sacrum,QL_post_I.3-L1_r_tendon,
+actuator,QL_post_I.3-L2_l,kept,lumbar2 > sacrum,QL_post_I.3-L2_l_tendon,
+actuator,QL_post_I.3-L2_r,kept,lumbar2 > sacrum,QL_post_I.3-L2_r_tendon,
+actuator,QL_post_I.3-L3_l,kept,lumbar3 > sacrum,QL_post_I.3-L3_l_tendon,
+actuator,QL_post_I.3-L3_r,kept,lumbar3 > sacrum,QL_post_I.3-L3_r_tendon,
+actuator,RI2,removed,secondmc_r > 2proxph_r,RI2_tendon,
+actuator,RI2_left,removed,secondmc_l > 2proxph_l,RI2_tendon_left,
+actuator,RI3,removed,thirdmc_r > 3proxph_r,RI3_tendon,
+actuator,RI3_left,removed,thirdmc_l > 3proxph_l,RI3_tendon_left,
+actuator,RI4,removed,thirdmc_r > fourthmc_r > 4proxph_r,RI4_tendon,
+actuator,RI4_left,removed,thirdmc_l > fourthmc_l > 4proxph_l,RI4_tendon_left,
+actuator,RI5,removed,thirdmc_r > fifthmc_r > 5proxph_r,RI5_tendon,
+actuator,RI5_left,removed,thirdmc_l > fifthmc_l > 5proxph_l,RI5_tendon_left,
+actuator,SUBSC,kept,humerus_r > scapula_r,SUBSC_tendon,
+actuator,SUBSC_left,kept,humerus_l > scapula_l,SUBSC_tendon_left,
+actuator,SUP,kept,radius_r > ulna_r,SUP_tendon,
+actuator,SUPSP,kept,humerus_r > scapula_r,SUPSP_tendon,
+actuator,SUPSP_left,kept,humerus_l > scapula_l,SUPSP_tendon_left,
+actuator,SUP_left,kept,radius_l > ulna_l,SUP_tendon_left,
+actuator,TMAJ,kept,humerus_r > scapula_r,TMAJ_tendon,
+actuator,TMAJ_left,kept,humerus_l > scapula_l,TMAJ_tendon_left,
+actuator,TMIN,kept,humerus_r > scapula_r,TMIN_tendon,
+actuator,TMIN_left,kept,humerus_l > scapula_l,TMIN_tendon_left,
+actuator,TRIlat,kept,humerus_r > ulna_r,TRIlat_tendon,
+actuator,TRIlat_left,kept,humerus_l > ulna_l,TRIlat_tendon_left,
+actuator,TRIlong,kept,scapula_r > humerus_r > ulna_r,TRIlong_tendon,
+actuator,TRIlong_left,kept,scapula_l > humerus_l > ulna_l,TRIlong_tendon_left,
+actuator,TRImed,kept,humerus_r > ulna_r,TRImed_tendon,
+actuator,TRImed_left,kept,humerus_l > ulna_l,TRImed_tendon_left,
+actuator,UI_UB2,removed,secondmc_r > 2proxph_r > 2midph_r,UI_UB2_tendon,
+actuator,UI_UB2_left,removed,secondmc_l > 2proxph_l > 2midph_l,UI_UB2_tendon_left,
+actuator,UI_UB3,removed,thirdmc_r > 3proxph_r > 3midph_r,UI_UB3_tendon,
+actuator,UI_UB3_left,removed,thirdmc_l > 3proxph_l > 3midph_l,UI_UB3_tendon_left,
+actuator,UI_UB4,removed,thirdmc_r > fourthmc_r > 4proxph_r > 4midph_r,UI_UB4_tendon,
+actuator,UI_UB4_left,removed,thirdmc_l > fourthmc_l > 4proxph_l > 4midph_l,UI_UB4_tendon_left,
+actuator,UI_UB5,removed,thirdmc_r > fifthmc_r > 5proxph_r > 5midph_r,UI_UB5_tendon,
+actuator,UI_UB5_left,removed,thirdmc_l > fifthmc_l > 5proxph_l > 5midph_l,UI_UB5_tendon_left,
+actuator,addbrev_l,kept,pelvis > femur_l,addbrev_l_tendon,
+actuator,addbrev_r,kept,pelvis > femur_r,addbrev_r_tendon,
+actuator,addlong_l,kept,pelvis > femur_l,addlong_l_tendon,
+actuator,addlong_r,kept,pelvis > femur_r,addlong_r_tendon,
+actuator,addmagDist_l,kept,pelvis > femur_l,addmagDist_l_tendon,
+actuator,addmagDist_r,kept,pelvis > femur_r,addmagDist_r_tendon,
+actuator,addmagIsch_l,kept,pelvis > femur_l,addmagIsch_l_tendon,
+actuator,addmagIsch_r,kept,pelvis > femur_r,addmagIsch_r_tendon,
+actuator,addmagMid_l,kept,pelvis > femur_l,addmagMid_l_tendon,
+actuator,addmagMid_r,kept,pelvis > femur_r,addmagMid_r_tendon,
+actuator,addmagProx_l,kept,pelvis > femur_l,addmagProx_l_tendon,
+actuator,addmagProx_r,kept,pelvis > femur_r,addmagProx_r_tendon,
+actuator,bflh_l,kept,pelvis > tibia_l,bflh_l_tendon,
+actuator,bflh_r,kept,pelvis > tibia_r,bflh_r_tendon,
+actuator,bfsh_l,kept,femur_l > tibia_l,bfsh_l_tendon,
+actuator,bfsh_r,kept,femur_r > tibia_r,bfsh_r_tendon,
+actuator,edl_l,kept,tibia_l > calcn_l > toes_l,edl_l_tendon,
+actuator,edl_r,kept,tibia_r > calcn_r > toes_r,edl_r_tendon,
+actuator,ehl_l,kept,tibia_l > calcn_l > toes_l,ehl_l_tendon,
+actuator,ehl_r,kept,tibia_r > calcn_r > toes_r,ehl_r_tendon,
+actuator,fdl_l,kept,tibia_l > calcn_l > toes_l,fdl_l_tendon,
+actuator,fdl_r,kept,tibia_r > calcn_r > toes_r,fdl_r_tendon,
+actuator,fhl_l,kept,tibia_l > calcn_l > toes_l,fhl_l_tendon,
+actuator,fhl_r,kept,tibia_r > calcn_r > toes_r,fhl_r_tendon,
+actuator,gaslat_l,kept,femur_l > tibia_l > calcn_l,gaslat_l_tendon,
+actuator,gaslat_r,kept,femur_r > tibia_r > calcn_r,gaslat_r_tendon,
+actuator,gasmed_l,kept,femur_l > tibia_l > calcn_l,gasmed_l_tendon,
+actuator,gasmed_r,kept,femur_r > tibia_r > calcn_r,gasmed_r_tendon,
+actuator,glmax1_l,kept,pelvis > femur_l,glmax1_l_tendon,
+actuator,glmax1_r,kept,pelvis > femur_r,glmax1_r_tendon,
+actuator,glmax2_l,kept,pelvis > femur_l,glmax2_l_tendon,
+actuator,glmax2_r,kept,pelvis > femur_r,glmax2_r_tendon,
+actuator,glmax3_l,kept,pelvis > femur_l,glmax3_l_tendon,
+actuator,glmax3_r,kept,pelvis > femur_r,glmax3_r_tendon,
+actuator,glmed1_l,kept,pelvis > femur_l,glmed1_l_tendon,
+actuator,glmed1_r,kept,pelvis > femur_r,glmed1_r_tendon,
+actuator,glmed2_l,kept,pelvis > femur_l,glmed2_l_tendon,
+actuator,glmed2_r,kept,pelvis > femur_r,glmed2_r_tendon,
+actuator,glmed3_l,kept,pelvis > femur_l,glmed3_l_tendon,
+actuator,glmed3_r,kept,pelvis > femur_r,glmed3_r_tendon,
+actuator,glmin1_l,kept,pelvis > femur_l,glmin1_l_tendon,
+actuator,glmin1_r,kept,pelvis > femur_r,glmin1_r_tendon,
+actuator,glmin2_l,kept,pelvis > femur_l,glmin2_l_tendon,
+actuator,glmin2_r,kept,pelvis > femur_r,glmin2_r_tendon,
+actuator,glmin3_l,kept,pelvis > femur_l,glmin3_l_tendon,
+actuator,glmin3_r,kept,pelvis > femur_r,glmin3_r_tendon,
+actuator,grac_l,kept,pelvis > tibia_l,grac_l_tendon,
+actuator,grac_r,kept,pelvis > tibia_r,grac_r_tendon,
+actuator,iliacus_l,kept,pelvis > femur_l,iliacus_l_tendon,
+actuator,iliacus_r,kept,pelvis > femur_r,iliacus_r_tendon,
+actuator,perbrev_l,kept,tibia_l > calcn_l,perbrev_l_tendon,
+actuator,perbrev_r,kept,tibia_r > calcn_r,perbrev_r_tendon,
+actuator,perlong_l,kept,tibia_l > calcn_l,perlong_l_tendon,
+actuator,perlong_r,kept,tibia_r > calcn_r,perlong_r_tendon,
+actuator,piri_l,kept,pelvis > femur_l,piri_l_tendon,
+actuator,piri_r,kept,pelvis > femur_r,piri_r_tendon,
+actuator,psoas_l,kept,pelvis > femur_l,psoas_l_tendon,
+actuator,psoas_r,kept,pelvis > femur_r,psoas_r_tendon,
+actuator,recfem_l,kept,pelvis > femur_l > patella_l > tibia_l,recfem_l_tendon,
+actuator,recfem_r,kept,pelvis > femur_r > patella_r > tibia_r,recfem_r_tendon,
+actuator,rect_abd_l,kept,sacrum > torso,rect_abd_l_tendon,
+actuator,rect_abd_r,kept,sacrum > torso,rect_abd_r_tendon,
+actuator,sart_l,kept,pelvis > femur_l > tibia_l,sart_l_tendon,
+actuator,sart_r,kept,pelvis > femur_r > tibia_r,sart_r_tendon,
+actuator,semimem_l,kept,pelvis > tibia_l,semimem_l_tendon,
+actuator,semimem_r,kept,pelvis > tibia_r,semimem_r_tendon,
+actuator,semiten_l,kept,pelvis > tibia_l,semiten_l_tendon,
+actuator,semiten_r,kept,pelvis > tibia_r,semiten_r_tendon,
+actuator,soleus_l,kept,tibia_l > calcn_l,soleus_l_tendon,
+actuator,soleus_r,kept,tibia_r > calcn_r,soleus_r_tendon,
+actuator,tfl_l,kept,pelvis > femur_l > tibia_l,tfl_l_tendon,
+actuator,tfl_r,kept,pelvis > femur_r > tibia_r,tfl_r_tendon,
+actuator,tibant_l,kept,tibia_l > calcn_l,tibant_l_tendon,
+actuator,tibant_r,kept,tibia_r > calcn_r,tibant_r_tendon,
+actuator,tibpost_l,kept,tibia_l > calcn_l,tibpost_l_tendon,
+actuator,tibpost_r,kept,tibia_r > calcn_r,tibpost_r_tendon,
+actuator,vasint_l,kept,femur_l > patella_l > tibia_l,vasint_l_tendon,
+actuator,vasint_r,kept,femur_r > patella_r > tibia_r,vasint_r_tendon,
+actuator,vaslat_l,kept,femur_l > patella_l > tibia_l,vaslat_l_tendon,
+actuator,vaslat_r,kept,femur_r > patella_r > tibia_r,vaslat_r_tendon,
+actuator,vasmed_l,kept,femur_l > patella_l > tibia_l,vasmed_l_tendon,
+actuator,vasmed_r,kept,femur_r > patella_r > tibia_r,vasmed_r_tendon,
