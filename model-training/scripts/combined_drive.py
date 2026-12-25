@@ -1,4 +1,4 @@
-"""One named 436-column command stream for CPU shoulder diagnostics."""
+"""One named 436/438-column command stream for CPU shoulder diagnostics."""
 
 import numpy as np
 from excitation import Excitation, integrate_activation
@@ -10,14 +10,14 @@ class Combined:
         self.names = tuple(names)
         self.u = np.array(commands, dtype=float, copy=True)
         if (
-            len(self.names) != 436
-            or len(set(self.names)) != 436
+            len(self.names) not in (436, 438)
+            or len(set(self.names)) != len(self.names)
             or any(type(n) is not str or not n for n in self.names)
         ):
             raise ValueError("names")
         if (
             self.u.ndim != 2
-            or self.u.shape[1] != 436
+            or self.u.shape[1] != len(self.names)
             or not np.all((0 <= self.u) & (self.u <= 1))
         ):
             raise ValueError("command")
@@ -26,7 +26,9 @@ class Combined:
 
     def bind(self, m, ids, names, initial, h, ticks):
         keys = list(self.joint.forces)
-        if len(keys) != 20 or set(self.names) != set(names) | set(keys):
+        if len(keys) != len(self.names) - 416 or set(self.names) != set(names) | set(
+            keys
+        ):
             raise ValueError("inventory")
         self.base = Excitation(
             names, self.u[:, [self.names.index(n) for n in names]], self.period_s
@@ -34,7 +36,7 @@ class Combined:
         self.base.bind(m, ids, names, initial, h, ticks)
         self.base_indices = [self.names.index(n) for n in names]
         self.indices = [self.names.index(n) for n in keys]
-        self.parts = [None] * 20
+        self.parts = [None] * len(keys)
         for ix, bank in self.joint.banks:
             for i, (_, a, _) in zip(ix, bank.parts, strict=True):
                 if (
@@ -53,7 +55,7 @@ class Combined:
     def advance(self, k, activation, *, command=None, method="euler"):
         current = self.history[-1][416:]
         row = self.u[k // self.base.repeat] if command is None else np.asarray(command)
-        if row.shape != (436,) or not np.all((0 <= row) & (row <= 1)):
+        if row.shape != (len(self.names),) or not np.all((0 <= row) & (row <= 1)):
             raise ValueError("command")
         cmd = row[self.indices]
         new = self.base.advance(

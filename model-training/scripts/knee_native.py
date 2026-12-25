@@ -15,6 +15,7 @@ from shoulder_seed import Transfer
 def probe(folder, lib, ms, deg, source, pitch=False, *, equilibrium=None, audit=None):
     class Setup(Joint):
         def add(self, s):
+            self.include_levator = getattr(audit, "include_levator", False)
             super().add(s)
             if source:
                 source_stops(s, folder)
@@ -113,6 +114,8 @@ def probe(folder, lib, ms, deg, source, pitch=False, *, equilibrium=None, audit=
     drive = Setup(folder)
     if audit is not None:
         drive.audit = audit
+        if hasattr(audit, "force_observer"):
+            drive.force_observer = audit.force_observer
     result = native(
         folder,
         lib,
@@ -133,7 +136,10 @@ def probe(folder, lib, ms, deg, source, pitch=False, *, equilibrium=None, audit=
     if equilibrium is not None:
         stats.update(mode=equilibrium, replay=drive.replay, **drive.summary[-1])
         worst = max(
-            drive.axes, key=lambda x: abs(x["residual_Nm"]) if x["count"] == 436 else -1
+            drive.axes,
+            key=lambda x: (
+                abs(x["residual_Nm"]) if x["count"] == len(drive.activation) else -1
+            ),
         )
         stats.update(axis=worst["name"], axis_error=worst["residual_Nm"])
     return dict(

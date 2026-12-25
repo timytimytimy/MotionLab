@@ -30,6 +30,8 @@ class Trace:
     def __init__(self, session):
         if not session.squat or session.run is None or session.clock.steps:
             raise ValueError("requires reset")
+        if len(session.names) != 436:
+            raise ValueError("WM pilot requires the 436-channel bank")
         self.session = session
         self.live = session.live
         self.model = identity(self.live.boundary[1].model, self.live)

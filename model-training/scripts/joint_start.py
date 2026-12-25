@@ -1,4 +1,4 @@
-"""One static allocation across 436 muscles with identical supports. No feedback."""
+"""One static allocation across 436 or 438 muscles with identical supports. No feedback."""
 
 import json
 import sys
@@ -71,12 +71,31 @@ def economical(matrix, x):
 
 
 class Joint(Extra):
+    include_levator = False
+
+    def add(self, s):
+        if not self.include_levator:
+            return super().add(s)
+        from chain_audit import cables
+
+        paths = cables(s, self.folder, complete=True)
+        self.forces.update((k, v) for k, v in paths.items() if "Levator" not in k)
+        self.forces.update((k, v) for k, v in paths.items() if "Levator" in k)
+        if list(self.forces)[-2:] != [
+            "probe_LevatorScapulae_r",
+            "probe_LevatorScapulae_l",
+        ]:
+            raise ValueError("unexpected extension")
+
     economy = False
     balanced = False
 
     def recruit_all(self, b, m, d, P, ex, L):
         self.ids = [m.tendon(n).id for n in self.forces]
         labels = list(self.forces)
+        count = 416 + len(labels)
+        if count not in (436, 438):
+            raise ValueError("shoulder layout")
         extra_lengths = d.ten_length[self.ids].copy()
         for side in "rl":
             ix = np.array([i for i, n in enumerate(labels) if n.endswith("_" + side)])
@@ -86,14 +105,14 @@ class Joint(Extra):
             self.banks.append((ix, bank))
 
         def evaluate(act):
-            out = np.empty(436)
+            out = np.empty(count)
             out[:416] = b.equilibrate(L, act[:416])[1]
             for ix, bank in self.banks:
                 out[416 + ix] = bank.forces(extra_lengths[ix], act[416 + ix])[:, 0]
             return out
 
-        start = np.r_[np.zeros(416), np.full(20, 0.01)]
-        end = np.ones(436)
+        start = np.r_[np.zeros(416), np.full(len(labels), 0.01)]
+        end = np.ones(count)
         lo, hi = evaluate(start), evaluate(end)
         A = np.vstack([arms(m, d, P)[b.ids], self.matrix(m, d) @ P]).T[6:]
         target = b.support_target(d, P)[6:]
@@ -105,7 +124,7 @@ class Joint(Extra):
         self.summary = []
         self.details = []
         self.axes = []
-        for n in (416, 436):
+        for n in (416, count):
             wanted, cost, err, bound, x = solve(A[:, :n], lo[:n], hi[:n], target)
             y = reserve(A[:, :n] * (hi[:n] - lo[:n]), x)
             if self.economy:

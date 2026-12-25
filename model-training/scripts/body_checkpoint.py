@@ -124,7 +124,7 @@ def restore(live, ex, d, clock):
             v.set(i, float(t))
         bank.state.setY(v)
         bank.model.realizeDynamics(bank.state)
-    act = vec(data["act"], 436)
+    act = vec(data["act"], len(live.names))
     if np.any((act < 0) | (act > 1)):
         raise ValueError("excitation")
     np.testing.assert_array_equal(

@@ -17,7 +17,7 @@ class Live:
     def bind(self, m, ids, names, initial, h, ticks):
         self.names = tuple(names) + tuple(self.joint.forces)
         self.drive = Combined(
-            self.joint, self.names, np.zeros((self.windows, 436)), 0.01
+            self.joint, self.names, np.zeros((self.windows, len(self.names))), 0.01
         )
         self.subcycles = 2 if self.method in ("split", "left_half") else 1
         self.drive.bind(
@@ -52,6 +52,7 @@ class Session:
         method="euler",
         squat=False,
         fiber_start="legacy",
+        include_levator=False,
     ):
         if method not in ("euler", "rk4", "split", "left_half"):
             raise ValueError("integrator")
@@ -63,6 +64,9 @@ class Session:
         if fiber_start not in ("legacy", "static", "final"):
             raise ValueError("fiber initialization")
         self.fiber_start = fiber_start
+        if type(include_levator) is not bool:
+            raise ValueError("shoulder layout")
+        self.include_levator = include_levator
         self.squat = squat
         self.args = folder, lib, ms, windows
         self.run = None
@@ -83,6 +87,7 @@ class Session:
         self.close()
         folder, lib, ms, windows = self.args
         j = Joint(folder)
+        j.include_levator = self.include_levator
         if self.squat:
             from squat_clock import SquatClock
 
@@ -157,6 +162,6 @@ class Session:
         if self.run is None:
             raise RuntimeError("reset required")
         u = np.array(action, dtype=float, copy=True)
-        if u.shape != (436,) or not np.all((0 <= u) & (u <= 1)):
+        if u.shape != (len(self.names),) or not np.all((0 <= u) & (u <= 1)):
             raise ValueError("invalid excitation")
         return self._receive(u)

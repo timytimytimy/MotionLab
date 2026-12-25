@@ -1,4 +1,4 @@
-"""Forward coupling of 20 Millard muscles. No limit or friction changes."""
+"""Forward coupling of 20 or 22 Millard muscles. No limit or friction changes."""
 
 import json
 import sys
@@ -65,7 +65,7 @@ class Extra:
         R = self.matrix(m, d)
         v = -R @ d.qvel
         lengths = d.ten_length[self.ids]
-        force = np.zeros(20)
+        force = np.zeros(len(self.ids))
         for ix, bank in self.banks:
             s = bank.state
             for i, (_, a, j) in zip(ix, bank.parts):
@@ -83,6 +83,8 @@ class Extra:
                 a.setFiberLength(s, length)
         if not np.isfinite(force).all():
             raise ValueError("force")
+        if hasattr(self, "force_observer"):
+            self.force_observer(self, force, R)
         return R.T @ force
 
 

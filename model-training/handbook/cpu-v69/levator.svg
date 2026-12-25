@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="358" viewBox="0 0 820 358"><rect width="820" height="358" fill="#132336"/><g fill="#eaf4fb" font-size="16" font-family="Noto Sans CJK SC,sans-serif"><text x="30" y="42" font-size="22">加上双侧肩胛提肌后，肩带力矩缺口仍在</text><text x="30" y="80">肩带十轴联合残差下界（N·m）</text><text x="425" y="80" fill="#9cb8ee">原 436 路</text><text x="584" y="80" fill="#49d6b3">候选 438 路</text>
+<text x="30" y="136">屈膝 46°</text>
+<rect x="135" y="107" width="184.68860489999997" height="18" rx="3" fill="#9cb8ee"/><text x="329.6886049" y="122">4.10</text>
+<rect x="135" y="131" width="128.42648865" height="18" rx="3" fill="#49d6b3"/><text x="273.42648865" y="146">2.85</text>
+<text x="30" y="205">屈膝 62°</text>
+<rect x="135" y="176" width="366.06633930000004" height="18" rx="3" fill="#9cb8ee"/><text x="511.06633930000004" y="191">8.13</text>
+<rect x="135" y="200" width="297.13924755" height="18" rx="3" fill="#49d6b3"/><text x="442.13924755" y="215">6.60</text>
+<text x="30" y="274">屈膝 90°</text>
+<rect x="135" y="245" width="558.976176" height="18" rx="3" fill="#9cb8ee"/><text x="703.976176" y="260">12.42</text>
+<rect x="135" y="269" width="509.702166" height="18" rx="3" fill="#49d6b3"/><text x="654.702166" y="284">11.33</text>
+<text x="30" y="327">相同承重起点，重新求全身募集。图示为静态下界，未加入假设的肩胛支撑力。</text></g></svg>
