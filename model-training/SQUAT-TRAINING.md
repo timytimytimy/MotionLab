@@ -6,7 +6,7 @@
 
 本手册接替旧文档中不同技术路线的排期。W0 提供可运行的上游命令与[检查脚本](scripts/w0_check.py)，W1–W5 是待开发的接口、训练方案与测试，不存在一键自主深蹲命令。目前仅在无 GPU 环境做过清单及合成日志测试。研究代码独立于已发布的 V92。
 
-[虚拟健身房实施计划与台架验收](#虚拟健身房实施计划) · [六项验证工单](#六项验证工单)
+[虚拟健身房实施计划与台架验收](#虚拟健身房实施计划) · [六项验证工单](#六项验证工单) · [训练可视化接入与验收](#训练可视化接入与验收)
 
 ## 实验放行次序
 
@@ -352,3 +352,110 @@ W4 冻结的 B0 不再更新。另从最佳可行档分支，先验均衡、膝�
 2. 先跑单项两端和均衡档，再按 4.1 训条件策略。对照 ε 约束在训练成本 25/50/75 分位设限并双向扫描。PGMORL 只在环境适配和预算允许时做对照，按全种群累计物理步与卡时。留出权重例如 (0.15,0.85)、(0.65,0.35)，训练混合采样排除第一维距离小于 0.025 的邻域。验证集选政策与权重后锁定，在独立集合复放。记录训练代理与实际 P95 排序反转。
 3. 每条件三种子各 100 次，逐种子至少 90 次成功且零物理违规。按第 4.1 节过滤。失败无完整窗口不得记零成本。并报全体失败、共同成功子集的配对差和失败赋预注册劣值时的敏感性。按训练种子再按配对初态分层重采样，给 95% 区间及逐种子值。若优势依赖删掉失败、参考点或单一种子，不宣称支配。
 4. 输出 pareto 表和原始回放。每行列出负重、器械、辅助类型、策略、偏好、成功率、两项成本、其他关节代价、约束和卡时。若条件策略对权重不敏感，发布可行专项档。若无候选过线，维持 B0 并报告未达标。
+
+## 训练可视化接入与验收
+
+对应[训练可视化架构](MUSCLE-CONTROL.md#训练可视化架构)。按 V0–V4 执行，V 编号仅指本节工单。W0 先跑原定复现，设定的租期不变。V0–V2 用上游已有命令，V3–V4 涉及开发。下列命令已对照锁定源码，尚未在云机实跑。只有 W0 跟踪任务使用 motion-file，W1 自主任务另注册，禁用参考输入。
+
+### V0 版本与远程访问
+
+在 1.1–1.2 完成后运行。服务器每个终端恢复同一 ROOT、RUN、TASK、REL。OUT 在 1.3 训练启动后定位实际日志目录，不能预先指向旧实验。查看器、训练和日志服务分别启动。先在私网或隔离容器运行，云端防火墙拒绝外部直连可视化端口，检查实际监听地址。Viser 默认构造器未显式限定回环，SSH 转发本身不会关闭公网监听。共享主机优先用自定义入口传入仅监听 127.0.0.1 的 ViserServer。
+
+~~~bash
+cd "$ROOT/muscle-supermimic"
+uv run --frozen python - <<'PY'
+from importlib.metadata import version
+for pkg, expected in {"mjlab":"1.6.0", "mjviser":"0.0.14", "viser":"1.1.1", "tensorboard":"2.21.0"}.items():
+    actual = version(pkg)
+    print(pkg, actual)
+    assert actual == expected
+PY
+uv run --frozen play "$TASK" --help
+uv run --frozen ms-eval --help
+uv run --frozen ms-render --help
+~~~
+
+本地设置 SSH_TARGET 为已配置的云机 SSH 别名。按服务启动日志核对端口，若 8080 被占用则对应替换远端端口。连接后浏览器打开 http://127.0.0.1:8080 和 http://127.0.0.1:6006。若只能访问托管平台，用其带鉴权并支持 WebSocket 的私有转发。禁止公开共享 KIT 回放、权重、原始日志和未授权网格。
+
+~~~bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8080:127.0.0.1:8080 -L 127.0.0.1:6006:127.0.0.1:6006 "$SSH_TARGET"
+~~~
+
+### V1 看一批人 · W0 先单体再扩容
+
+[查看器操作](https://mujocolab.github.io/mjlab/v1.6.0/source/viewers.html)。先用已下载的单片段与跟踪权重。只有单体成功才停止该进程并启动第二条。显存紧张时与训练错峰，勿在同一 GPU 盲开第二个大批量。下例第二条仅作渲染压测，使用训练清单。
+
+~~~bash
+uv run --frozen play "$TASK" --viewer viser --device cuda:0 --num-envs 1 \
+  --checkpoint-file "weights/$REL" --motion-file data/myofullbody/walk.npz
+~~~
+
+~~~bash
+uv run --frozen play "$TASK" --viewer viser --device cuda:0 --num-envs 16 \
+  --checkpoint-file "weights/$REL" --motion-file data/musclemimic/kit_kinesis_train.txt
+~~~
+
+1. 确认页面显示 MyoFullBody，测试暂停、倍速、重置、跟随和奖励曲线。选中环境 0 与 15，关闭仅看选中环境的过滤。逐个检查姿态、原点、接触箭头与 ID。若叠在一起，先检查场景原点与显示偏移，不能改物理初态凑网格。原生查看器的 A 键只用于桌面版。浏览器扰动用显式环境事件。
+2. 从 1、4、16 到 64 逐档压测。先关闭高精度肌肉与调试叠层，复测开启后的代价。各档预热 30 s，观察 120 s，记服务器仿真步速、显存、带宽、浏览器帧率、状态更新时间及交互延迟。首版目标为 16 人互不遮叠、连续更新中位数≥10 批/秒、局域端操作到画面变化 P95≤500 ms。64 为探索档，未达标依次关叠层、降面数、减实例，记录可用上限。不能把重复渲染同一状态计为新帧。
+3. 用 1.3 的 OUT 目录内可信 model_*.pt 替换 checkpoint-file，测试在同目录两档间切换。比较时用同一初态和同一片段重置。W0 早期档可能摔倒，只验证加载、动作输出和终止，不要求学习成功。W1 必测删除参考数据后仍能自行启动。W3 再验自由杠、丢杠及辅助标记。
+
+### V2 看曲线与回放 · W0
+
+**训练曲线。** [TensorBoard](https://www.tensorflow.org/tensorboard/get_started) 读取本次 OUT。1.3 的训练命令会阻塞当前终端。边训边看时在另一终端用同一 NAME 运行 1.3 的 FILES 唯一匹配和 OUT 提取，等日志出现再启动。上游默认 logger 为 tensorboard，事件缺失时先查启动告警和 CSV，不重跑训练补曲线。
+
+~~~bash
+test -s "$OUT/train_log.csv"
+head -n 2 "$OUT/train_log.csv"
+uv run --frozen tensorboard --logdir "$OUT" --host 127.0.0.1 --port 6006
+~~~
+
+- 抽取三次已刷盘的 iteration，检查 train/wm_loss、train/wm_err8、train/imag_rew、train/sim_rew、train/pi_gradnorm、train/it_per_s、train/gpu_mem_gb 与 CSV。关闭平滑，用原始事件比对，允许 CSV 六位有效数字的舍入。预热期无策略更新不填假零。若断点恢复出现重复步数，按恢复段分目录，保留原始事件。
+- W1 新增独立写入器输出 eval/success_rate、eval/drop_rate、reward/R1…R8 及有效样本数，按 checkpoint iteration 对齐，附实际环境步数。训练回报、想象回报、开发集成功率分图。用奖励上升但成功率下降的样例检查告警。指标缺失应显示未采集。每项成功率能从含失败的 episode 表复算。
+
+**后台评估。** 下面只用训练片段检查轮询链路，正式选档换成事先冻结的开发清单并改 CSV 名。不得用 KIT 测试清单反复筛档。每个目录与 CSV 仅一个评估写进程。CPU 不支持当前后端或抢占严重时，改用独立 GPU 或训练后去掉 --watch 单次扫描。
+
+~~~bash
+uv run --frozen ms-eval --task "$TASK" --run-dir "$OUT" --device cpu \
+  --motion-file data/myofullbody/walk.npz --action-noise 0 \
+  --csv preview_walk.csv --watch
+~~~
+
+上游每轮扫描后等待 60 s，读取所有未评估的 model_*.pt，按迭代号跳过已有行。用 300/600 两档验证无漏档、重启不重复。不能在同一 CSV 混合不同清单或同编号的新 run。此模式只汇总，不会自动保存 NPZ。要保存回放，按 1.2 的 --checkpoint 与 --record 单独运行并给文件名加档号。评估读取部署策略 pi，若启用 EMA，不能用 pi_live 的即时动作核对。
+
+**零开发的回放基线。** 复用 1.2 已授权本地记录，只导出一个片段前 5 s。需可用的离屏渲染后端与 ffmpeg。无 EGL 时先排查驱动或转移至有图形环境的授权机器，勿因导出失败判训练失败。
+
+~~~bash
+CLIP="$(uv run --frozen python -c 'import numpy as np,sys; print(np.load(sys.argv[1],allow_pickle=False)["names"][0])' "$RUN/kit.npz")"
+MUJOCO_GL=egl uv run --frozen ms-render "$RUN/kit.npz" "$RUN/preview" \
+  --clips "$CLIP" --seconds 5 --width 960 --height 540 --ghost
+~~~
+
+对照 alive 有效长度、导出帧率和参考叠影。100 Hz 控制回放导出 50 fps 时每两步取一帧，按时间对齐。颜色来自 act，不能用作肌力真值。无参考 W1 与新增杠铃拓扑不直接沿用此脚本。
+
+### V3 失败诊断 · W1 开发，W3 补杠铃
+
+1. **先离线**。计划在 model-training/scripts/ 下实现 export_rerun.py，在 src/ 下实现回放读取与关键点转换，tests/ 放无受限数据的合成夹具。转换拆两段。训练环境将 NPZ 和同版本人体转换为按帧的骨骼、杠和数值数组，独立工具环境只读数组并生成 RRD。首测 [rerun-sdk 0.27.1](https://pypi.org/project/rerun-sdk/0.27.1/)，单独锁依赖和同版查看器版本，安装不改上游锁。下例只验证文件写入与查看器，放在本地有桌面的授权工作区运行。
+
+~~~bash
+uv run --no-project --python 3.12 --with rerun-sdk==0.27.1 python - <<'PY'
+import rerun as rr
+rr.init("motionlab_smoke", spawn=False)
+rr.save("motionlab_smoke.rrd")
+for i in range(101):
+    rr.set_time("step", sequence=i)
+    rr.set_time("sim_time", duration=i / 100.0)
+    rr.log("world/bar", rr.Points3D([[0.0, 0.0, 1.0 + i / 100.0]]))
+    rr.log("metrics/bar_z_m", rr.Scalars(1.0 + i / 100.0))
+PY
+uvx --from rerun-sdk==0.27.1 rerun motionlab_smoke.rrd
+~~~
+
+2. **对齐**。按 [Rerun 时间轴 API](https://ref.rerun.io/docs/python/0.27.1/common/timeline_functions/) 验证第 50 步同时为 0.5 s 和 1.5 m。每次录制使用唯一 run/episode 标识。用 LineStrips3D 画骨架和杠，Arrows3D 画带比例尺的力，Scalars 画分项及激活。对照 NPZ 首、中、末有效帧，导出前后关键点误差建议≤1 mm，时间误差≤一个控制步。检查左右、上下、重置、缺测和乱序。把同帧送入 MotionLab 对照骨长与关键点，映射失败保留骨架回放。
+3. **再采集**。独立评估先注入模拟丢杠、非终止滑移、超时及同批单实例重置。按设计保存触发前后缓冲、终态及原因。断言首帧异常无负索引、末帧失败不接下一回合，其他实例无变化。测试队列满、磁盘配额耗尽、进程退出后残缺文件不可当完整样本。输出事件清单、对应 RRD 和成功对照，按 episode_id 回查原始记录。
+4. **扩展**。同一实际动作序列在物理与 WM 各回放一次，画并列骨架和误差，故意将预测错开一步确认测试报错。W3 增加杠铃位姿、掌背分担与接触冲量。W4 盲测冻结后才打开干预标签。W5 固定体型、载荷和初态比较不同偏好，不用不同样本的动画作因果对照。
+
+### V4 训练现场抽样 · 按需实施
+
+计划拆分只读采样器、独立 Viser 进程和健康统计。先用录制文件模拟生产者，再接训练循环。逐项比较纯训练、只记日志、并行评估、增加现场抽样四档。相同硬件、批量和种子，预热后各测三段相同更新数。报告物理步/秒中位数、显存增量、延迟 P95、丢帧与失败记录缺失数。采样额外吞吐损失建议≤5%，与同配置关闭采样比。并行评估开销另报。
+
+用相同策略与固定输入检查开关采样不改变动作、奖励、重置和随机流。暂停页面、切断网络、重连和杀死观察进程时训练步数仍推进，检查点可重载。若影响训练先降采样，再关闭现场模式，保留独立 play、日志和离线回放。验收交付版本清单、启动参数、基准表、首个失败样本索引及处理结论，仓库只提交脱敏配置与汇总。

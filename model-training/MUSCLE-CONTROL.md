@@ -6,7 +6,7 @@
 
 **开工入口** · [自主深蹲训练手册](SQUAT-TRAINING.md) 给出 W0 的云机、命令、验收脚本和 W1–W5 的实施顺序。先复现 PyTorch 肌肉版 100 Hz 权重。下文的 JAX PPO 与 50 Hz 快速配置分开做对照。
 
-[虚拟健身房五系统设计与开源清单](#虚拟健身房) · [六项技术决策](#六项技术决策)
+[虚拟健身房五系统设计与开源清单](#虚拟健身房) · [六项技术决策](#六项技术决策) · [训练可视化架构](#训练可视化架构)
 
 ## 首个问题
 
@@ -443,3 +443,34 @@ J_actor = sum_t gamma^t * survival_t * reward_t + gamma^H * survival_H * V(s_H, 
 - **先过滤，再比较**。R1、有效持杠、深度、物理边界与成功率是准入条件。第一对成本选达深至锁定期间左右膝较大绝对净伸屈矩的时间 P95，以及同窗躯干绝对净屈伸矩 P95，先按体重力×身高归一。原始 N·m、全程峰值、用时、髋踝负荷与失败率并报。不把净矩降低解释为组织压力下降。未能验真的指标关闭。
 - **优化**。评估用整次 P95，训练先用同窗按时间积分的超带成本，核对代理排序。单项专项、条件化加权和与 ε 约束三组对照。后者最小化膝成本，同时令躯干成本≤ε，按验证前固定的训练分位点扫 ε。用训练批更新 λ←clip(λ+η(均值成本−ε),0,λmax)，交换两轴复跑。乘子只管偏好，物理失败不接受交易。加权和可能漏掉非凸区域。
 - **评估**。按条件分别算前沿，A 支配 B 要求所有成本不高且至少一项更低。按固定正尺度归一，传给库的点为负成本，参考点为更差的负成本，库内部已处理最大化方向。固定同一个参考点和留出的权重集。报告经验超体积、留出偏好期望效用、各点区间与相对专项的遗憾值。不能拿测试集挑最佳权重，不能把经验前沿称为全局最优。
+
+## 训练可视化架构
+
+[启动、验收与故障处理](SQUAT-TRAINING.md#训练可视化接入与验收) · 2026-12-25。决策为组合现有工具，暂不开发统一前端。训练可完全无界面运行。优先看同一策略在多种初态下如何动作，其次定位某一次为什么失败。以下为源码核对与待实施设计，未做云端性能实测。
+
+### 各工具负责什么
+
+| 想回答的问题 | 可直接使用 | MotionLab 需要补的部分 |
+| --- | --- | --- |
+| 一批人现在能完成动作吗 | [mjlab play](https://github.com/mujocolab/mjlab/blob/v1.6.0/src/mjlab/scripts/play.py) 启动独立模拟，[ViserPlayViewer](https://github.com/mujocolab/mjlab/blob/v1.6.0/src/mjlab/viewer/viser/viewer.py) 提供浏览器交互、环境选择、检查点切换。原生窗口用于本地外力调试 | 多环境排布和可见性验收，显示档号、任务、载荷、辅助模式、失败原因。先用现有控件，缺项再加 Viser 面板 |
+| 训练在进步吗 | [SuperMimic runner](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/src/muscle_supermimic/rl/supermimic/runner.py) 输出训练 CSV 和 TensorBoard 事件。[ms-eval](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/src/muscle_supermimic/tasks/tracking/scripts/evaluate.py) 独立评估 | 将开发集评估、R1–R8 及失败分布按迭代对齐。接入自主任务的评估入口 |
+| 为什么这一次摔倒 | W0 可用 [ms-render](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/src/muscle_supermimic/tasks/tracking/scripts/render.py) 看激活着色和参考叠影。借鉴 [Rerun 的 mjlab 扰动案例](https://rerun.io/examples/experiment-loop/mujoco_policy_eval) 同步回看姿态、动作和曲线 | 失败触发、终态保存、标准轨迹到 RRD 的转换与时间对齐。Rerun 不会自动理解本项目 NPZ |
+| 哪些肌群、关节负荷发生变化 | 复用 MotionLab 的单体渲染与曲线 | 关节与肌束映射、单位、有效位和来源标记。先离线导入，不把 354 路激活当成 V92 张力 |
+
+**版本边界。** [上游入口](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/pyproject.toml)通过 mjlab.tasks 注册任务。[锁文件](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/uv.lock)固定 mjlab 1.6.0、mjviser 0.0.14、viser 1.1.1、tensorboard 2.21.0。Viser 由 mjlab 启动，无需另建 WebSocket 服务。Rerun 独立环境读文件，不改 W0 锁。[ms-export-web](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/src/muscle_supermimic/tasks/tracking/scripts/export_web.py)预计算参考片段的编码，不能作为无参考策略的发布链路。
+
+### 分清画面来自哪里
+
+1. **检查点评估**。首版默认。训练器将临时档原子替换为 model_*.pt。play 用独立环境加载一个可信档，手动选择同目录其他档。ms-eval --watch 在另一进程扫目录写评估表，不驱动浏览器换档。近实时自动切换若确有需要，由观察进程在回合边界检查新档、校验任务和形状、试跑有限值后整批重置，失败继续旧档。标出训练最新步、画面档号和延迟。固定对比时禁用自动切换。
+2. **训练现场抽样**。后续可选。只读订阅同批训练实例，不能从查看器重置、推拉或暂停训练。初始抽 16 个固定 ID，另设轮换样本并显示抽样分母。每 10 个控制步抽一帧，按墙钟最多发送 10 批/秒，区分仿真时间与观看速度。只传刚体变换、杠、状态和摘要。选中单体后才取密集肌肉数据。设备端先选行，异步复制到有界缓冲，队列满覆盖旧预览并计数。禁用训练热路径逐环境 CPU 同步或等待网络。CUDA Graph 不兼容时把复制移到图外，先用 eager 验证，失败则关闭。
+3. **历史回放**。从持久记录重建，不再次调用当前策略生成动作。回放暂停、拖动和倍速只改变本地时间轴。失败按发生时刻对齐，跨策略比较按发令、达深、锁定对齐，同时保留真实持续时间。训练、开发评估、封存盲测分目录，盲测结果在冻结前不得用于选档。
+
+**画面布局。** 检查 [场景桥接](https://github.com/mujocolab/mjlab/blob/v1.6.0/src/mjlab/viewer/viser/scene.py) 的单环境过滤、环境原点和接触叠层。默认从 4×4 开始，试 8×8。只对显示副本做 x_display=x_world−origin_env+offset_tile，已去原点的轨迹只加网格偏移。骨骼、杠和力箭头同变换，力向量不平移。点击或选择按 run、rank、env、episode 联合定位，重置后不可悄悄切到新回合。若原生控件无法分开场景，再用 Viser 批量网格实例实现轻量骨架，单体保留高精度。相同轨迹的 16 个复制体只能测试渲染，不能证明策略多样性。
+
+### 数据契约与故障隔离
+
+- **索引**。每次记录有 schema_version、run_id、source、checkpoint SHA256 或采集时 policy_version、任务和人体版本、种子、rank、env_id、episode_id、辅助模式、载荷、控制与物理 dt、坐标约定、通道表和许可范围。训练迭代、累计物理步、回合控制步和墙钟独立保存。跨多个策略更新的轨迹逐段登记版本。
+- **时间顺序**。保存步前 s[t]、兴奋 u[t]、子步接触、激活、步后 s[t+1]、本步奖励、终止或截断及原因。自动 reset 前截取终态。位置 m、角 rad、力 N、力矩 N·m、冲量 N·s，注明受力对象、参考点和四元数顺序。状态打在采样时刻，区间量打在区间末端。缺字段带掩码，回放断点禁止跨回合插值。
+- **失败捕获**。独立评估优先全程记录。训练只对已选实例留最近 2 s 的 100 Hz 环形缓冲。丢杠、跌倒、无效接触、数值异常、超时分别触发。非终止异常再留最多 0.5 s，遇终止立即封口。每类保留首例和固定种子的抽样，配同条件成功样本。失败总数独立统计。记录队列有磁盘上限、丢失计数和完整性标记。评估缺帧须重采，预览可丢帧。断开前端、写满磁盘或导出失败不能中断主训练，检查点空间单独预留。
+- **回放投影**。W0 的 names、alive、qpos、act、f、ref_qpos、fps 由 ms-eval 在步前采集或附带。使用 alive 选帧，参考取 ref_qpos[f[t,c]]。不将最后一个步前状态叫作跌倒终态。用同一版本人体模型及地址映射恢复完整 qpos，再前向运动学得到骨架。W3 另存杠自由关节。标准记录是原始依据，RRD、MP4 和 MotionLab 显示数据都可重建。缺少恢复所需的模拟器、随机数和策略记忆快照时仅承诺画面回放。
+- **诊断视图**。Rerun 中 world/body、world/bar、world/contact 分层，曲线分组为 reward、activation、load、events。世界模型对照从同一状态输入同一串动作，分别记录物理与想象的 1/8/32 步预测和误差，遇终止截断。MotionLab 以稳定名称建立多对一肌群表，未覆盖项灰显。激活、主动张力、总肌腱力和逆解估计分别显示。诊断数据不得进入 Actor。
