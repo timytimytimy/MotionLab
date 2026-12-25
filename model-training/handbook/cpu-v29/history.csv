@@ -1,0 +1,5 @@
+name,source,N,parts,closed,open_edges,no_hits,multiple_closed,any_open,max_closed_mm,max_open_mm
+rect_abd_r,prior,2049,25,25,0,0,2049,0,27.5891579,0
+rect_abd_l,prior,2049,25,25,0,0,2049,0,142.541721,0
+rect_abd_r,current,2049,36,25,630,0,0,0,0.333215237,0
+rect_abd_l,current,2049,36,25,630,0,0,2049,0.336450971,12.7414183
