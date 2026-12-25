@@ -44,7 +44,7 @@ class Exact:
             if free_shoulders:
                 from body_variant import release
 
-                release(spec)
+                release(spec, preserve_chart=free_shoulders == "chart")
             for side in "rl":
                 suffix = "_" + side
                 reflect = (

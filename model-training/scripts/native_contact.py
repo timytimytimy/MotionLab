@@ -84,22 +84,30 @@ def native(
     observer=None,
     muscle_observer=None,
     joint_start=False,
+    initial_pose=None,
+    preserve_chart=False,
 ):
-    b = Body(folder, lib, True)
+    free = "chart" if preserve_chart else True
+    b = Body(folder, lib, free)
 
     def hook(spec):
         wrist(spec)
         if extra is not None:
             extra.add(spec)
 
-    ex = Exact(folder, free_shoulders=True, probe_hook=hook)
+    ex = Exact(folder, free_shoulders=free, probe_hook=hook)
     m = ex.m
     install(ex)
-    if m.neq != 35 or m.nu != 416 or not np.all(m.eq_active0):
+    if (
+        m.neq != (45 if preserve_chart else 35)
+        or m.nu != 416
+        or not np.all(m.eq_active0)
+    ):
         raise ValueError(m.neq)
     d = mj.MjData(m)
     d.qpos[:7] = b.root
-    B = ex.forward(d, b.initial)
+    pose = b.initial if initial_pose is None else initial_pose(b, ex)
+    B = ex.forward(d, pose)
     floor = m.geom("floor").id
     d.qpos[2] -= min(c.dist for c in d.contact if floor in c.geom)
     z0 = d.qpos[2]

@@ -31,7 +31,7 @@ def mobilize(spec):
         )
 
 
-def release(spec):
+def release(spec, *, preserve_chart=False):
     # Remove the inverse rotations too. Otherwise the distal segment
     # continues to cancel the newly independent proximal rotation.
     virtual = [j for j in spec.joints if j.name.startswith(("unrotscap_", "unrothum_"))]
@@ -39,6 +39,17 @@ def release(spec):
     eq = [e for e in spec.equalities if e.name1 in names]
     if len(virtual) != 10 or {e.name1 for e in eq} != names or len(eq) != 20:
         raise ValueError("unexpected shoulder chain")
+    if preserve_chart:
+        # The virtual rotations follow elevation, not the freed SC/AC coordinates.
+        # They preserve the linked chart while allowing independent girdle motion.
+        keep = {j.name for j in virtual}
+        for e in eq:
+            if e.name1 in keep:
+                if e.name2 != "shoulder_elv_" + e.name1[-1]:
+                    raise ValueError(e.name1)
+            else:
+                spec.delete(e)
+        return
     for obj in eq + virtual:
         spec.delete(obj)
 
