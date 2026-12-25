@@ -42,6 +42,9 @@ def solve(
     domain=None,
     shared=False,
     record=None,
+    separation=None,
+    replay=None,
+    reproject=False,
     heights=(0.225, 0.275, 0.325),
 ):
     if stance and not (flex and avoid):
@@ -125,6 +128,8 @@ def solve(
     def margins(x):
         state(x)
         limits = list(shin())
+        if separation is not None:
+            limits.extend(separation(m, d))
         if domain:
             for n, (lo, hi) in domain.items():
                 points = []
@@ -191,9 +196,38 @@ def solve(
         x = np.r_[x, abs(feet["r"][0][1]), 0.0, xbar]
     if shared and not stance:
         raise ValueError("shared requires stance")
-    for height in heights:
+    if replay is not None and len(replay) != len(heights):
+        raise ValueError("replay")
+    for index, height in enumerate(heights):
         m.geom("shaft").pos[:] = [xbar, 0, height]
-        if stance:
+        if replay is not None:
+            from types import SimpleNamespace
+
+            result = SimpleNamespace(x=replay[index], success=None)
+            if reproject:
+                from scipy.optimize import minimize
+
+                if not stance or not flex or not avoid:
+                    raise ValueError("requires stance")
+
+                def feasible(v):
+                    distances = margins(v)
+                    values = d.qpos[m.jnt_qposadr[a]]
+                    lo, hi = m.jnt_range[a].T
+                    return np.r_[distances, values - lo, hi - values]
+
+                seed = replay[index]
+                limits = list(zip(*bounds))
+                limits[-3:] = [(z, z) for z in seed[-3:]]
+                result = minimize(
+                    lambda v: sum((v - seed) ** 2),
+                    seed,
+                    method="SLSQP",
+                    bounds=limits,
+                    constraints=[dict(type="ineq", fun=feasible)],
+                    options=dict(maxiter=70, ftol=1e-13),
+                )
+        elif stance:
             from scipy.optimize import minimize
 
             seed = np.clip(x, *bounds)

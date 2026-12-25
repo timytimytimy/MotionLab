@@ -57,17 +57,35 @@ def shared_fiber(m, path):
 
 def runs(folder, mode):
     path = folder / "raj.osim"
-    if mode not in ("shoulder", "abdomen", "both", "unified", "sides"):
+    if mode not in (
+        "shoulder",
+        "abdomen",
+        "both",
+        "unified",
+        "sides",
+        "chart",
+        "chart_abs",
+        "chart_work",
+    ):
         raise ValueError(mode)
+    scales = None
     with ExitStack() as stack:
-        if mode in ("unified", "sides"):
+        if mode in ("unified", "sides", "chart", "chart_abs", "chart_work"):
             m = stack.enter_context(
                 mapped(reference(folder / "lumbar.osim"), knee=path, trunk="pivot")
             )
-            if mode == "sides":
+            if mode != "unified":
                 from side_check import correct
 
                 correct(m)
+                if mode.startswith("chart"):
+                    from lumbar_chart import restore_chart
+
+                    factors = restore_chart(m, folder, abdomen=mode != "chart")
+                    if mode == "chart_work":
+                        from mechanics import TRUNK
+
+                        scales = np.array([factors[n] for n in TRUNK[:3]])
             stack.enter_context(shared_fiber(m, path))
         else:
             m = stack.enter_context(
@@ -81,10 +99,18 @@ def runs(folder, mode):
         stack.enter_context(active_legs(m, path))
         if mode != "abdomen":
             stack.enter_context(install(m, Routes(m, folder / "mob7.osim")))
-        for ms in (2, 1) if mode in ("unified", "sides") else (2,):
-            for kg in (40, 0, 5) if mode in ("unified", "sides") else (40,):
+        for ms in (
+            (2, 1)
+            if mode in ("unified", "sides", "chart", "chart_abs", "chart_work")
+            else (2,)
+        ):
+            for kg in (
+                (40, 0, 5)
+                if mode in ("unified", "sides", "chart", "chart_abs", "chart_work")
+                else (40,)
+            ):
                 try:
-                    r = probe(m, ms, kg)
+                    r = probe(m, ms, kg, lumbar_scale=scales)
                 except ValueError as exc:
                     if "support" not in str(exc):
                         raise

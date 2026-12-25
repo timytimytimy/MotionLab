@@ -9,15 +9,33 @@ from abdomen import mapped, reference
 from standing_cpu import controller, fit, trial
 
 
-def probe(m, ms, kg):
+def probe(m, ms, kg, *, lumbar_scale=None):
     m.opt.timestep = ms / 1000
     d, _ = fit(m)
     for s in "rl":
         d.xfrc_applied[m.body("lunate_" + s).id, 2] = -kg * 9.81 / 2
-    policy = controller(m, d, thoracolumbar=True, online=True)
+    policy = controller(
+        m, d, thoracolumbar=True, online=True, lumbar_scale=lumbar_scale
+    )
     data = []
+    deviations = []
+    if lumbar_scale is not None:
+        rows = [
+            i
+            for i, j in enumerate(m.eq_obj1id)
+            if m.joint(j).name.startswith(
+                ("L1_L2_", "L2_L3_", "L3_L4_", "L4_L5_", "Abs_r3")
+            )
+        ]
+        if len(rows) != 13:
+            raise ValueError("chart rows")
+        child = m.jnt_qposadr[m.eq_obj1id[rows]]
+        master = m.jnt_qposadr[m.eq_obj2id[rows]]
+        ratio = m.eq_data[rows, 1]
 
     def record(state, support):
+        if lumbar_scale is not None:
+            deviations.append(np.abs(state.qpos[child] - state.qpos[master] * ratio))
         data.append(
             [
                 state.time,
@@ -28,6 +46,11 @@ def probe(m, ms, kg):
         )
 
     row, _ = trial(m, d, policy, observer=record)
+    if deviations:
+        peak = np.rad2deg(np.max(deviations, axis=0))
+        row["peak_chart_deviation_deg"] = {
+            m.joint(m.eq_obj1id[k]).name: v for k, v in zip(rows, peak)
+        }
     a = np.array(data)
     return dict(
         ms=ms,

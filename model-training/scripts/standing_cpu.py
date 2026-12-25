@@ -74,7 +74,15 @@ def fit(m):
 
 
 def controller(
-    m, d, kp=2700, kd=560, lateral=True, *, thoracolumbar=False, online=False
+    m,
+    d,
+    kp=2700,
+    kd=560,
+    lateral=True,
+    *,
+    thoracolumbar=False,
+    online=False,
+    lumbar_scale=None,
 ):
     # Offline linearization at the fitted state. No change to the live rollout.
     names = ["flex_extension", "lat_bending", "axial_rotation"] + [
@@ -98,6 +106,9 @@ def controller(
     init = d.act[m.actuator_actadr].copy()
     work = copy.copy(d)
     proj = project(m, work)[:, [list(independent(m)).index(k) for k in ids]]
+    if lumbar_scale is not None:
+        # q_local = S q_source. Work conservation gives tau_source = S.T tau_local.
+        proj[:, :3] *= np.asarray(lumbar_scale)
     passive, gain = torque_map(m, work)
     A = proj.T @ gain
     target = A @ init + proj.T @ passive
@@ -112,6 +123,8 @@ def controller(
     def policy(state):
         mj.mj_subtreeVel(m, state)
         u = 0.85 * weights * ((q[J] - state.qpos[J]) - 0.04 * state.qvel[V])
+        if lumbar_scale is not None:
+            u[:3] /= lumbar_scale
         u[ankles] -= (
             kp * (state.subtree_com[1, 0] - x0) + kd * state.subtree_linvel[1, 0]
         )
