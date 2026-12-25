@@ -4,6 +4,11 @@
 
 **2026-12-25　首个独立交付为[人体模型完整性验收](handbook/body-acceptance.md)。尚未签收，六组均未完成物理验证。** W0 在 1.1 并行准备资产。 目前没有项目 GPU 训练成绩。已校验公开检查点。KIT 目录可读，已获批并核验五条训练样本，云机尚未启用。
 
+## 第一阶段开发 · 2026-12-26 · CPU 72–73
+
+- [x] [438 路抬臂释放](handbook/cpu-v72.md)完成 12 次回放与 [3 次单轴反事实](handbook/cpu-v73.md)。止挡造成额外反力，未解释之前的漂移。
+- [ ] 4 个起点均有右肩带静态缺口。120° 三个步长均越界。保留拒绝，未更改默认限位。
+
 ## 第一阶段开发 · 2026-12-26 · CPU 71
 
 - [x] [20 人、60 条肩胛曲线](handbook/cpu-v71.md)核对原联动模型。累计 73 模块 258 项。
@@ -456,7 +461,7 @@
 
 | 阶段 | 当前状态 | 下一项验收证据 |
 | --- | --- | --- |
-| [首项交付 · 人体](handbook/body-acceptance.md) | [CPU 64 联合发力](handbook/cpu-v64.md)，物理阻塞 | 六模块证据、五个变体的整体验收和结论边界 |
+| [首项交付 · 人体](handbook/body-acceptance.md) | [CPU 73 独立肩带](handbook/cpu-v73.md)与[联合发力](handbook/cpu-v64.md)仍有缺口 | 六模块证据、五个变体的整体验收和结论边界 |
 | [W0 复现](handbook/01-reproduce.md) | [公开权重和五条 KIT 开发回放](handbook/cpu-v20.md)已核验 | 资产、KIT 评估、短训练及推理重载四份记录 |
 | [W1a 数据](handbook/02-data.md) | [两人六次开发回放](handbook/cpu-v57.md)均拒绝训练，[测力台映射](handbook/cpu-v43.md)已核对 | D0 五次独立重复、点名映射、质检与拒绝表 |
 | [W1b 人体](handbook/03-body.md) | [5 kg 台架](handbook/cpu-v31.md)和[三角度膝耦合](handbook/cpu-v34.md)未通过 | 背部失效、足部滑移及负重姿态复验 |

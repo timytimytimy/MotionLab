@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[外部运动核对](handbook/cpu-v71.md) → [独立肩带释放](handbook/cpu-v72.md) → [限位归因](handbook/cpu-v73.md)。独立控制不能沿用联动曲线作为生理限位依据，当前高角度起点不放行。
+
 [承重重置](handbook/cpu-v67.md) → [重力拆分](handbook/cpu-v68.md) → [438 路候选](handbook/cpu-v69.md) → [肩胛接触](handbook/cpu-v70.md)。当前不使用整块肋骨凸包提供内部支撑，先验证运动与材料再接入接触。
 
 **当前路线**　[纤维初值修复](handbook/cpu-v62.md)后，[多姿态联合力矩](handbook/cpu-v64.md)和[世界模型梯度](handbook/cpu-v63.md)仍未通过。[足底摩擦复核](handbook/cpu-v65.md)已找到屈膝下肢静态解。先做前向传力和肩带、胸腰肌路复核，再扩展连续物理数据与奖励标定。

@@ -1,0 +1,13 @@
+deg,ms,end_drift,limit_Nms,crossed,counterfactual_drift,counterfactual_peak,status
+30,1,1.28029601,0,0,,,physical_gap
+60,1,1.43581235,0,0,,,physical_gap
+90,1,0.784942802,0,0,,,physical_gap
+120,1,1.76357003,0.0879480855,1,1.76062387,0,range_violation
+30,0.5,1.28454566,0,0,,,physical_gap
+60,0.5,1.44358627,0,0,,,physical_gap
+90,0.5,0.793627355,0,0,,,physical_gap
+120,0.5,1.79121443,0.0907727479,1,1.79097222,0,range_violation
+30,0.25,1.28693698,0,0,,,physical_gap
+60,0.25,1.44731636,0,0,,,physical_gap
+90,0.25,0.796047492,0,0,,,physical_gap
+120,0.25,1.80099642,0.0919753498,1,1.8027291,0,range_violation
