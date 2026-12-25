@@ -1,3 +1,4 @@
+import {cheerControl} from './presentation/cheer-control.js'
 import {mountTension} from './presentation/tension-panel.js'
 import {proTension} from './easy/pro-tension.js'
 import {mountEasy} from './easy/ui.js'
@@ -22,6 +23,8 @@ const paths = {
   drag: 'M12 2v20M2 12h20m-13-7 3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',
   prev: 'M5 5v14M19 5 8 12l11 7z',
   next: 'M19 5v14M5 5l11 7-11 7z',
+  mute:'M3 9h4l5-4v14l-5-4H3z M16 10l5 5m0-5-5 5',
+  volume:'M3 9h4l5-4v14l-5-4H3z M15.5 9a4.5 4.5 0 0 1 0 6 M18.5 6a8.5 8.5 0 0 1 0 12',
   repeat:
     'M17 2l4 4-4 4m4-4H7a4 4 0 0 0-4 4v2m4 10-4-4 4-4m-4 4h14a4 4 0 0 0 4-4v-2',
   sliders:
@@ -226,8 +229,11 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   compareBtn.addEventListener('click',e=>{
     if(held&&e.detail){held=false;e.stopImmediatePropagation()}
   },true)
+  const cheers=cheerControl($('#cheer'),icon,(a,s)=>view?.stage?.scene.speak?.(a,s,!playing),toast,signal)
   let last, handle
   function play(value) {
+    cheers.stop()
+    if(value)cheers.resume()
     const paused=playing&&!value
     playing = value
     cancelAnimationFrame(handle)
@@ -251,6 +257,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
         t = 1
         play(false)
       }
+      cheers.complete()
     }
     draw()
     if (playing) handle = requestAnimationFrame(tick)
@@ -336,6 +343,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   function setMode(mode,first=false){
     const next=mode==='easy'
     if(next===showEasy)return
+    cheers.stop()
     if(next){
       if(compare)comparing(false)
       const reference=pro.leave()
