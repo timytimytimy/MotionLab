@@ -22,7 +22,9 @@ def certify(a, b, dist, bound, depth=14):
     return "unknown" if "unknown" in (left, right) else "separated"
 
 
-def make(m, side, keys, points, x0, rib, blade, clear):
+def motion_bound(m, side, keys, points, x0):
+    if keys[6] != "shoulder_elv_" + side:
+        raise ValueError("chart")
     radius = np.linalg.norm(points - x0, axis=-1).max()
     arm = np.linalg.norm(m.body("clavphant_" + side).pos)
     chain = ["scapula_" + side, "clavphant_" + side, "clavicle_" + side]
@@ -60,6 +62,12 @@ def make(m, side, keys, points, x0, rib, blade, clear):
         return (radius + arm) * sum(change[:2]) + radius * (
             sum(change[2:5]) + slope * change[6]
         )
+
+    return bound
+
+
+def make(m, side, keys, points, x0, rib, blade, clear):
+    bound = motion_bound(m, side, keys, points, x0)
 
     def dist(z):
         if not clear(z):

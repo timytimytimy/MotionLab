@@ -12,6 +12,35 @@ class Review:
     calibration: str
     tick: int
     interval: Interval
+    # (absolute post-step index, left depth in metres, right depth in metres)
+    depth_samples: tuple[tuple[int, float, float], ...] = ()
+
+    def certified(self, steps):
+        from numbers import Real
+
+        if len(self.depth_samples) != steps:
+            raise ValueError("depth coverage")
+        for i, row in enumerate(self.depth_samples, 1):
+            if (
+                len(row) != 3
+                or type(row[0]) is not int
+                or row[0] != (self.tick - 1) * steps + i
+                or any(
+                    not isinstance(v, Real)
+                    or isinstance(v, bool)
+                    or not math.isfinite(v)
+                    for v in row[1:]
+                )
+            ):
+                raise ValueError("depth samples")
+        lo = tuple(float(min(row[k] for row in self.depth_samples)) for k in (1, 2))
+        hi = tuple(float(max(row[k] for row in self.depth_samples)) for k in (1, 2))
+        x = self.interval
+        if tuple(x.depth) != lo or (
+            x.depth_max is not None and tuple(x.depth_max) != hi
+        ):
+            raise ValueError("depth summary")
+        return replace(x, depth=lo, depth_max=hi)
 
 
 @dataclass(frozen=True)
@@ -74,7 +103,7 @@ class Stream:
         ):
             raise ValueError("clock mismatch")
         rules = self.rules
-        x = review.interval
+        x = review.certified(self.steps)
         rows = info["support"]
         diag = info["diagnostic"]
         x = with_support(
@@ -128,7 +157,8 @@ class Stream:
                 self.tick,
                 0.0,
             )
-        margins = [(v - self.judge.spec.depth_m) / rules.span_m for v in x.depth]
+        depths = x.depth_max if e.bottom else x.depth
+        margins = [(v - self.judge.spec.depth_m) / rules.span_m for v in depths]
         fraction = [min(1.0, max(0.0, -v)) for v in margins]
         new = (
             0.0
@@ -170,6 +200,7 @@ class Episode:
             raise RuntimeError("no open episode")
         j = self.stream.judge
         data = {
+            "depth_schema": "poststep-bilateral-v1",
             "physics": self.session.checkpoint(),
             "spec": asdict(self.spec),
             "rules": asdict(self.rules),
@@ -188,7 +219,8 @@ class Episode:
 
             data = snapshot["data"]
             if (
-                checksum(data) != snapshot["checksum"]
+                data.get("depth_schema") != "poststep-bilateral-v1"
+                or checksum(data) != snapshot["checksum"]
                 or data["spec"] != asdict(self.spec)
                 or data["rules"] != asdict(self.rules)
             ):

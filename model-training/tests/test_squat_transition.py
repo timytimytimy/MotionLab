@@ -47,9 +47,18 @@ def info(i):
     }
 
 
+def fixed_review(calibration, i, x):
+    return Review(
+        calibration,
+        i,
+        x,
+        tuple((j, *x.depth) for j in range((i - 1) * 10 + 1, i * 10 + 1)),
+    )
+
+
 def step(s, x, **kw):
     i = s.tick + 1
-    return s.step(info(i), Review("synthetic", i, x), command=i == 2, **kw)
+    return s.step(info(i), fixed_review("synthetic", i, x), command=i == 2, **kw)
 
 
 class Transitions(unittest.TestCase):
@@ -73,7 +82,11 @@ class Transitions(unittest.TestCase):
                 step(s, TOP)
 
     def test_missing_and_stale(self):
-        for x in (None, Review("obsolete", 1, TOP), Review("synthetic", 2, TOP)):
+        for x in (
+            None,
+            fixed_review("obsolete", 1, TOP),
+            fixed_review("synthetic", 2, TOP),
+        ):
             s = stream()
             with self.assertRaises(ValueError):
                 s.step(info(1), x)
@@ -104,7 +117,7 @@ class Transitions(unittest.TestCase):
             step(s, TOP)
             d = info(2)
             d["support"][0][key] = val
-            t = s.step(d, Review("synthetic", 2, LOW), command=True)
+            t = s.step(d, fixed_review("synthetic", 2, LOW), command=True)
             self.assertEqual(t.status, reason)
             self.assertFalse(t.bootstrap)
         s = stream()
@@ -129,7 +142,7 @@ class Transitions(unittest.TestCase):
             step(s, TOP)
         d = info(s.tick + 1)
         d["support"][1]["knee_peak_rad"] = 0.2
-        t = s.step(d, Review("synthetic", s.tick + 1, TOP))
+        t = s.step(d, fixed_review("synthetic", s.tick + 1, TOP))
         self.assertEqual(t.status, "up")
         self.assertEqual(s.judge.lock, 0)
 
@@ -172,7 +185,7 @@ class Transitions(unittest.TestCase):
             obs["qpos"][:] = 0
             data["support"][0]["knee_peak_rad"] = 0.0
             data["support"][1]["knee_peak_rad"] = 0.0
-            return Review("synthetic", 1, TOP)
+            return fixed_review("synthetic", 1, TOP)
 
         live = Episode(session, batch.judge.spec, batch.rules, tamper)
         o = live.reset()

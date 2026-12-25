@@ -33,7 +33,10 @@ def minimax(nodes):
     return order[::-1]
 
 
-def audit(folder, files, side, *, sweep=False):
+def audit(folder, files, side, *, sweep=False, plan=False):
+    if plan:
+        sweep = True
+        cuts = lost = blocked = usable = 0
     p = Pair(folder, True)
     base = Pair(folder, False)
     m, d = p.m, p.d
@@ -131,7 +134,19 @@ def audit(folder, files, side, *, sweep=False):
             j = i + 1
             while j < len(paths) and paths[j]:
                 j += 1
-            choice = minimax(paths[i:j])
+            if plan:
+                from edge_plan import reroute
+
+                choice, cache = reroute(paths[i:j], certify)
+                blocked += sum(v != "separated" for v in cache.values())
+                if choice is None:
+                    cuts += 1
+                    lost += j - i
+                    i = j
+                    continue
+                usable += int(i == 0 and j == len(paths))
+            else:
+                choice = minimax(paths[i:j])
             prev = None
             for k, ix in enumerate(choice, i):
                 z = paths[k][ix][0]
@@ -172,6 +187,16 @@ def audit(folder, files, side, *, sweep=False):
         frames=count,
         **(
             dict(
+                rejected_edges=blocked,
+                disconnected_runs=cuts,
+                rejected_frames=lost,
+                connected_clips=usable,
+            )
+            if plan
+            else {}
+        ),
+        **(
+            dict(
                 separated=counts["separated"],
                 hit=counts["hit"],
                 unknown=counts["unknown"],
@@ -199,7 +224,11 @@ if __name__ == "__main__":
         "graph_" + sys.argv[3],
         [
             audit(
-                Path(sys.argv[1]), files, sys.argv[3], sweep=sys.argv[4:] == ["--sweep"]
+                Path(sys.argv[1]),
+                files,
+                sys.argv[3],
+                sweep=sys.argv[4:] == ["--sweep"],
+                plan=sys.argv[4:] == ["--plan"],
             )
         ],
     )

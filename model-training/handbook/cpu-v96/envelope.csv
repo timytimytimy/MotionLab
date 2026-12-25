@@ -1,0 +1,15 @@
+side,group,vertices,checks,max_ratio
+r,combined,770,40,0.561772169
+r,sternoclavicular_r2_r,770,40,0.538924422
+r,sternoclavicular_r3_r,770,40,0.744752431
+r,acromioclavicular_r2_r,770,40,0.847142362
+r,acromioclavicular_r3_r,770,40,0.992258414
+r,acromioclavicular_r1_r,770,40,0.6186233
+r,shoulder_elv_r,770,40,0.396183569
+l,combined,770,40,0.566825828
+l,sternoclavicular_r2_l,770,40,0.544246277
+l,sternoclavicular_r3_l,770,40,0.739834329
+l,acromioclavicular_r2_l,770,40,0.822951336
+l,acromioclavicular_r3_l,770,40,0.997652012
+l,acromioclavicular_r1_l,770,40,0.618624856
+l,shoulder_elv_l,770,40,0.471289444

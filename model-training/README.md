@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[帧间碰撞检查](handbook/cpu-v96.md)与[深度判定](handbook/cpu-v98.md)必须同时覆盖物理步之间的风险和控制周期内部的异常。当前尚未完成物理签收。
+
 [双向重定向](handbook/cpu-v94.md)将相邻帧的内部碰撞列为单独失败项。[足部留出点](handbook/cpu-v95.md)用于复核分段足。
 
 [手掌轨迹](handbook/cpu-v87.md)和[踝足相对转动](handbook/cpu-v93.md)均未通过冷启动验收。先验证跨帧可行性、分段足与外部标定，再生成候选数据。

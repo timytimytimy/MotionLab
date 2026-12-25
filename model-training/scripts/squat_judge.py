@@ -54,6 +54,7 @@ class Interval:
     supported: bool  # only permitted supports used
     bar_speed: float | None = None
     retained: bool | None = None
+    depth_max: tuple[float, float] | None = None  # omitted only for a point sample
 
 
 @dataclass(frozen=True)
@@ -117,11 +118,24 @@ class Judge:
             or min(magnitudes) < 0
         ):
             return event("invalid", None)
+        upper = x.depth if x.depth_max is None else x.depth_max
+        if (
+            not isinstance(upper, (list, tuple))
+            or len(upper) != 2
+            or any(
+                not isinstance(a, (int, float))
+                or isinstance(a, bool)
+                or not math.isfinite(a)
+                or a < b
+                for a, b in zip(upper, x.depth)
+            )
+        ):
+            return event("invalid", None)
         standing = (
             max(x.extension) <= s.extension_rad
             and x.torso_speed <= s.torso_rad_s
             and (not bar or x.bar_speed <= s.bar_m_s)
-            and max(x.depth) <= s.exit_m
+            and max(upper) <= s.exit_m
         )
         if (
             x.fell
