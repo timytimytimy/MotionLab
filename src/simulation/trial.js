@@ -66,16 +66,31 @@ export function recordTrial(motion,p,profile,loadKg,count=61,intervention={},{re
    return row
   }
   if(!Number.isFinite(contactHz)||contactHz<0||contactHz>240)throw RangeError('接触采样率无效')
+  const transfer=new Set()
   const subdivisions=Math.ceil(contactHz*motion.duration/(count-1))
   for(let i=0;i<count;i++){
    const row=sample(i/(count-1))
    // Subdivide changing plate support in physical time. Keep each original
    // timestamp and position, including both sides of the contact boundary.
-   if(i&&subdivisions>1&&((frames.at(-1).plateN??0)>0||(row.plateN??0)>0)){
-    if(frames.length+subdivisions>1800)throw RangeError('帧数无效')
+   if(i&&((frames.at(-1).plateN??0)>0||(row.plateN??0)>0)){
+    transfer.add(frames.at(-1))
+    transfer.add(row)
+    if(subdivisions>1&&frames.length+subdivisions>1800)throw RangeError('帧数无效')
     for(let k=1;k<subdivisions;k++)frames.push(sample((i-1+k/subdivisions)/(count-1)))
    }
    frames.push(row)
+  }
+  // The display/contact clock is not a differentiation stencil. At a
+  // support transfer it can change by a factor of 16 in one step. Record
+  // symmetric IK evaluations on the generator's own clock, including the
+  // zero-velocity boundary at the start. These are not recruitment steps.
+  if(spec.task.allowed.includes('plates-ground')){
+   const h=.001
+   for(const [i,row] of frames.entries()){
+    if(!transfer.has(row)&&!(row.plateN>0||frames[i-1]?.plateN>0||frames[i+1]?.plateN>0))continue
+    const at=offset=>sample(Math.min(1,Math.abs(row.seconds+offset)/motion.duration))
+    row.stencil={h,before:at(-h),after:at(h)}
+   }
   }
   if(frames.length>1800)throw RangeError('帧数无效')
  }finally{model.local?.dispose()}
@@ -88,7 +103,10 @@ export function recordTrial(motion,p,profile,loadKg,count=61,intervention={},{re
   const plan=planTempo(rows)
   if(plan&&plan.factor*motion.duration/(count-1)<=1){
    trial.timing=plan
-   for(const r of frames)r.seconds*=plan.factor
+   for(const r of frames){
+    r.seconds*=plan.factor
+    if(r.stencil)r.stencil.h*=plan.factor
+   }
   }
  }
  return trial
@@ -206,7 +224,8 @@ function netFrame(rows,i,task,grip){
  const f=fork(rows[i].f),seconds=f.seconds
  const dt=i?seconds-rows[i-1].seconds:rows[1].seconds-seconds
  const baseIssueCount=f.issues.length
- const needs=sampleLoads(rows,i)
+ const local=rows[i].local
+ const needs=local?sampleLoads(local,1):sampleLoads(rows,i)
  if(!f.equipment.bar)f.simulation.inverse=hingeInverse(f,needs)
  else{
   if(i)stickingCheck(f,rows[i-1].f,dt)
@@ -344,8 +363,17 @@ function* execute(motion,trial,options,cache,deferred){
   'base-contact',[ctx.policy,joint],'report']
  yield* solveLevels(cache,plan,keys,raw.length,{
   kinematics:()=>poses(motion,trial,ctx),
-  stencil:input=>input.map(({seconds,f})=>({seconds,f,
-   parts:f.equipment.bar?segments(f,{grip}):hingeParts(f,trial.loadKg)})),
+  stencil:input=>input.map(({seconds,f},i)=>{
+   const parts=f.equipment.bar?segments(f,{grip}):hingeParts(f,trial.loadKg)
+   const s=raw[i].stencil
+   if(!s||!task.plateSupport)return {seconds,f,parts}
+   const h=range(s.h,.001,1,'局部差分间隔')
+   const at=(r,dt)=>{
+    const pose={joints:rebuild(ctx.body,r),personal:ctx.body.personal,equipment:{},simulation:{}}
+    return {seconds:seconds+dt,parts:configure(pose,r,trial,task,ctx.body)}
+   }
+   return {seconds,f,parts,local:[at(s.before,-h),{seconds,parts},at(s.after,h)]}
+  }),
   inverse:(rows,i)=>netFrame(rows,i,task,grip),
   fixed:(net,prev)=>advance(net,prev,task,null,grip,false),
   recruit:(net,prev,coupled)=>advance(net,prev,task,policy,grip,coupled),

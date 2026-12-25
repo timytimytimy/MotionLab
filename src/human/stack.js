@@ -19,7 +19,11 @@ export function alignStack(rig,center,g,pull,opts){
  root.quaternion.setFromAxisAngle(X,g.pitch+q[0])
  root.position.copy(g.hip).sub(center.clone().applyQuaternion(root.quaternion))
  spine.forEach((v,i)=>v.quaternion.setFromAxisAngle(X,(q[i+1]??0)-q[i]))
- const neck=-Math.min(14*rad,.25*chest)+(opts.chin??0)*rad
+ // A hard stop here changes head velocity instantaneously, so inverse
+ // dynamics sees a fictitious impulse all the way down to the feet.
+ // Use a bounded gaze command with the original gain at neutral.
+ const limit=14*rad
+ const neck=-limit*Math.tanh(.25*chest/limit)+(opts.chin??0)*rad
  bones.neck_01.quaternion.setFromAxisAngle(X,neck*.55)
  bones.neck_02.quaternion.setFromAxisAngle(X,neck*.45)
  return {offsets:q,pelvis:g.pitch+q[0],chest,head:chest+neck}

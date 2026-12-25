@@ -74,9 +74,14 @@ if(existsSync(dir)&&readdirSync(dir).some(f=>f.startsWith('easy-')))test('Hosted
      assert.equal(indexAt(r,time/r.seconds),i)
      assert.equal(r.values[i][0]===0,(r.gaps?.[i]??0)>.1)
     })
+    // Only the pre-pull and the three high-demand conventional
+    // variants have residuals. No gaps on descent or in the reference.
+    if(s.id!=='rise'&&!(id==='deadlift'&&['far','low','lowFar'].includes(s.id)))
+     assert.deepEqual(limited,[])
     for(const i of limited){
      assert.ok(r.axes[i].length>0)
-     assert.ok(r.times[i]<.7||r.times[i]>3.8)
+     if(s.id==='rise')assert.ok(r.times[i]<.2)
+     else assert.ok(r.times[i]>.2&&r.times[i]<=11/15)
     }
     if(s.id==='lowFar'&&id==='deadlift'){
      assert.ok(limited.length)

@@ -5,7 +5,7 @@ import {readExtra,upper} from './upper.js'
 import {defineMotion} from '../../core/motion.js'
 import {lowerBodyDisplay} from '../lower-body/display.js'
 import {createPullModel} from './model.js'
-import {duration} from './geometry.js'
+import {duration,lockout} from './geometry.js'
 
 import {liftoff} from './balance.js'
 export function definePull({id,name,icon,order,majorMuscles,normal,ranges,presets}){
@@ -77,8 +77,8 @@ export function definePull({id,name,icon,order,majorMuscles,normal,ranges,preset
   task:taskDefinition,
   apiVersion:1,readExtra,id,name,version:'motionlab.'+id+'/1',duration,start:liftoff,
   navigation:{icon,order},majorMuscles,display,fields,
-  phases:[{name:'预紧',end:liftoff,target:0},{name:'起拉',end:.22,target:liftoff,keyframe:true},{name:'伸髋',end:.46,target:.31},
-   {name:'锁定',end:.54,target:.5,keyframe:true},{name:'下放',end:1,target:.77}],
+  phases:[{name:'预紧',end:liftoff,target:0},{name:'起拉',end:.22,target:liftoff,keyframe:true},{name:'伸髋',end:lockout,target:.31},
+   {name:'锁定',end:1-lockout,target:.5,keyframe:true},{name:'下放',end:1,target:.77}],
   initial:'standard',menu:[{ids:Object.keys(choices)}],presets:choices,
   makePreset(key,custom){
    return validate({parameters:key==='custom'&&custom?custom:{...normal,...choices[key].set}})
