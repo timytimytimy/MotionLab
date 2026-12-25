@@ -32,7 +32,7 @@ def pairs(m):
     return distance
 
 
-def scan(folder, record=None, chart=False):
+def scan(folder, record=None, chart=False, straight_target=False):
     m = variant(folder, shaft=True)
     correct(m)
     if chart:
@@ -55,11 +55,16 @@ def scan(folder, record=None, chart=False):
         shared=True,
         heights=np.linspace(0.225, 0.325, 11),
         separation=distance,
+        straight_target=straight_target,
         record=watch,
     ):
         yield dict(pair_min_mm=values[r["height_m"]], **r)
 
 
 if __name__ == "__main__":
-    for r in scan(Path(sys.argv[1]), chart="chart" in sys.argv):
+    for r in scan(
+        Path(sys.argv[1]),
+        chart="chart" in sys.argv,
+        straight_target="straight" in sys.argv,
+    ):
         print(json.dumps(r), flush=True)

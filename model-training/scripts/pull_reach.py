@@ -45,6 +45,8 @@ def solve(
     separation=None,
     replay=None,
     reproject=False,
+    straight_target=False,
+    source_chart=None,
     heights=(0.225, 0.275, 0.325),
 ):
     if stance and not (flex and avoid):
@@ -108,6 +110,8 @@ def solve(
         d.qpos[m.jnt_qposadr[a]] = m.qpos0[m.jnt_qposadr[a]] + (
             m.eq_data[:, :5] * u[:, None] ** np.arange(5)
         ).sum(1)
+        if source_chart:
+            source_chart.apply(d)
         mj.mj_kinematics(m, d)
 
     def shin():
@@ -154,6 +158,11 @@ def solve(
             w = "lunate_" + s
             B = rot(w)
             grip = d.body(w).xpos + B @ [0, -0.075, 0.035 * sign]
+            if source_chart:
+                B = rot("capitate_" + s)
+                grip = d.body("capitate_" + s).xpos + B @ (
+                    [0, -0.075, 0.035 * sign] - m.body("capitate_" + s).pos
+                )
             rows.extend(
                 [
                     d.body("calcn_" + s).xpos - p,
@@ -194,6 +203,18 @@ def solve(
             np.r_[bounds[1], 0.27, np.pi / 2, d.body("toes_r").xpos[0]],
         )
         x = np.r_[x, abs(feet["r"][0][1]), 0.0, xbar]
+    if source_chart:
+        for i, k in enumerate(joints):
+            if k in source_chart.domain:
+                low, high = source_chart.domain[k]
+                bounds[0][i + 3] = max(bounds[0][i + 3], low)
+                bounds[1][i + 3] = min(bounds[1][i + 3], high)
+    if straight_target:
+        if m.joint("elbow_flex_r").id != ids[0, 6]:
+            raise ValueError("joint order")
+        # IK target only. The physical elbow remains mobile.
+        for limit in bounds:
+            limit[9] = 0.0
     if shared and not stance:
         raise ValueError("shared requires stance")
     if replay is not None and len(replay) != len(heights):
@@ -253,7 +274,10 @@ def solve(
                 limit[-3:] = x[-3:]
         r = residual(x)
         m.geom("shaft").pos[:] = [xbar, 0, height]
-        project(m, d)
+        if source_chart:
+            mj.mj_forward(m, d)
+        else:
+            project(m, d)
         errs = r[:36].reshape(2, -1)
         q = d.qpos[m.jnt_qposadr[1:]]
         ranges = m.jnt_range[1:]
@@ -284,6 +308,7 @@ def solve(
             flex=flex,
             height_m=height,
             success=result.success,
+            solver_message=str(getattr(result, "message", "")),
             peak_foot_mm=max(np.linalg.norm(errs[:, :3], axis=1)) * 1000,
             peak_grip_mm=max(np.linalg.norm(errs[:, 12:15], axis=1)) * 1000,
             axis_deg=np.degrees(

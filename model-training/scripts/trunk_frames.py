@@ -15,7 +15,7 @@ from mechanics import project, setup
 from paired_mechanics import paired
 
 
-def variant(folder, mode="pivot", straight=False, shaft=False):
+def variant(folder, mode="pivot", straight=False, shaft=False, *, spec_hook=None):
     if mode not in ("base", "parent", "pivot"):
         raise ValueError(mode)
     with tempfile.TemporaryDirectory() as temp:
@@ -51,6 +51,8 @@ def variant(folder, mode="pivot", straight=False, shaft=False):
             from pull_reach import add_shaft
 
             add_shaft(spec)
+        if spec_hook is not None:
+            spec_hook(spec)
         m = spec.compile()
         lat_reference(m)
         return m

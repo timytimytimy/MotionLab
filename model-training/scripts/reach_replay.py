@@ -9,7 +9,9 @@ from clear_reach import bounds, correct, pairs, reference, solve, variant
 from lumbar_chart import restore_chart
 
 
-def frames(folder, log, updated, count=201, record=None, refine=False):
+def frames(
+    folder, log, updated, count=201, record=None, refine=False, straight_target=False
+):
     rows = list(map(json.loads, log.read_text().splitlines()))
     if len(rows) not in (11, 201):
         raise ValueError("expected eleven IK knots or 201 projections")
@@ -40,6 +42,7 @@ def frames(folder, log, updated, count=201, record=None, refine=False):
         avoid=True,
         domain=bounds(m, reference(folder / "lumbar.osim")),
         heights=z,
+        straight_target=straight_target,
         record=watch,
         separation=dist if refine else None,
         reproject=refine,
@@ -53,12 +56,15 @@ def frames(folder, log, updated, count=201, record=None, refine=False):
 
 if __name__ == "__main__":
     folder, logs = map(Path, sys.argv[1:3])
+    straight = "straight" in sys.argv
     refine = "refine" in sys.argv
     for updated in [True] if refine else [False, True]:
         for row in frames(
             folder,
-            logs / ("newclear9" if updated else "reach8"),
+            logs
+            / ("straight10" if straight else ("newclear9" if updated else "reach8")),
             updated,
             refine=refine,
+            straight_target=straight,
         ):
             print(json.dumps(dict(updated=updated, **row)), flush=True)

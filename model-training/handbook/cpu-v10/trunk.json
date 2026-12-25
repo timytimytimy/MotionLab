@@ -1,0 +1,10 @@
+{
+  "abdominal_pivot_mm": 3.1670625567480007e-13,
+  "abdominal_deg": 1.435803604835373e-14,
+  "backmodel_origin_mm": 6.130037488551729,
+  "backmodel_deg": 2.9472339353613194e-14,
+  "parent_pivot_difference_mm": 4.631510659848043,
+  "neutral_difference_mm": 4.086158717609709,
+  "dn_torso": "fixed",
+  "samples": 256
+}
