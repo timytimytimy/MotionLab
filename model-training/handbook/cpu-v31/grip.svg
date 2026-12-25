@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="336" viewBox="0 0 880 336">
+<rect width="100%" height="100%" fill="#102235"/>
+<g fill="#eaf4ff" font-family="sans-serif"><text x="26" y="37" font-size="21">5 kg 落地短杠 · 右手台架 · 0.25 ms</text>
+<g font-size="15" fill="#bad3e8"><text x="26" y="78">保持同一控制与接触设置</text><text x="252" y="78">手杠最大穿透 (mm)</text><text x="570" y="78">最大关节越界 (°)</text></g>
+<g transform="translate(26 115)"><text>原版</text><rect x="226" y="-14" width="17.14591431" height="16" rx="3" fill="#5bd5cc"/><text x="251.14591431">1.91</text><rect x="544" y="-14" width="14.198855262999999" height="16" rx="3" fill="#ffb869"/><text x="566.198855263">3.46</text></g>
+<g transform="translate(26 162)"><text>只去关节附加惯量</text><rect x="226" y="-14" width="28.38169125" height="16" rx="3" fill="#5bd5cc"/><text x="262.38169125">3.15</text><rect x="544" y="-14" width="37.165709109999995" height="16" rx="3" fill="#ffb869"/><text x="589.16570911">9.06</text></g>
+<g transform="translate(26 209)"><text>仅换指段质量分布</text><rect x="226" y="-14" width="52.17599142" height="16" rx="3" fill="#5bd5cc"/><text x="286.17599142">5.80</text><rect x="544" y="-14" width="30.111108398" height="16" rx="3" fill="#ffb869"/><text x="582.1111083979999">7.34</text></g>
+<g transform="translate(26 256)"><text>两项同时替换</text><rect x="226" y="-14" width="202.4361801" height="16" rx="3" fill="#5bd5cc"/><text x="436.4361801">22.49</text><rect x="544" y="-14" width="205.62893753999998" height="16" rx="3" fill="#ffb869"/><text x="757.6289375399999">50.15</text></g>
+<text x="26" y="309" font-size="14" fill="#bad3e8">单手开环 · 腕可动 · 竖直滑台规定运动 · MuJoCo 原生椭圆锥 · 仅作敏感性试验</text></g></svg>
