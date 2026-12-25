@@ -87,3 +87,80 @@ for(const m of [pull,sumo])test(m.id+' • preload and sole patch share the same
   assert.ok(Math.abs(v.back-w.back)<.02*w.back)
  }
 })
+
+test('Pull joins the floor and lockout with zero speed and acceleration',async()=>{
+ const {pullProgress,preloadProgress,lockout}=await import('../src/families/deadlift/geometry.js')
+ const start=pull.start
+ assert.equal(pullProgress(start),0)
+ assert.equal(pullProgress(lockout),1)
+ for(const [t,dir] of [[start,1],[lockout,-1]]){
+  const h=1e-5
+  const delta=step=>Math.abs(pullProgress(t+dir*step)-pullProgress(t))
+  // Cubic departure from rest. A clamped cosine gives a ratio of four.
+  assert.ok(Math.abs(delta(2*h)/delta(h)-8)<.1)
+ }
+ const step=1e-4
+ const before=u=>1-preloadProgress(1-u)
+ assert.ok(Math.abs(before(2*step)/before(step)-8)<.01)
+ let last=0
+ for(let i=0;i<=1000;i++){
+  const x=pullProgress(i/2000)
+  assert.ok(x>=last&&x<=1)
+  last=x
+ }
+})
+
+for(const scene of ['base','posteriorTilt'])test('L4 • '+scene+' closes both hips at liftoff across contact grids',()=>{
+ const p=parameters(pull,cases(pull.id).find(s=>s.id===scene))
+ const history=new Map()
+ for(const contactHz of [120,240]){
+  const trial=recordTrial(pull,p,{},100,61,{},{retime:false,contactHz})
+  assert.equal(trial.frames.at(-1).seconds,4)
+  let compared=0
+  for(const f of analyzeTrial(pull,trial,{level:4,joint:true})){
+   if(f.seconds>.2+1e-9)break
+   const {inverse:d,motor:b}=f.simulation
+   assert.ok(!f.error&&b.unmet<=.1&&d.closure.balanced)
+   const force=d.needs.at(-1).forceN[1]
+   if(f.seconds<.16)assert.ok(Math.abs(force-981)<1e-4)
+   const hips=b.ledger.filter(x=>x.axis.endsWith('.hip'))
+   assert.equal(hips.length,2)
+   for(const h of hips)assert.ok(Math.abs(h.error)<=.1)
+   const key=Math.round(f.seconds*1e6)
+   const values=[force,...hips.map(h=>h.target)]
+   if(contactHz===120)history.set(key,values)
+   else if(history.has(key)){
+    compared++
+    // Early foot and plate sharing still depends on activation history.
+    values.forEach((v,i)=>{
+     const tolerance=i===0 ? .02 : f.seconds<.12 ? 1 : .01
+     assert.ok(Math.abs(v-history.get(key)[i])<tolerance,key+' '+i)
+    })
+   }
+  }
+  if(contactHz===240)assert.equal(compared,25)
+ }
+})
+
+test('Cervical motion through the gaze limit has convergent inertial loads',()=>{
+ const sample=hz=>{
+  const t=recordTrial(pull,pull.makePreset('standard'),{},100,4*hz+1,{},{retime:false})
+  t.frames=t.frames.filter(r=>r.seconds>=.60&&r.seconds<=.84)
+  const rows=new Map()
+  for(const f of analyzeTrial(pull,t,{level:2})){
+   if(f.seconds<.63||f.seconds>.81)continue
+   assert.ok(!f.error)
+   const neck=f.simulation.inverse.needs.find(x=>x.id==='neck_01')
+   rows.set(Math.round(f.seconds*240),[...neck.forceN,...neck.coupleNm])
+  }
+  return rows
+ }
+ const coarse=sample(120),fine=sample(240)
+ assert.ok(coarse.size>20)
+ for(const [tick,values] of coarse){
+  const other=fine.get(tick)
+  const force=Math.hypot(...values.slice(0,3).map((v,i)=>v-other[i]))
+  const moment=Math.hypot(...values.slice(3).map((v,i)=>v-other[i+3]))
+  assert.ok(force<.02&&moment<.001,tick+' '+force+' '+moment)
+ }
+})

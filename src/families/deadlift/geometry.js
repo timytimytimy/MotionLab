@@ -8,6 +8,35 @@ import {position as V,rad,sides,lateral} from '../lower-body/support.js'
 
 import {balance,liftoff} from './balance.js'
 export const duration=4
+export const lockout=.46
+// Start and end the pull with zero acceleration. Use the existing
+// transfer interval as the duration of each sine acceleration ramp.
+// Join them with a cosine acceleration arc. Integrate twice and normalize
+// by the prescribed displacement. All times are fractions of one cycle.
+export function pullProgress(phase){
+ if(phase<=liftoff)return 0
+ if(phase>=lockout)return 1
+ const length=lockout-liftoff,r=liftoff
+ const x=Math.min(phase-liftoff,lockout-phase)
+ const w=Math.PI/(2*r),k=Math.PI/(length-2*r)
+ const ramp=y=>(y-Math.sin(w*y)/w)/w
+ const arc=y=>ramp(r)+y/w+(1-Math.cos(k*y))/(k*k)
+ const f=(x<r?ramp(x):arc(x-r))/(2*arc(length/2-r))
+ return phase-liftoff<=length/2?f:1-f
+}
+// Optional hip translation. Keep the first half of the original
+// cosine, including peak velocity. Brake with a trapezoidal acceleration
+// bounded by its peak A, releasing the brake before liftoff. The two
+// ramp lengths follow from zero final velocity and unit displacement.
+export function preloadProgress(u){
+ if(u<=.5)return .5-.5*Math.cos(Math.PI*u)
+ if(u>=1)return 1
+ const A=Math.PI**2/2,total=1-2/Math.PI
+ const release=(1/8-total**2/6-1/Math.PI**2)/(1/4-total/3)
+ const rise=total-release,x=u-.5
+ const cube=x=>Math.max(0,x)**3
+ return .5+Math.PI*x/2-A/6*((x**3-cube(x-rise))/rise-cube(u-1+release)/release)
+}
 const X=V(1,0,0)
 const interpolate=(a,b,t)=>a+(b-a)*t
 const remaining=(a,x,z=0)=>Math.sqrt(a*a-x*x-z*z)
@@ -36,7 +65,7 @@ function plan(p,d,curve,z0){
  // actual contact at every pose. Keep the original envelope for extremes.
  let bow=0
  for(let i=1;i<128;i++){
-  const t=liftoff+(.46-liftoff)*i/128
+  const t=liftoff+(lockout-liftoff)*i/128
   const g=geometry(p,t,d,curve,path)
   const free=interpolate(z0,path.finish,towardLock(g.f))
   if(g.bar.z>free)bow=Math.max(bow,(g.bar.z-free)/bendWeight(g.f))
@@ -65,13 +94,13 @@ export function geometry(p,t,d,curve=0,path){
  const {thigh,shin,halfHip,shoulder,palm,arm}=d
  const half=p.stance/200,toe=p.toe*rad
  const phase=Math.min(t,1-t)
- const f=.5-.5*Math.cos(Math.PI*Math.min(1,Math.max(0,(phase-liftoff)/(.46-liftoff))))
+ const f=pullProgress(phase)
  const ankle=physics.ankle*(d.footScale??1), floor=barSize.plate/2
  // Starting knee, then the posterior solution for the hip. More abduction
  // shortens the sagittal projection of the femur at wide stances.
  // Before lift-off, solve the shoulder triangle again at each hip height.
  // Return through the ordinary descent, without repeating the setup error.
- const preload=.5-.5*Math.cos(Math.PI*Math.min(1,t/liftoff))
+ const preload=preloadProgress(t/liftoff)
  const hipY=(p.hip+(p.preRise??0)*preload)/100
  // Choose a reachable knee pole before IK, leaving 4 degrees for lateral shifts.
  const steady=p.track==='steady'
