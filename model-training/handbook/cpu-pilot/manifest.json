@@ -1,0 +1,268 @@
+{
+  "scope": "diagnostic_cpu_only",
+  "accepted": false,
+  "python": "3.12.16",
+  "versions": {
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "mujoco": "3.6.0",
+    "musclemimic-models": "1.0.6"
+  },
+  "assets_sha256": "beebea9afa81e774297d1f2e0fd3dc76a6bd34f81f16df66b8043d7fecb47360",
+  "scripts": {
+    "body_cpu.py": "215fbb5ac99d6bd1db282b82e71c827d256c201a3422ba7a21436e4b9b5f6224",
+    "check_body_cpu.py": "6279ad187749931f2aa0f4e6ee8c7418477c05c443c9bac91fd4de94c203b9ce",
+    "standing_cpu.py": "4e30756d1046e3d4fdece1d1035d43ae83a43dbf3b1bf9610b88ac7173388ddc"
+  },
+  "inventory_sha256": "ac23142af84f85e27707f0e8788531c059cc47ec69167bc12390b7ccdffbd3e5",
+  "protocol": {
+    "version": "cpu-pilot-1",
+    "scope": "unloaded_stance_single_start",
+    "formal_acceptance": false,
+    "duration_s": 2,
+    "control_interval_s": 0.01,
+    "physics_steps_ms": [
+      2,
+      1
+    ],
+    "minimum_normal_force_per_foot_N": 1,
+    "max_root_drift_m": 0.05,
+    "max_terminal_speed_m_s": 0.1,
+    "max_sampled_speed_m_s": 0.1,
+    "max_projected_static_residual_SI": 0.01,
+    "max_derivative_error_m": 1e-07,
+    "max_probe_acceleration_change_SI": 1e-08
+  },
+  "variants": {
+    "354": {
+      "nq": 89,
+      "nv": 88,
+      "joints": 83,
+      "independent": 31,
+      "nu": 354,
+      "na": 354,
+      "tendons": 362,
+      "pairs": 75,
+      "equalities": 51,
+      "mass_kg": 84.26998825710956,
+      "default_com_m": [
+        -0.0682649316212565,
+        -3.402480815915499e-05,
+        0.9958752488652312
+      ],
+      "default_inertia_kg_m2": [
+        [
+          20.467957519707113,
+          0.0004402715816733831,
+          0.5247165310828066
+        ],
+        [
+          0.0004402715816733831,
+          19.965165347347643,
+          0.0001694327908289381
+        ],
+        [
+          0.5247165310828066,
+          0.0001694327908289381,
+          9.007990248144656
+        ]
+      ],
+      "default_contacts": [
+        [
+          "humerus_r_coll",
+          "thorax_coll1",
+          -0.021473195606838493
+        ],
+        [
+          "humerus_l_coll",
+          "thorax_coll1",
+          -0.021469251836799073
+        ]
+      ],
+      "static": {
+        "root_N": 3.296918293926865e-12,
+        "root_Nm": 2.914990306915338e-12,
+        "joint_Nm": 0.0015455242726147844,
+        "height_m": 0.938641528515214
+      },
+      "activation": {
+        "peak_error_Nm": 1.4210854715202004e-14,
+        "rank": 31,
+        "negligible_at_pose": [
+          "LTpT_T1_r",
+          "LTpT_T1_l",
+          "LAT1",
+          "LAT1_left"
+        ],
+        "index_FDP_wrist_Nm": {}
+      },
+      "trials": {
+        "constant_2ms": {
+          "result": "root_drift",
+          "duration_s": 0.5600000000000004,
+          "end_speed_m_s": 0.34708835800753474,
+          "peak_sampled_speed_m_s": 0.34708835800753474,
+          "max_root_drift_m": 0.050465678260232995,
+          "min_sampled_foot_N": 331.116908111801,
+          "max_sampled_overlap_m": 0.0006013296202473234
+        },
+        "feedback_2ms": {
+          "result": "held",
+          "duration_s": 2.0000000000000013,
+          "end_speed_m_s": 0.0020315241082464867,
+          "peak_sampled_speed_m_s": 0.011004240760124883,
+          "max_root_drift_m": 0.0005956913395168392,
+          "min_sampled_foot_N": 388.30841222744533,
+          "max_sampled_overlap_m": 0.0005965405947828302
+        },
+        "constant_1ms": {
+          "result": "root_drift",
+          "duration_s": 0.5600000000000004,
+          "end_speed_m_s": 0.3472792849215681,
+          "peak_sampled_speed_m_s": 0.3472792849215681,
+          "max_root_drift_m": 0.050325117919218086,
+          "min_sampled_foot_N": 331.32501304621417,
+          "max_sampled_overlap_m": 0.000580661475075725
+        },
+        "feedback_1ms": {
+          "result": "held",
+          "duration_s": 1.9999999999998905,
+          "end_speed_m_s": 0.0007943820232226437,
+          "peak_sampled_speed_m_s": 0.010861109522119055,
+          "max_root_drift_m": 0.002146153446379539,
+          "min_sampled_foot_N": 388.30841222744533,
+          "max_sampled_overlap_m": 0.0005960073177441703
+        }
+      }
+    },
+    "416": {
+      "nq": 129,
+      "nv": 128,
+      "joints": 123,
+      "independent": 71,
+      "nu": 416,
+      "na": 416,
+      "tendons": 424,
+      "pairs": 75,
+      "equalities": 51,
+      "mass_kg": 84.26998825710956,
+      "default_com_m": [
+        -0.0682649316212565,
+        -3.402480815915499e-05,
+        0.9958752488652312
+      ],
+      "default_inertia_kg_m2": [
+        [
+          20.467957519707113,
+          0.0004402715816733831,
+          0.5247165310828066
+        ],
+        [
+          0.0004402715816733831,
+          19.965165347347643,
+          0.0001694327908289381
+        ],
+        [
+          0.5247165310828066,
+          0.0001694327908289381,
+          9.007990248144656
+        ]
+      ],
+      "default_contacts": [
+        [
+          "humerus_r_coll",
+          "thorax_coll1",
+          -0.021473195606838493
+        ],
+        [
+          "humerus_l_coll",
+          "thorax_coll1",
+          -0.021469251836799073
+        ]
+      ],
+      "static": {
+        "root_N": 5.900346877751872e-11,
+        "root_Nm": 9.949036146250902e-13,
+        "joint_Nm": 0.001545524272842158,
+        "height_m": 0.9386415285152115
+      },
+      "activation": {
+        "peak_error_Nm": 1.4210854715202004e-14,
+        "rank": 71,
+        "negligible_at_pose": [
+          "LTpT_T1_r",
+          "LTpT_T1_l",
+          "LAT1",
+          "LAT1_left"
+        ],
+        "index_FDP_wrist_Nm": {
+          "FDP2": [
+            1.1424794462353953,
+            0.0
+          ],
+          "FDP2_left": [
+            0.0,
+            1.1424794462354027
+          ]
+        }
+      },
+      "trials": {
+        "constant_2ms": {
+          "result": "root_drift",
+          "duration_s": 0.5600000000000004,
+          "end_speed_m_s": 0.3470933054459137,
+          "peak_sampled_speed_m_s": 0.3470933054459137,
+          "max_root_drift_m": 0.05046600893149146,
+          "min_sampled_foot_N": 331.11643481388984,
+          "max_sampled_overlap_m": 0.0006013207437773511
+        },
+        "feedback_2ms": {
+          "result": "held",
+          "duration_s": 2.0000000000000013,
+          "end_speed_m_s": 0.002708248363394131,
+          "peak_sampled_speed_m_s": 0.011004271964019981,
+          "max_root_drift_m": 0.0007436512243817557,
+          "min_sampled_foot_N": 388.30766261856905,
+          "max_sampled_overlap_m": 0.0005965403140127841
+        },
+        "constant_1ms": {
+          "result": "root_drift",
+          "duration_s": 0.5600000000000004,
+          "end_speed_m_s": 0.34728429230053975,
+          "peak_sampled_speed_m_s": 0.34728429230053975,
+          "max_root_drift_m": 0.05032545181372423,
+          "min_sampled_foot_N": 331.32453831601373,
+          "max_sampled_overlap_m": 0.0005806614750718669
+        },
+        "feedback_1ms": {
+          "result": "held",
+          "duration_s": 1.9999999999998905,
+          "end_speed_m_s": 0.0009252286459711027,
+          "peak_sampled_speed_m_s": 0.010861126455741799,
+          "max_root_drift_m": 0.0021587385620041996,
+          "min_sampled_foot_N": 388.30766261856905,
+          "max_sampled_overlap_m": 0.0005960070567213489
+        }
+      }
+    }
+  },
+  "donor_files": {
+    "snu-body.xml": "3602c99b62ec4011465f7f8b496d1ffbf0f012b722da27c1edfc0d2c5876a6cf",
+    "snu-muscles.xml": "c9d138019b821920113dc0597a811620d9a598bd80862e21811902458d664907",
+    "ms-hand.xml": "582e4918e2e082d0954a5367ede4455696a601a368829533e977bf174232b026",
+    "ms-tendon.xml": "7835fb9ab99b0414e30014280a778b61f78519d4621a433eb25170dff12dc272"
+  },
+  "geometry": {
+    "paths": 14,
+    "checks": 392,
+    "peak_fd_error_m": 1.2490008877192883e-10,
+    "max_acc_delta": 0.0,
+    "out_of_bounds_rows": 0
+  },
+  "thumb": {
+    "paths": 8,
+    "checks": 72,
+    "peak_fd_error_m": 6.792033428737465e-11,
+    "mirror_delta_m": 9.020562075079397e-17
+  }
+}

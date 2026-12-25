@@ -1,0 +1,15 @@
+{
+  "version": "cpu-pilot-1",
+  "scope": "unloaded_stance_single_start",
+  "formal_acceptance": false,
+  "duration_s": 2,
+  "control_interval_s": 0.01,
+  "physics_steps_ms": [2, 1],
+  "minimum_normal_force_per_foot_N": 1,
+  "max_root_drift_m": 0.05,
+  "max_terminal_speed_m_s": 0.1,
+  "max_sampled_speed_m_s": 0.1,
+  "max_projected_static_residual_SI": 0.01,
+  "max_derivative_error_m": 1e-7,
+  "max_probe_acceleration_change_SI": 1e-8
+}
