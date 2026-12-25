@@ -11,12 +11,14 @@ class SquatClock(Clock):
         super().__init__()
         self.f, self.dep, self.bounds = domain(folder)
         self.reason = None
+        self.completed_poses = ()
         self.clear()
 
     def clear(self):
         self.margin = np.inf
         self.residual = 0.0
         self.stop_rows = 0
+        self.pending_poses = []
         self.depth = np.full(2, np.inf)
 
     def invalid(self, m, d, k):
@@ -35,7 +37,12 @@ class SquatClock(Clock):
             self.residual = max(
                 self.residual, abs(d.joint(n).qpos[0] - q[master] * scale)
             )
+        if k:
+            self.pending_poses.append((k, tuple(map(float, d.qpos))))
         if k and self.n and not k % self.n:
+            if len(self.pending_poses) != self.n:
+                raise RuntimeError("pose clock")
+            self.completed_poses = tuple(self.pending_poses)
             self.last = {
                 "lumbar_margin_rad": float(self.margin),
                 "lumbar_coupling_rad": float(self.residual),
@@ -74,4 +81,8 @@ class SquatClock(Clock):
     def report(self, stop):
         if stop:
             return {"invalid_reason": self.reason}
-        return {"diagnostic": self.last.copy()} if self.steps else {}
+        return (
+            {"diagnostic": self.last.copy(), "poststep_qpos": self.completed_poses}
+            if self.steps
+            else {}
+        )

@@ -1,5 +1,10 @@
 # 模型训练进度
 
+## CPU 99–100 · 逐步回放与数据来源
+
+- [x] [438 路候选](handbook/cpu-v99.md)三种步长共 280 个采样点，存档后复现。已加入[归档版本核验与测试收据](handbook/cpu-v100.md)。
+- [ ] Zenodo 18399031 元数据文件下载仍返回 403，未核实实际归档。未做正式训练、GPU 复现及人体独立签收。当前不建议租机。
+
 ## CPU 96–98 · 帧间连续检查与深蹲奖励
 
 - [x] [5342 条相邻边](handbook/cpu-v96.md)检出 3 条肩胛与肋骨相交。加入坏边重选和断开拒绝。[深度双极值](handbook/cpu-v98.md)修复中途回落仍可能锁定的漏洞。累计回归 83 模块 287 项。
@@ -496,12 +501,12 @@
 
 | 阶段 | 当前状态 | 下一项验收证据 |
 | --- | --- | --- |
-| [首项交付 · 人体](handbook/body-acceptance.md) | [CPU 73 独立肩带](handbook/cpu-v73.md)与[联合发力](handbook/cpu-v64.md)仍有缺口 | 六模块证据、五个变体的整体验收和结论边界 |
+| [首项交付 · 人体](handbook/body-acceptance.md) | [CPU 97 肩带路径](handbook/cpu-v96.md)与[联合发力](handbook/cpu-v64.md)仍有缺口 | 六模块证据、五个变体的整体验收和结论边界 |
 | [W0 复现](handbook/01-reproduce.md) | [公开权重和五条 KIT 开发回放](handbook/cpu-v20.md)已核验 | 资产、KIT 评估、短训练及推理重载四份记录 |
-| [W1a 数据](handbook/02-data.md) | [两人六次开发回放](handbook/cpu-v57.md)均拒绝训练，[测力台映射](handbook/cpu-v43.md)已核对 | D0 五次独立重复、点名映射、质检与拒绝表 |
+| [W1a 数据](handbook/02-data.md) | [两人六次开发回放](handbook/cpu-v57.md)均拒绝训练，[足部刚体假设](handbook/cpu-v95.md)有偏差，[归档](handbook/cpu-v100.md)尚缺 | D0 五次独立重复、点名映射、质检与拒绝表 |
 | [W1b 人体](handbook/03-body.md) | [5 kg 台架](handbook/cpu-v31.md)和[三角度膝耦合](handbook/cpu-v34.md)未通过 | 背部失效、足部滑移及负重姿态复验 |
 | [W1c 策略](handbook/04-policy.md) | [无参考接口短回放](handbook/cpu-v59.md)，未训练 | 教师跟踪、学生接管、隐藏参考泄漏测试 |
-| [W1d 奖励](handbook/05-reward.md) | [子步否决与终局](handbook/cpu-v58.md)已接入，标定未通过 | 物理回放的达深、锁定、丢杠与终止联测 |
+| [W1d 奖励](handbook/05-reward.md) | [逐步姿态](handbook/cpu-v99.md)及[锁定反例](handbook/cpu-v98.md)已接入，标定未通过 | 物理回放的达深、锁定、丢杠与终止联测 |
 | [W1e 徒手](handbook/06-learning.md) | [小型 WM 方向检查未通过](handbook/cpu-v63.md)，RL 未训练 | 动力学方向检验、物理 PPO 对照和自主完整重复 |
 | [W2 等效负重](handbook/07-load.md) | 未开发 | 逐档承重与隔离的 15 kg 插值报告 |
 | [W3 自由杠](handbook/08-bar.md) | 未开发 | 无辅助 P0、撤支撑、冲量与扰动复测 |

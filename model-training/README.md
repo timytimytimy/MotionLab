@@ -1,5 +1,33 @@
 # MotionLab 模型训练开发手册
 
+**首个独立交付目标 · [人体模型完整性验收](handbook/body-acceptance.md)**　冻结可重建的三项人体，按[六模块实施方案](handbook/body-modules.md)逐项给出结构、主动控制、可达性、负重及外部验证证据。缺失、未测和代理项不能当作必验通过。验收前只做复现、台架和短程诊断，不开正式通用训练。
+
+**正式 RL 仍未放行。** [主线看板](PROGRESS.md#主线看板)记录验收状态。当前最影响结果的是手部质量分布与接触、腕膝耦合偏差、[上背接触与肩带传力](handbook/cpu-v54.md)、躯干肌路，以及真人动作重定向误差。[双手与肩胛联合定位](handbook/cpu-v55.md)有几何解，仍需独立验证承重。
+
+### 训练前的当前任务
+
+| 工作 | 已有证据 | 还需解决 |
+| --- | --- | --- |
+| 人体与器械 | [438 路释放](handbook/cpu-v74.md)、[长短头肌路](handbook/cpu-v79.md) | 复核肩带联合力矩、手部惯量和解除接触、胸腰传力、髋膝与分段足。冻结同一整合人体并逐项检查五变体 |
+| 动作与数据 | [肩胛帧间碰撞](handbook/cpu-v96.md)、[足部误差](handbook/cpu-v95.md)、[归档核验](handbook/cpu-v100.md) | 补齐连续且无相交的双侧动作，按人隔离后复核五次 D0 深蹲。KIT 仅用于 W0 |
+| 环境与奖励 | [周期内极值](handbook/cpu-v98.md)、[逐步姿态](handbook/cpu-v99.md) | 完成外部体表和足部压力标定，验证真实失败标签。检查物理与世界模型方向一致性 |
+| 复现与签收 | [预检](handbook/cpu-v84.md)与[累计回归](handbook/cpu-v100/regression.csv) | 数据和环境就绪后做 W0 单卡基线、短跑及复载，跨后端复核与独立签收。未授权正式长训 |
+
+![接触、膝耦合与数据重定向](handbook/preflight.svg)
+
+- [足底支撑](handbook/cpu-v42.md)已按物理子步核对，[冲量复算](handbook/cpu-v48.md)显示需区分激活时序与接触误差，[四段足](handbook/cpu-v49.md)已完成独立夹具对照，[拇趾路径](handbook/cpu-v50.md)可独立计算，[足底传力](handbook/cpu-v51.md)也受接触参考量影响，需分开验证。
+- [416 路激励回放](handbook/cpu-v39.md)已验证按名称控制和逐步时序，[肩带 20 路已接入](handbook/cpu-v40.md)。[对侧响应](handbook/cpu-v41.md)主要来自胸廓转动，[100 Hz 在线接口](handbook/cpu-v46.md)已与旧回放交叉核验，[激活积分对照](handbook/cpu-v47.md)发现支撑力仍受肌力取样时刻影响。
+- [拇指与食指传力](handbook/cpu-v36.md)先分离肌头起点与关节轴心，再决定能否复用供体。[5 kg 回放](handbook/cpu-v37.md)显示仅换轴心后杠片重新接地。
+- [落地短杠](handbook/cpu-v31.md)在相同控制下，替换惯量后穿透明显增大。[交叉实验](handbook/cpu-v38.md)定位到惯量改变了接触力与压入深度关系。[骨杠对照](handbook/cpu-v44.md)确认双替换存在骨顶点越界，[实测压入对照](handbook/cpu-v45.md)显示仅换惯量无法复现曲线。[原生材料换算](handbook/cpu-v52.md)已验证单点线性算例，整指泛化未通过。[固定握把](handbook/cpu-v53.md)已分离起始穿透和接触后受力。
+- [膝耦合](handbook/cpu-v34.md)在三个角度都出现偏差。仅取消从属限位不能修复软约束漂移。
+- [真人数据](handbook/cpu-v33.md)加入骨盆点后最大速度下降，胸廓误差上升，六次均保留在开发集。[双力台](handbook/cpu-v43.md)现可按侧复核。
+- [肩部路径](handbook/cpu-v32.md)和[72 路来源](handbook/cpu-v35.md)仍需解剖及力学交叉验证。
+
+图由 `node scripts/preflight_plot.mjs` 从仓库内的统计 CSV 生成。各图独立量纲，仅比较同一子图内的结果。
+
+<details>
+<summary>历次 CPU 对照与复现记录</summary>
+
 [帧间碰撞检查](handbook/cpu-v96.md)与[深度判定](handbook/cpu-v98.md)必须同时覆盖物理步之间的风险和控制周期内部的异常。当前尚未完成物理签收。
 
 [双向重定向](handbook/cpu-v94.md)将相邻帧的内部碰撞列为单独失败项。[足部留出点](handbook/cpu-v95.md)用于复核分段足。
@@ -19,25 +47,6 @@
 [承重重置](handbook/cpu-v67.md) → [重力拆分](handbook/cpu-v68.md) → [438 路候选](handbook/cpu-v69.md) → [肩胛接触](handbook/cpu-v70.md)。当前不使用整块肋骨凸包提供内部支撑，先验证运动与材料再接入接触。
 
 **当前路线**　[纤维初值修复](handbook/cpu-v62.md)后，[多姿态联合力矩](handbook/cpu-v64.md)和[世界模型梯度](handbook/cpu-v63.md)仍未通过。[足底摩擦复核](handbook/cpu-v65.md)已找到屈膝下肢静态解。先做前向传力和肩带、胸腰肌路复核，再扩展连续物理数据与奖励标定。
-
-**首个独立交付目标 · [人体模型完整性验收](handbook/body-acceptance.md)**　冻结可重建的三项人体，按[六模块实施方案](handbook/body-modules.md)逐项给出结构、主动控制、可达性、负重及外部验证证据。缺失、未测和代理项不能当作必验通过。验收前只做复现、台架和短程诊断，不开正式通用训练。
-
-**正式 RL 仍未放行。** [主线看板](PROGRESS.md#主线看板)记录验收状态。当前最影响结果的是手部质量分布与接触、腕膝耦合偏差、[上背接触与肩带传力](handbook/cpu-v54.md)、躯干肌路，以及真人动作重定向误差。[双手与肩胛联合定位](handbook/cpu-v55.md)有几何解，仍需独立验证承重。
-
-![接触、膝耦合与数据重定向](handbook/preflight.svg)
-
-- [足底支撑](handbook/cpu-v42.md)已按物理子步核对，[冲量复算](handbook/cpu-v48.md)显示需区分激活时序与接触误差，[四段足](handbook/cpu-v49.md)已完成独立夹具对照，[拇趾路径](handbook/cpu-v50.md)可独立计算，[足底传力](handbook/cpu-v51.md)也受接触参考量影响，需分开验证。
-- [416 路激励回放](handbook/cpu-v39.md)已验证按名称控制和逐步时序，[肩带 20 路已接入](handbook/cpu-v40.md)。[对侧响应](handbook/cpu-v41.md)主要来自胸廓转动，[100 Hz 在线接口](handbook/cpu-v46.md)已与旧回放交叉核验，[激活积分对照](handbook/cpu-v47.md)发现支撑力仍受肌力取样时刻影响。
-- [拇指与食指传力](handbook/cpu-v36.md)先分离肌头起点与关节轴心，再决定能否复用供体。[5 kg 回放](handbook/cpu-v37.md)显示仅换轴心后杠片重新接地。
-- [落地短杠](handbook/cpu-v31.md)在相同控制下，替换惯量后穿透明显增大。[交叉实验](handbook/cpu-v38.md)定位到惯量改变了接触力与压入深度关系。[骨杠对照](handbook/cpu-v44.md)确认双替换存在骨顶点越界，[实测压入对照](handbook/cpu-v45.md)显示仅换惯量无法复现曲线。[原生材料换算](handbook/cpu-v52.md)已验证单点线性算例，整指泛化未通过。[固定握把](handbook/cpu-v53.md)已分离起始穿透和接触后受力。
-- [膝耦合](handbook/cpu-v34.md)在三个角度都出现偏差。仅取消从属限位不能修复软约束漂移。
-- [真人数据](handbook/cpu-v33.md)加入骨盆点后最大速度下降，胸廓误差上升，六次均保留在开发集。[双力台](handbook/cpu-v43.md)现可按侧复核。
-- [肩部路径](handbook/cpu-v32.md)和[72 路来源](handbook/cpu-v35.md)仍需解剖及力学交叉验证。
-
-图由 `node scripts/preflight_plot.mjs` 从仓库内的统计 CSV 生成。各图独立量纲，仅比较同一子图内的结果。
-
-<details>
-<summary>历次 CPU 对照与复现记录</summary>
 
 **CPU 35**　[CPU 35 缺源结构对照](handbook/cpu-v35.md)覆盖 72 路，16 路仅骨段序列一致。继续独立力学核查。正式训练仍未放行。
 
@@ -86,10 +95,10 @@
 
 **[当前进度、实测证据与下一步](PROGRESS.md)**　阶段状态统一在进度表更新。本手册维护长期设计与放行标准。论文成绩、预算和验收目标都不能填作项目实测值。
 
-**现在从哪里开始**　先在仓库根目录用 Python 3.12 和 NumPy 运行下方测试，再做[人体验收协议和编译清单](handbook/body-acceptance.md)。并行按 [复现预训练模型](handbook/01-reproduce.md) 的 1.1 节准备许可、数据和检查点。同时可做 [力量举数据与冷启动](handbook/02-data.md) 的 D0 与[人体与物理环境](handbook/03-body.md)的接口表。资产检查通过前不启动付费 GPU。
+**现在从哪里开始**　先在仓库根目录配置相应供体与 Python 依赖，按[逐模块回归](handbook/cpu-v100.md)隔离求解器并核对完整性。可先运行下方轻量测试，再做[人体验收协议和编译清单](handbook/body-acceptance.md)。并行按 [复现预训练模型](handbook/01-reproduce.md) 的 1.1 节准备许可、数据和检查点。同时可做 [力量举数据与冷启动](handbook/02-data.md) 的 D0 与[人体与物理环境](handbook/03-body.md)的接口表。资产检查通过前不启动付费 GPU。
 
 ~~~bash
-python -m unittest discover -s model-training/tests -v
+PYTHONPATH=model-training/scripts python -m unittest discover -s model-training/tests -p test_body_evidence.py -v
 ~~~
 
 [W0 检查脚本](scripts/w0_check.py) · [离线回归](tests/test_w0.py) · [可视化与排障](handbook/visualization.md) · [论文与开源选型](handbook/evidence.md)
