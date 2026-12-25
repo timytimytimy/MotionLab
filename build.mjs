@@ -98,7 +98,7 @@ const bundle=await build({
   define:{STATIC_WASM:process.argv.includes('--split-clarabel')?'globalThis.motionLabClarabel':JSON.stringify(gunzipSync(readFileSync('vendor/clarabel/clarabel.wasm.gz')).toString('base64')),'import.meta.url':'self.location.href'},
   external:['node:*','module','fs','path','url'],
   metafile:true,plugins:hosted?[externalAssets]:[],
-  stdin:{contents,resolveDir:process.cwd()},loader:{'.glb':'binary','.webp':'dataurl'},bundle:true,
+  stdin:{contents,resolveDir:process.cwd()},loader:{'.mp3':'binary','.glb':'binary','.webp':'dataurl'},bundle:true,
   minify:true,write:false,format:'iife',target:'es2020',charset:'utf8',legalComments:'none'
 })
 // A Worker import must never pull an optional runtime into the main bundle.

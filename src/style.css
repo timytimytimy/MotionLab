@@ -353,6 +353,7 @@ input[type='checkbox'] {
   color: #f6f6f7;
   font-weight: 500;
 }
+#cheer.active,
 #repeat.active,
 .phases .active {
   color: var(--accent);
@@ -1052,6 +1053,15 @@ select {
     padding-right: 18px;
     background-position: right 4px center;
   }
+}
+@media (max-width: 390px) {
+  .timeline .row { gap: 1px }
+  .timeline button.icon { width: 30px }
+  .timeline #speed { width: 64px }
+}
+@media (max-width: 350px) {
+  .timeline { padding-inline: 6px }
+  .timeline #clock { font-size: 10px }
 }
 @media (max-width: 360px) {
   #cameras button,

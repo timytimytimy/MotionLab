@@ -87,6 +87,7 @@ export function standardView(canvas,onCamera,avatarFactory=createAvatar,{display
   avatar.ready?.then(changed=>{if(changed)render()},error=>console.warn('Portrait unavailable',error))
   const release=observeStage(canvas,resize,scene,renderer)
   return {layers:avatar.layers,focusCore,setView,resize,zoom,project,
+    speak(a,s,redraw=true){if(avatar.speak?.(a,s)&&redraw)render()},
     onProjection(fn){projections.add(fn);return ()=>projections.delete(fn)},
     onNotes(fn){projectNotes=fn},
     update(frame,visible,...args){
