@@ -280,16 +280,18 @@
 
 ## 主线看板
 
+[接触、耦合与重定向对照图](handbook/preflight.svg) · [生成脚本](scripts/preflight_plot.mjs) · CPU 31、33、34 的汇总数据，未计入训练成绩。图形生成函数已用 V8 核对 38 个数据值，Node 文件入口待复验。
+
 状态按实际执行记录。写好设计不等于已开发，离线通过不等于物理回测通过。“待验证”表示缺实测，“阻塞”需写明已发生的失败与解除条件。每次过关更新本表与下方日志。
 
 | 阶段 | 当前状态 | 下一项验收证据 |
 | --- | --- | --- |
-| [首项交付 · 人体](handbook/body-acceptance.md) | CPU 第十七轮已复跑，物理阻塞 | 六模块证据、五个变体的整体验收和结论边界 |
-| [W0 复现](handbook/01-reproduce.md) | 进行中，仅清单和合成回归通过 | 资产、KIT 评估、短训练及推理重载四份记录 |
-| [W1a 数据](handbook/02-data.md) | 已查公开说明，未读实样 | D0 五次独立重复、点名映射、质检与拒绝表 |
-| [W1b 人体](handbook/03-body.md) | 两版已编译，单姿态与小扰动已测 | 背部失效、足部滑移及负重姿态复验 |
+| [首项交付 · 人体](handbook/body-acceptance.md) | [CPU 35 结构对照](handbook/cpu-v35.md)，物理阻塞 | 六模块证据、五个变体的整体验收和结论边界 |
+| [W0 复现](handbook/01-reproduce.md) | [公开权重和五条 KIT 开发回放](handbook/cpu-v20.md)已核验 | 资产、KIT 评估、短训练及推理重载四份记录 |
+| [W1a 数据](handbook/02-data.md) | [两人六次开发回放](handbook/cpu-v33.md)均拒绝训练 | D0 五次独立重复、点名映射、质检与拒绝表 |
+| [W1b 人体](handbook/03-body.md) | [5 kg 台架](handbook/cpu-v31.md)和[三角度膝耦合](handbook/cpu-v34.md)未通过 | 背部失效、足部滑移及负重姿态复验 |
 | [W1c 策略](handbook/04-policy.md) | 未开发 | 教师跟踪、学生接管、隐藏参考泄漏测试 |
-| [W1d 奖励](handbook/05-reward.md) | 未开发 | 双侧达深、锁定边界、同帧丢杠反例 |
+| [W1d 奖励](handbook/05-reward.md) | [合成反例](handbook/cpu-v24.md)已测 | 物理回放的达深、锁定、丢杠与终止联测 |
 | [W1e 徒手](handbook/06-learning.md) | 未训练 | 动力学方向检验、物理 PPO 对照和自主完整重复 |
 | [W2 等效负重](handbook/07-load.md) | 未开发 | 逐档承重与隔离的 15 kg 插值报告 |
 | [W3 自由杠](handbook/08-bar.md) | 未开发 | 无辅助 P0、撤支撑、冲量与扰动复测 |
