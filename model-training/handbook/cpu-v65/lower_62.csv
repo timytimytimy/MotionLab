@@ -1,0 +1,13 @@
+scope,support,max_error,max_fraction,normal_sum
+both_pairs,fixed,0,0.474345425,826.688585
+both_pairs,normal,0,0.945483846,826.688585
+both_pairs,diamond,0,0.805134192,826.688585
+both_pairs,square,0,0.699322021,826.688585
+hips,fixed,0,0.323438673,826.688585
+hips,normal,0,0.338155904,826.688585
+hips,diamond,0,0.279402493,826.688585
+hips,square,0,0.688512786,826.688585
+legs,fixed,0,1,826.688585
+legs,normal,0,1,826.688585
+legs,diamond,0,1,826.688585
+legs,square,0,1,826.688585

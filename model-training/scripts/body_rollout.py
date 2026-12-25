@@ -109,6 +109,12 @@ class Body:
         )
         if max(abs(support[:6] @ sol.x - rhs[:6])) > 1e-5:
             raise ValueError("unbalanced contact")
+        if hasattr(self, "support_audit"):
+            if np.any(d.qvel):
+                raise ValueError("not static")
+            self.support_audit(
+                d0, P, support, sol.x, P.T @ d.qfrc_bias, P.T @ d.qfrc_passive
+            )
         return rhs - support @ sol.x
 
     def recruit(self, d, R, L, P):

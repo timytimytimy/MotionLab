@@ -26,6 +26,8 @@ def probe(folder, lib, ms, deg, source, pitch=False, *, equilibrium=None, audit=
             if equilibrium not in ("static", "legacy"):
                 raise ValueError("initialization")
             body.fiber_start = equilibrium
+        if hasattr(audit, "support"):
+            body.support_audit = audit.support
         pose = transfer(body, ex)
         from physics_probe import clearance
         from scipy.optimize import least_squares

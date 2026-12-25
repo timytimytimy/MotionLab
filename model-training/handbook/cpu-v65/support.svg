@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="360" viewBox="0 0 840 360"><rect width="840" height="360" fill="#122336"/><g fill="#eaf4fb" font-size="16" font-family="Noto Sans CJK SC,sans-serif"><text x="30" y="46" font-size="22">屈膝 90° · 脚底允许摩擦后，双腿有多组静态平衡解</text><text x="30" y="92">求解目标</text><text x="195" y="92">切向力总量</text><text x="345" y="92">肌肉可用增力占比峰值</text><text x="602" y="92">摩擦上限占比峰值</text>
+<text x="30" y="143">最小切向力</text><text x="195" y="143">20.9 N</text>
+<rect x="345" y="124" width="137" height="24" fill="#354660"/><rect x="345" y="124" width="137.00000136999998" height="24" fill="#147765"/><text x="491" y="143">100.0%</text>
+<rect x="602" y="124" width="137" height="24" fill="#354660"/><rect x="602" y="124" width="4.7470590968" height="24" fill="#b47436"/><text x="748" y="143">3.5%</text>
+<text x="30" y="200">两组解的中点</text><text x="195" y="200">258.2 N</text>
+<rect x="345" y="181" width="137" height="24" fill="#354660"/><rect x="345" y="181" width="94.143027745" height="24" fill="#147765"/><text x="491" y="200">68.7%</text>
+<rect x="602" y="181" width="137" height="24" fill="#354660"/><rect x="602" y="181" width="66.681640785" height="24" fill="#b47436"/><text x="748" y="200">48.7%</text>
+<text x="30" y="257">最小肌力占比</text><text x="195" y="257">495.9 N</text>
+<rect x="345" y="238" width="137" height="24" fill="#354660"/><rect x="345" y="238" width="51.286054805" height="24" fill="#147765"/><text x="491" y="257">37.4%</text>
+<rect x="602" y="238" width="137" height="24" fill="#354660"/><rect x="602" y="238" width="128.347350027" height="24" fill="#b47436"/><text x="748" y="257">93.7%</text>
+<text x="30" y="303">切向力按各接触点幅值求和，合力接近零。图中肌力比例不等于神经激活。</text><text x="30" y="333">只验根部与双腿 14 轴。未验证全身平衡、动态接触或负重深蹲。</text></g></svg>
