@@ -71,7 +71,7 @@ export function mount(ctx){
  for(const m of metrics){
   if(m.id==='left')continue
   const tr=document.createElement('tr')
-  const single=['height','pitch','barZ','systemZ'].includes(m.id)
+  const single=m.single||['height','pitch','barZ','systemZ'].includes(m.id)
   const moment=m.unit.includes('N')
   tr.insertCell().textContent=m.label
   for(const s of single?['l']:['l','r']){
@@ -95,7 +95,7 @@ export function mount(ctx){
   $('.footBar i').style.width=f+'%'
   for(const row of rows)row(frame)
   picker.value=metric.id;choice.value=side
-  choice.hidden=!!metric.disc||['height','pitch','left','barZ','systemZ'].includes(metric.id)
+  choice.hidden=!!metric.disc||!!metric.single||['height','pitch','left','barZ','systemZ'].includes(metric.id)
   const {a,b,baselineData,baseMetrics}=panel.update(frame,p,t,trial)
   const i=metric.index
   if(!panel.open)return

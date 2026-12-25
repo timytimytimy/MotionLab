@@ -64,6 +64,7 @@ const pull=sumo=>{
  return [
  ['常见问题',[
   option('round','弯腰起拉','腰椎额外屈曲 16°、胸椎 10°，锁定时逐渐回正。',{lumbar:16,thoracic:10},.1,'side'),
+  option('posteriorTilt','骨盆后倾','从侧面看，起拉时骨盆比同姿势参考向后转 8°，伸髋时逐渐回正。对比臀部和腰背张力。',{posteriorTilt:8},.04,'side'),
   option('far','杠铃离身','起拉时杠心距踝 14 cm，比参考远 3 cm。',{distance:14},.1,'side'),
   option('high','臀位偏高','抬高起拉髋位，观察离地时的膝角和背部。',{},.1,'side'),
   option('low','臀位偏低','降低起拉髋位，观察离地时的膝角和背部。',{},.1,'side'),

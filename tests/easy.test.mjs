@@ -27,7 +27,7 @@ test('Easy scenarios are legal Pro documents with distinct motion parameters',as
   }
   model.local?.dispose()
  }
- assert.equal(count,104)
+ assert.equal(count,106)
 })
 test('Squat presets change measured posture, preserve leg lengths and support V92 inputs',()=>{
  const model=squat.createModel(compileHuman({}))
@@ -101,7 +101,7 @@ test('Easy isolate stance, grip and elbow preference from their combinations',as
   const entries=cases(id)
   assert.equal(new Set(entries.map(x=>x.id)).size,entries.length)
   assert.equal(new Set(entries.map(x=>x.name)).size,entries.length)
-  if(id!=='elbow-demo')assert.deepEqual(library[id].map(x=>x[1].length),[id==='squat'?7:6,6,6,6])
+  if(id!=='elbow-demo')assert.deepEqual(library[id].map(x=>x[1].length),[id==='bench'?6:7,6,6,6])
  }
 })
 test('Ascent-only knee motion and grounded hip rise occur in their intended phases',async()=>{
