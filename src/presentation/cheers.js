@@ -18,11 +18,30 @@ export function mouthAt(track,time){
   return [x+(u-x)*w,y+(v-y)*w]
 }
 
-// One audio context per page. Enabling audio is an explicit user gesture.
-// A remount keeps the switch, but never carries audio to a different motion.
+// Keep the user's last audible level so a single tap can undo a mute.
+export function readVolume(storage){
+  try{
+    const {volume,muted}=JSON.parse(storage?.getItem('motionlab.cheers')??'{}')
+    if(Number.isInteger(volume)&&volume>=1&&volume<=100&&typeof muted==='boolean')
+      return {volume,muted}
+  }catch{}
+  return {volume:70,muted:false}
+}
+
+// Default on, but the browser context is only created by a user gesture.
 export function createCheers(clips,{context=()=>new AudioContext(),random=Math.random,
-    request=fn=>requestAnimationFrame(fn),cancel=id=>cancelAnimationFrame(id)}={}){
-  let ctx,decoded,enabled=false,active,generation=0
+    preferences=readVolume(),request=fn=>requestAnimationFrame(fn),cancel=id=>cancelAnimationFrame(id)}={}){
+  let ctx,decoded,output,active,generation=0
+  let volume=preferences.volume
+  let enabled=!preferences.muted
+  function setVolume(percent){
+    if(!Number.isFinite(percent))return
+    const level=Math.max(0,Math.min(100,Math.round(percent)))
+    if(!level)return enable(false)
+    volume=level
+    output?.gain.setTargetAtTime(volume/100,ctx.currentTime,.012)
+    if(!enabled)return enable(true)
+  }
   function stop(){
     generation++
     if(!active)return
@@ -39,6 +58,11 @@ export function createCheers(clips,{context=()=>new AudioContext(),random=Math.r
     if(!value){stop();return}
     try{
       ctx??=context()
+      if(!output){
+        output=ctx.createGain()
+        output.gain.value=volume/100
+        output.connect(ctx.destination)
+      }
       const unlocked=ctx.resume()
       decoded??=Promise.all(clips.map(bytes=>
         ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length))
@@ -51,14 +75,14 @@ export function createCheers(clips,{context=()=>new AudioContext(),random=Math.r
     }
   }
   async function complete(speak){
-    if(!enabled)return
+    if(!enabled||!decoded)return
     stop()
     const token=generation,index=Math.floor(random()*clips.length)
     const buffers=await decoded
     if(!enabled||generation!==token||ctx.state!=='running')return
     const node=ctx.createBufferSource()
     node.buffer=buffers[index]
-    node.connect(ctx.destination)
+    node.connect(output)
     const start=ctx.currentTime
     const event=active={speak,node}
     function animate(){
@@ -77,5 +101,5 @@ export function createCheers(clips,{context=()=>new AudioContext(),random=Math.r
     node.start(start)
     animate()
   }
-  return {enable,complete,stop,get enabled(){return enabled}}
+  return {enable,complete,stop,setVolume,get volume(){return volume},get enabled(){return enabled}}
 }
