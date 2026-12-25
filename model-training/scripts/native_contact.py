@@ -168,6 +168,7 @@ def integrate(
                 if stop or k == ticks:
                     return
                 excitation.accept(command)
+            act = excitation.begin(k, act)
         err = tangent(ex, d)
         mj.mj_step1(m, d)
         b.routes.apply(m, d)

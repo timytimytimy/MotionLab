@@ -4,6 +4,18 @@ import mujoco as mj
 import numpy as np
 
 
+def integrate_activation(x, h, rate, method):
+    k1 = rate(x)
+    if method == "euler":
+        return x + h * k1
+    if method != "rk4":
+        raise ValueError("integrator")
+    k2 = rate(x + h * k1 / 2)
+    k3 = rate(x + h * k2 / 2)
+    k4 = rate(x + h * k3)
+    return x + h * (k1 + 2 * k2 + 2 * k3 + k4) / 6
+
+
 class Excitation:
     def __init__(self, names, commands, period_s):
         self.names = tuple(names)
@@ -53,7 +65,7 @@ class Excitation:
         self.tick = 0
         self.history = [initial.copy()]
 
-    def advance(self, k, activation, *, command=None):
+    def advance(self, k, activation, *, command=None, method="euler"):
         if (
             k != self.tick
             or k >= len(self.commands) * self.repeat
@@ -66,13 +78,16 @@ class Excitation:
         if row.shape != (416,) or not np.all((0 <= row) & (row <= 1)):
             raise ValueError("command")
         cmd = row[self.indices]
-        rate = np.array(
-            [
-                mj.mju_muscleDynamics(u, a, p)
-                for u, a, p in zip(cmd, activation, self.params)
-            ]
-        )
-        new = activation + self.h * rate
+
+        def rate(values):
+            return np.array(
+                [
+                    mj.mju_muscleDynamics(u, a, p)
+                    for u, a, p in zip(cmd, values, self.params)
+                ]
+            )
+
+        new = integrate_activation(activation, self.h, rate, method)
         if not np.all((0 <= new) & (new <= 1)):
             raise ValueError("activation outside unit interval")
         self.tick += 1

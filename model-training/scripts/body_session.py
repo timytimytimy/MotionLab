@@ -9,7 +9,8 @@ from support_clock import Clock
 
 
 class Live:
-    def __init__(self, joint, windows):
+    def __init__(self, joint, windows, method):
+        self.method = method
         self.joint = joint
         self.windows = windows
 
@@ -18,18 +19,33 @@ class Live:
         self.drive = Combined(
             self.joint, self.names, np.zeros((self.windows, 436)), 0.01
         )
-        self.drive.bind(m, ids, names, initial, h, ticks)
-        self.repeat = self.drive.base.repeat
+        self.subcycles = 2 if self.method in ("split", "left_half") else 1
+        self.drive.bind(
+            m, ids, names, initial, h / self.subcycles, ticks * self.subcycles
+        )
+        self.repeat = self.drive.base.repeat // self.subcycles
 
     def accept(self, u):
         self.u = u
 
+    def begin(self, k, act):
+        if self.method == "split":
+            return self.drive.advance(2 * k, act, command=self.u, method="rk4")
+        return act
+
     def advance(self, k, act):
-        return self.drive.advance(k, act, command=self.u)
+        if self.subcycles == 2:
+            if self.method == "left_half":
+                act = self.drive.advance(2 * k, act, command=self.u, method="rk4")
+            return self.drive.advance(2 * k + 1, act, command=self.u, method="rk4")
+        return self.drive.advance(k, act, command=self.u, method=self.method)
 
 
 class Session:
-    def __init__(self, folder, lib, ms, windows):
+    def __init__(self, folder, lib, ms, windows, *, method="euler"):
+        if method not in ("euler", "rk4", "split", "left_half"):
+            raise ValueError("integrator")
+        self.method = method
         if type(windows) is not int or windows <= 0 or ms not in (0.25, 0.5, 1):
             raise ValueError("clock")
         self.args = folder, lib, ms, windows
@@ -45,7 +61,7 @@ class Session:
         folder, lib, ms, windows = self.args
         j = Joint(folder)
         self.clock = Clock()
-        self.live = Live(j, windows)
+        self.live = Live(j, windows, self.method)
         self.run = integrate(
             folder,
             lib,

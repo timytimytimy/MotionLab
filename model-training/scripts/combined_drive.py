@@ -1,7 +1,7 @@
 """One named 436-column command stream for CPU shoulder diagnostics."""
 
 import numpy as np
-from excitation import Excitation
+from excitation import Excitation, integrate_activation
 
 
 class Combined:
@@ -50,21 +50,29 @@ class Combined:
         np.testing.assert_array_equal(observed, self.joint.codes)
         self.history = [np.r_[initial, observed]]
 
-    def advance(self, k, activation, *, command=None):
+    def advance(self, k, activation, *, command=None, method="euler"):
         current = self.history[-1][416:]
         row = self.u[k // self.base.repeat] if command is None else np.asarray(command)
         if row.shape != (436,) or not np.all((0 <= row) & (row <= 1)):
             raise ValueError("command")
         cmd = row[self.indices]
         new = self.base.advance(
-            k, activation, command=None if command is None else row[self.base_indices]
+            k,
+            activation,
+            method=method,
+            command=None if command is None else row[self.base_indices],
         )
         values = []
         for (a, s), v, u in zip(self.parts, current, cmd, strict=True):
             if a.getActivation(s) != v:
                 raise ValueError("unexpected external change")
             law = a.getActivationModel()
-            x = v + self.base.h * law.calcDerivative(float(v), float(u))
+            x = integrate_activation(
+                v,
+                self.base.h,
+                lambda x, law=law, u=u: law.calcDerivative(float(x), float(u)),
+                method,
+            )
             if not np.isfinite(x) or x > 1 or x < 0:
                 raise ValueError("activation step")
             # Millard's model has a nonzero minimum activation even for zero excitation.
