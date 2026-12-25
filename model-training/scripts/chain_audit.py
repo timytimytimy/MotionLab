@@ -70,7 +70,7 @@ def knee(folder):
             )
 
 
-def cables(s, folder):
+def cables(s, folder, *, complete=False):
     path = folder / "shoulder.osim"
     if (
         digest(path)
@@ -80,11 +80,15 @@ def cables(s, folder):
     forces = {}
     for a in ET.parse(path).iter("Millard2012EquilibriumMuscle"):
         label = a.get("name")
-        if not label.startswith(
+        points = list(a.iter("PathPoint"))
+        owners = {p.findtext("socket_parent_frame").split("/")[-1] for p in points}
+        if complete:
+            if owners not in ({"thorax", "scapula"}, {"thorax", "clavicle"}):
+                continue
+        elif not label.startswith(
             ("Trapezius", "Rhomboideus", "SerratusAnterior", "PectoralisMinor")
         ):
             continue
-        points = list(a.iter("PathPoint"))
         if len(points) != 2 or a.findtext(".//wrap_object") != "Thorax":
             raise ValueError(label)
         for side in "rl":
@@ -103,7 +107,7 @@ def cables(s, folder):
                     )
                 tendon.wrap_site(name + str(i))
             forces[name] = float(a.findtext("max_isometric_force"))
-    if len(forces) != 20:
+    if len(forces) != (22 if complete else 20):
         raise ValueError("missing shoulder paths")
     return forces
 
