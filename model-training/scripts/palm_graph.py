@@ -33,7 +33,7 @@ def minimax(nodes):
     return order[::-1]
 
 
-def audit(folder, files, side, *, sweep=False, plan=False):
+def audit(folder, files, side, *, sweep=False, plan=False, observe=None):
     if plan:
         sweep = True
         cuts = lost = blocked = usable = 0
@@ -148,11 +148,14 @@ def audit(folder, files, side, *, sweep=False, plan=False):
             else:
                 choice = minimax(paths[i:j])
             prev = None
+            observed = None
             for k, ix in enumerate(choice, i):
                 z = paths[k][ix][0]
                 seed, wrist, pose, (x, R) = frames[k]
                 q = dict(zip(keys, z)) | wrist
-                p.ex.forward(d, q)
+                Bfull = p.ex.forward(d, q)
+                if observe is not None:
+                    observed = observe(p, side, keys, z, Bfull, observed)
                 y, S = host(d, arm)
                 dist = np.linalg.norm(y - x)
                 turn = Rotation.from_matrix(R.T @ S).magnitude()

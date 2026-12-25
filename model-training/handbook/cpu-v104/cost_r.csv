@@ -1,0 +1,13 @@
+side,group,n,metric,median,p95,maximum
+r,all,2746,mcp_position_mm,0,3.1358334e-08,8.34899502e-07
+r,all,2746,unit_force_gain_mm,0,0.618673277,14.6228432
+r,all,2746,worst_length_mm,0,0.188459844,5.02083348
+r,all,2746,worst_arm_mm,0,0.154276328,3.5871987
+r,all,2746,deviation_deg,0,0.264527892,3.3199339
+r,all,2746,flexion_deg,0,0.0710899731,14.3377306
+r,wrist_changed,443,mcp_position_mm,3.44053486e-09,3.13242796e-07,8.34899502e-07
+r,wrist_changed,443,unit_force_gain_mm,0.283857991,3.77166936,14.6228432
+r,wrist_changed,443,worst_length_mm,0.0730440315,1.65595902,5.02083348
+r,wrist_changed,443,worst_arm_mm,0.0663557645,0.912959447,3.5871987
+r,wrist_changed,443,deviation_deg,0.126594062,1.88734421,3.3199339
+r,wrist_changed,443,flexion_deg,0.0136740186,2.18038864,14.3377306

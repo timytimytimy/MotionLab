@@ -9,7 +9,7 @@
 | 工作 | 已有证据 | 还需解决 |
 | --- | --- | --- |
 | 人体与器械 | [438 路释放](handbook/cpu-v74.md)、[长短头肌路](handbook/cpu-v79.md) | 复核肩带联合力矩、手部惯量和解除接触、胸腰传力、髋膝与分段足。冻结同一整合人体并逐项检查五变体 |
-| 动作与数据 | [肩胛帧间碰撞](handbook/cpu-v96.md)、[足部误差](handbook/cpu-v95.md)、[归档核验](handbook/cpu-v100.md) | 补齐连续且无相交的双侧动作，按人隔离后复核五次 D0 深蹲。KIT 仅用于 W0 |
+| 动作与数据 | [肩胛帧间碰撞](handbook/cpu-v96.md)、[足部误差](handbook/cpu-v95.md)、[归档核验](handbook/cpu-v100.md) | [KIT 双侧手掌](handbook/cpu-v101.md)已找到几何解，仍需保留腕部力学。按人隔离后复核五次 D0 深蹲。KIT 仅用于 W0 |
 | 环境与奖励 | [周期内极值](handbook/cpu-v98.md)、[逐步姿态](handbook/cpu-v99.md) | 完成外部体表和足部压力标定，验证真实失败标签。检查物理与世界模型方向一致性 |
 | 复现与签收 | [预检](handbook/cpu-v84.md)与[累计回归](handbook/cpu-v100/regression.csv) | 数据和环境就绪后做 W0 单卡基线、短跑及复载，跨后端复核与独立签收。未授权正式长训 |
 

@@ -1,0 +1,2 @@
+side,mode,frames,no_solution,rib_hits,edges,bad_edges,complete,hand_mm,hand_deg,deviation_deg,flexion_deg,step_deg,blade_deg,humerus_deg,long_mm
+r,preserve_flexion,2746,16,0,2724,0,4,1.14846653e-06,8.39002407e-08,4.65100204,0,8.05015999,2.99275229,2.78027017,3.05782694
