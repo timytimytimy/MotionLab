@@ -1,3 +1,5 @@
+import {mountEasy,modeControl} from '../easy/ui.js'
+import {library} from '../easy/scenarios.js'
 import {navigation} from './navigation.js'
 import {start} from '../main.js'
 import {mountStandard} from './standard.js'
@@ -8,9 +10,19 @@ export function run(packages,defaultId){
   const style=document.createElement('style')
   document.head.append(style)
   const drafts=new Map()
-  let current,controller
-  function mount(){
-    const id=new URLSearchParams(location.hash.slice(1)).get('motion')
+  const easyStates=new Map()
+  let current,controller,mode
+  try{mode=localStorage.getItem('motionlab.ui')}catch{}
+  function switchMode(next){
+    if(next===mode)return
+    try{localStorage.setItem('motionlab.ui',next)}catch{}
+    mode=next
+    const id=current.motion.id
+    current=null
+    mount(id)
+  }
+  function mount(forced){
+    const id=typeof forced==='string'?forced:new URLSearchParams(location.hash.slice(1)).get('motion')
     const pkg=byId.get(id)??byId.get(defaultId)
     if(current===pkg)return
     controller?.abort()
@@ -19,10 +31,23 @@ export function run(packages,defaultId){
     document.body.classList.remove('inspecting')
     document.body.dataset.motion=pkg.motion.id
     document.title='MotionLab · '+pkg.motion.name
-    style.textContent=pkg.css
+    const key=pkg.motion.id
+    const easy=mode!=='pro'&&!!library[key]
+    document.body.dataset.ui=easy?'easy':'pro'
+    style.textContent=easy?'':pkg.css
+    if(easy){
+      document.body.innerHTML=''
+      mountEasy(pkg,packages,controller.signal,easyStates,(params,chosen)=>{
+        const prior=drafts.get(key)
+        if(chosen||!prior||prior.preset.startsWith('easy-'))drafts.set(key,params)
+        switchMode('pro')
+      })
+      return
+    }
     document.body.innerHTML=pkg.html
     try{
       navigation(packages,pkg.motion,controller.signal)
+      if(library[key])document.querySelector('header .version').replaceWith(modeControl('pro',switchMode))
       start(pkg.motion,pkg.mount??mountStandard,{
         drafts,equipment:pkg.equipment, signal:controller.signal,
         switchMotion:key=>{

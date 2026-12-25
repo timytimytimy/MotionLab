@@ -57,23 +57,23 @@ export function metricRows(motion,$){
   return frame=>{for(const update of cells)update(frame)}
 }
 
-export function addFields(fields,edit,getSide){
+export function addFields(fields,edit,getSide,{prefix='',groups}={}){
   const widgets=[]
   for(const f of fields){
     const {key,group,label,hint,min,max,step,scope,options,unit=''}=f
-    const container=document.getElementById(group+'Fields')
+    const container=groups?.get(group)??document.getElementById(group+'Fields')
     if(!container)throw Error('缺少参数分组 '+group)
     const row=append(container,'div',null,{className:'field',title:hint??''})
-    const caption=append(row,'label',label,{htmlFor:key})
+    const caption=append(row,'label',label,{htmlFor:prefix+key})
     if(options){
-      const select=append(row,'select',null,{id:key,className:'fieldChoice'})
+      const select=append(row,'select',null,{id:prefix+key,className:'fieldChoice'})
       for(const option of options)select.add(new Option(option.label,option.value))
       select.onchange=()=>edit(p=>{p[key]=select.value},key)
       widgets.push(p=>{select.value=p[key]})
       continue
     }
-    const out=append(caption,'output',null,{id:'v-'+key})
-    const input=append(row,'input',null,{type:'range',min,max,step,id:key})
+    const out=append(caption,'output',null,{id:prefix+'v-'+key})
+    const input=append(row,'input',null,{type:'range',min,max,step,id:prefix+key})
     input.oninput=()=>edit(p=>{
       const side=getSide()
       if(scope==='global')p[key]=input.valueAsNumber

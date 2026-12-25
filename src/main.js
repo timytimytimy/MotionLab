@@ -1,3 +1,5 @@
+import {mountConsole} from './presentation/console.js'
+import {library,parameters} from './easy/scenarios.js'
 import {mountTrial} from './presentation/trial-panel.js'
 import {prepareControls,addFields,metricRows} from './presentation/controls.js'
 import {decode,encode,phaseIndex,stepTime,storageKey} from './core/motion.js'
@@ -83,10 +85,11 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   }
   function controls(){
     syncFields(p,side,slider)
+    syncConsole?.(p,side,slider)
     active('[data-side]',b=>b.dataset.side===side)
     view.sync?.(p,side)
   }
-  let pendingEdit=false
+  let pendingEdit=false,syncConsole
   function draw(){
     pendingEdit=false
     const sampled=trial?.read(t)
@@ -115,6 +118,17 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     for (const key of keys) parent.append(new Option(presets[key].name, key))
   }
   for(const group of motion.menu)addOptions(group.label,group.ids)
+  const scenarios=new Map()
+  for(const [label,options] of library[motion.id]??[]){
+    const g=document.createElement('optgroup')
+    g.label='Easy · '+label
+    for(const option of options){
+      const k='easy-'+option.id
+      scenarios.set(k,option)
+      g.append(new Option(option.name,k))
+    }
+    picker.append(g)
+  }
   const keyName=storageKey(motion)
   let custom, notice
   for(const key of [keyName,...(motion.legacy?.storage??[])]){
@@ -129,7 +143,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   }
   function markPreset(key){
     picker.value=key
-    $('#presetHint').textContent=presets[key].hint??''
+    $('#presetHint').textContent=scenarios.get(key)?.note??presets[key]?.hint??''
     if(key==='custom'){
       const copy=encode(motion,p)
       custom=copy.parameters
@@ -138,7 +152,9 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
   }
   function replace(key,params){
     trial?.clear()
-    p=params??motion.makePreset(key,custom??p)
+    const scene=scenarios.get(key)
+    if(scene){play(false);t=scene.at??(motion.display.pull?.1:.5)}
+    p=params??(scene?parameters(motion,scene):motion.makePreset(key,custom??p))
     comparing(false)
     if(key==='custom'&&!params&&notice)toast(notice)
     if(key==='custom')notice=null
@@ -320,6 +336,7 @@ export function start(motion,mount,{body,createView,avatarFactory,equipment,sign
     markPreset(initial)
     view=mount({signal,playing:()=>playing,equipment,body,createView,avatarFactory,$,all,active,motion,base,draw,jump,edit,pause:()=>play(false),toast})
     trial=mountTrial({$,motion,draw,signal,params:()=>p,pause:()=>{play(false);comparing(false)}})
+    syncConsole=mountConsole(motion,edit,()=>side,$)
     const cached=drafts?.get(motion.id)
     if(cached){
       ;({p,t,side}=cached)

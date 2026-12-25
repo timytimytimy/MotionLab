@@ -89,7 +89,7 @@ for(const path of Object.keys(bundle.metafile.inputs)){
   if(/^(node_modules\/@mujoco|packages\/backend-mujoco|vendor\/opensim|packages\/adapter-opensim)\//.test(path))throw Error('Optional backend leaked into Studio: '+path)
 }
 const script=bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
-const index=head.replace('{{name}}',()=>escape(home.m.name)).replace('/*STYLE*/',()=>paletteCSS()+read('src/style.css')+read('src/presentation/theme.css'))+
+const index=head.replace('{{name}}',()=>escape(home.m.name)).replace('/*STYLE*/',()=>paletteCSS()+read('src/style.css')+read('src/presentation/theme.css')+read('src/easy/easy.css'))+
   '<body><script>'+script.replace(/[ \t]+$/gm,'')+'</script></body></html>'
 const outputs=new Map([['index.html',index]])
 // Preserve previous filenames as small offline links, keeping the model in index.html once.

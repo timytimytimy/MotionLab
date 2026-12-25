@@ -2,7 +2,7 @@
 
 **首个正式版 V92** · 2026-12-25 · 人体资源 v1.1.0
 
-[版本说明](docs/RELEASE-V92.md) · [验证范围](docs/V92.md) · [路线图](docs/ROADMAP.md) · [肌肉控制与强化学习研究计划](docs/MUSCLE-CONTROL.md)
+[Easy 与 Pro 使用指南](docs/EASY-PRO.md) · [版本说明](docs/RELEASE-V92.md) · [验证范围](docs/V92.md) · [路线图](docs/ROADMAP.md) · [肌肉控制与强化学习研究计划](docs/MUSCLE-CONTROL.md)
 
 当前 Web 端用于参数调试、动作回放和同一条件下的受力对比。力矩、肌肉张力和椎间负荷均为模型估计。视频还原、个体诊断及自主肌肉控制不在本版交付范围内。
 

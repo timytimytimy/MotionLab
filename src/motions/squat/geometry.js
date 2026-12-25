@@ -14,7 +14,10 @@ export function geometry(p,t,{thigh,shin,halfHip,torsoScale=1,footScale=1},optio
  const f=fraction(t),toe=p.toe*rad,half=p.stance/200
  const beta=p.response?.thigh??p.depth*rad*f
  const sweep=Math.sin(f*Math.PI/2)
- const tilt=p.response?.shin??(4+(p.shin-4)*sweep)*rad
+ // A prescribed change to the ascent only. No force or recruitment overrides.
+ const ascent=Math.max(0,Math.min(1,(t-.54)/.30))
+ const recoil=(p.rise??0)*Math.sin(Math.PI*ascent)**2
+ const tilt=p.response?.shin??(4+(p.shin-4)*sweep-recoil)*rad
  const travel=shin*Math.sin(tilt)
  const kneeZ=travel*Math.cos(toe)
  const kneeX=half-(half-halfHip)*shin/(shin+thigh)*(1-sweep)+travel*Math.sin(toe)
@@ -36,7 +39,12 @@ export function geometry(p,t,{thigh,shin,halfHip,torsoScale=1,footScale=1},optio
   const H=hip.clone().add(position(s*halfHip,0,0))
   const A=position(s*half,ankleY,0)
   const K=bend(H,A,thigh,shin,position(s*kneeX,kneeY,kneeZ))
+  // Rotate the knee about the hip-ankle line without stretching either bone.
+  if(p.inward&&!p.response){
+   const axis=A.clone().sub(H).normalize()
+   K.sub(H).applyAxisAngle(axis,s*p.inward*rad*f*f).add(H)
+  }
   joints[side]={H,K,A}
  }
- return {...supports(hip,toe,pitch,bar,joints,options),hip,bar,pitch,toe,f}
+ return {...supports(hip,toe,pitch,bar,joints,options),hip,bar,pitch,toe,f,curve:-.6*(p.extend??0)/100*f}
 }

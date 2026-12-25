@@ -1,5 +1,5 @@
 // The same registry powers direct links, navigation and history.
-const paths={
+export const paths={
  bench:'M3 20h17M6 20v4m11-4v4M3 15h2m4 0h8l5 4v5M10 15l3-7M6 7h15M8 4v6m11-6v6M7 15a1.7 1.7 0 1 1-3.4 0 1.7 1.7 0 0 1 3.4 0',
  squat:'M16 5a2.1 2.1 0 1 1-4.2 0A2.1 2.1 0 0 1 16 5ZM3 9h20M5 6v6m16-6v6M13 10l-5 7 11-1-3 8h5M9 10l5 3 4-4M9 17l-3 6h4',
  pull:'M18 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM15 9l-8 5 5 3-2 7h5M15 9l2 10M5 19h19M7 16v6m15-6v6',
