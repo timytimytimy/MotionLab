@@ -1,0 +1,15 @@
+side,axis,frames,below,above,outside_gt_1e_minus6,jump_count,jump_outside,jump_all_in_range,max_jump_mm,max_arc_change_mm
+r,elv_angle,2746,8,0,8,0,0,0,0,0
+r,shoulder_elv,2746,0,0,0,0,0,0,0,0
+r,shoulder_rot,2746,0,434,434,0,0,0,0,0
+r,elbow_flex,2746,0,0,0,0,0,0,0,0
+r,pro_sup,2746,0,0,0,0,0,0,0,0
+r,deviation,2746,0,6,6,0,0,0,0,0
+r,flexion,2746,0,0,0,0,0,0,0,0
+l,elv_angle,2746,0,0,0,8,0,0,92.8763481,92.8710952
+l,shoulder_elv,2746,0,0,0,8,0,0,92.8763481,92.8710952
+l,shoulder_rot,2746,0,1569,1569,8,8,0,92.8763481,92.8710952
+l,elbow_flex,2746,0,0,0,8,0,0,92.8763481,92.8710952
+l,pro_sup,2746,0,0,0,8,0,0,92.8763481,92.8710952
+l,deviation,2746,0,5,5,8,0,0,92.8763481,92.8710952
+l,flexion,2746,0,0,0,8,0,0,92.8763481,92.8710952

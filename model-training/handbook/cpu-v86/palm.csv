@@ -1,0 +1,3 @@
+side,clips,starts,max_elbow_change_deg,max_pronation_change_deg,exact,worst_mm,worst_deg,host_hi_deg,source_hi_deg
+r,5,16,4.63009837,6.50279839,5,1.24380322e-08,1.43070251e-10,119.977362,20
+l,5,16,6.73646913,7.70974485,5,2.01751528e-09,4.26574104e-11,119.977362,20
