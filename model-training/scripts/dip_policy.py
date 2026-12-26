@@ -56,12 +56,32 @@ def progress(drop, bottom, lock, goal):
     return 2.0 + max(0.0, 1 - abs(drop) / goal) + lock / 50
 
 
+def drift_risk(dx, vx):
+    """Bounded proxy for sagittal drift over the next quarter second."""
+    x = (dx + 0.25 * vx) / 0.06
+    return x * x / (1 + x * x)
+
+
+def balance_reward(mode, terms, stable, risk, previous):
+    # No payment for waiting at the reset state. Recovered windows keep their credit.
+    balance = (
+        (terms["balance"] - 0.25) + (terms["feet"] - 0.2) + (terms["torso"] - 0.15)
+    )
+    reward = 0.02 * stable + 0.08 * balance
+    if mode == "C":
+        reward += 0.5 * (previous - risk) - 0.04 * risk
+    return reward
+
+
 class Dip(gym.Env):
     """Muscle coordinates and two shared proprioceptive weights."""
 
     scale = np.array([2.0, 0.1])
 
-    def __init__(self, prior, ms=0.5, *, task=None, horizon=None):
+    def __init__(self, prior, ms=0.5, *, task=None, horizon=None, reward_mode="A"):
+        if reward_mode not in ("A", "B", "C"):
+            raise ValueError("reward mode")
+        self.reward_mode = reward_mode
         metadata = {} if isinstance(prior, Path) else prior
         task = task or str(metadata.get("task", "dip"))
         if task not in ("dip", "bridge", "shallow"):
@@ -110,7 +130,9 @@ class Dip(gym.Env):
         np.testing.assert_array_equal(self.prior["q0"], self.raw[self.h.position])
         self.act = np.zeros(self.dim)
         self.value = 0.0
-        return self.features(), info
+        obs = self.features()
+        self.risk = drift_risk(self.dx, self.body.vcom[0])
+        return obs, info
 
     def step(self, action):
         a = np.asarray(action, float)
@@ -133,7 +155,9 @@ class Dip(gym.Env):
         info["legacy_reward"] = old
         if not info["valid_transition"]:
             return obs, -5.0, end, limit, info
-        value = progress(self.drop, b.bottom, b.lock, b.goal)
+        value = progress(
+            self.drop, b.bottom, b.lock if self.reward_mode == "A" else 0, b.goal
+        )
         terms = info.pop("terms")
         reward = (
             value
@@ -143,6 +167,12 @@ class Dip(gym.Env):
             + terms["effort"]
             + terms["smooth"]
         )
+        if self.reward_mode != "A":
+            risk = drift_risk(self.dx, b.vcom[0])
+            reward += balance_reward(
+                self.reward_mode, terms, b.lock > 0, risk, self.risk
+            )
+            self.risk = risk
         self.value = value
         return obs, float(reward), end, limit, info
 

@@ -35,10 +35,10 @@ def timeout_actor(prior):
     return initial(recorded_theta(records, index=index), prior).astype(np.float32)
 
 
-def setup(path, ms):
+def setup(path, ms, reward="A"):
     global env
     with np.load(path) as prior:
-        env = Dip(dict(prior), ms)
+        env = Dip(dict(prior), ms, reward_mode=reward)
 
 
 def actor_weights(model):
@@ -271,7 +271,7 @@ def run(a):
     total = 0
     model.save(out / "initial")
     with ProcessPoolExecutor(
-        a.workers, initializer=setup, initargs=(out / "decoder.npz", a.ms)
+        a.workers, initializer=setup, initargs=(out / "decoder.npz", a.ms, a.reward)
     ) as pool:
         for index in range(a.rounds):
             jobs = [(0, 200)] * 2 if a.from_timeout else conditions(rng, index)
@@ -294,6 +294,7 @@ def run(a):
             total += sum(r["steps"] for r in rows)
             log = {
                 "round": index + 1,
+                "reward_mode": a.reward,
                 "accepted": n,
                 "trained": model.num_timesteps,
                 "sampled": total,
@@ -318,6 +319,12 @@ if __name__ == "__main__":
     p.add_argument(
         "--verify", action="store_true", help="recompute updates in source directory"
     )
+    p.add_argument(
+        "--reward",
+        choices=("A", "B", "C"),
+        default="A",
+        help="training only. frozen evaluation always scores with A",
+    )
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--workers", type=int, default=6)
     p.add_argument("--rounds", type=int, default=12)
@@ -334,6 +341,8 @@ if __name__ == "__main__":
         "--clean-only", action="store_true", help="evaluate the unforced task only"
     )
     args = p.parse_args()
+    if args.reward != "A" and (args.verify or args.evaluate):
+        p.error("reward selection is for training only")
     if args.verify and (
         args.folder or args.evaluate or args.clean_only or args.from_timeout
     ):

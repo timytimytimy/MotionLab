@@ -124,6 +124,22 @@ for seed in 7 8 9; do
 done
 ```
 
+### 奖励对照
+
+[结果及定义](handbook/ppo-reward.md)。沿用下面的 A 组。使用同一个 C 目录中的原始 actor.npy 与 decoder.npz。B、C 组分别重新初始化并采样，不从 A 的最终策略续训。评估固定用原判定与 A 计分。仅对可信的本地训练目录运行 --verify。首轮 r00 对应的 obs、states、actions、metrics 应与 A 逐项一致，后续核对每轮每个回合的 seed、force_N、start_ms。
+
+```bash
+for mode in B C; do
+  root="$O/reward/$mode"
+  python scripts/dip_train.py "$C" "$root-pulse" --reward "$mode" --workers 6 --rounds 12 || exit 1
+  python scripts/dip_train.py "$root-pulse" --verify || exit 1
+  python scripts/dip_train.py "$root-pulse/policy-12.zip" "$root-pulse/eval" --workers 7 --evaluate || exit 1
+  python scripts/dip_train.py "$C" "$root-clean" --reward "$mode" --workers 2 --rounds 7 --from-timeout || exit 1
+  python scripts/dip_train.py "$root-clean" --verify || exit 1
+  python scripts/dip_train.py "$root-clean/policy-7.zip" "$root-clean/eval" --workers 1 --evaluate --clean-only || exit 1
+done
+```
+
 ### 完整回合抗扰训练
 
 [本轮训练记录](handbook/ppo-pulse.md)。使用上文 C 中的 decoder.npz 和 actor.npy。复用同一人体和动作层初值，每个实验重建优化器。以下是独立的有界开发实验，输出目录必须是新目录。基线、第 12 轮及失败初值对照相互独立。先使用本地存档复核，再决定是否重新采样。

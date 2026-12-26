@@ -5,11 +5,32 @@ from unittest.mock import Mock, patch
 import mujoco as mj
 import numpy as np
 from dip_evaluate import Push
-from dip_policy import Dip, initial, progress, score
+from dip_policy import Dip, balance_reward, drift_risk, initial, progress, score
 from stand_regulate import Controller
 
 
 class TestDipPolicy(unittest.TestCase):
+    def test_balance_credit(self):
+        ideal = {"balance": 0.25, "feet": 0.2, "torso": 0.15}
+        self.assertAlmostEqual(balance_reward("B", ideal, True, 0, 0), 0.02)
+        self.assertEqual(balance_reward("B", ideal, False, 0, 0), 0)
+        for key in ideal:
+            worse = {**ideal, key: 0}
+            self.assertLess(balance_reward("B", worse, True, 0, 0), 0.02)
+        with self.assertRaises(ValueError):
+            Dip({}, reward_mode="Z")
+
+    def test_recovery_requires_reducing_drift(self):
+        ideal = {"balance": 0.25, "feet": 0.2, "torso": 0.15}
+        inward = drift_risk(0.04, -0.1)
+        outward = drift_risk(0.04, 0.1)
+        self.assertLess(inward, outward)
+        self.assertEqual(inward, drift_risk(-0.04, 0.1))
+        gain = balance_reward("C", ideal, False, inward, outward)
+        loss = balance_reward("C", ideal, False, outward, inward)
+        self.assertGreater(gain, 0)
+        self.assertLess(gain + loss, 0)
+
     def test_progress_is_not_a_survival_reward(self):
         self.assertEqual(progress(0, False, 0, 0.04), 0)
         self.assertEqual(progress(0.08, False, 0, 0.04), 1)
