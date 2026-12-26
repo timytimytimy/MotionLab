@@ -12,8 +12,9 @@ from stable_baselines3.common.env_checker import check_env
 from stand_verify import witness
 
 
-def run(folder, name):
-    env = SquatEnv(horizon=8, task="stand", posture=name)
+def run(folder, name, action_map="linear", horizon=8):
+    steps = 16 if horizon == 8 else horizon
+    env = SquatEnv(horizon=horizon, task="stand", posture=name, action_map=action_map)
     path = folder / (name + ".npz")
     rejected = path.with_suffix(".rejected.npz")
     if path.exists() or rejected.exists():
@@ -23,8 +24,8 @@ def run(folder, name):
         model = PPO(
             "MlpPolicy",
             env,
-            n_steps=16,
-            batch_size=16,
+            n_steps=steps,
+            batch_size=steps,
             n_epochs=1,
             device="cpu",
             seed=7,
@@ -32,7 +33,7 @@ def run(folder, name):
         )
         before = [p.detach().clone() for p in model.policy.parameters()]
         try:
-            sample(model, path, name)
+            sample(model, path, name, action_map)
         except RuntimeError:
             if not rejected.exists():
                 raise
@@ -43,9 +44,11 @@ def run(folder, name):
         ):
             raise RuntimeError("unexpected update")
         with np.load(path) as z:
+            if z["action_map"] != action_map or z["posture"] != name:
+                raise ValueError("config")
             actions = z["commands"]
             for t, command in enumerate(actions):
-                if t % 8 == 0:
+                if t % horizon == 0:
                     o = env.reset(seed=7)[0]
                 if path != rejected:
                     np.testing.assert_array_equal(o, z["observations"][t, 0])
@@ -72,11 +75,11 @@ def run(folder, name):
                         flush=True,
                     )
                     return
-                if done or limit != (t % 8 == 7):
+                if done or limit != ((t + 1) % horizon == 0):
                     raise ValueError("timeout")
-            if path == rejected or len(actions) != 16:
+            if path == rejected or len(actions) != steps:
                 raise ValueError("invalid replay")
-            print(name, "replayed 16 frozen steps")
+            print(name, "replayed", steps, "frozen steps")
     finally:
         env.close()
 
@@ -84,8 +87,13 @@ def run(folder, name):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
+    p.add_argument("--horizon", type=int, choices=(8, 150), default=8)
+    p.add_argument("--action-map", choices=("linear", "quadratic"), default="linear")
+    p.add_argument(
+        "--poses", nargs="+", choices=("source", "girdle"), default=["source", "girdle"]
+    )
     opts = p.parse_args()
     opts.folder.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(1)
-    for name in ("source", "girdle"):
-        run(opts.folder, name)
+    for name in opts.poses:
+        run(opts.folder, name, opts.action_map, opts.horizon)

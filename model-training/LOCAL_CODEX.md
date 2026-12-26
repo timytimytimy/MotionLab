@@ -17,7 +17,7 @@ python3 model-training/scripts/local_check.py
 
 ## 优先运行徒手深蹲
 
-[CPU 143](handbook/cpu-v143.md) 提供两条独立复现命令链。无私有包可先在 model-training 下执行 `python scripts/stand_review.py handbook/cpu-v143`。已有成例可直接复用 analysis.npz 核对总质量效应。继续站立看 [CPU 144](handbook/cpu-v144.md)。先运行 `python scripts/stand_plot.py handbook/cpu-v144`。固定指令稳定 740 ms 未达到持续站立，冻结随机采样还会出现肩胛穿越。
+[CPU 143](handbook/cpu-v143.md) 提供两条独立复现命令链。无私有包可先在 model-training 下执行 `python scripts/stand_review.py handbook/cpu-v143`。已有成例可直接复用 analysis.npz 核对总质量效应。继续站立看 [CPU 144](handbook/cpu-v144.md)。先运行 `python scripts/stand_plot.py handbook/cpu-v144`。[本机对照](handbook/squat-demo.md#站立控制对照)保留原始反例。下列命令分别重放失败、对照无参考反馈、冻结短采样、复现独立长回合拒绝。
 
 [成例和误差](handbook/squat-demo.md) · [路线图](ROADMAP.md) · [三层验收](handbook/pre-rl-review.md)
 
@@ -37,17 +37,35 @@ export DN_PROBE="$O/dn_probe.so"
 python -m unittest test_squat_dev test_squat_batch test_squat_replay
 python -m unittest test_stand_balance
 python scripts/stand_sample.py "$O/frozen"
+python scripts/stand_verify.py "$O/paired" --compare
+python scripts/squat_ppo.py "$O/check" --posture girdle --action-map quadratic
+python scripts/stand_sample.py "$O/long" --poses girdle --action-map quadratic --horizon 150
 ```
 
-冻结站立检查会分别报告两种起点的拒绝或完整重放。进程成功退出也可能表示成功复现拒绝。当前禁止以旧批次继续更新。SB3 子进程需要本机共享内存，OpenMP 启动失败应先检查运行环境，不能把中断当成通过。以下命令独立生成本机受力分析。请在同一终端运行。
+用已拒绝的原始输入复核步长和策略坐标。下列命令以两次拒绝均已复现为前提，五步输入重放到末尾仍显示 running 只表示五步有效。
+
+```bash
+python - "$O" <<'PYTHON'
+import sys
+from pathlib import Path
+from stand_verify import replay_commands
+for ms in (0.5, 0.25):
+    for folder, horizon, mode in [('frozen', 8, 'linear'), ('frozen', 8, 'quadratic'), ('long', 150, 'quadratic')]:
+        path = Path(sys.argv[1]) / folder / 'girdle.rejected.npz'
+        print(ms, mode, replay_commands(path, horizon, mode, ms))
+PYTHON
+```
+
+冻结站立检查会分别报告两种起点的拒绝或完整重放。进程成功退出也可能表示成功复现拒绝。禁止使用旧批次或失败前缀更新。只有短采样、重放、重载和双进程均通过时才单独复跑 `python scripts/squat_ppo.py "$O/short" --posture girdle --action-map quadratic --steps 16`。该命令从头取样并复查同一批后只做一次接口更新。原始 source / linear 用于失败对照。SB3 子进程需要本机共享内存，OpenMP 启动失败应先检查运行环境，不能把中断当成通过。以下命令独立生成本机受力分析。请在同一终端运行。
 
 ```bash
 export D0_GROUND="${D0_GROUND:-$D/ground}"
 python scripts/squat_analysis.py "$D0_GROUND/s001_20220513/s001_20220513_squat_2.c3d" "$O"
 python scripts/squat_view.py "$O/analysis.npz" "$O"
+python scripts/squat_view.py "$O/analysis.npz" "$O" --ppo "$O/paired"
 ```
 
-打开 `$O/squat.html` 查看逐帧同步曲线，或播放 `squat.mp4`。旧版站立对照与批次保留在本机作历史记录。遇越界整批丢弃。
+打开 `$O/squat.html` 查看逐帧同步曲线，或播放 `squat.mp4`。播放 `standing.mp4` 对照原站姿、重算肩带和肌肉反馈。若已执行单次更新，运行 `python scripts/squat_view.py "$O/analysis.npz" "$O/policy" --ppo "$O/short"` 输出第二段策略对照。遇越界整批丢弃。
 
 先在 model-training 目录执行 `python scripts/squat_review.py handbook/cpu-v142`。这是[CPU 142](handbook/cpu-v142.md)归档复核。本轮已完成 S001 第一次深蹲分析与同版人体短回合。无需重新遍历手部、卧推与硬拉。需要复跑真实物理时按下节准备环境，用 `bash scripts/local_squat.sh` 运行。请勿把对照手型用作正式重置。
 

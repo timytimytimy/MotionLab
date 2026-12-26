@@ -67,3 +67,39 @@ class TestStanding(unittest.TestCase):
             self.assertTrue(np.all(angles[2] < angles[0]))
         finally:
             e.close()
+
+    def test_policy_coordinates(self):
+        from squat_env import SquatEnv
+        from stand_balance import Stretch
+
+        command = np.zeros(438, dtype=np.float32)
+        results = []
+        saved = None
+        for mapping in ("linear", "quadratic"):
+            e = SquatEnv(posture="girdle", action_map=mapping)
+            try:
+                if mapping == "quadratic":
+                    with self.assertRaises(ValueError):
+                        e.reset(options={"checkpoint": saved})
+                obs, _ = e.reset(seed=7)
+                command[e.session.names.index("BRA")] = 0.25
+                command[e.session.names.index("TRImed")] = -0.25
+                if mapping == "linear":
+                    policy = Stretch(e)
+                    start = policy.predict(obs)[0]
+                    self.assertLess(max(abs(start)), 1e-4)
+                    out = e.step(command * abs(command))
+                    saved = e.checkpoint()
+                    self.assertTrue(np.any(policy.predict(out[0])[0] != start))
+                else:
+                    out = e.step(command)
+                self.assertTrue(out[-1]["valid_transition"])
+                results.append((out[0], e.last))
+                e.reset(seed=7)
+                edge = np.tile([-1.0, 1.0], 219)
+                e.step(edge)
+                np.testing.assert_array_equal(e.last, (edge + 1) / 2)
+            finally:
+                e.close()
+        for a, b in zip(*results, strict=True):
+            np.testing.assert_array_equal(a, b)

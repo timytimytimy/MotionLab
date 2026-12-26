@@ -45,15 +45,25 @@ class SquatEnv(gym.Env):
     metadata: ClassVar = {"render_modes": []}
 
     def __init__(
-        self, *, horizon=150, task="stand", start="stand", ms=0.5, posture="source"
+        self,
+        *,
+        horizon=150,
+        task="stand",
+        start="stand",
+        ms=0.5,
+        posture="source",
+        action_map="linear",
     ):
         if task not in ("stand", "dip", "shallow") or start not in ("stand", "shallow"):
             raise ValueError("unknown development task")
         if posture not in ("source", "girdle", "girdle_thumb") or (
-            start != "stand" and posture != "source"
+            start != "stand" and posture == "girdle_thumb"
         ):
             raise ValueError("unsupported standing seed")
-        self.config = (task, start, ms, horizon, posture, "rib-v1")
+        if action_map not in ("linear", "quadratic"):
+            raise ValueError("unknown excitation mapping")
+        self.action_map = action_map
+        self.config = (task, start, ms, horizon, posture, "rib-v1", action_map)
         self.task = task
         self.start = start
         self.horizon = horizon
@@ -170,6 +180,10 @@ class SquatEnv(gym.Env):
         a = np.asarray(action)
         if a.shape != (438,) or not np.all((a >= -1) & (a <= 1)):
             raise ValueError("excitation action")
+        # A policy coordinate change only. Keep the whole excitation interval
+        # reachable, including both endpoints, without altering activation laws.
+        if self.action_map == "quadratic":
+            a = a * np.abs(a)
         u = np.clip(self.bias + a, 0, 1)
         smooth = float(np.mean((u - self.last) ** 2))
         prev = self.vcom[2]

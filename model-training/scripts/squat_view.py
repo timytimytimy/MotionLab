@@ -324,12 +324,20 @@ def comparison(scene, folder, muscles):
     physical_frames(scene.m)
     results = json.loads((folder / "result.json").read_text())
     trials = []
-    for name, title in [
-        ("hold", "固定兴奋"),
-        ("before", "初始策略"),
-        ("after", "PPO 短程更新后"),
-    ]:
-        key = "extended_" + name
+    cases = (
+        [
+            ("source", "原站姿 · 固定兴奋"),
+            ("girdle", "重算肩带 · 固定兴奋"),
+            ("feedback", "重算肩带 · 肌肉反馈"),
+        ]
+        if results.get("comparison") == "stretch"
+        else [
+            ("extended_hold", "固定兴奋"),
+            ("extended_before", "初始策略"),
+            ("extended_after", "PPO 短程更新后"),
+        ]
+    )
+    for key, title in cases:
         data = np.load(folder / (key + ".npz"))
         ids = [list(data["names"]).index(n) for n in muscles]
         trials.append((title, data["obs"], ids, results[key]))
@@ -341,8 +349,8 @@ def comparison(scene, folder, muscles):
         "recovered": "恢复站立",
     }
     count = max(len(o) for _, o, _, _ in trials)
-    for tick in range(count * 4 + 48):
-        i = min(tick // 4, count - 1)
+    for tick in range(count + 45):
+        i = min(tick, count - 1)
         frame = Image.new("RGB", (1600, 1000), BG)
         draw = ImageDraw.Draw(frame)
         text(draw, 58, 40, "MOTIONLAB   /   徒手站立实验", 32)
@@ -350,7 +358,7 @@ def comparison(scene, folder, muscles):
             draw,
             1540,
             48,
-            "438 路肌肉驱动    ·    100 Hz    ·    1/16 慢放",
+            "438 路肌肉驱动    ·    100 Hz    ·    0.25× 慢放",
             22,
             TEAL,
             "ra",
@@ -380,7 +388,12 @@ def comparison(scene, folder, muscles):
             )
             if reason.startswith("joint_range"):
                 joint = reason.split()[1]
-                label = ("肘关节" if joint.startswith("elbow") else joint) + "越界"
+                labels = {"elbow": "肘关节", "cmc": "拇指腕掌关节", "knee": "膝关节"}
+                label = labels.get(joint.split("_")[0], "关节") + "越界"
+            if reason.startswith("scapula_rib"):
+                label = "肩胛与肋骨相交"
+            angle = np.degrees(d.joint("elbow_flex_l").qpos[0])
+            text(draw, x, 174, f"左肘屈曲  {angle:.2f}°", 18, GREY, "ma")
             text(
                 draw,
                 x,
@@ -396,7 +409,9 @@ def comparison(scene, folder, muscles):
                 draw,
                 x,
                 853,
-                f"连续满足站稳条件    {result['longest'] / 100:.2f} s",
+                f"最长连续站稳    {result['longest'] / 100:.2f} s"
+                if end
+                else "逐物理步检查中",
                 21,
                 GREY,
                 "ma",

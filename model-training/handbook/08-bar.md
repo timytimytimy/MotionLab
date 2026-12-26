@@ -1,5 +1,7 @@
 # W3 · 自由杠、握持与扰动恢复
 
+[专项范围](specialization.md)　深蹲与卧推从已离架承重开始。低杆腕部负荷、卧推背屈影响必测。深蹲与硬拉可简化握持，完整手适用于逐指研究。
+
 [CPU 105–111](cpu-v105.md) 修订了上肢共同角域，五种握距的 40 组输入中 12 组通过双手与凸包几何筛选，均未在两档有限摩擦下平衡 20 kg。先复核上背体表配准、受压方向和肩胛到胸廓的传力，再验自由杠。握力分配和纠偏由策略学习。
 
 [总设计与路线图](../README.md) · 上一步 [W2 等效负重与插值测试](07-load.md) · 下一步 [W4 冻结策略与股四头肌干预](09-intervention.md)
@@ -14,7 +16,7 @@ P3 按[主动手台架](body-integration.md)恢复完整手，再做[权重与�
 
 W2 提供初始化策略。进入 W3 前移除固定质量和所有人与杠之间的焊接。器械参数出处及解析值见[器械台架](equipment.md)。
 
-## 在 W1 前期用 CPU 排查握持几何
+## 自由杠专项的握持几何
 
 [上游 disable_fingers](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/src/muscle_supermimic/assets/robots/myofullbody/myofullbody_cfg.py) 删除指关节、相关肌肉与肌腱，指节保持零位。它没有删除所有手部碰撞几何。[上身 XML](https://github.com/amathislab/musclemimic_models/blob/v1.0.6/musclemimic_models/model/arm/assets/myoarm_bimanual_body.xml) 中有 thorax_coll1–3、掌骨和指节碰撞体。胸廓粗几何不能直接代表左右斜方肌的承托面。当前无主动手指握力，不能由稳定背蹲推断可做硬拉或卧推。
 

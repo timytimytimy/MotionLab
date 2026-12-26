@@ -186,3 +186,42 @@ def instrument(e):
 
     knee.step = measured
     return trace
+
+
+class Stretch:
+    """Explicit control baseline. One window of length prediction, no joint targets."""
+
+    def __init__(self, env):
+        self.body = env.session.cache["reset"][0]
+        self.extra = env.session.live.joint.ids
+        drive = env.session.live.drive
+        if drive.base_indices + drive.indices != list(range(438)):
+            raise ValueError("muscle order")
+        self.scale = np.r_[
+            self.body.case.t["lopt"].ravel(),
+            [a.getOptimalFiberLength() for a, _ in drive.parts],
+        ]
+        if self.scale.shape != (438,) or not np.all(self.scale > 0):
+            raise ValueError("fiber lengths")
+        self.m = env.m
+        self.d = mj.MjData(self.m)
+        self.dt = drive.period_s
+        self.rest = self.lengths(env.fk.qpos, env.fk.qvel)[0]
+
+    def lengths(self, q, v):
+        d = self.d
+        d.qpos[:] = q
+        d.qvel[:] = v
+        mj.mj_fwdPosition(self.m, d)
+        mj.mj_fwdVelocity(self.m, d)
+        self.body.routes.apply(self.m, d)
+        return (
+            np.r_[d.actuator_length[self.body.ids], d.ten_length[self.extra]],
+            np.r_[d.actuator_velocity[self.body.ids], d.ten_velocity[self.extra]],
+        )
+
+    def predict(self, obs, deterministic=True):
+        n = self.m.nq
+        length, speed = self.lengths(obs[:n], obs[n : n + self.m.nv])
+        a = (length - self.rest + self.dt * speed) / self.scale
+        return np.clip(a, -1, 1).astype(np.float32), None

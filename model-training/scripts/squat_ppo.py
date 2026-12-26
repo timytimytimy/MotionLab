@@ -26,11 +26,13 @@ def pulse(env, mode):
     return a
 
 
-def local_check(start, ms):
+def local_check(start, ms, posture="source", action_map="linear"):
     import mujoco as mj
     from body_rollout import arms
 
-    env = SquatEnv(start=start, horizon=6, ms=ms)
+    env = SquatEnv(
+        start=start, horizon=6, ms=ms, posture=posture, action_map=action_map
+    )
     rows = {}
     try:
         for mode in ["hold", "down", "up"] if start == "shallow" else ["hold"]:
@@ -60,6 +62,8 @@ def local_check(start, ms):
                 col = R[:, ex.names.index(n)] * (one - zero)
                 require(col.min() < 0 < col.max(), n)
             a = pulse(env, mode)
+            if action_map == "quadratic":
+                a = np.sign(a) * np.sqrt(abs(a))
             first = env.com.copy()
             errors = []
             for i in range(5):
@@ -69,7 +73,7 @@ def local_check(start, ms):
                     and np.isfinite(o).all()
                     and info["support_N"] > 0
                     and info["slip_m"] < 0.01,
-                    "local support",
+                    f"local support {start} {mode} {i} {info}",
                 )
                 errors.append(info["momentum_error_Ns"])
                 if i == 1:
@@ -100,6 +104,9 @@ def local_check(start, ms):
 def episode(env, model, path):
     o, _ = env.reset(seed=7)
     signals = [o]
+    loads = []
+    gaps = []
+    excitations = []
     actions = []
     rewards = []
     ends = []
@@ -117,6 +124,10 @@ def episode(env, model, path):
             a = model.predict(o, deterministic=True)[0]
         o, r, t, l, info = env.step(a)
         signals.append(o)
+        excitations.append(env.last.copy())
+        gaps.append(env.session.clock.gaps)
+        if info["valid_transition"]:
+            loads.append([info["support_N"], info["slip_m"], info["momentum_error_Ns"]])
         actions.append(a)
         rewards.append(r)
         ends.append([t, l])
@@ -128,6 +139,12 @@ def episode(env, model, path):
     np.savez_compressed(
         path,
         obs=signals,
+        config=json.dumps(env.config),
+        reason=info["reason"],
+        substep=env.session.clock.steps,
+        excitation=excitations,
+        gap_mm=gaps,
+        valid_support_slip_impulse=loads,
         actions=actions,
         rewards=rewards,
         ends=ends,
@@ -147,17 +164,29 @@ def episode(env, model, path):
 def replay(env, path):
     rec = np.load(path)
     o, _ = env.reset(seed=7)
+    require(json.loads(str(rec["config"])) == list(env.config), "replay configuration")
     np.testing.assert_array_equal(rec["names"], env.session.names)
     np.testing.assert_array_equal(rec["obs"][0], o)
     for i, a in enumerate(rec["actions"]):
-        o, r, t, l, _ = env.step(a)
+        o, r, t, l, info = env.step(a)
+        np.testing.assert_array_equal(env.last, rec["excitation"][i])
+        np.testing.assert_array_equal(env.session.clock.gaps, rec["gap_mm"][i])
+        if info["valid_transition"]:
+            np.testing.assert_array_equal(
+                [info["support_N"], info["slip_m"], info["momentum_error_Ns"]],
+                rec["valid_support_slip_impulse"][i],
+            )
         np.testing.assert_array_equal(rec["obs"][i + 1], o)
         np.testing.assert_array_equal(rec["ends"][i], [t, l])
         require(r == rec["rewards"][i], "reward replay")
     require(t or l, "incomplete episode")
+    require(
+        info["reason"] == rec["reason"] and env.session.clock.steps == rec["substep"],
+        "terminal replay",
+    )
 
 
-def sample(model, path, posture):
+def sample(model, path, posture, action_map="linear"):
     # Exercise SB3's rollout buffer, GAE and TimeLimit bootstrapping without train().
     import torch
     from stable_baselines3.common.callbacks import BaseCallback
@@ -181,6 +210,7 @@ def sample(model, path, posture):
                         path.with_suffix(".rejected.npz"),
                         commands=np.stack(self.commands),
                         posture=posture,
+                        action_map=action_map,
                         reason=reason,
                         substep=substep,
                     )
@@ -236,6 +266,7 @@ def sample(model, path, posture):
         returns=b.returns,
         commands=np.stack(cb.commands),
         observations=b.observations,
+        action_map=action_map,
         posture=posture,
     )
     return {
@@ -245,9 +276,16 @@ def sample(model, path, posture):
     }
 
 
-def run(out, steps, task, posture="source"):
-    if posture != "source" and (task != "stand" or steps):
-        raise ValueError("candidate reset is for frozen standing checks only")
+def run(out, steps, task, posture="source", action_map="linear"):
+    if posture != "source" or action_map != "linear":
+        smoke = (task, posture, action_map, steps) == (
+            "stand",
+            "girdle",
+            "quadratic",
+            16,
+        )
+        if task != "stand" or (steps and not smoke):
+            raise ValueError("only frozen standing or one inspected standing batch")
     import torch
     from stable_baselines3 import PPO
     from stable_baselines3.common.env_checker import check_env
@@ -263,8 +301,8 @@ def run(out, steps, task, posture="source"):
         (out / "result.json").write_text(json.dumps(report, indent=2, allow_nan=False))
 
     for start in ["stand", "shallow"]:
-        a = local_check(start, 0.5)
-        b = local_check(start, 0.25)
+        a = local_check(start, 0.5, posture, action_map)
+        b = local_check(start, 0.25, posture, action_map)
         record(start, [a, b])
         for mode in a:
             require(
@@ -276,7 +314,8 @@ def run(out, steps, task, posture="source"):
                 "step convergence",
             )
     record("posture", posture)
-    env = SquatEnv(horizon=8, task=task, posture=posture)
+    record("action_map", action_map)
+    env = SquatEnv(horizon=8, task=task, posture=posture, action_map=action_map)
     check_env(env)
     model = PPO(
         "MlpPolicy",
@@ -288,7 +327,21 @@ def run(out, steps, task, posture="source"):
         seed=7,
         policy_kwargs={"net_arch": [64, 64], "log_std_init": -3},
     )
-    record("sample", sample(model, out / "batch.npz", posture))
+    record("sample", sample(model, out / "batch.npz", posture, action_map))
+    # Replay the *sampled* commands, including both timeouts, before any update.
+    with np.load(out / "batch.npz") as data:
+        for t, row in enumerate(data["commands"]):
+            if t % env.horizon == 0:
+                obs = env.reset(seed=7)[0]
+            np.testing.assert_array_equal(obs, data["observations"][t, 0])
+            obs, _, done, limit, info = env.step(row[0])
+            require(
+                info["valid_transition"]
+                and not done
+                and limit == ((t + 1) % env.horizon == 0),
+                "sample replay",
+            )
+    record("sample_replay", True)
     record("episode", episode(env, model, out / "episode.npz"))
     require(report["episode"]["valid_episode"], "episode domain")
     replay(env, out / "episode.npz")
@@ -302,7 +355,12 @@ def run(out, steps, task, posture="source"):
     record("replay_and_policy_reload", True)
     env.close()
     vec = SubprocVecEnv(
-        [partial(SquatEnv, horizon=8, task=task, posture=posture) for _ in range(2)],
+        [
+            partial(
+                SquatEnv, horizon=8, task=task, posture=posture, action_map=action_map
+            )
+            for _ in range(2)
+        ],
         start_method="spawn",
     )
     try:
@@ -318,11 +376,10 @@ def run(out, steps, task, posture="source"):
         vec.close()
     if not steps:
         return
-    env = SquatEnv(horizon=100, task=task)
+    env = SquatEnv(horizon=100, task=task, posture=posture, action_map=action_map)
     env.action_space.seed(7)
     for label, policy in [("hold", "hold"), ("random", "random"), ("before", model)]:
         record(label, episode(env, policy, out / (label + ".npz")))
-    model.set_env(env)
     start = perf_counter()
 
     def accept_batch(local, _global):
@@ -342,6 +399,7 @@ def run(out, steps, task, posture="source"):
         )
         model.train()
     else:
+        model.set_env(env)
         model.learn(total_timesteps=steps, callback=accept_batch)
     if "blocked" in report:
         record("discarded_rollout", True)
@@ -370,7 +428,7 @@ def run(out, steps, task, posture="source"):
     record("trained_replay", True)
     env.close()
     # A short time limit can hide an imminent fall. Always report the full attempt too.
-    longer = SquatEnv(horizon=150, task=task)
+    longer = SquatEnv(horizon=150, task=task, posture=posture, action_map=action_map)
     try:
         for label, policy in [("hold", "hold"), ("before", reload), ("after", trained)]:
             path = out / ("extended_" + label + ".npz")
@@ -385,6 +443,7 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument("--steps", type=int, default=0, choices=[0, 16, 64, 128, 256, 512])
     p.add_argument("--task", choices=["stand", "dip", "shallow"], default="stand")
-    p.add_argument("--posture", choices=["source", "girdle"], default="source")
+    p.add_argument("--posture", choices=["source", "girdle"], default="girdle")
+    p.add_argument("--action-map", choices=["linear", "quadratic"], default="quadratic")
     opts = p.parse_args()
-    run(opts.output, opts.steps, opts.task, opts.posture)
+    run(opts.output, opts.steps, opts.task, opts.posture, opts.action_map)

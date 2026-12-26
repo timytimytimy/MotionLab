@@ -105,12 +105,84 @@ def verify(posture, ms):
         e.close()
 
 
+def replay_commands(path, horizon, mapping, ms):
+    """Replay the same raw actions, even when the original policy was rejected."""
+    with np.load(path) as rec:
+        posture = rec["posture"].item()
+        actions = rec["commands"][:, 0]
+    env = SquatEnv(posture=posture, horizon=horizon, action_map=mapping, ms=ms)
+    try:
+        env.reset(seed=7)
+        for i, command in enumerate(actions):
+            _, _, done, limit, info = env.step(command)
+            if not i:
+                change = np.linalg.norm(env.last - env.bias)
+            if done or limit:
+                break
+        return {
+            "windows": i + 1,
+            "ms": env.session.clock.steps * ms,
+            "first_excitation_change_L2": float(change),
+            "reason": info["reason"],
+            "knee_r_deg": float(np.degrees(env.fk.joint("knee_angle_r").qpos[0])),
+        }
+    finally:
+        env.close()
+
+
+def compare(folder):
+    """Same 1.5 s attempts, direct excitation, replay every command through failure."""
+    from squat_ppo import episode, replay
+    from stand_balance import Stretch
+
+    folder.mkdir(parents=True, exist_ok=False)
+    report = {"comparison": "stretch"}
+    for ms in (0.5, 0.25):
+        for pose in ("source", "girdle"):
+            e = SquatEnv(posture=pose, ms=ms)
+            try:
+                e.reset(seed=7)
+                cases = (
+                    [("source", "hold")]
+                    if pose == "source"
+                    else [("girdle", "hold"), ("feedback", Stretch(e))]
+                )
+                for name, policy in cases:
+                    key = name if ms == 0.5 else name + "_half"
+                    path = folder / (key + ".npz")
+                    result = episode(e, policy, path)
+                    replay(e, path)
+                    with np.load(path) as data:
+                        support, slip, err = data["valid_support_slip_impulse"].T
+                        result.update(
+                            ms=ms,
+                            replay=True,
+                            minimum_support_N=float(min(support)),
+                            peak_slip_mm=float(1000 * max(slip)),
+                            peak_impulse_error_Ns=float(max(abs(err))),
+                            stop_ms=ms * result["last_substep"],
+                        )
+                    print(key, result, flush=True)
+                    report[key] = result
+            finally:
+                e.close()
+    (folder / "result.json").write_text(
+        json.dumps(report, indent=2, allow_nan=False) + "\n"
+    )
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
     p.add_argument("--ms", type=float, nargs="+", default=[0.5, 0.25])
     p.add_argument("--poses", nargs="+", default=["source", "girdle", "girdle_thumb"])
+    p.add_argument(
+        "--compare", action="store_true", help="paired control and replay at both steps"
+    )
     a = p.parse_args()
+    if a.compare:
+        compare(a.folder)
+        raise SystemExit
     a.folder.mkdir(parents=True, exist_ok=True)
     for ms in a.ms:
         for posture in a.poses:

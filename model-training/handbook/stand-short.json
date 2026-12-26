@@ -1,0 +1,157 @@
+{
+  "stand": [
+    {
+      "hold": {
+        "delta_mm": -0.3191594622606875,
+        "knee_deg": 11.928002306205265,
+        "slip_mm": 0.007702929862951652,
+        "peak_impulse_error_Ns": 8.31000515155722e-06,
+        "support_N": 838.4229843482409
+      }
+    },
+    {
+      "hold": {
+        "delta_mm": -0.31842817833149795,
+        "knee_deg": 11.92807369763678,
+        "slip_mm": 0.007716818609651516,
+        "peak_impulse_error_Ns": 4.1212776284993424e-06,
+        "support_N": 838.4235904631289
+      }
+    }
+  ],
+  "shallow": [
+    {
+      "hold": {
+        "delta_mm": -0.3457335768763947,
+        "knee_deg": 24.883985459782963,
+        "slip_mm": 0.16016215886969667,
+        "peak_impulse_error_Ns": 1.8743675370025414e-05,
+        "support_N": 835.4481923671292
+      },
+      "down": {
+        "delta_mm": -2.5767337364462906,
+        "knee_deg": 27.1769257700615,
+        "slip_mm": 0.04632847206885844,
+        "peak_impulse_error_Ns": 0.0019123351608714145,
+        "support_N": 528.0915685926493
+      },
+      "up": {
+        "delta_mm": 9.417113499951778,
+        "knee_deg": 12.26633134815482,
+        "slip_mm": 1.0920631405507852,
+        "peak_impulse_error_Ns": 0.0489888090351176,
+        "support_N": 801.2256516341472
+      }
+    },
+    {
+      "hold": {
+        "delta_mm": -0.3450625821164177,
+        "knee_deg": 24.88395767799173,
+        "slip_mm": 0.16013891848526354,
+        "peak_impulse_error_Ns": 9.341709482413307e-06,
+        "support_N": 835.4800471720127
+      },
+      "down": {
+        "delta_mm": -2.5631680025290926,
+        "knee_deg": 27.165056101427872,
+        "slip_mm": 0.04652577957304421,
+        "peak_impulse_error_Ns": 0.0009569916151574986,
+        "support_N": 528.3887968344505
+      },
+      "up": {
+        "delta_mm": 9.367883509683317,
+        "knee_deg": 12.367861615938843,
+        "slip_mm": 1.101154807128716,
+        "peak_impulse_error_Ns": 0.024299234031769146,
+        "support_N": 808.6383799802545
+      }
+    }
+  ],
+  "posture": "girdle",
+  "action_map": "quadratic",
+  "sample": {
+    "steps": 16,
+    "timeouts": 2,
+    "steps_s": 9.480318326634348
+  },
+  "sample_replay": true,
+  "episode": {
+    "steps": 8,
+    "stable": 8,
+    "longest": 8,
+    "reason": "timeout",
+    "valid_episode": true,
+    "last_substep": 160,
+    "reward": 7.632474048598867
+  },
+  "replay_and_policy_reload": true,
+  "parallel_steps_s": 14.517818452580324,
+  "hold": {
+    "steps": 75,
+    "stable": 74,
+    "longest": 74,
+    "reason": "joint_range cmc_flexion_r cmc_flexion_l",
+    "valid_episode": false,
+    "last_substep": 1487,
+    "reward": 65.51501399039861
+  },
+  "random": {
+    "steps": 2,
+    "stable": 1,
+    "longest": 1,
+    "reason": "joint_range acromioclavicular_r2_l",
+    "valid_episode": false,
+    "last_substep": 30,
+    "reward": -4.079573065777728
+  },
+  "before": {
+    "steps": 75,
+    "stable": 74,
+    "longest": 74,
+    "reason": "joint_range cmc_flexion_r",
+    "valid_episode": false,
+    "last_substep": 1486,
+    "reward": 65.51458248117167
+  },
+  "learn": {
+    "steps": 16,
+    "seconds": 0.057005541981197894
+  },
+  "after": {
+    "steps": 74,
+    "stable": 73,
+    "longest": 73,
+    "reason": "joint_range cmc_flexion_r",
+    "valid_episode": false,
+    "last_substep": 1473,
+    "reward": 64.57378769096472
+  },
+  "trained_replay": true,
+  "extended_hold": {
+    "steps": 75,
+    "stable": 74,
+    "longest": 74,
+    "reason": "joint_range cmc_flexion_r cmc_flexion_l",
+    "valid_episode": false,
+    "last_substep": 1487,
+    "reward": 65.51501399039861
+  },
+  "extended_before": {
+    "steps": 75,
+    "stable": 74,
+    "longest": 74,
+    "reason": "joint_range cmc_flexion_r",
+    "valid_episode": false,
+    "last_substep": 1486,
+    "reward": 65.51457618763934
+  },
+  "extended_after": {
+    "steps": 74,
+    "stable": 73,
+    "longest": 73,
+    "reason": "joint_range cmc_flexion_r",
+    "valid_episode": false,
+    "last_substep": 1473,
+    "reward": 64.57373333100176
+  }
+}
