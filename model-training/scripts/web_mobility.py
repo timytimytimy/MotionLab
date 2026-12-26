@@ -15,10 +15,12 @@ class Probe(WebScreen):
         for i, j in enumerate(self.legs):
             if j.name.startswith("ankle_angle_") and self.cap is not None:
                 limits[i, 1] = np.radians(self.cap)
+            if j.name.startswith("hip_flexion_") and self.hip_cap is not None:
+                limits[i, 1] = np.radians(self.hip_cap)
         return limits
 
 
-def scan(root, src, out):
+def scan(root, src, out, coupled=False):
     e = DiscreteTrial(task="dip", posture="girdle", ms=0.5, horizon=300)
     e.reset(seed=7)
     try:
@@ -26,6 +28,17 @@ def scan(root, src, out):
             s = Probe(e, data)
         s.allow_balance()
         s.enable_trunk()
+        s.gravity = s.centered = coupled
+        cases = (
+            [(True, a, h) for h in (None, 130) for a in (None, 35, 40)]
+            if coupled
+            else [
+                (False, None, None),
+                (True, None, None),
+                (True, 35, None),
+                (True, 40, None),
+            ]
+        )
         original = s.m.jnt_range.copy()
         with out.open("x") as file:
             w = csv.writer(file, lineterminator="\n")
@@ -34,6 +47,7 @@ def scan(root, src, out):
                     "stance",
                     "aligned",
                     "ik_cap",
+                    *(["hip_cap"] if coupled else []),
                     "goal",
                     "drop",
                     "com_forward_mm",
@@ -51,12 +65,7 @@ def scan(root, src, out):
                 key = f"{c['mm']}-{c['toe']}"
                 with np.load(root / f"stance5/{key}.npz") as a:
                     seed = a["qpos"]
-                for s.aligned, s.cap in [
-                    (False, None),
-                    (True, None),
-                    (True, 35),
-                    (True, 40),
-                ]:
+                for s.aligned, s.cap, s.hip_cap in cases:
                     curve, base, heel, rot = fit(
                         s, seed, profile(c), maximum=0.46, smooth=True
                     )
@@ -85,6 +94,7 @@ def scan(root, src, out):
                                 key,
                                 int(s.aligned),
                                 s.cap or "source",
+                                *([s.hip_cap or "source"] if coupled else []),
                                 goal,
                                 *np.round(metrics, 3),
                             ]
@@ -99,4 +109,5 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("root", "src", "out"):
         p.add_argument(key, type=Path)
+    p.add_argument("--coupled", action="store_true")
     scan(**vars(p.parse_args()))

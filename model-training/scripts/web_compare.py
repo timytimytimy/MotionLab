@@ -32,7 +32,8 @@ def frames(scene, runs, goal, out, *, labels=None, failed=False):
         runs = runs * 3
         labels = ["侧面", labels[0], "正面"]
     peaks = [int(a["depth"].argmax()) for a in runs]
-    if failed:
+    timeout = failed and str(runs[0]["reason"]) == "timeout"
+    if failed and not timeout:
         if not high or str(runs[0]["reason"]) != "fall":
             raise ValueError("expected a failed high-flexion plan")
         peaks = [
@@ -54,7 +55,9 @@ def frames(scene, runs, goal, out, *, labels=None, failed=False):
             draw,
             48,
             38,
-            "MotionLab    /    兴奋序列搜索    ·    跌倒，未入训练集"
+            "MotionLab    /    兴奋序列搜索    ·    站稳超时，未入训练集"
+            if timeout
+            else "MotionLab    /    兴奋序列搜索    ·    跌倒，未入训练集"
             if failed
             else "MotionLab    /    高屈膝模型    ·    438 路肌肉 BC"
             if high
@@ -73,7 +76,7 @@ def frames(scene, runs, goal, out, *, labels=None, failed=False):
                 else f"{min(t, end) * 0.01:.2f} s    /    "
             )
             + (
-                ("接触峰值" if failed else "底部定格")
+                ("接触峰值" if failed and not timeout else "底部定格")
                 if angle is not None
                 else "3 倍慢放"
                 if t <= end
@@ -108,6 +111,28 @@ def frames(scene, runs, goal, out, *, labels=None, failed=False):
                 pic.resize((480, 544), Image.Resampling.LANCZOS), (x - 240, 165)
             )
             text(draw, x, 121, label, 28, color, "ma")
+            if high:
+
+                def degrees(names, q=q):
+                    return np.rad2deg(q[[m.joint(n).qposadr[0] for n in names]])
+
+                yaw = -degrees(["hip_rotation_r", "hip_rotation_l"]).mean()
+                abd = -degrees(["hip_adduction_r", "hip_adduction_l"]).mean()
+                links = [
+                    "flex_extension",
+                    "L4_L5_FE",
+                    "L3_L4_FE",
+                    "L2_L3_FE",
+                    "L1_L2_FE",
+                    "T12_L1_FE",
+                ]
+                change = degrees(links, a["qpos"][0]) - degrees(links)
+                metrics = [
+                    f"腰椎屈曲变化 {change[:-1].sum():+.1f}°",
+                    f"T12–L1 屈曲变化 {change[-1]:+.1f}°",
+                    f"髋外展 {abd:.1f}°    /    {'外旋' if yaw >= 0 else '内旋'} {abs(yaw):.1f}°",
+                ]
+                text(draw, x, 173, metrics[j], 23, GOLD, "ma")
             hip = np.rad2deg((q - a["qpos"][0])[cols]).mean()
             if widths:
                 ankle, knee, flexion = np.rad2deg(q[joints]).mean(axis=1)
@@ -217,7 +242,7 @@ def failed_replay(path, out):
         video(
             out / "attempt.mp4",
             frames(
-                scene, [a], int(a["goal_mm"]), out, labels=["未恢复站立"], failed=True
+                scene, [a], int(a["goal_mm"]), out, labels=["未通过验收"], failed=True
             ),
         )
 

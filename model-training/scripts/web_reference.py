@@ -110,6 +110,15 @@ def clock(c):
     return u**3 * (10 - 15 * u + 6 * u * u)
 
 
+def com_weights(s, standing=False):
+    free = (
+        getattr(s, "mobile", False)
+        and not getattr(s, "centered", False)
+        and not standing
+    )
+    return [0.04 if free else 1.0, 1.0, 1.0]
+
+
 def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
     # Preserve heel spacing and toe yaw of the existing training stance.
     # The editor uses ankle spacing, so only relative sagittal excursions transfer.
@@ -144,6 +153,15 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
         ]
 
     x0 = coords(q)
+    gravity = getattr(s, "gravity", False)
+    if gravity:
+        junction = s.m.joint("T12_L1_FE")
+        torso = junction.bodyid[0]
+
+        def lever():
+            return s.d.subtree_com[torso, 0] - s.d.xanchor[junction.id, 0]
+
+        rest = lever()
     reach = getattr(s, "reach", False)
     if reach:
         wrists = [s.m.body("capitate_" + side).id for side in "rl"]
@@ -194,6 +212,12 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
                     extra = np.r_[
                         extra, 0.018 * delta[-1] / 3, 0.006 * (x[[8, 14]] - x0[[8, 14]])
                     ]
+                if gravity:
+                    # Penalize the gravity lever of the complete upper body,
+                    # not trunk lean. Leave arm and pelvis angles free.
+                    extra = np.r_[
+                        extra, 0.032 * (lever() - rest), 0.014 * excursion[[0, 6]] ** 4
+                    ]
                 if reach:
                     # Soft task-space variation of the offline example. Let
                     # IK distribute a forward reach between shoulder and elbow.
@@ -204,7 +228,7 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
             else:
                 extra = np.empty(0)
             return np.r_[
-                (com - base + [0, 0, z]) * ([0.04, 1, 1] if mobile else 1),
+                (com - base + [0, 0, z]) * com_weights(s),
                 (p - heel).ravel(),
                 0.15 * (r - rot).ravel(),
                 0.008 * (move - target[:2]),
@@ -244,7 +268,7 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
                 if trunk:
                     delta[-1] *= s.spine_gain
                 return np.r_[
-                    (com - base + [0, 0, depths[i]]) * ([0.04, 1, 1] if mobile else 1),
+                    (com - base + [0, 0, depths[i]]) * com_weights(s),
                     (p - heel).ravel(),
                     0.15 * (r - rot).ravel(),
                     0.004 * delta,
@@ -266,8 +290,7 @@ def repair(s, xs, drop, base, heel, rot):
             def objective(y, x=x, z=z):
                 com, p, r = s.fk(s.pose(y))
                 return np.r_[
-                    (com - base + [0, 0, z])
-                    * ([0.04, 1, 1] if getattr(s, "mobile", False) else 1),
+                    (com - base + [0, 0, z]) * com_weights(s),
                     (p - heel).ravel(),
                     0.15 * (r - rot).ravel(),
                     0.001 * (y - x),
@@ -293,8 +316,7 @@ def upright_return(s, curve, drop, base, heel, rot):
             if hasattr(s, "spine"):
                 delta[-1] *= s.spine_gain
             return np.r_[
-                (com[:2] - base[:2])
-                * ([0.04, 1] if getattr(s, "mobile", False) and not standing else 1),
+                (com[:2] - base[:2]) * com_weights(s, standing)[:2],
                 (p - heel).ravel(),
                 0.15 * (r - rot).ravel(),
                 0.003 * delta,
@@ -350,7 +372,13 @@ def build(
     balance=False,
     reach=False,
     aligned=False,
+    gravity=False,
+    centered=False,
 ):
+    if centered and not balance:
+        raise ValueError("centered requires balance")
+    if gravity and not balance:
+        raise ValueError("gravity requires balance")
     if aligned and not balance:
         raise ValueError("aligned requires balance")
     if reach and not balance:
@@ -378,6 +406,8 @@ def build(
             s.allow_balance()
             s.reach = reach
             s.aligned = aligned
+            s.gravity = gravity
+            s.centered = centered
         if trunk:
             s.enable_trunk()
         with (out / "manifest.csv").open("w") as f:
@@ -448,6 +478,8 @@ def build(
                     dz = max(abs(base[2] - com[:, 2] - drop)) * 1000
                     bad = sum(bool(list(violations(s.m, row))) for row in q)
                     ok = not bad and dx <= 1 and angle <= 0.5 and dz <= 1
+                    if centered:
+                        ok = ok and np.max(abs(com[:, 0] - base[0])) <= 0.001
                     w.writerow([key, len(q), goal, dx, angle, dz, bad, int(ok)])
                     if ok:
                         v, acc = rates(s.m, q, 0.01)
@@ -461,6 +493,10 @@ def build(
                             com=com,
                             goal_mm=goal,
                             trunk=trunk,
+                            gravity=gravity,
+                            centered=centered,
+                            aligned=aligned,
+                            reach=reach,
                             smooth=smooth,
                             web_stance=stance,
                             target_stance=target_stance,
@@ -485,6 +521,8 @@ if __name__ == "__main__":
         action="store_true",
         help="Refit five sagittal templates to the 165-0 training reference",
     )
+    parser.add_argument("--centered", action="store_true")
+    parser.add_argument("--gravity", action="store_true")
     parser.add_argument("--aligned", action="store_true")
     parser.add_argument("--reach", action="store_true")
     parser.add_argument("--balance", action="store_true")

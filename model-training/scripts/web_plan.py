@@ -74,6 +74,8 @@ def plan(
     balance_load=False,
     support=False,
     cone=False,
+    segment=False,
+    stationary_feet=False,
 ):
     live = e.session.live
     k = live.knee
@@ -142,6 +144,18 @@ def plan(
     offset = R @ f - bias - jac @ init[idx]
     acc = np.linalg.solve(H, np.column_stack((offset, jac)))
     weight = np.linalg.cholesky(P.T @ M @ P).T
+    if segment:
+        # Mass metric alone underweights relative motion between adjacent
+        # segments. Score predicted angular errors in the offline QP too.
+        rows = []
+        for group in (
+            ("flex_extension", "L4_L5_FE", "L3_L4_FE", "L2_L3_FE", "L1_L2_FE"),
+            ("T12_L1_FE",),
+        ):
+            rows.append(sum(P[m.joint(name).dofadr[0]] for name in group))
+        weight = np.vstack(
+            [weight, np.sqrt(m.body_subtreemass[1]) * 0.15 * np.array(rows)]
+        )
     if centroid:
         # Add task-space terminal displacement and momentum errors for the
         # whole body. Only the proposal metric changes, never simulation.
@@ -193,7 +207,7 @@ def plan(
             load = diff @ (gain[rows, None] * B[rows]) @ acc
             lhs = np.vstack([lhs, load[:, 1:]])
             rhs = np.r_[rhs, diff @ base_force[rows] - load[:, 0]]
-    if support:
+    if support or stationary_feet:
         # Soft foot landmark costs in the offline excitation QP only.
         dest = mj.MjData(m)
         dest.qpos[:] = ref[0][j]
@@ -202,7 +216,11 @@ def plan(
             jac = np.empty((3, m.nv))
             mj.mj_jacBody(m, d, jac, None, m.body(body).id)
             residual = (dest.body(body).xpos - d.body(body).xpos) / T
-            target_acc = (residual - 1.5 * (jac @ d.qvel)) / T
+            # Once slip occurs, a return to the original foot position
+            # induces more sliding. Only price predicted foot velocity.
+            target_acc = (
+                -(jac @ d.qvel) if stationary_feet else residual - 1.5 * (jac @ d.qvel)
+            ) / T
             task = (jac @ P) @ acc
             factor = np.sqrt(m.body_subtreemass[1] / 4)
             lhs = np.vstack([lhs, factor * task[:, 1:]])
@@ -275,6 +293,26 @@ def run(a):
     # Use the remaining episode budget to optimize recovery after the reference ends.
     if a.finish and len(seq) < 300:
         seq = np.pad(seq, ((0, 300 - len(seq)), (0, 0)), mode="edge")
+    prefix = []
+    if a.refine is not None:
+        with np.load(a.refine) as f:
+            check_model(f)
+            np.testing.assert_array_equal(f["names"], e.session.names)
+            np.testing.assert_array_equal(f["qpos"][0], e.fk.qpos)
+            if (
+                str(f["stance"]) != a.stance
+                or int(f["goal_mm"]) != a.goal
+                or str(f["reason"]) != "timeout"
+            ):
+                raise ValueError("expected a matched timeout")
+            prefix = f["u"][: len(ref[0]) - 1]
+            if prefix.shape != (len(ref[0]) - 1, 438) or not np.all(
+                (prefix >= 0) & (prefix <= 1)
+            ):
+                raise ValueError("invalid command prefix")
+        # Reuse the search result up to the end of motion. At rest the
+        # terminal target has zero velocity, not the final finite difference.
+        ref[1][-1] = 0
     commands = []
     q = [e.fk.qpos.copy()]
     depth = []
@@ -283,7 +321,9 @@ def run(a):
     try:
         for i, seed in enumerate(seq):
             cmd = (
-                plan(
+                prefix[i]
+                if i < len(prefix)
+                else plan(
                     e,
                     ref,
                     i,
@@ -295,6 +335,8 @@ def run(a):
                     a.balance_load,
                     a.support,
                     a.cone,
+                    a.segment,
+                    a.stationary_feet,
                 )
                 if i
                 else seed
@@ -354,6 +396,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("root", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--refine", type=Path)
+    p.add_argument("--stationary-feet", action="store_true")
+    p.add_argument("--segment", action="store_true")
     p.add_argument("--cone", action="store_true")
     p.add_argument("--support", action="store_true")
     p.add_argument("--balance-load", action="store_true")

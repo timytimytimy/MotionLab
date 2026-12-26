@@ -95,6 +95,8 @@ def measure(m, d, a):
         for n in ("flex_extension", "L4_L5_FE", "L3_L4_FE", "L2_L3_FE", "L1_L2_FE")
     ]
     lumbar = -np.rad2deg(q[:, fe] - q[0, fe]).sum(axis=1)
+    t12 = m.joint("T12_L1_FE").qposadr[0]
+    junction = -np.rad2deg(q[:, t12] - q[0, t12])
     fold, span = np.mean(
         [
             closure(*[d.body(n + "_" + side).xpos for n in ("femur", "tibia", "talus")])
@@ -124,6 +126,10 @@ def measure(m, d, a):
             **shank,
             **hip_planes(m, q, k),
             "peak_lumbar_flexion_delta_deg": lumbar.max(),
+            "t12_l1_delta_deg": junction[k],
+            "thoracolumbar_delta_deg": (lumbar + junction)[k],
+            "max_abs_thoracolumbar_delta_deg": abs(lumbar + junction).max(),
+            "peak_abs_t12_l1_delta_deg": abs(junction).max(),
             "drop_mm": depth[k],
             "final_drop_mm": depth[-1],
             "lumbar_flexion_delta_deg": lumbar[k],
