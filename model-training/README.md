@@ -1,8 +1,8 @@
 # MotionLab 模型训练开发手册
 
-**[本机 Codex 接手](LOCAL_CODEX.md)** · [CPU 138 三大项传力与离架](handbook/cpu-v138.md) · [CPU 137 五变体器械与重置](handbook/cpu-v137.md) · [CPU 136 手指定位与肌力干预](handbook/cpu-v136.md) · [五姿势对照图](handbook/cpu-v136/episodes.svg)
+**[本机 Codex 接手](LOCAL_CODEX.md)** · [CPU 139 腕姿与硬拉肩带](handbook/cpu-v139.md) · [CPU 138 三大项传力与离架](handbook/cpu-v138.md) · [CPU 137 五变体器械与重置](handbook/cpu-v137.md) · [CPU 136 手指定位与肌力干预](handbook/cpu-v136.md) · [五姿势对照图](handbook/cpu-v136/episodes.svg)
 
-**[训练前总验收](handbook/pre-rl-review.md) · 不放行**　[复验入口](scripts/pre_rl_review.py)统一执行 CPU 回归、归档及人体证据结构检查。[372 项回归通过](handbook/cpu-v138/regression.csv)。[带载与恢复](handbook/cpu-v133.md)已测自由杆和双手共同接触，尚无合格的负重动作证据。物理与数据缺口见总表。
+**[训练前总验收](handbook/pre-rl-review.md) · 不放行**　[复验入口](scripts/pre_rl_review.py)统一执行 CPU 回归、归档及人体证据结构检查。[375 项累计回归通过](handbook/cpu-v139/regression.csv)。[带载与恢复](handbook/cpu-v133.md)已测自由杆和双手共同接触，尚无合格的负重动作证据。物理与数据缺口见总表。
 
 [旧权重反馈与台架动量](handbook/cpu-v117.md)已分项复核。旧解码器只用于兼容对照。保留真实物理反馈与随机直连基线。
 
@@ -17,7 +17,7 @@
 | 人体与器械 | [438 路释放](handbook/cpu-v74.md)、[长短头肌路](handbook/cpu-v79.md) | 标定上背接触并复核肩带联合力矩、[手部惯量](handbook/cpu-v122.md)与解除接触、胸腰传力、髋膝与分段足。冻结同一整合人体并逐项检查五变体 |
 | 动作与数据 | [肩胛帧间碰撞](handbook/cpu-v96.md)、[足部误差](handbook/cpu-v95.md)、[归档核验](handbook/cpu-v100.md) | [KIT 双侧手掌](handbook/cpu-v101.md)已找到几何解，仍需保留腕部力学。按人隔离后复核五次 D0 深蹲。KIT 仅用于 W0 |
 | 环境与奖励 | [周期内极值](handbook/cpu-v98.md)、[逐步姿态](handbook/cpu-v99.md) | 完成外部体表和足部压力标定，验证真实失败标签。检查物理与世界模型方向一致性 |
-| 复现与签收 | [W0 原版 CPU 初筛](handbook/w0-local.md)与[累计回归](handbook/cpu-v138/regression.csv) | 数据和环境就绪后做 W0 单卡基线、短跑及复载，跨后端复核与独立签收。未授权正式长训 |
+| 复现与签收 | [W0 原版 CPU 初筛](handbook/w0-local.md)与[累计回归](handbook/cpu-v139/regression.csv) | 数据和环境就绪后做 W0 单卡基线、短跑及复载，跨后端复核与独立签收。未授权正式长训 |
 
 ![接触、膝耦合与数据重定向](handbook/preflight.svg)
 
@@ -52,7 +52,7 @@
 
 [承重重置](handbook/cpu-v67.md) → [重力拆分](handbook/cpu-v68.md) → [438 路候选](handbook/cpu-v69.md) → [肩胛接触](handbook/cpu-v70.md)。当前不使用整块肋骨凸包提供内部支撑，先验证运动与材料再接入接触。
 
-**当前路线**　保持 438 路基线。[428 路持杆探针](handbook/cpu-v136.md)已验证小指指令能改变越界结果。停止追求手写固定握持。[同版五个初始姿态](handbook/cpu-v137.md)已接入双支撑和卧推凳。[卧推头肩和掌部](handbook/cpu-v138.md)已实测共同支撑。优先分解拇指空载缺口、硬拉肩带联合力矩，核查软接触压入、独立标定和多阶段带载，独立验证[420 路候选](handbook/cpu-v129.md)的肌腱状态、功率和动态承重，再决定是否改变正式模型。六模块、五变体、数据、复现和环境验收仍按总表推进。
+**当前路线**　保持 438 路基线。[428 路持杆探针](handbook/cpu-v136.md)已验证小指指令能改变越界结果。停止追求手写固定握持。[同版五个初始姿态](handbook/cpu-v137.md)已接入双支撑和卧推凳。[卧推头肩和掌部](handbook/cpu-v138.md)已实测共同支撑。[腕姿和肩带](handbook/cpu-v139.md)对照已找到 20 kg 卧推静力解，食指动态失稳、硬拉肩带联合力矩仍有缺口。下一步核对独立握力与被动张手、支架载荷转移及软接触压入，独立验证[420 路候选](handbook/cpu-v129.md)的肌腱状态、功率和动态承重，再决定是否改变正式模型。六模块、五变体、数据、复现和环境验收仍按总表推进。
 
 **CPU 35**　[CPU 35 缺源结构对照](handbook/cpu-v35.md)覆盖 72 路，16 路仅骨段序列一致。继续独立力学核查。正式训练仍未放行。
 

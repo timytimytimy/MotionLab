@@ -1,0 +1,11 @@
+variant,contacts,retained,inner_Nm,outer_Nm
+index0,all,19,0,0
+index0,without_index_proximal,17,0,0
+index0,without_first_mc,17,0.0884395577,0.0775478963
+index0,without_fifth_mc,17,0,0
+index0,without_prox_mid,14,0.0292816819,0.0259983598
+index-10,all,19,0,0
+index-10,without_index_proximal,17,0,0
+index-10,without_first_mc,17,0.0430570278,0.0340058944
+index-10,without_fifth_mc,17,0,0
+index-10,without_prox_mid,14,0.00683493987,8.95225808e-05

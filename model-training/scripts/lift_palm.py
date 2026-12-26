@@ -28,12 +28,12 @@ from trc_spacing import Fit
 from upper_common import limits
 
 
-def palm(r, s, goal):
+def palm(r, s, goal, *, wrist_deg=None, single_tip=False, bounds=None, approach=False):
     m, d = r.m, r.d
     f = Fit(m, d, s)
     names = [n for n in axes(r)[0] if n.endswith("_" + s)][5:]
     p = source_pose(r.ex, r.idx, d.qpos)
-    bounds = limits(r.folder)
+    bounds = limits(r.folder) if bounds is None else bounds
     lo, hi = np.array([bounds[n] if n in bounds else m.joint(n).range for n in names]).T
     x0 = np.array([p[n] for n in names])
     fs = Fast(r).geometry()
@@ -55,9 +55,37 @@ def palm(r, s, goal):
         return np.array([radial(m, d, i, f.origin, f.R) for i in ids])
 
     hits = np.flatnonzero(abs(distances()) < 1e-5)
+    if approach and wrist_deg is not None:
+        raise ValueError("free wrist required")
+    if wrist_deg is not None or approach:
+        if names[6] != "flexion_" + s:
+            raise ValueError("wrist order")
+        # Retain the ten fingertip contacts, allow incidental proximal patches
+        # to separate. The second fit only needs one contact per fingertip.
+        bodies = m.geom_bodyid[ids]
+        hits = np.array(
+            [
+                j
+                for j in hits
+                if "distph" in m.body(bodies[j]).name
+                or "distal_thumb" in m.body(bodies[j]).name
+            ]
+        )
+        if len(set(bodies[hits])) != 5:
+            raise ValueError("missing fingertip")
+        if single_tip:
+            hits = np.unique(
+                [
+                    next(i for i in hits if bodies[i] == b)
+                    for b in np.unique(bodies[hits])
+                ]
+            )
     req = np.union1d(hits, extras).astype(int)
     free = np.setdiff1d(np.arange(len(ids)), req)
     print(s, "targets", [m.geom(ids[i]).name for i in req])
+
+    thumb = d.body("distal_thumb_" + s)
+    index = d.body("2distph_" + s)
 
     def calc(x):
         if np.array_equal(x, calc.prev):
@@ -67,27 +95,33 @@ def palm(r, s, goal):
         dis = distances()
         h = (verts @ d.geom_xmat[blade].reshape(3, 3)[2]).min() + d.geom_xpos[blade, 2]
         calc.prev = x.copy()
+        equal = np.r_[dis[req], 1000 * (h - 0.43), 1000 * (cap.xpos[1] - y0)]
+        if wrist_deg is not None:
+            equal = np.r_[100 * (x[6] - np.radians(wrist_deg)), equal]
         calc.last = (
-            np.r_[dis[req], 1000 * (h - 0.43), 1000 * (cap.xpos[1] - y0)],
+            equal,
             np.r_[dis[free], f.clearance() - f.ref, f.separation()],
+            1000 * (thumb.xpos[1] - index.xpos[1]),
         )
         return calc.last
 
     calc.prev = None
     margin = min(np.r_[x0 - lo, hi - x0])
     ans = minimize(
-        lambda x: 0.5 * np.sum((x - x0) ** 2),
+        (lambda x: 0.5 * (calc(x)[2] / 80) ** 2)
+        if approach
+        else (lambda x: 0.5 * np.sum((x - x0) ** 2)),
         x0,
-        jac=lambda x: x - x0,
+        jac=None if approach else (lambda x: x - x0),
         method="SLSQP",
         bounds=list(zip(lo + margin, hi - margin)),
         constraints=[
             {"type": "eq", "fun": lambda x: calc(x)[0]},
             {"type": "ineq", "fun": lambda x: calc(x)[1]},
         ],
-        options={"ftol": 1e-9, "maxiter": 40},
+        options={"ftol": 1e-9, "maxiter": 100 if approach else 40},
     )
-    a, b = calc(ans.x)
+    a, b, _ = calc(ans.x)
     fs.verify(p)
     print(
         s,
