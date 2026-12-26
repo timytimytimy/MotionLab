@@ -1,0 +1,17 @@
+ms,mode,case,step,time_ms,knee_deg,patella_deg,source_deg,residual_deg,peak_inverse_error,stopped,truncated,reason
+0.5,reduced,fixed,40,20,11.9530877,-1.13512433,-1.13512433,0,5.04485342e-13,0,0,
+0.5,reduced,fixed,60,30,11.9344111,-1.12682402,-1.12682402,0,5.04485342e-13,0,0,
+0.5,reduced,fixed,80,40,11.9284224,-1.12416603,-1.12416603,0,6.82121026e-13,0,0,
+0.5,reduced,fixed,100,50,11.9318717,-1.12569676,-1.12569676,0,6.82121026e-13,0,0,
+0.5,reduced,fixed,120,60,11.9415216,-1.12998215,-1.12998215,0,6.82121026e-13,0,0,
+0.5,reduced,fixed,140,70,11.955316,-1.13611576,-1.13611576,0,6.82121026e-13,0,0,
+0.5,reduced,fixed,160,80,11.9720957,-1.14358906,-1.14358906,0,6.82121026e-13,0,0,
+0.5,reduced,fixed,180,90,11.9912218,-1.15212376,-1.15212376,0,6.82121026e-13,0,0,
+0.5,reduced,fixed,200,100,12.012357,-1.16157533,-1.16157533,0,6.82121026e-13,0,1,
+0.5,reduced,pulse,40,20,11.8099495,-1.07193758,-1.07193758,0,1.88685179e-12,0,0,
+0.5,reduced,pulse,60,30,10.8158524,-0.660727196,-0.660727196,0,4.38404868e-12,0,0,
+0.5,reduced,pulse,80,40,8.83989517,0.00574526998,0.00574526998,0,5.47362156e-12,0,0,
+0.5,reduced,pulse,100,50,6.26290968,0.546547045,0.546547045,0,5.47362156e-12,0,0,
+0.5,reduced,pulse,120,60,3.46135161,0.667172937,0.667172937,0,9.91121851e-10,0,0,
+0.5,reduced,pulse,140,70,0.666647401,0.249923158,0.249923158,0,9.91121851e-10,0,0,
+0.5,reduced,pulse,145,72.5,-0.0166038039,0.0601102114,,,9.91121851e-10,1,0,joint_range knee_angle_translation2_r knee_angle_translation1_r knee_angle_r knee_angle_rotation3_r knee_angle_beta_translation2_r knee_angle_beta_translation1_r knee_angle_translation2_l knee_angle_translation1_l knee_angle_l knee_angle_rotation3_l knee_angle_beta_translation2_l knee_angle_beta_translation1_l

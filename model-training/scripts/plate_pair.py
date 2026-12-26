@@ -47,8 +47,8 @@ def verify(p, n):
     return err
 
 
-def paired(path):
-    points, force, start, _, c, frame, origin = trial(path)
+def paired(path, *, whole=False):
+    points, force, start, _, c, frame, origin = trial(path, whole=whole)
     raw = c["data"]["points"][:3].T
     labels = [
         s.strip().removeprefix("QTMMod_")
@@ -94,25 +94,25 @@ def audit(path):
             xy = p["center_of_pressure"][:2, start:stop].T
             avg = np.average(xy, axis=0, weights=z)
             start_xy = foot[lo, 0]
-            yield dict(
-                trial=path.stem,
-                rep=rep,
-                side=side,
-                plate=i + 1,
-                marker_margin_mm=margin(p, foot),
-                cop_margin_mm=margin(p, xy),
-                moment_err_Nmm=err,
-                other_peak_N=other,
-                substeps=len(z),
-                min_N=z.min(),
-                peak_N=z.max(),
-                mean_N=z.mean(),
-                impulse_Ns=z.sum() / 2000,
-                share=z.sum() / F[start:stop].sum(),
-                cop_x_mm=avg[0],
-                cop_y_mm=avg[1],
-                heel_move_mm=np.linalg.norm(foot[lo:hi, 0] - start_xy, axis=1).max(),
-            )
+            yield {
+                "trial": path.stem,
+                "rep": rep,
+                "side": side,
+                "plate": i + 1,
+                "marker_margin_mm": margin(p, foot),
+                "cop_margin_mm": margin(p, xy),
+                "moment_err_Nmm": err,
+                "other_peak_N": other,
+                "substeps": len(z),
+                "min_N": z.min(),
+                "peak_N": z.max(),
+                "mean_N": z.mean(),
+                "impulse_Ns": z.sum() / 2000,
+                "share": z.sum() / F[start:stop].sum(),
+                "cop_x_mm": avg[0],
+                "cop_y_mm": avg[1],
+                "heel_move_mm": np.linalg.norm(foot[lo:hi, 0] - start_xy, axis=1).max(),
+            }
 
 
 if __name__ == "__main__":

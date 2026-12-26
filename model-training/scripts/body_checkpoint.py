@@ -95,6 +95,10 @@ def snapshot(live, clock):
         "rows": [dict(r) for r in clock.rows],
         "diag": clock.last.copy(),
     }
+    if getattr(live, "reduced_knees", False):
+        data["knee_velocity_solve"] = live.knee.last.tolist()
+    if getattr(clock, "full_domain", False):
+        data["joint_check"] = "limited-1e-8-v1"
     return {"data": data, "checksum": checksum(data)}
 
 
@@ -103,6 +107,9 @@ def restore(live, ex, d, clock):
     data = live.resume["data"]
     if checksum(data) != live.resume["checksum"] or identity(m, live) != data["model"]:
         raise ValueError("checkpoint/config mismatch")
+    strict = getattr(clock, "full_domain", False)
+    if data.get("joint_check") != ("limited-1e-8-v1" if strict else None):
+        raise ValueError("joint range check mismatch")
     k = data["step"]
     if type(k) is not int or not 0 < k < live.repeat * live.windows or k % live.repeat:
         raise ValueError("step")
@@ -113,8 +120,18 @@ def restore(live, ex, d, clock):
             raise ValueError("state vector")
         return v
 
+    reduced = getattr(live, "reduced_knees", False)
+    if reduced != ("knee_velocity_solve" in data):
+        raise ValueError("knee integrator mismatch")
+    if reduced:
+        live.knee.last = vec(data["knee_velocity_solve"], len(live.knee.keep))
     raw = vec(data["integration"], mj.mj_stateSize(m, FLAG))
     mj.mj_setState(m, d, raw, FLAG)
+    if strict:
+        from trc_ranges import violations
+
+        if list(violations(m, d.qpos)):
+            raise ValueError("checkpoint joint range")
     if abs(d.time - k * m.opt.timestep) > 1e-10:
         raise ValueError("time")
     for (_, bank), values in zip(live.joint.banks, data["shoulders"], strict=True):
