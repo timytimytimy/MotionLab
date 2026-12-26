@@ -527,7 +527,8 @@ def learned_frames(scene, path, muscles, shallow=False):
         np.testing.assert_array_equal(muscles, z["names"][:416])
         reason = str(z["reason"])
         transferred = bool(z.get("transfer", False))
-        goal = 120 if shallow else 40
+        course = bool(z.get("course", False))
+        goal = round(obs[0, -5] * 1000) if course else 120 if shallow else 40
         if len(rows) + 1 != len(obs) or not np.isclose(obs[0, -5] * 1000, goal):
             raise ValueError("task or trace mismatch")
         if reason == "recovered" and rows[-1, 5] == 50:
@@ -608,7 +609,9 @@ def learned_frames(scene, path, muscles, shallow=False):
             50,
             951,
             (
-                "预训练迁移 + 示范学习"
+                "自动课程 · 残差 PPO"
+                if course
+                else "预训练迁移 + 示范学习"
                 if transferred
                 else "冻结候选策略"
                 if shallow
