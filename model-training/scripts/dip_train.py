@@ -55,7 +55,7 @@ def setup(path, ms, reward="A"):
 def actor_weights(model):
     net = model.policy.action_net
     return tuple(
-        p.detach().numpy().copy()
+        p.detach().cpu().numpy().copy()
         for p in (net.weight, net.bias, model.policy.log_std.exp())
     )
 
@@ -128,19 +128,21 @@ def build_buffer(model, episodes):
     n = sum(row["steps"] for row, d in keep)
     if len(keep) < 2:
         raise RuntimeError("too few valid episodes for an update")
+    device = getattr(model, "device", "cpu")
     buf = RolloutBuffer(
         n,
         model.observation_space,
         model.action_space,
-        device="cpu",
+        device=device,
         gamma=model.gamma,
         gae_lambda=model.gae_lambda,
     )
     with torch.no_grad():
         for row, data in keep:
-            obs = torch.as_tensor(data["states"])
-            actions = torch.as_tensor(data["actions"])
+            obs = torch.as_tensor(data["states"], device=device)
+            actions = torch.as_tensor(data["actions"], device=device)
             values, logs, _ = model.policy.evaluate_actions(obs[:-1], actions)
+            values, logs = values.cpu(), logs.cpu()
             rewards = data["rewards"].copy()
             if row["cut"]:
                 rewards[-1] += (
@@ -218,11 +220,14 @@ def verify(folder):
     from stable_baselines3.common.logger import configure
 
     torch.set_num_threads(1)
-    model = PPO.load(folder / "initial.zip", device="cpu")
-    model.set_logger(configure(folder=str(folder), format_strings=[]))
     logs = (folder / "updates.jsonl").read_text().splitlines()
     if not logs:
         raise ValueError("no updates")
+    device = json.loads(logs[0]).get("device", "cpu")
+    if device.startswith("cuda") and not torch.cuda.is_available():
+        raise RuntimeError("replay CUDA updates on the original GPU environment")
+    model = PPO.load(folder / "initial.zip", device=device)
+    model.set_logger(configure(folder=str(folder), format_strings=[]))
     for index, line in enumerate(logs):
         log = json.loads(line)
         weights = actor_weights(model)
@@ -246,7 +251,7 @@ def verify(folder):
                 z.open("policy.pth"), map_location="cpu", weights_only=True
             )
             for name, value in model.policy.state_dict().items():
-                torch.testing.assert_close(value, saved[name], atol=0, rtol=0)
+                torch.testing.assert_close(value.cpu(), saved[name], atol=0, rtol=0)
     print(len(logs), "updates matched,", model.num_timesteps, "steps")
 
 
@@ -256,6 +261,8 @@ def run(a):
     from stable_baselines3.common.logger import configure
 
     torch.set_num_threads(1)
+    if a.device == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA unavailable")
     out = a.folder
     out.mkdir(parents=True, exist_ok=False)
     shutil.copy(a.source / "decoder.npz", out / "decoder.npz")
@@ -265,7 +272,7 @@ def run(a):
     model = PPO(
         "MlpPolicy",
         body,
-        device="cpu",
+        device=a.device,
         seed=a.seed,
         n_steps=768,
         batch_size=128,
@@ -297,6 +304,7 @@ def run(a):
             jobs = [(0, 200)] * 2 if a.from_timeout else conditions(rng, index)
             if a.paired_onsets:
                 jobs = paired_onsets(jobs, a.seed, index)
+            jobs *= a.replicas
             weights = actor_weights(model)
             args = [
                 (
@@ -308,14 +316,24 @@ def run(a):
                 )
                 for i, j in enumerate(jobs)
             ]
+            t0 = time.monotonic()
             batch = list(pool.map(collect, args))
+            t1 = time.monotonic()
             n = update(model, batch)
+            if model.device.type == "cuda":
+                torch.cuda.synchronize()
+            t2 = time.monotonic()
             model.save(out / f"policy-{index + 1}")
             elapsed = time.monotonic() - start
             rows = [r for r, _ in batch]
             total += sum(r["steps"] for r in rows)
             log = {
                 "round": index + 1,
+                "device": str(model.device),
+                "workers": a.workers,
+                "replicas": a.replicas,
+                "collect_s": t1 - t0,
+                "update_s": t2 - t1,
                 "reward_mode": a.reward,
                 "paired_onsets": a.paired_onsets,
                 "accepted": n,
@@ -348,7 +366,19 @@ if __name__ == "__main__":
         default="A",
         help="training only. frozen evaluation always scores with A",
     )
+    p.add_argument(
+        "--device",
+        choices=["cpu", "cuda"],
+        default="cpu",
+        help="PPO optimization only. Physics and sampling stay on CPU.",
+    )
     p.add_argument("--seed", type=int, default=7)
+    p.add_argument(
+        "--replicas",
+        type=int,
+        default=1,
+        help="independent samples per condition in the same PPO batch",
+    )
     p.add_argument("--workers", type=int, default=6)
     p.add_argument("--rounds", type=int, default=12)
     p.add_argument("--ms", type=float, default=0.5, choices=[0.25, 0.5])
@@ -369,6 +399,10 @@ if __name__ == "__main__":
         help="match pulse times in each +/- pair with independent episode noise",
     )
     args = p.parse_args()
+    if args.replicas < 1 or (args.replicas != 1 and (args.evaluate or args.verify)):
+        p.error("positive replicas apply only to training")
+    if args.device != "cpu" and (args.evaluate or args.verify):
+        p.error("device selection is for training only")
     if args.reward != "A" and (args.verify or args.evaluate):
         p.error("reward selection is for training only")
     if args.paired_onsets and (args.evaluate or args.verify or args.from_timeout):
