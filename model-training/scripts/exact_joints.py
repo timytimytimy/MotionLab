@@ -44,6 +44,7 @@ class Exact:
         free_shoulders=False,
         probe_hook=None,
         biceps_skip=(),
+        external_joint=None,
     ):
         arm, leg = [ET.parse(checked(folder, g)) for g in ("arm", "leg")]
         self.curves = {}
@@ -125,7 +126,8 @@ class Exact:
         self.names = [
             self.m.joint(i).name
             for i in independent(self.m)
-            if not self.m.joint(i).name.startswith("wrist_hand_")
+            if self.m.joint(i).name != external_joint
+            and not self.m.joint(i).name.startswith("wrist_hand_")
         ]
         self.source_ranges = {n: self.m.joint(n).range.copy() for n in self.names}
         if len(self.names) != (84 if free_shoulders else 74):

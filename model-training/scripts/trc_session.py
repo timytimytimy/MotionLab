@@ -23,6 +23,7 @@ class Probe:
         r.read(FRAMES[0])
         self.spine = Spine(r)
         self.stream = None
+        self.clock = None
 
     def close(self):
         if self.stream is not None:
@@ -54,10 +55,13 @@ class Probe:
             integrator=Knee(r, "knees"),
             drive=self.drive,
             pause=True,
+            clock=self.clock,
         )
         try:
             if next(self.stream) is not None or boundary(self.spine, r.d)[0]:
                 raise ValueError("initial state")
+            if self.clock is not None and self.clock.invalid(r.m, r.d, 0):
+                raise ValueError("clock start")
             self.names = tuple(self.drive.names)
             return self.observe()
         except Exception:
@@ -75,6 +79,10 @@ class Probe:
                 self.remaining -= 1
                 support += row["support_N"] * 0.0005
                 reason = row["axes"] or boundary(self.spine, self.r.d)[0]
+                if self.clock is not None and self.clock.invalid(
+                    self.r.m, self.r.d, row["tick"]
+                ):
+                    reason = reason or self.clock.reason
                 if reason:
                     break
             terminal = bool(reason)

@@ -1,0 +1,21 @@
+min_initial_axis_margin_rad,frame,chart,level,mass,ticks,left,right,back,together,other,peak_depth_mm,remote_mm,bar_mm,error_Ns,terminal,truncated,reason
+0,240,0,4,20,1,0,0,0,0,,0,0,-0.0024525,0,True,False,acromioclavicular_r2_r acromioclavicular_r3_r acromioclavicular_r2_l acromioclavicular_r3_l
+,240,30,4,20,20,19,19,2,2,,0.970361873,0,-0.676721344,1.40205452e-16,False,True,
+,240,60,4,20,20,19,19,6,6,,0.934302661,0,-0.611618181,1.88882213e-13,False,True,
+0.00172676247,240,90,4,20,6,5,5,2,2,,0.192057476,0,-0.0574723041,1.19575824e-12,True,False,flexion_l
+0,654,0,4,20,1,0,0,0,0,,0,0,-0.0024525,0,True,False,acromioclavicular_r2_r acromioclavicular_r3_r acromioclavicular_r2_l
+,654,30,4,20,20,19,19,2,2,,0.970603281,0,-0.677570397,1.72060152e-16,False,True,
+,654,60,4,20,20,19,19,6,6,,0.936311907,0,-0.618591766,1.94604099e-16,False,True,
+0.00172676247,654,90,4,20,7,6,6,3,3,,0.239320446,0,-0.073873228,4.27214179e-17,True,False,flexion_r flexion_l
+0,1080,0,4,20,1,0,0,0,0,,0,0,-0.0024525,0,True,False,acromioclavicular_r2_r acromioclavicular_r3_r acromioclavicular_r2_l
+,1080,30,4,20,20,19,19,2,2,,0.898458873,0,-0.681956778,1.67309372e-16,False,True,
+,1080,60,4,20,20,19,19,6,6,,0.86180921,0,-0.615271618,1.63359012e-16,False,True,
+0.00172676247,1080,90,4,20,7,6,6,3,3,,0.219030133,0,-0.0738154221,1.42189839e-16,True,False,flexion_r flexion_l
+0,1496,0,4,20,1,0,0,0,0,,0,0,-0.0024525,0,True,False,acromioclavicular_r2_r acromioclavicular_r3_r acromioclavicular_r2_l acromioclavicular_r3_l
+,1496,30,4,20,20,19,19,2,2,,0.89516748,0,-0.676194796,1.38871401e-16,False,True,
+,1496,60,4,20,20,19,19,6,6,,0.859971719,0,-0.614117516,1.56312966e-16,False,True,
+0.00172676247,1496,90,4,20,7,6,6,3,3,,0.217740284,0,-0.073186095,1.32719474e-12,True,False,flexion_r flexion_l
+0,1911,0,4,20,1,0,0,0,0,,0,0,-0.0024525,0,True,False,acromioclavicular_r2_r acromioclavicular_r3_r acromioclavicular_r2_l
+,1911,30,4,20,20,19,19,2,2,,0.975559583,0,-0.675295131,1.11706059e-16,False,True,
+,1911,60,4,20,20,19,19,6,6,,0.945508689,0,-0.615096246,1.11817413e-16,False,True,
+0.00172676247,1911,90,4,20,7,6,6,3,3,,0.240741985,0,-0.0734293176,4.1691088e-14,True,False,flexion_r flexion_l

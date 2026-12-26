@@ -17,6 +17,7 @@ class Knee:
     def __init__(self, r, mode):
         m = r.m
         self.scratch = mj.MjData(m)
+        self.equipment = getattr(r, "equipment", None)
         self.curves = []
         for n, (parent, curve) in r.ex.curves.items():
             if not n.startswith("knee_"):
@@ -90,6 +91,27 @@ class Knee:
             return A @ a + b - B.T @ d.efc_force
 
         sol = root(residual, self.last, tol=1e-10)
+        # Multiple active fingers can make unscaled finite differences stall.
+        # Retry the same equation in mass-normalized coordinates. Keep every
+        # acceptance test below in the original units, including native inverse.
+        if max(abs(residual(sol.x))) > 1e-6:
+            from scipy.optimize import minimize
+
+            W = np.linalg.inv(np.linalg.cholesky(A).T)
+            cost = np.zeros(1)
+
+            def primal(y):
+                a = W @ y
+                mj.mj_constraintUpdate(m, d, B @ a + offset, cost, 0)
+                return 0.5 * y @ y + b @ a + cost[0], W.T @ (
+                    A @ a + b - B.T @ d.efc_force
+                )
+
+            warm = minimize(
+                primal, np.linalg.solve(W, self.last), jac=True, method="BFGS"
+            )
+            sol = root(residual, W @ warm.x, tol=1e-10)
+            sol.nfev += warm.nfev
         self.last = sol.x
         err = max(abs(residual(sol.x)))
         d.qacc[:] = P @ sol.x + c
@@ -118,6 +140,8 @@ class Knee:
             ground += (1 if contact.geom1 == floor else -1) * (
                 local[:3] @ contact.frame.reshape(3, 3)
             )
+        if self.equipment:
+            ground += self.equipment.human_force(m, d, h)
         impulse = h * (ground + m.opt.gravity * m.body_subtreemass[1])
         # Advance only independent velocities and coordinates; expand for kinematics.
         u = d.qvel[self.keep].copy()
@@ -133,6 +157,8 @@ class Knee:
             d.qpos[q] = f.calcValue(arg)
             d.qvel[i] = f.calcDerivative([0], arg) * v[j]
         d.time += h
+        if self.equipment:
+            self.equipment.after(m, d, h)
         z = self.scratch
         z.qpos[:] = d.qpos
         z.qvel[:] = d.qvel

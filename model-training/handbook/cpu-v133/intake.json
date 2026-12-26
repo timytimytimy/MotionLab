@@ -1,0 +1,18 @@
+{
+  "clips": 1080,
+  "train_subject_dirs": 21,
+  "test_subject_dirs": 21,
+  "shared_subject_dirs": 21,
+  "present": 5,
+  "frames": 2746,
+  "missing": {
+    "train": 967,
+    "test": 108
+  },
+  "layouts": 1,
+  "identical_qpos": 0,
+  "cross_split_qpos": 0,
+  "weight_digest_ok": true,
+  "inventory_complete": false,
+  "training_authorized": false
+}

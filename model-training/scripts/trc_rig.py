@@ -2,6 +2,7 @@
 
 import mujoco as mj
 import numpy as np
+import opensim as os
 from body_cpu import thumb_probes
 from body_rollout import Body, Exact, arms, install
 from joint_start import Bank, Joint
@@ -17,9 +18,29 @@ from trc_thumb import Thumb
 FRAMES = (240, 654, 1080, 1496, 1911)
 
 
+def source_pose(ex, idx, q):
+    """Recover the source wrist angle once from the compiled physical component."""
+    pose = {n: q[i] for n, i in idx.items()}
+    for name, (parent, curve) in ex.curves.items():
+        if name != parent:
+            continue
+        x = pose[name]
+        u = os.Vector(1, float(x))
+        for _ in range(6):
+            error = curve.calcValue(u) - x
+            if abs(error) < 1e-14:
+                break
+            u.set(0, u.get(0) - error / curve.calcDerivative([0], u))
+        if abs(curve.calcValue(u) - x) > 1e-10:
+            raise ValueError("wrist inverse")
+        pose[name] = u.get(0)
+    return pose
+
+
 class Rig:
-    def __init__(self, folder, lib, source, *, thumb=False):
+    def __init__(self, folder, lib, source, *, thumb=False, equipment=None):
         self.folder, self.source = folder, source
+        self.equipment = equipment
         self.bank = collect(folder, source)
         self.b = b = Body(folder, lib, "chart")
         b.fiber_start = "static"
@@ -31,8 +52,15 @@ class Rig:
             e.add(s)
             if thumb:
                 thumb_probes(s, folder)
+            if equipment is not None:
+                equipment.add(s)
 
-        self.ex = ex = Exact(folder, free_shoulders="chart", probe_hook=hook)
+        self.ex = ex = Exact(
+            folder,
+            free_shoulders="chart",
+            probe_hook=hook,
+            external_joint=equipment.joint if equipment else None,
+        )
         install(ex)
         self.m = m = ex.m
         install_image(m, folder)
@@ -79,11 +107,17 @@ class Rig:
         m, d = self.m, self.d
         mj.mj_resetData(m, d)
         d.qpos[:7] = q[:7]
-        pose = {n: q[i] for n, i in self.idx.items()}
+        pose = source_pose(self.ex, self.idx, q)
         B = self.ex.forward(d, pose)
-        np.testing.assert_allclose(d.qpos, q, atol=1e-9, rtol=0)
+        np.testing.assert_allclose(
+            d.qpos[: len(q)] if self.equipment else d.qpos, q, atol=1e-9, rtol=0
+        )
         if list(violations(m, d.qpos)):
             raise ValueError("angle range")
+        if self.equipment:
+            if align:
+                raise ValueError("no retarget under load")
+            self.equipment.place(m, d, q)
         if align:
             self.adjust = balanced(m, d)
             B = self.ex.forward(d, pose)

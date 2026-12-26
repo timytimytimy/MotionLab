@@ -1,0 +1,13 @@
+{
+  "version": "w0-cpu-only",
+  "target_order": "42e2854d3f15a4ca2f184f5df92ccfc30a5baee16758b6759d03007c9788a09c",
+  "shared": 296,
+  "removed": 58,
+  "unassigned": 132,
+  "clips": 5,
+  "steps_per_clip": 100,
+  "max_error": 5.960464477539063e-08,
+  "wrong_positional_error": 1.0,
+  "new_body_actuated": false,
+  "training_authorized": false
+}

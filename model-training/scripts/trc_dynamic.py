@@ -95,7 +95,19 @@ class Spine:
         return torque, force, error, power
 
 
-def run(r, spine, root, f, ms, duration, *, integrator=None, drive=None, pause=False):
+def run(
+    r,
+    spine,
+    root,
+    f,
+    ms,
+    duration,
+    *,
+    integrator=None,
+    drive=None,
+    pause=False,
+    clock=None,
+):
     r.read(f)
     with np.load(root / f"dev01_{FRAMES.index(f) + 1}.npz") as raw:
         if raw["allow_training"] or raw["frames"].tolist() != [f]:
@@ -128,6 +140,8 @@ def run(r, spine, root, f, ms, duration, *, integrator=None, drive=None, pause=F
             a[r.keep] = act[:358]
         err = tangent(r.ex, d)
         mj.mj_step1(m, d)
+        if clock is not None:
+            clock.before(r.ex, d, k * ms)
         r.b.routes.apply(m, d)
         fibers, host, _ = r.b.case.step(d.actuator_length[r.b.ids], fibers, a, h)
         d.qfrc_applied[:] = arms(m, d, np.eye(m.nv))[r.ids].T @ host[r.keep]
@@ -147,6 +161,8 @@ def run(r, spine, root, f, ms, duration, *, integrator=None, drive=None, pause=F
             integrator.step(m, d)
         if np.any(d.warning.number) or not np.isfinite(d.qpos).all():
             raise ValueError("simulation")
+        if clock is not None:
+            clock.after(m, d, k * ms)
         loads = foot_loads(m, d)
         bad = list(violations(m, d.qpos))
         yield {

@@ -52,7 +52,7 @@ TERMS = (
 
 
 @torch.no_grad()
-def probe(weights, files, physical=False, zero=False):
+def probe(weights, files, physical=False, zero=False, *, inspect_action=None):
     torch.set_num_threads(1)
     wm, pi, critic, _ = restore(Path(weights))
     m = fixture(False).compile()
@@ -76,6 +76,8 @@ def probe(weights, files, physical=False, zero=False):
         obs = torch.cat([getattr(heads, k)(ctx) for k in TERMS], -1)
         goal = heads.goal(ctx)
         a = torch.zeros_like(a) if zero else pi(obs, goal)
+        if inspect_action is not None:
+            inspect_action(pi, obs, goal, a)
         value = critic(torch.cat([obs, goal, heads.critic_extras(ctx)], -1))
         nxt, _ = dyn.step(act, a)
         state, pred = wm.step(state, act, nxt)

@@ -1,5 +1,11 @@
 # 模型训练进度
 
+## CPU 133 · [同版带载、状态恢复和教师迁移](handbook/cpu-v133.md)
+
+- [x] 修复非零腕角重载和上背漏碰，独立复核 90 个初始骨面，20 次自由杆对照。35 组双手姿态、350 次首触和 5/20 kg 多接触实跑，仍未签收持续承重。
+- [x] 5/5 带杆断点续算相同，5/5 伪站立拒绝。五条开发轨迹各 100 步核对教师的 296 个共享输出。101 模块 342 项通过。
+- [ ] 先解决同版三处同时传力和关节域，独立核对负重正例与撤载，按五变体签收。D0 仍隔离。W0 缺 967 条训练、108 条留出和锁定环境复现。正式 RL 未放行。
+
 ## CPU 132 · [连续膝动力学与 428 路动作接口](handbook/cpu-v132.md)
 
 - [x] 25 次、5500 步对照。双膝全消元组 15 次在 100 ms 内无越界。脉冲、重置、终止和时限截断实跑。100 模块 337 项通过。
@@ -569,11 +575,11 @@
 
 | 阶段 | 当前状态 | 下一项验收证据 |
 | --- | --- | --- |
-| [首项交付 · 人体](handbook/body-acceptance.md) | [上背承重](handbook/cpu-v105.md)未闭合 | 六模块证据、五个变体的整体验收和结论边界 |
+| [首项交付 · 人体](handbook/body-acceptance.md) | [手与肩胛共同承重](handbook/cpu-v133.md)未签收 | 六模块证据、五个变体的整体验收和结论边界 |
 | [W0 复现](handbook/01-reproduce.md) | [公开权重和五条 KIT 开发回放](handbook/cpu-v20.md)已核验 | 资产、KIT 评估、短训练及推理重载四份记录 |
 | [W1a 数据](handbook/02-data.md) | [两人六次开发回放](handbook/cpu-v57.md)均拒绝训练，[足部刚体假设](handbook/cpu-v95.md)有偏差，[五次 TRC 回放](handbook/cpu-v126.md)未放行 | D0 五次独立重复、点名映射、质检与拒绝表 |
 | [W1b 人体](handbook/03-body.md) | [5 kg 台架](handbook/cpu-v31.md)和[三角度膝耦合](handbook/cpu-v34.md)未通过 | 背部失效、足部滑移及负重姿态复验 |
-| [W1c 策略](handbook/04-policy.md) | [438 路无参考接口短回放](handbook/cpu-v112.md)，未训练 | 教师跟踪、学生接管、隐藏参考泄漏测试 |
+| [W1c 策略](handbook/04-policy.md) | [428 路带载回放与输出层迁移](handbook/cpu-v133.md)，未训练 | 教师跟踪、学生接管、隐藏参考泄漏测试 |
 | [W1d 奖励](handbook/05-reward.md) | [逐步姿态](handbook/cpu-v99.md)及[锁定反例](handbook/cpu-v98.md)已接入，标定未通过 | 物理回放的达深、锁定、丢杠与终止联测 |
 | [W1e 徒手](handbook/06-learning.md) | [小型 WM 方向检查未通过](handbook/cpu-v63.md)，RL 未训练 | 动力学方向检验、物理 PPO 对照和自主完整重复 |
 | [W2 等效负重](handbook/07-load.md) | 未开发 | 逐档承重与隔离的 15 kg 插值报告 |
