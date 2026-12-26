@@ -95,7 +95,7 @@ class Spine:
         return torque, force, error, power
 
 
-def run(r, spine, root, f, ms, duration):
+def run(r, spine, root, f, ms, duration, *, integrator=None, drive=None, pause=False):
     r.read(f)
     with np.load(root / f"dev01_{FRAMES.index(f) + 1}.npz") as raw:
         if raw["allow_training"] or raw["frames"].tolist() != [f]:
@@ -118,7 +118,14 @@ def run(r, spine, root, f, ms, duration):
     ticks = round(duration / ms)
     if ticks < 1 or abs(ms * ticks - duration) > 1e-9:
         raise ValueError("duration")
+    if drive is not None:
+        drive.bind(r, spine, act)
+        if pause:
+            yield None
     for k in range(ticks):
+        if drive is not None:
+            act = drive.current
+            a[r.keep] = act[:358]
         err = tangent(r.ex, d)
         mj.mj_step1(m, d)
         r.b.routes.apply(m, d)
@@ -132,7 +139,12 @@ def run(r, spine, root, f, ms, duration):
         d.qfrc_applied[spine.idx] += tau
         if k == 0:
             np.testing.assert_allclose(force, expected[380:420], rtol=0, atol=1e-6)
-        mj.mj_step2(m, d)
+        if drive is not None:
+            drive.advance(h)
+        if integrator is None:
+            mj.mj_step2(m, d)
+        else:
+            integrator.step(m, d)
         if np.any(d.warning.number) or not np.isfinite(d.qpos).all():
             raise ValueError("simulation")
         loads = foot_loads(m, d)

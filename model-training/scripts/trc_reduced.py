@@ -1,0 +1,186 @@
+"""Knee coordinate reduction with MuJoCo inverse contact. Diagnostic only."""
+
+import sys
+from pathlib import Path
+
+import mujoco as mj
+import numpy as np
+import opensim as os
+from impulse_audit import momentum
+from native_report import save
+from scipy.optimize import root
+from trc_dynamic import Spine, run
+from trc_rig import FRAMES, Rig
+
+
+class Knee:
+    def __init__(self, r, mode):
+        m = r.m
+        self.scratch = mj.MjData(m)
+        self.curves = []
+        for n, (parent, curve) in r.ex.curves.items():
+            if not n.startswith("knee_"):
+                continue
+            if (
+                mode == "none"
+                or mode == "pair"
+                and not n.startswith("knee_angle_translation2_")
+            ):
+                continue
+            j = m.joint(n)
+            p = m.joint(parent)
+            self.curves.append(
+                (j.qposadr[0], j.dofadr[0], p.qposadr[0], p.dofadr[0], curve)
+            )
+        if mode == "trunk":
+            from lumbar_limits import domain
+
+            factors, motion, _ = domain(r.folder)
+            for name, (parent, coeff) in motion.items():
+                j = m.joint(name)
+                p = m.joint(parent)
+                curve = os.LinearFunction(coeff / factors[parent], 0.0)
+                self.curves.append(
+                    (j.qposadr[0], j.dofadr[0], p.qposadr[0], p.dofadr[0], curve)
+                )
+        if len(self.curves) != {"none": 0, "pair": 2, "knees": 14, "trunk": 26}[mode]:
+            raise ValueError("layout")
+        self.keep = np.delete(np.arange(m.nv), [x[1] for x in self.curves])
+        self.P = np.eye(m.nv)[:, self.keep]
+        self.ids = {v: i for i, v in enumerate(self.keep)}
+        self.rows = []
+        self.last = np.zeros(len(self.keep))
+
+    def chart(self, d):
+        c = np.zeros(len(d.qvel))
+        for q, i, x, j, f in self.curves:
+            u = os.Vector(1, float(d.qpos[x]))
+            g = f.calcDerivative([0], u)
+            if (
+                abs(d.qpos[q] - f.calcValue(u)) > 1e-10
+                or abs(d.qvel[i] - g * d.qvel[j]) > 1e-10
+            ):
+                raise ValueError("chart")
+            self.P[i, self.ids[j]] = g
+            c[i] = (
+                0.0 if isinstance(f, os.LinearFunction) else f.calcDerivative([0, 0], u)
+            ) * d.qvel[j] ** 2
+        return c
+
+    def step(self, m, d):
+        h = m.opt.timestep
+        c = self.chart(d)
+        P = self.P
+        M = np.empty((m.nv, m.nv))
+        mj.mj_fullM(m, M, d.qM)
+        A = P.T @ M @ P
+        b = P.T @ (M @ c + d.qfrc_bias - d.qfrc_passive - d.qfrc_applied)
+        J = np.empty((d.nefc, m.nv))
+        if mj.mj_isSparse(m):
+            mj.mju_sparse2dense(
+                J, d.efc_J, d.efc_J_rownnz, d.efc_J_rowadr, d.efc_J_colind
+            )
+        else:
+            J[:] = d.efc_J.reshape(J.shape)
+        B = J @ P
+        offset = J @ c - d.efc_aref
+
+        def residual(a):
+            mj.mj_constraintUpdate(m, d, B @ a + offset, None, 0)
+            return A @ a + b - B.T @ d.efc_force
+
+        sol = root(residual, self.last, tol=1e-10)
+        self.last = sol.x
+        err = max(abs(residual(sol.x)))
+        d.qacc[:] = P @ sol.x + c
+        # Independently re-evaluate native inverse, including all velocity terms.
+        forces = d.efc_force.copy()
+        mj.mj_inverse(m, d)
+        reaction = d.qfrc_inverse - d.qfrc_applied
+        projected = max(abs(P.T @ reaction))
+        power = abs(d.qvel @ reaction)
+        if (
+            not np.isfinite([err, projected, power]).all()
+            or max(err, projected, power) > 1e-6
+            or max(abs(forces - d.efc_force)) > 1e-6
+        ):
+            raise ValueError(
+                (sol.message, err, projected, power, max(abs(forces - d.efc_force)))
+            )
+        p0, _ = momentum(m, d)
+        ground = np.zeros(3)
+        floor = m.geom("floor").id
+        for j, contact in enumerate(d.contact):
+            if floor not in contact.geom or contact.efc_address < 0:
+                continue
+            local = np.empty(6)
+            mj.mj_contactForce(m, d, j, local)
+            ground += (1 if contact.geom1 == floor else -1) * (
+                local[:3] @ contact.frame.reshape(3, 3)
+            )
+        impulse = h * (ground + m.opt.gravity * m.body_subtreemass[1])
+        # Advance only independent velocities and coordinates; expand for kinematics.
+        u = d.qvel[self.keep].copy()
+        damping = P.T @ (m.dof_damping[:, None] * P)
+        du = np.linalg.solve(A + h * damping, A @ sol.x)
+        u += h * du
+        v = np.zeros(m.nv)
+        v[self.keep] = u
+        mj.mj_integratePos(m, d.qpos, v, h)
+        d.qvel[:] = v
+        for q, i, x, j, f in self.curves:
+            arg = os.Vector(1, float(d.qpos[x]))
+            d.qpos[q] = f.calcValue(arg)
+            d.qvel[i] = f.calcDerivative([0], arg) * v[j]
+        d.time += h
+        z = self.scratch
+        z.qpos[:] = d.qpos
+        z.qvel[:] = d.qvel
+        mj.mj_kinematics(m, z)
+        mj.mj_comPos(m, z)
+        mj.mj_comVel(m, z)
+        p1, _ = momentum(m, z)
+        self.rows.append(
+            [err, projected, power, max(abs(c)), sol.nfev, *list(p1 - p0 - impulse)]
+        )
+
+
+def bench(r, folder, mode, ms, duration, count):
+    m = r.m
+    orig = r.orig
+    r.read(FRAMES[0])
+    spine = Spine(r)
+    for f in FRAMES[:count]:
+        m.eq_data[:] = orig
+        engine = Knee(r, mode)
+        for row in run(r, spine, folder, f, ms, duration, integrator=engine):
+            row.update(
+                zip(
+                    [
+                        "residual",
+                        "inverse",
+                        "power",
+                        "curvature",
+                        "evals",
+                        "dx_Ns",
+                        "dy_Ns",
+                        "dz_Ns",
+                    ],
+                    engine.rows[-1],
+                    strict=True,
+                )
+            )
+            yield row
+        print(mode, row, flush=True)
+
+
+if __name__ == "__main__":
+    folder, lib, source, path, dest = map(Path, sys.argv[1:6])
+    duration, count = map(int, sys.argv[6:8])
+    r = Rig(folder, lib, source, thumb=True)
+    r.orig = r.m.eq_data.copy()
+    for _, bank in r.extra.banks:
+        bank.clean_state = os.State(bank.state)
+    for key in sys.argv[8:]:
+        mode, value = key.split("_")
+        save(dest, key, list(bench(r, path, mode, float(value), duration, count)))

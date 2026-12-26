@@ -1,0 +1,16 @@
+{
+  "training_authorized": false,
+  "scope": "unloaded_development_only",
+  "short_ticks": 5500,
+  "short_knee_trials_without_range_exit": 15,
+  "mean_abs_mm_at_100ms": {
+    "none": 10.65004698,
+    "pair": 9.827692542,
+    "knees": 0.08290771576
+  },
+  "long_terminations": {
+    "knees": 4,
+    "trunk": 4
+  },
+  "pulse_terminations": 2
+}

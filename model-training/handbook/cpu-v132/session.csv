@@ -1,0 +1,6 @@
+frame,channels,obs,elapsed_ms,terminated,truncated,reason,impulse_Ns,identical
+240,428,699,30,False,True,,25.9743592,True
+654,428,699,30,True,False,mcp2_abduction_r,25.9381906,True
+1080,428,699,30,False,True,,25.9074174,True
+1496,428,699,30,False,True,,25.3217525,True
+1911,428,699,30,True,False,mcp2_abduction_r,25.991301,True
