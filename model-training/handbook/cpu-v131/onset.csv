@@ -1,0 +1,16 @@
+frame,ms,peak_um,peak_ms,below_ms,pre_curve_mm,first_limit_ms,axes
+240,1,0.697355009,4,7,0.383780057,14,knee_angle_translation2_l
+654,1,0.556999707,4,7,0.491058696,10,knee_angle_translation2_l
+1080,1,0.296192519,3,5,0.164141038,13,knee_angle_translation2_l
+1496,1,0.157107072,2,4,0.105003592,11,knee_angle_translation2_r knee_angle_translation2_l
+1911,1,0.314632917,3,5,0.263631525,8,knee_angle_translation2_l
+240,0.5,0.639916505,4.5,6.5,0.353932042,14,knee_angle_translation2_l
+654,0.5,0.512825546,4,6.5,0.453025276,10,knee_angle_translation2_l
+1080,0.5,0.262682774,3,5,0.179582733,13.5,knee_angle_translation2_l
+1496,0.5,0.140258648,2.5,4,0.11906526,11,knee_angle_translation2_l
+1911,0.5,0.291979942,3.5,5.5,0.345151282,8.5,knee_angle_translation2_l
+240,0.25,0.630597461,4.25,6.5,0.363941413,14,knee_angle_translation2_l
+654,0.25,0.504650954,4.25,6.5,0.46574022,10,knee_angle_translation2_l
+1080,0.25,0.254558938,3.25,4.75,0.169968669,13.5,knee_angle_translation2_l
+1496,0.25,0.134056922,2.5,3.75,0.111158063,11,knee_angle_translation2_l
+1911,0.25,0.284142327,3.5,5.25,0.328408085,8.75,knee_angle_translation2_l
