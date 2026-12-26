@@ -30,12 +30,27 @@ class Shepard(Interpolant):
         return w / w.sum(1, keepdim=True)
 
 
-def corpus(paths):
+class DepthShepard(Shepard):
+    """Append a constant target drop in metres to the frozen state embedding."""
+
+    def __init__(self, encoder, rows, goal_mm, *, embedded=False):
+        self.goal_mm = goal_mm
+        super().__init__(encoder, rows, embedded=embedded)
+
+    def embed(self, rows):
+        states = super().embed(rows)
+        depth = torch.as_tensor(self.goal_mm, device=states.device, dtype=states.dtype)
+        return torch.cat((states, depth.reshape(-1, 1).expand(len(rows), 1) / 1000), 1)
+
+
+def corpus(paths, conditioned=False):
     rows, targets, tasks = [], [], {}
     names = None
     for path in paths:
         with np.load(path / "verified.npz") as a:
             stance = str(a["stance"])
+            if conditioned:
+                stance += "@" + str(int(a["goal_mm"]))
             if stance in tasks:
                 raise ValueError("conflicting demonstrations for one reset")
             if (
@@ -112,13 +127,22 @@ def select_plans(plans):
     return [v[2] for v in best.values()]
 
 
-def fit(out, paths, gaussian=False):
-    rows, targets, tasks, names = corpus(paths)
+def fit(out, paths, gaussian=False, conditioned=False):
+    rows, targets, tasks, names = corpus(paths, conditioned)
+    if conditioned and gaussian:
+        raise ValueError("depth conditioning requires Shepard")
     stance = next(iter(tasks))
-    t = setup(tasks[stance], stance)
+    t = setup(tasks[stance], stance.split("@")[0])
     try:
         np.testing.assert_array_equal(t.env.session.names, names)
-        p = (Interpolant if gaussian else Shepard)(Frozen(t), rows)
+        if conditioned:
+            goals = []
+            for path in paths:
+                with np.load(path / "verified.npz") as a:
+                    goals.extend([int(a["goal_mm"])] * len(a["x"]))
+            p = DepthShepard(Frozen(t), rows, goals)
+        else:
+            p = (Interpolant if gaussian else Shepard)(Frozen(t), rows)
         error = p.fit(rows, targets)
         if not np.isfinite(error):
             raise ValueError("fit failed")
@@ -130,6 +154,7 @@ def fit(out, paths, gaussian=False):
                 "names": names.tolist(),
                 "rmse": error,
                 "gaussian": gaussian,
+                "conditioned": conditioned,
             },
             out / "bc.pt",
         )
@@ -143,12 +168,20 @@ def rollout(out, stance):
     goals = set(checkpoint["tasks"].values())
     if stance not in checkpoint["tasks"] and len(goals) != 1:
         raise ValueError("held-out rollout requires a single training goal")
-    t = setup(checkpoint["tasks"].get(stance, next(iter(goals))), stance)
+    conditioned = checkpoint.get("conditioned", False)
+    if conditioned and stance not in checkpoint["tasks"]:
+        raise ValueError("expected stance@depth from checkpoint")
+    goal = checkpoint["tasks"].get(stance, next(iter(goals)))
+    t = setup(goal, stance.split("@")[0] if conditioned else stance)
     try:
         np.testing.assert_array_equal(t.env.session.names, checkpoint["names"])
-        policy = (Interpolant if checkpoint.get("gaussian", True) else Shepard)(
-            Frozen(t), checkpoint["state"]["centers"], embedded=True
-        )
+        centers = checkpoint["state"]["centers"]
+        if conditioned:
+            policy = DepthShepard(Frozen(t), centers, goal, embedded=True)
+        else:
+            policy = (Interpolant if checkpoint.get("gaussian", True) else Shepard)(
+                Frozen(t), centers, embedded=True
+            )
         policy.load_state_dict(checkpoint["state"])
         policy.eval()
         report = evaluate(t, policy, out / (stance + ".npz"))
@@ -219,8 +252,11 @@ def render(out, focus=None):
                     np.degrees(np.arctan2(axis[1], axis[0]))
                     * (1 if side == "l" else -1)
                 )
-            labels.append(f"足跟 {width:.0f} mm    ·    外八 {np.mean(yaw):.0f}°")
             a["depth"] = np.r_[0, a["depth"]]
+            if "@" in stance:
+                labels.append(f"足跟 {width:.0f} mm   ·   目标 {tasks[stance]} mm")
+                continue
+            labels.append(f"足跟 {width:.0f} mm    ·    外八 {np.mean(yaw):.0f}°")
         video(
             target / "widths.mp4",
             frames(scene, runs, max(tasks.values()), target, labels=labels),
@@ -325,6 +361,7 @@ if __name__ == "__main__":
     parser.add_argument("--labels", nargs=3)
     actions = parser.add_mutually_exclusive_group(required=True)
     actions.add_argument("--select-fit", type=Path, nargs="+")
+    actions.add_argument("--fit-depth", type=Path, nargs="+")
     actions.add_argument("--fit", type=Path, nargs="+")
     actions.add_argument("--rollout")
     actions.add_argument("--compare", type=Path, nargs=3)
@@ -335,6 +372,8 @@ if __name__ == "__main__":
         paths = select_plans(a.select_fit)
         fit(a.out, paths, a.gaussian)
         (a.out / "selection.json").write_text(json.dumps([str(p) for p in paths]))
+    elif a.fit_depth:
+        fit(a.out, a.fit_depth, a.gaussian, conditioned=True)
     elif a.fit:
         fit(a.out, a.fit, a.gaussian)
     elif a.compare:

@@ -17,6 +17,30 @@ class Encoder(torch.nn.Module):
 
 
 class WebPlan(unittest.TestCase):
+    def test_same_state_different_requested_drop(self):
+        from web_widths import DepthShepard
+
+        x = torch.zeros(2, 2686, dtype=torch.float64)
+        y = torch.stack([torch.zeros(438), torch.ones(438)]).double()
+        m = DepthShepard(Encoder(), x, [270, 420])
+        self.assertEqual(m.fit(x, y), 0)
+        for i, g in enumerate([270, 420]):
+            p = DepthShepard(Encoder(), m.centers, g, embedded=True)
+            p.load_state_dict(m.state_dict())
+            torch.testing.assert_close(p(x[:1])[0].mean[0], y[i], rtol=0, atol=0)
+
+    def test_three_dimensional_leg_closure(self):
+        from web_technique import closure
+
+        origin = np.zeros(3)
+        h = np.array([0.0, 0.0, 0.4])
+        np.testing.assert_allclose(closure(h, origin, -h), [180, 800])
+        np.testing.assert_allclose(
+            closure(h, origin, np.array([0.3, 0.0, 0.0])), [90, 500]
+        )
+        with self.assertRaises(ValueError):
+            closure(h, origin, origin)
+
     def test_bounded_optimum(self):
         u = solve(np.eye(3), np.array([-3.0, 0.7, 3.0]), np.array([0.5, 0.5, 0.5]), 1.0)
         np.testing.assert_allclose(u, [0, 0.6, 1], atol=1e-6)

@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[全蹲可行性与半蹲复验](handbook/atg.md)区分同一模型的双目标物理闭环和 140° 供体离线试算。
+
 [深蹲闭环与三视角回放](handbook/web-deep.md)已在 520 mm 站距实现髋中心低于膝中心后起身。按足部支撑、限位受力和站稳分别验收。保留[足踝对照](handbook/foot-range.md)与[300 mm 同节拍对照](handbook/web-ankle.md)。
 
 当前主线为[Web 动作参考到肌肉控制](handbook/web-training.md)。用原生 438 路物理逐条验证逆解与轨迹优化结果。只有成功复验的状态和兴奋指令可以训练 MuscleMimic 行为克隆与 PPO。40 / 60 mm 阶段分别统计独立生成、旧策略辅助、无参考与抗扰表现。

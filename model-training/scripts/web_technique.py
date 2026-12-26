@@ -11,6 +11,16 @@ from squat_view import BG, GREY, PINK, TEAL, WHITE, text
 from whole_body_replay import renderer
 
 
+def closure(hip, knee, ankle):
+    """3D segment angle at the knee, and hip-to-ankle distance (not soft-tissue clearance)."""
+    u, v = hip - knee, ankle - knee
+    if min(np.linalg.norm(u), np.linalg.norm(v)) < 1e-8:
+        raise ValueError("degenerate leg")
+    return np.degrees(
+        np.arctan2(np.linalg.norm(np.cross(u, v)), u @ v)
+    ), 1000 * np.linalg.norm(hip - ankle)
+
+
 def joint_metrics(m, q, k):
     """Bilateral mean at COM minimum and worst-side margin over all recorded frames."""
     result = {}
@@ -71,6 +81,13 @@ def measure(m, d, a):
         for n in ("flex_extension", "L4_L5_FE", "L3_L4_FE", "L2_L3_FE", "L1_L2_FE")
     ]
     lumbar = -np.rad2deg(q[:, fe] - q[0, fe]).sum(axis=1)
+    fold, span = np.mean(
+        [
+            closure(*[d.body(n + "_" + side).xpos for n in ("femur", "tibia", "talus")])
+            for side in "rl"
+        ],
+        axis=0,
+    )
     shank = {}
     for side in "rl":
         shin = d.body("tibia_" + side).xpos - d.body("talus_" + side).xpos
@@ -83,6 +100,8 @@ def measure(m, d, a):
     return (
         {
             "frame": k,
+            "fold_deg": fold,
+            "hip_ankle_mm": span,
             **joint_metrics(m, q, k),
             **shank,
             "drop_mm": depth[k],
