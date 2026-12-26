@@ -134,7 +134,25 @@ class Knee:
                 r -= surface.reduced(a)
             return r
 
-        sol = root(residual, self.last, tol=1e-10)
+        def solve(warm):
+            solver = getattr(self, "acceleration_solver", None)
+            if solver is not None:
+                from types import SimpleNamespace
+
+                self.solver_calls = getattr(self, "solver_calls", 0) + 1
+                x = solver(A, b, B, offset, d, surface, warm)
+                if (
+                    x is not None
+                    and np.isfinite(x).all()
+                    and np.max(np.abs(residual(x))) < 1e-9
+                ):
+                    return SimpleNamespace(
+                        x=x, nfev=1, message="native residual checked"
+                    )
+                self.solver_fallbacks = getattr(self, "solver_fallbacks", 0) + 1
+            return root(residual, warm, tol=1e-10)
+
+        sol = solve(self.last)
         # Multiple active fingers can make unscaled finite differences stall.
         # Retry the same equation in mass-normalized coordinates. Keep every
         # acceptance test below in the original units, including native inverse.
@@ -185,7 +203,7 @@ class Knee:
             for _ in range(12):
                 if not refine(m, d, P, sol.x):
                     break
-                sol = checked(root(residual, sol.x, tol=1e-10))
+                sol = checked(solve(sol.x))
             else:
                 sol, count = solve_geometry(
                     surface, m, d, P, sol.x, refine, residual, checked

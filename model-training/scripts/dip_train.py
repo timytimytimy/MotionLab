@@ -46,10 +46,16 @@ def timeout_actor(prior):
     return initial(recorded_theta(records, index=index), prior).astype(np.float32)
 
 
-def setup(path, ms, reward="A"):
+def setup(path, ms, reward="A", physics="reference", channels=None):
     global env
     with np.load(path) as prior:
         env = Dip(dict(prior), ms, reward_mode=reward)
+    if physics == "direct":
+        from dip_dynamics import direct
+
+        env.solver = direct
+    elif physics == "cuda":
+        env.solver = channels.attach()
 
 
 def actor_weights(model):
@@ -75,6 +81,7 @@ def collect(args, *, pulse_factory=TorsoPulse):
     push = pulse_factory(*condition)
     knee = env.body.session.live.knee
     knee.test_push = push
+    knee.acceleration_solver = getattr(env, "solver", None)
     states, actions, rewards, metrics = [obs], [], [], []
     raw = [env.raw]
     while True:
@@ -94,6 +101,8 @@ def collect(args, *, pulse_factory=TorsoPulse):
         raise RuntimeError("incomplete pulse")
     m = np.asarray(metrics)
     row = dict(
+        solver_fallbacks=getattr(knee, "solver_fallbacks", 0),
+        solver_calls=getattr(knee, "solver_calls", 0),
         seed=seed,
         start_ms=push.start_ms,
         valid=valid,
@@ -261,7 +270,7 @@ def run(a):
     from stable_baselines3.common.logger import configure
 
     torch.set_num_threads(1)
-    if a.device == "cuda" and not torch.cuda.is_available():
+    if "cuda" in (a.device, a.physics) and not torch.cuda.is_available():
         raise RuntimeError("CUDA unavailable")
     out = a.folder
     out.mkdir(parents=True, exist_ok=False)
@@ -294,11 +303,22 @@ def run(a):
             else np.load(a.source / "actor.npy")
         )
         head.weight[:, :2].copy_(torch.tensor(matrix))
+    import multiprocessing as mp
+
+    from dip_dynamics import Channels
+
+    ctx = (
+        mp.get_context("spawn") if "cuda" in (a.physics, a.device) else mp.get_context()
+    )
+    channels = Channels(ctx, a.workers) if a.physics == "cuda" else None
     start = time.monotonic()
     total = 0
     model.save(out / "initial")
     with ProcessPoolExecutor(
-        a.workers, initializer=setup, initargs=(out / "decoder.npz", a.ms, a.reward)
+        a.workers,
+        mp_context=ctx,
+        initializer=setup,
+        initargs=(out / "decoder.npz", a.ms, a.reward, a.physics, channels),
     ) as pool:
         for index in range(a.rounds):
             jobs = [(0, 200)] * 2 if a.from_timeout else conditions(rng, index)
@@ -317,7 +337,13 @@ def run(a):
                 for i, j in enumerate(jobs)
             ]
             t0 = time.monotonic()
-            batch = list(pool.map(collect, args))
+            calls = lanes = 0
+            if channels is None:
+                batch = list(pool.map(collect, args))
+            else:
+                futures = [pool.submit(collect, arg) for arg in args]
+                calls, lanes = channels.serve(futures)
+                batch = [f.result() for f in futures]
             t1 = time.monotonic()
             n = update(model, batch)
             if model.device.type == "cuda":
@@ -331,6 +357,11 @@ def run(a):
                 "round": index + 1,
                 "device": str(model.device),
                 "workers": a.workers,
+                "physics": a.physics,
+                "solve_requests": sum(r["solver_calls"] for r in rows),
+                "fallbacks": sum(r["solver_fallbacks"] for r in rows),
+                "gpu_batches": calls,
+                "gpu_systems": lanes,
                 "replicas": a.replicas,
                 "collect_s": t1 - t0,
                 "update_s": t2 - t1,
@@ -370,7 +401,13 @@ if __name__ == "__main__":
         "--device",
         choices=["cpu", "cuda"],
         default="cpu",
-        help="PPO optimization only. Physics and sampling stay on CPU.",
+        help="PPO optimization only. Choose the physics solver separately.",
+    )
+    p.add_argument(
+        "--physics",
+        choices=["reference", "direct", "cuda"],
+        default="reference",
+        help="reduced dynamics, independently of PPO device",
     )
     p.add_argument("--seed", type=int, default=7)
     p.add_argument(
@@ -401,7 +438,9 @@ if __name__ == "__main__":
     args = p.parse_args()
     if args.replicas < 1 or (args.replicas != 1 and (args.evaluate or args.verify)):
         p.error("positive replicas apply only to training")
-    if args.device != "cpu" and (args.evaluate or args.verify):
+    if (args.device != "cpu" or args.physics != "reference") and (
+        args.evaluate or args.verify
+    ):
         p.error("device selection is for training only")
     if args.reward != "A" and (args.verify or args.evaluate):
         p.error("reward selection is for training only")
