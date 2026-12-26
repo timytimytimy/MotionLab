@@ -57,15 +57,24 @@ def progress(drop, bottom, lock, goal):
 
 
 class Dip(gym.Env):
-    """Four policy outputs. Two leg coordinates and two shared proprioceptive weights."""
+    """Muscle coordinates and two shared proprioceptive weights."""
 
     scale = np.array([2.0, 0.1])
 
-    def __init__(self, prior, ms=0.5):
-        self.body = DiscreteTrial(task="dip", posture="girdle", horizon=150, ms=ms)
+    def __init__(self, prior, ms=0.5, *, task=None, horizon=None):
+        metadata = {} if isinstance(prior, Path) else prior
+        task = task or str(metadata.get("task", "dip"))
+        if task not in ("dip", "bridge", "shallow"):
+            raise ValueError("expected a depth task")
+        if horizon is None:
+            horizon = int(metadata.get("horizon", 150))
+        self.body = DiscreteTrial(task=task, posture="girdle", horizon=horizon, ms=ms)
         self.prior = prior
-        self.action_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)
-        self.observation_space = gym.spaces.Box(-np.inf, np.inf, (9,), np.float32)
+        self.dim = len(metadata["basis"]) if "basis" in metadata else 2
+        self.action_space = gym.spaces.Box(-1.0, 1.0, (self.dim + 2,), np.float32)
+        self.observation_space = gym.spaces.Box(
+            -np.inf, np.inf, (7 + self.dim,), np.float32
+        )
 
     def features(self):
         b = self.body
@@ -99,22 +108,24 @@ class Dip(gym.Env):
             self.prior = identify(self.body, self.h, self.prior)
         np.testing.assert_array_equal(self.prior["names"], self.body.session.names)
         np.testing.assert_array_equal(self.prior["q0"], self.raw[self.h.position])
-        self.act = np.zeros(2)
+        self.act = np.zeros(self.dim)
         self.value = 0.0
         return self.features(), info
 
     def step(self, action):
         a = np.asarray(action, float)
-        if a.shape != (4,) or not np.all(abs(a) <= 1):
+        if a.shape != self.action_space.shape or not np.all(abs(a) <= 1):
             raise ValueError("policy input")
         b, h = self.body, self.h
-        self.act += (a[:2] - self.act) / 20
-        w = a[2:] * self.scale
+        self.act += (a[:-2] - self.act) / 20
+        w = a[-2:] * self.scale
         x = (b.fk.qpos[h.position] - self.prior["q0"]) / h.span
         v = b.fk.qvel[h.speed] / h.span
         y = w[0] * x + w[1] * v + self.act @ self.prior["basis"]
         excitation = allocate(h.A, h.A @ b.bias + y, b.bias)
+        start = len(b.session.live.knee.rescues)
         self.raw, old, end, limit, info = b.step(excitation - b.bias)
+        info["solver_retries"] = b.session.live.knee.rescues[start:]
         obs = self.features()
         info["legacy_reward"] = old
         if not info["valid_transition"]:
@@ -209,7 +220,7 @@ def write(path, data):
     path.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
 
 
-def train(folder, matrix, prior):
+def train(folder, matrix, prior, seed=7):
     import torch
     from stable_baselines3 import PPO
 
@@ -222,7 +233,7 @@ def train(folder, matrix, prior):
             n_steps=150,
             batch_size=50,
             n_epochs=1,
-            seed=7,
+            seed=seed,
             device="cpu",
             learning_rate=0.0001,
             policy_kwargs={"net_arch": {"pi": [], "vf": [32]}, "log_std_init": -5.0},
@@ -231,7 +242,7 @@ def train(folder, matrix, prior):
         with torch.no_grad():
             head.weight.zero_()
             head.bias.zero_()
-            head.weight[:, :2].copy_(torch.tensor(matrix))
+            head.weight[:, : matrix.shape[1]].copy_(torch.tensor(matrix))
         start = head.weight.detach().clone()
         model.save(folder / "initial")
         report = episode(
@@ -242,9 +253,11 @@ def train(folder, matrix, prior):
             raise RuntimeError("warm start failed")
         batches = []
         samples = []
+        retries = []
 
         def guard(locals_, globals_):
             info = locals_["infos"][0]
+            retries.extend(info["solver_retries"])
             samples.append(locals_["clipped_actions"][0].copy())
             if not info["valid_transition"]:
                 np.savez_compressed(
@@ -274,9 +287,11 @@ def train(folder, matrix, prior):
         write(
             folder / "training.json",
             {
+                "seed": seed,
                 "steps": model.num_timesteps,
                 "completed": batches,
                 "head_change": delta,
+                "solver_retries": retries,
                 "updates": model._n_updates,
             },
         )
@@ -508,6 +523,7 @@ def run():
     parser.add_argument("--data", type=Path, help="private standing and dip traces")
     parser.add_argument("--ms", type=float, choices=[0.5, 0.25], default=0.5)
     parser.add_argument("--workers", type=int, choices=range(1, 7), default=3)
+    parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
     folder = args.folder
     if args.mode in ("audit", "search") and not args.data:
@@ -572,7 +588,7 @@ def run():
         else:
             if (folder / "initial.zip").exists():
                 raise FileExistsError("use a fresh run directory")
-            train(folder, matrix, prior)
+            train(folder, matrix, prior, args.seed)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,420 @@
+{
+  "ms": 0.5,
+  "horizon": 200,
+  "shallow": {
+    "exp0": {
+      "reason": "fall",
+      "valid": true,
+      "success": false,
+      "steps": 165,
+      "bottom": true,
+      "peak_mm": 128.33216582004604,
+      "lock_max": 0,
+      "slip_mm": 2.7230073675473614,
+      "dx_mm": -402.9866569133155,
+      "impulse_error_Ns": 0.0020971559455311706
+    },
+    "exp1": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 102
+    },
+    "exp2": {
+      "reason": "fall",
+      "valid": true,
+      "success": false,
+      "steps": 118,
+      "bottom": true,
+      "peak_mm": 126.71333734400214,
+      "lock_max": 0,
+      "slip_mm": 4.494612277015689,
+      "dx_mm": -402.57100937298776,
+      "impulse_error_Ns": 0.00258882367774671
+    },
+    "exp3": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 72
+    },
+    "exp4": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 58
+    },
+    "exp5": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 58
+    },
+    "fit0": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 69
+    },
+    "fit1": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 71
+    },
+    "fit2": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 67
+    },
+    "fit3": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 73
+    },
+    "cap0": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 71
+    },
+    "cap1": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 72
+    },
+    "cap2": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 66
+    },
+    "cap3": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 64
+    },
+    "full0": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 61
+    },
+    "full1": {
+      "reason": "joint_range ankle_angle_r",
+      "valid": false,
+      "success": false,
+      "steps": 49,
+      "bottom": false,
+      "lock_max": 0
+    },
+    "full2": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 64
+    },
+    "full3": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 86
+    },
+    "full4": {
+      "reason": "joint_range unrothum_r2_l",
+      "valid": false,
+      "success": false,
+      "steps": 32,
+      "bottom": false,
+      "lock_max": 0
+    },
+    "full5": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 75,
+      "bottom": true,
+      "peak_side_J": 2.581035731981848e-11,
+      "geometry_retries": 198
+    },
+    "full6": {
+      "reason": "joint_range elbow_flex_r",
+      "valid": false,
+      "success": false,
+      "steps": 32,
+      "bottom": false,
+      "lock_max": 0
+    },
+    "full7": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 70
+    },
+    "pop0": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 73
+    },
+    "pop1": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 68
+    },
+    "pop2": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 71
+    },
+    "pop3": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 78
+    },
+    "pop4": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 73
+    },
+    "pop5": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 71
+    },
+    "pop6": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 78
+    },
+    "pop7": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 81
+    },
+    "act0": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 72
+    },
+    "act1": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 71
+    },
+    "act2": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 78
+    },
+    "act3": {
+      "reason": "joint_range ankle_angle_r ankle_angle_l",
+      "valid": false,
+      "success": false,
+      "steps": 59,
+      "bottom": false,
+      "lock_max": 0
+    },
+    "act4": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 72
+    },
+    "latent0": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 67
+    },
+    "latent1": {
+      "reason": "joint_range ankle_angle_r ankle_angle_l",
+      "valid": false,
+      "success": false,
+      "steps": 39,
+      "bottom": false,
+      "lock_max": 0
+    },
+    "latent2": {
+      "reason": "joint_range ankle_angle_l",
+      "valid": false,
+      "success": false,
+      "steps": 45,
+      "bottom": false,
+      "lock_max": 0
+    },
+    "latent3": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 78
+    },
+    "latent4": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 126
+    },
+    "latent5": {
+      "reason": "joint_range ankle_angle_r",
+      "valid": false,
+      "success": false,
+      "steps": 46,
+      "bottom": false,
+      "lock_max": 0
+    },
+    "latent6": {
+      "reason": "joint_range ankle_angle_r ankle_angle_l",
+      "valid": false,
+      "success": false,
+      "steps": 44,
+      "bottom": false,
+      "lock_max": 0
+    },
+    "latent7": {
+      "reason": "joint_range ankle_angle_r ankle_angle_l",
+      "valid": false,
+      "success": false,
+      "steps": 36,
+      "bottom": false,
+      "lock_max": 0
+    },
+    "latent8": {
+      "reason": "joint_range ankle_angle_r ankle_angle_l",
+      "valid": false,
+      "success": false,
+      "steps": 52,
+      "bottom": false,
+      "lock_max": 0
+    },
+    "latent9": {
+      "reason": "joint_range ankle_angle_r ankle_angle_l",
+      "valid": false,
+      "success": false,
+      "steps": 65,
+      "bottom": false,
+      "lock_max": 0
+    }
+  },
+  "bridge": {
+    "middle00": {
+      "reason": "joint_range mp_flexion_r mp_flexion_l",
+      "valid": false,
+      "success": false,
+      "steps": 193,
+      "bottom": true,
+      "lock_max": 0,
+      "peak_side_J": 6.247981634743966e-12,
+      "geometry_retries": 3
+    },
+    "middle01": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 91,
+      "bottom": true,
+      "peak_side_J": 0.0,
+      "geometry_retries": 13
+    },
+    "middle10": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 167,
+      "bottom": true,
+      "peak_side_J": 1.839643132635669e-12,
+      "geometry_retries": 1
+    },
+    "middle11": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 92,
+      "bottom": true,
+      "peak_side_J": 8.883976609542201e-12,
+      "geometry_retries": 17
+    },
+    "middle20": {
+      "reason": "joint_range mp_flexion_r mp_flexion_l",
+      "valid": false,
+      "success": false,
+      "steps": 193,
+      "bottom": true,
+      "lock_max": 1,
+      "peak_side_J": 3.0177613782613702e-12,
+      "geometry_retries": 3
+    },
+    "middle21": {
+      "reason": "invalid predicted shoulder gap",
+      "valid": false,
+      "success": false,
+      "completed_windows": 90,
+      "bottom": true,
+      "peak_side_J": 1.75174508552979e-13,
+      "geometry_retries": 5
+    },
+    "middle30": {
+      "reason": "joint_range mp_flexion_r mp_flexion_l",
+      "valid": false,
+      "success": false,
+      "steps": 194,
+      "bottom": true,
+      "lock_max": 14
+    },
+    "middle31": {
+      "reason": "fall",
+      "valid": true,
+      "success": false,
+      "steps": 172,
+      "bottom": true,
+      "peak_mm": 89.15724410839765,
+      "lock_max": 0,
+      "slip_mm": 4.8042215287814125,
+      "dx_mm": -407.5977394456557,
+      "impulse_error_Ns": 0.0026497082411340855,
+      "peak_side_J": 1.8379544656762265e-12,
+      "geometry_retries": 16
+    }
+  },
+  "half_step_ms": 0.25,
+  "half_step": {
+    "exp2": {
+      "reason": "fall",
+      "valid": true,
+      "success": false,
+      "steps": 118,
+      "bottom": true,
+      "peak_mm": 126.6223425863554,
+      "lock_max": 0,
+      "slip_mm": 4.501940944878436,
+      "dx_mm": -401.9379358799726,
+      "impulse_error_Ns": 0.0015125791500993913,
+      "peak_side_J": 4.9606400487928084e-14,
+      "geometry_retries": 0
+    },
+    "middle11": {
+      "reason": "joint_range T12_L1_FE",
+      "valid": false,
+      "success": false,
+      "steps": 162,
+      "bottom": true,
+      "lock_max": 6,
+      "peak_side_J": 7.431468342938586e-11,
+      "geometry_retries": 0
+    }
+  }
+}

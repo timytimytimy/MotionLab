@@ -54,7 +54,10 @@ class SquatEnv(gym.Env):
         posture="source",
         action_map="linear",
     ):
-        if task not in ("stand", "dip", "shallow") or start not in ("stand", "shallow"):
+        if task not in ("stand", "dip", "bridge", "shallow") or start not in (
+            "stand",
+            "shallow",
+        ):
             raise ValueError("unknown development task")
         if posture not in ("source", "girdle", "girdle_thumb") or (
             start != "stand" and posture == "girdle_thumb"
@@ -149,7 +152,9 @@ class SquatEnv(gym.Env):
         self.lock = state.get("lock", 0)
         self.elapsed = state.get("elapsed", 0)
         self.bottom = state.get("bottom", False)
-        self.goal = {"stand": 0.0, "dip": 0.04, "shallow": 0.12}[self.task]
+        self.goal = {"stand": 0.0, "dip": 0.04, "bridge": 0.08, "shallow": 0.12}[
+            self.task
+        ]
         self.z0 = 0.0
         self.observe(o)
         self.z0 = state.get("z0", float(self.com[2]))

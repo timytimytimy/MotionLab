@@ -13,11 +13,40 @@ from trc_dynamic import Spine, run
 from trc_rig import FRAMES, Rig
 
 
+def solve_geometry(surface, m, d, P, seed, refine, residual, checked):
+    # Fixed-point iteration can oscillate at a closest-feature switch.
+    # Solve the same discrete-gradient equation jointly on the two
+    # local charts. Never accept the optimizer status as a physics check.
+    axes = [(i, j) for i, idx in enumerate(surface.axes) for j in idx]
+    rows, cols = zip(*axes)
+    initial = seed.copy()
+
+    def update(normal):
+        surface.J[rows, cols] = normal
+        surface.linearize(m, d, P)
+        return checked(root(residual, initial, tol=1e-10))
+
+    def defect(normal):
+        current = update(normal)
+        refine(m, d, P, current.x)
+        return surface.J[rows, cols] - normal
+
+    guess = surface.J[rows, cols].copy()
+    outer = root(defect, guess, tol=1e-11)
+    sol = update(outer.x)
+    if refine(m, d, P, sol.x):
+        raise ValueError("contact geometry did not converge")
+    return sol, int(outer.nfev)
+
+
 class Knee:
     def __init__(self, r, mode):
         m = r.m
         self.scratch = mj.MjData(m)
         self.surface = None
+        self.test_push = None
+        self.rescues = []
+        self.geometry_retries = []
         self.equipment = getattr(r, "equipment", None)
         self.curves = []
         for n, (parent, curve) in r.ex.curves.items():
@@ -71,6 +100,10 @@ class Knee:
 
     def step(self, m, d):
         h = m.opt.timestep
+        # Only the paired evaluation fixture supplies an explicit horizontal push.
+        push = None
+        if self.test_push is not None:
+            push = self.test_push.apply(m, d, len(self.rows))
         surface = self.surface
         active = surface is not None and surface.add(m, d)
         c = self.chart(d)
@@ -123,14 +156,41 @@ class Knee:
             )
             sol = root(residual, W @ warm.x, tol=1e-10)
             sol.nfev += warm.nfev
+
+        def checked(candidate):
+            # Refining the contact normal changes the equation. The initial
+            # fallback alone cannot protect subsequent solves. Whiten both
+            # coordinates and residual, then retest in the original units.
+            before = max(abs(residual(candidate.x)))
+            if before <= 1e-6:
+                return candidate
+            T = np.linalg.inv(np.linalg.cholesky(A).T)
+            alternate = root(
+                lambda y: T.T @ residual(T @ y),
+                np.linalg.solve(T, candidate.x),
+                tol=1e-11,
+                options={"diag": np.ones(len(A))},
+            )
+            alternate.x = T @ alternate.x
+            alternate.nfev += candidate.nfev
+            after = max(abs(residual(alternate.x)))
+            if after < before:
+                self.rescues.append((len(self.rows), float(before), float(after)))
+                return alternate
+            return candidate
+
+        sol = checked(sol)
         refine = getattr(surface, "refine", None)
         if refine is not None:
             for _ in range(12):
                 if not refine(m, d, P, sol.x):
                     break
-                sol = root(residual, sol.x, tol=1e-10)
+                sol = checked(root(residual, sol.x, tol=1e-10))
             else:
-                raise ValueError("contact geometry did not converge")
+                sol, count = solve_geometry(
+                    surface, m, d, P, sol.x, refine, residual, checked
+                )
+                self.geometry_retries.append((len(self.rows), count))
         self.last = sol.x
         err = max(abs(residual(sol.x)))
         d.qacc[:] = P @ sol.x + c
@@ -172,6 +232,8 @@ class Knee:
             )
         if self.equipment:
             ground += self.equipment.human_force(m, d, h)
+        if push is not None:
+            ground += push
         impulse = h * (ground + m.opt.gravity * m.body_subtreemass[1])
         # Advance only independent velocities and coordinates; expand for kinematics.
         u = d.qvel[self.keep].copy()

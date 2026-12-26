@@ -19,7 +19,7 @@ python3 model-training/scripts/local_check.py
 
 先看 [CPU 147 的成功复放、失败对照和等幅探索](handbook/cpu-v147.md)。运行 `python scripts/balance_review.py handbook/cpu-v147` 核对公开结果。[CPU 148](handbook/cpu-v148.md#复跑)可用 `python scripts/intent_review.py handbook/cpu-v148` 核对单指令对照与主线进展奖励。无节拍小幅蹲起在固定初态已通过，后续按四维策略开展抗扰和浅蹲，保持各任务原判定。仅在能复现物理错误时重开人体排查。
 
-当前主线看[无节拍小幅蹲起](handbook/dip-policy.md)和[原全回合 PPO](handbook/standing-control.md)。按下方设置环境后运行本页的全回合命令。历史对照看 [CPU 146 小幅蹲起与恢复失败](handbook/cpu-v146.md)。在 model-training 下运行 `python scripts/dip_review.py handbook/cpu-v146` 复核公开摘要。要跟踪起身后 0.88 s 起的重心后移，按该页重放私有 438 路指令和受力曲线。不要将实验接触、默认环境或二次映射的快照混用。
+当前主线看[三种子与抗扰结果](handbook/ppo-paired.md)、[无节拍小幅蹲起](handbook/dip-policy.md)和[原全回合 PPO](handbook/standing-control.md)。按下方设置环境后运行本页的全回合命令。历史对照看 [CPU 146 小幅蹲起与恢复失败](handbook/cpu-v146.md)。在 model-training 下运行 `python scripts/dip_review.py handbook/cpu-v146` 复核公开摘要。要跟踪起身后 0.88 s 起的重心后移，按该页重放私有 438 路指令和受力曲线。不要将实验接触、默认环境或二次映射的快照混用。
 
 [CPU 143](handbook/cpu-v143.md) 提供两条独立复现命令链。无私有包可先在 model-training 下执行 `python scripts/stand_review.py handbook/cpu-v143`。已有成例可直接复用 analysis.npz 核对总质量效应。继续站立看 [CPU 144](handbook/cpu-v144.md)。先运行 `python scripts/stand_plot.py handbook/cpu-v144`。[本机对照](handbook/squat-demo.md#站立控制对照)保留原始反例。下列命令分别重放失败、对照无参考反馈、冻结短采样、复现独立长回合拒绝。
 
@@ -112,6 +112,51 @@ python scripts/dip_policy.py ablate "$R"
 for seed in 7 8 9; do
   python scripts/dip_direction.py "$R/dir-$seed" --fixed --seed "$seed"
 done
+```
+
+### 策略收益与抗扰
+
+[配对验收和失败说明](handbook/ppo-paired.md)。先按上节得到 C 和 P。下列每个种子从同一搜索矩阵开始，重建优化器和价值网络。初始策略用 C/initial.zip，种子 7 用已训练的 C/policy.zip。外推力仅在独立评估时开启。确定性评估不添加探索噪声。
+
+```bash
+A="$O/paired"
+mkdir -p "$A"
+python scripts/dip_evaluate.py "$C/initial.zip" "$A/before"
+python scripts/dip_evaluate.py "$C/policy.zip" "$A/7"
+python scripts/dip_evaluate.py "$P/stand-train/policy-4.zip" "$A/stand" --stand
+for seed in 8 9; do
+  D2="$A/train-$seed"
+  mkdir "$D2" || exit 1
+  cp "$C/actor.npy" "$C/decoder.npz" "$D2/"
+  python scripts/dip_policy.py train "$D2" --seed "$seed" &&
+  python scripts/dip_evaluate.py "$D2/policy.zip" "$A/$seed" || exit 1
+done
+```
+
+每组输出 0.5-0、0.5-20、0.5--20 三个 JSON，依次对应零推力、前推、后推。按训练种子与初始策略配对，先看物理有效性、完成和恢复，再比较同一任务的回报。无效回合不可按分数排序。每个控制窗 10 ms。
+
+以下是离线候选筛选。初次复核不必跑全部比较，去掉 --compare 即可。默认只比较腿部独立方向与状态反馈，加此选项会额外复跑上身和反馈权重对照。用独立目录保存 80 mm 的结果。只允许同一策略在两档物理步长都恢复后生成下一步候选矩阵。未达标时不训练。
+
+```bash
+python scripts/shallow_search.py "$C" "$A/shallow" --compare
+python scripts/shallow_search.py "$A/shallow" "$A/bridge" --bridge
+python scripts/squat_view.py "$O/analysis.npz" "$A" --shallow "$A/shallow/exp2.npz"
+```
+
+视频只展示 120 mm 的一个失败回合。复算同一 120 mm 候选在 0.25 ms 的动作，以及 80 mm 的对照，可在 model-training 下运行以下命令。
+
+```bash
+python - "$A" <<'PYTHON'
+import json, sys
+from pathlib import Path
+import numpy as np
+from shallow_search import measure
+for task, key in [('shallow','exp2'),('bridge','middle11')]:
+    folder = Path(sys.argv[1]) / task
+    with np.load(folder / 'decoder.npz') as z:
+        w = np.asarray(json.loads((folder / (key+'.json')).read_text())['matrix'])
+        measure((dict(z), w, folder / ('fine-'+key), .25))
+PYTHON
 ```
 
 ### 历史输入重放

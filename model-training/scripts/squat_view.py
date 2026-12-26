@@ -517,7 +517,7 @@ def control_frames(scene, folder, muscles):
         yield frame
 
 
-def learned_frames(scene, path, muscles):
+def learned_frames(scene, path, muscles, shallow=False):
     """Replay accepted transitions only. Display the actual terminal timestamp."""
     from squat_body import physical_frames
 
@@ -525,18 +525,30 @@ def learned_frames(scene, path, muscles):
     with np.load(path) as z:
         obs, rows = z["obs"], z["metrics"]
         np.testing.assert_array_equal(muscles, z["names"][:416])
-        if (
-            str(z["reason"]) != "recovered"
-            or rows[-1, 5] != 50
-            or len(rows) + 1 != len(obs)
-        ):
-            raise ValueError("expected complete recovery")
+        reason = str(z["reason"])
+        goal = 120 if shallow else 40
+        if len(rows) + 1 != len(obs) or not np.isclose(obs[0, -5] * 1000, goal):
+            raise ValueError("task or trace mismatch")
+        if reason == "recovered" and rows[-1, 5] == 50:
+            outcome = "达到深度并恢复"
+        elif shallow and reason in ("fall", "timeout"):
+            outcome = {"fall": "跌倒，未通过", "timeout": "超时，未通过"}[reason]
+        else:
+            raise ValueError("unverified trial")
     n = len(rows)
     for tick in range(n + 25):
         i = min(tick, n - 1)
         frame = Image.new("RGB", (1600, 1000), BG)
         g = ImageDraw.Draw(frame)
-        text(g, 48, 36, "MOTIONLAB    /    徒手小幅蹲起", 35)
+        text(
+            g,
+            48,
+            36,
+            "MOTIONLAB    /    徒手浅蹲测试"
+            if shallow
+            else "MOTIONLAB    /    徒手小幅蹲起",
+            35,
+        )
         text(
             g,
             1544,
@@ -572,7 +584,7 @@ def learned_frames(scene, path, muscles):
             g,
             55,
             866,
-            f"下降目标   40 mm      /      峰值   {rows[:, 0].max():.1f} mm",
+            f"下降目标   {goal} mm      /      峰值   {rows[:, 0].max():.1f} mm",
             24,
             GOLD,
         )
@@ -580,7 +592,9 @@ def learned_frames(scene, path, muscles):
             g,
             1544,
             866,
-            f"已达到目标   ·   连续站稳   {int(rows[i, 5]) * 10} / 500 ms"
+            outcome
+            if i == n - 1
+            else f"已达到目标   ·   连续站稳   {int(rows[i, 5]) * 10} / 500 ms"
             if rows[i, 4]
             else "尚未达到目标",
             24,
@@ -592,7 +606,8 @@ def learned_frames(scene, path, muscles):
             g,
             50,
             951,
-            "策略搜索初始化 + PPO 微调    /    438 路肌肉兴奋    /    曲线为仿真值    /    开发验证，非完整深蹲",
+            ("冻结候选策略" if shallow else "策略搜索初始化 + PPO 微调")
+            + "    /    438 路肌肉兴奋    /    曲线为仿真值    /    开发验证，非完整深蹲",
             20,
             GREY,
         )
@@ -618,6 +633,13 @@ def render(a, out, preview=False):
         scene = Scene(
             Source(Path(os.environ["TSM_DIR"])), ct.CDLL(str(lib)), a["muscles"]
         )
+        if "--shallow" in sys.argv:
+            path = Path(sys.argv[sys.argv.index("--shallow") + 1])
+            video(
+                out / "shallow.mp4",
+                learned_frames(scene, path, a["muscles"], shallow=True),
+            )
+            return
         if "--learned" in sys.argv:
             path = Path(sys.argv[sys.argv.index("--learned") + 1])
             video(out / "dip.mp4", learned_frames(scene, path, a["muscles"]))
@@ -733,5 +755,6 @@ if __name__ == "__main__":
         and "--ppo" not in sys.argv
         and "--control" not in sys.argv
         and "--learned" not in sys.argv
+        and "--shallow" not in sys.argv
     ):
         export(a, out)
