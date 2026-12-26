@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MotionLab · 深蹲动力学</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f4f6;color:#183446;font:15px/1.55 system-ui,sans-serif;margin:0}main{max-width:1050px;margin:auto;padding:24px 3%}
+h1{font-size:27px;margin:6px 0}h2{margin:0;font-size:18px}.meta{letter-spacing:.1em;color:#416276;font-weight:600;font-size:12px}
+section{background:white;border:1px solid #dee6eb;border-radius:16px;padding:18px;min-width:0}
+.grid{display:grid;grid-template-columns:39% 1fr;gap:14px;margin:16px 0}p{margin:6px 0;color:#506477}small{color:#506477}canvas{width:100%;display:block}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px;align-items:center}button,select{padding:7px 11px;color:#183446;background:white;border:1px solid #bfcdd4;border-radius:7px;font:inherit}button{cursor:pointer}#play{background:#183446;color:white}input{width:100%;accent-color:#05796b;margin:10px 0}strong{font-variant-numeric:tabular-nums}
+.teal{color:#007b70}.rust{color:#bb501b}#legend{display:flex;gap:16px;font-size:13px;margin:6px 0 12px}.row{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap}#clock{font-size:14px;color:#506477}
+@media(max-width:670px){.grid{grid-template-columns:1fr}section{padding:14px}h1{font-size:23px}#pose{max-width:300px;margin:auto}main{padding:16px 3%}#legend{gap:8px}button,select{font-size:14px}}
+</style><main>
+<div class="meta">MOTIONLAB　 /　 GROUNDLINK　 S001　 /　 01</div>
+<h1>深蹲时，髋中心的位置如何影响力矩估计？</h1>
+<p>同一次动作、同一对测力台。绿色用骨盆尺寸估算髋中心，橙色用后两次动作估算。拖动时间轴，查看关节位置和两组净力矩。</p>
+<div class="controls">
+<button id="play">播放 ½ 速</button><button id="bottom">回到底部</button>
+<select id="side" aria-label="侧别"><option value="l">左侧</option><option value="r">右侧</option></select>
+<select id="view" aria-label="视角"><option value="0">侧面</option><option value="0.78">斜前方</option><option value="1.570796">正面</option></select>
+<select id="alt" aria-label="第二种模型"><option value="functional">更换髋中心</option><option value="chain">同时更换髋和膝中心</option></select></div>
+<input type="range" min="0" max="463" value="239" id="slider" aria-label="深蹲进度">
+<div class="row"><strong id="clock"></strong><small>起点 1577　·　髋标记最低 1816　·　末窗 2040</small></div>
+<div class="grid">
+<section><h2>动作与关节位置</h2><canvas id="pose" width="660" height="730"></canvas>
+<div class="row"><span>该侧竖直地面反力（滤波）</span><strong id="force"></strong></div>
+<small>灰色为另一侧。圆环表示估算的关节中心，躯干和四肢为标记连线。</small></section>
+<section><div class="row"><h2>关节净力矩</h2><small>沿左向轴分量　N·m</small></div>
+<div id="legend"><b class="teal">● 骨盆回归</b><b class="rust" id="name">◆ 功能髋中心</b></div><div id="plots"></div>
+<small>同一坐标系下近端作用于远端。两条线重叠时显示为橙色，正负表示方向。灰线标记零值。各图纵轴独立缩放。</small></section>
+</div><section>
+<h2>如何理解这组结果</h2>
+<p id="note"></p><p id="res"></p>
+<p>这是离线逆动力学估算。体表标记会相对骨骼移动，外加载荷没有独立记录。全身残差越小，说明力学收支越接近，但不能据此认定骨骼位置准确。结果不能直接换算成逐肌激活、关节接触力或训练建议。</p>
+<small>GroundLink 2023　·　250 Hz 动作采样　·　每窗 8 个测力样本　·　6 Hz 双向滤波　·　MotionLab CPU 143</small>
+</section></main>
+<script>
+const data=/*DATA*/null, $=s=>document.getElementById(s), A=data.base, colors=['#007b70','#bb501b'], names={hip:'髋',knee:'膝',ankle:'踝'};
+for(const k of Object.keys(names)){
+ $('plots').insertAdjacentHTML('beforeend','<div class="row"><b>'+names[k]+'</b><strong id="v'+k+'"></strong></div><canvas width="1000" height="158" id="'+k+'"></canvas>')
+}
+function line(c,p,color,w){c.beginPath();for(const [x,y] of p)c.lineTo(x,y);c.strokeStyle=color;c.lineWidth=w;c.lineJoin='round';c.lineCap='round';c.stroke()}
+function dot(c,x,y,color,r){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle='white';c.fill();c.strokeStyle=color;c.lineWidth=4;c.stroke()}
+function xyz(d,n,i){return [...'xyz'].map(j=>d[n+'_'+j+'_m'][i])}
+function show(){
+ const i=+$('slider').value,s=$('side').value,ang=+$('view').value,B=data[$('alt').value],c=$('pose').getContext('2d');
+ $('clock').textContent='第 '+(1577+i)+' 帧　'+(i*.004+.00175).toFixed(3)+' 秒　'+(i<239?'下蹲':i===239?'髋标记最低':'起身');
+ $('name').textContent=B===data.functional?'◆ 功能髋中心':'◆ 功能髋中心 + 大腿推算膝中心';
+ $('force').textContent=A[s+'_plate_z_N'][i].toFixed(1)+' N';
+ c.clearRect(0,0,660,730);
+ function project([x,y,z]){return [330+390*((x-.15)*Math.cos(ang)-y*Math.sin(ang)),690-390*z]}
+ line(c,[[32,690],[628,690]],'#c3cfd3',3);
+ for(const side of [s==='l'?'r':'l',s]){
+ const upper=side===s?'#526c80':'#c1cdd3',P=n=>project(xyz(A,n,i));
+ line(c,[P('head_top'),P('trunk_c7'),P('trunk_t12'),P(side+'_hip_center')],upper,10)
+ line(c,[P('trunk_c7'),P('trunk_'+side+'_acro'),P(side+'_elb'),P(side+'_wri'),P(side+'_hand')],upper,9);
+ line(c,[P(side+'_foot_heel'),P(side+'_ankle_center'),P(side+'_foot_toe'),P(side+'_foot_heel')],upper,6)
+ for(const [idx,d] of (side===s?[A,B]:[A]).entries()){
+ let col=side===s?colors[idx]:upper,pts=['hip','knee','ankle'].map(k=>project(xyz(d,side+'_'+k+'_center',i)))
+ if(side===s)line(c,[P('trunk_t12'),pts[0]],col,idx?4:7);line(c,pts,col,idx?5:10);for(const pt of pts)dot(c,...pt,col,idx?7:11)
+ }}
+ for(const k in names){
+ const key=s+'_'+k+'_y_Nm',g=$(k).getContext('2d'),x=j=>30+940*j/463,lo=Math.min(...A[key],...B[key],0),hi=Math.max(...A[key],...B[key],0),y=v=>145-(v-lo)*132/(hi-lo);
+ g.clearRect(0,0,1000,158);
+ line(g,[[30,y(0)],[970,y(0)]],'#c6d2d9',2);line(g,[[x(i),5],[x(i),153]],'#8297a5',2)
+ for(const [idx,d] of [A,B].entries()){
+ line(g,d[key].map((v,j)=>[x(j),y(v)]),colors[idx],idx?4:6);dot(g,x(i),y(d[key][i]),colors[idx],7)
+ }
+ $('v'+k).innerHTML='<span class="teal">'+A[key][i].toFixed(1)+'</span>　<span class="rust">'+B[key][i].toFixed(1)+'</span>'
+ }
+ const key=s+'_hip_y_Nm';
+ $('note').textContent='当前帧两种估算的'+(s==='l'?'左':'右')+'髋力矩相差 '+Math.abs(A[key][i]-B[key][i]).toFixed(1)+' N·m。只改变髋中心时，膝和踝的结果应保持一致。';
+ const rms=(d,k,u)=>Math.sqrt([...'xyz'].reduce((a,j)=>a+d[k+'_'+j+'_'+u].reduce((r,t)=>r+t*t,0),0)/464).toFixed(2)
+ $('res').textContent='整次动作的全身残差均方根　力 '+rms(A,'residual','N')+' / '+rms(B,'residual','N')+' N，绕质心力矩 '+rms(A,'residual_com','Nm')+' / '+rms(B,'residual_com','Nm')+' N·m。'
+}
+let run=false,start,t0;
+function pause(){run=false;$('play').textContent='播放 ½ 速'}
+function step(t){if(!run)return;$('slider').value=Math.min(463,t0+Math.floor((t-start)/8));show();if(+$('slider').value>=463)pause();else requestAnimationFrame(step)}
+$('play').onclick=()=>{if(run){pause();return}run=true;start=performance.now();t0=+$('slider').value;if(t0>=463)t0=0;$('play').textContent='暂停';requestAnimationFrame(step)};
+$('bottom').onclick=()=>{pause();$('slider').value=239;show()};
+$('slider').oninput=()=>{pause();show()};for(const key of ['view','side','alt'])$(key).onchange=show;show()
+</script></html>

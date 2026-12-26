@@ -48,7 +48,11 @@ def verify(p, n):
 
 
 def paired(path, *, whole=False):
-    points, force, start, _, c, frame, origin = trial(path, whole=whole)
+    return from_trial(trial(path, whole=whole))
+
+
+def from_trial(data):
+    points, force, start, _, c, frame, origin = data
     raw = c["data"]["points"][:3].T
     labels = [
         s.strip().removeprefix("QTMMod_")

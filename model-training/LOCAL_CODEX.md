@@ -17,6 +17,8 @@ python3 model-training/scripts/local_check.py
 
 ## 优先运行徒手深蹲
 
+[CPU 143](handbook/cpu-v143.md) 提供两条独立复现命令链。无私有包可先在 model-training 下执行 `python scripts/stand_review.py handbook/cpu-v143`。已有成例可直接复用 analysis.npz 核对总质量效应。继续站立时先看起始动态失衡，保留严格肘限位和长回合。
+
 [成例和误差](handbook/squat-demo.md) · [路线图](ROADMAP.md) · [三层验收](handbook/pre-rl-review.md)
 
 在仓库根目录运行，使用下文的 Python 3.12 环境与解压目录。已有基础环境只需补齐 requirements-squat。测力 C3D 另需获许可的 GroundLink 开发文件。正向控制不读取 C3D。回放渲染需要 C 编译器、FFmpeg 与中文字体。非 macOS 请设置 SQUAT_FONT 指向可用字体文件。不要在公共工作树内输出。
