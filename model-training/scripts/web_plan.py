@@ -1,6 +1,7 @@
 """Offline short-horizon excitation trajectory optimization. No policy at replay."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 
@@ -257,6 +258,7 @@ def run(a):
                 break
         np.savez(
             a.out,
+            limits=json.dumps(e.session.live.knee.stops.foot_report(e.m)),
             u=commands,
             qpos=q,
             depth=depth,

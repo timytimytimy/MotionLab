@@ -113,3 +113,26 @@ class WebPlan(unittest.TestCase):
         self.assertAlmostEqual(r["ankle_start_deg"], 2.0)
         self.assertAlmostEqual(r["ankle_bottom_deg"], 26.0)
         self.assertAlmostEqual(r["ankle_min_margin_deg"], 1.0)
+
+    def test_shin_tilt_uses_foot_plane(self):
+        from web_technique import shin_tilt
+
+        for angle in (0.0, 0.5, 1.2):
+            foot = np.array([np.cos(angle), np.sin(angle), 0.0])
+            shin = foot * np.tan(np.radians(30)) + [0.0, 0.0, 1.0]
+            self.assertAlmostEqual(shin_tilt(shin, foot), 30.0)
+
+    def test_reserve_selection_counts_both_legs_and_hip(self):
+        from web_widths import reserve_score
+
+        rows = {
+            f"{j}_{s}": {"upper_deg": 30, "peak_deg": 28, "stop_rows": 0}
+            for s in "rl"
+            for j in ("ankle_angle", "knee_angle", "hip_flexion")
+        }
+        report = {"substeps": 200, "joints": rows}
+        best = reserve_score(report)
+        rows["hip_flexion_r"]["peak_deg"] = 29.5
+        self.assertLess(best, reserve_score(report))
+        rows["ankle_angle_l"]["stop_rows"] = 5
+        self.assertEqual(reserve_score(report), (5, -0.5))

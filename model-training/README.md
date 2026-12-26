@@ -1,6 +1,6 @@
 # MotionLab 模型训练开发手册
 
-从[踝背屈与屈膝对照](handbook/web-ankle.md)继续。保留[240 mm 跨站距基线](handbook/web-widths.md)。按重心最低帧报告绝对角度、相对变化和全程采样余量。旧策略不参与训练。
+当前基线见[足踝活动范围与限位](handbook/foot-range.md)。按真实子步限位受力、几何余量与连续站稳分别验收，保留[300 mm 同节拍对照](handbook/web-ankle.md)。
 
 当前主线为[Web 动作参考到肌肉控制](handbook/web-training.md)。用原生 438 路物理逐条验证逆解与轨迹优化结果。只有成功复验的状态和兴奋指令可以训练 MuscleMimic 行为克隆与 PPO。40 / 60 mm 阶段分别统计独立生成、旧策略辅助、无参考与抗扰表现。
 

@@ -16,7 +16,31 @@ class EndStops:
         self.q = m.jnt_qposadr[self.joints]
         self.bounds = m.jnt_range[self.joints].copy()
         self.events = []
+        self.audit_steps = 0
+        self.high_water = np.full(len(self.q), -np.inf)
         self.force = np.zeros(m.nv)
+
+    def foot_report(self, m):
+        if not self.audit_steps:
+            raise ValueError("No audited substeps")
+        result = {}
+        for i, j in enumerate(self.joints):
+            name = m.joint(j).name
+            if name.startswith(
+                (
+                    "ankle_angle_",
+                    "subtalar_angle_",
+                    "mtp_angle_",
+                    "knee_angle_",
+                    "hip_flexion_",
+                )
+            ):
+                result[name] = {
+                    "peak_deg": float(np.degrees(self.high_water[i])),
+                    "upper_deg": float(np.degrees(self.bounds[i, 1])),
+                    "stop_rows": sum(e[1] == name for e in self.events),
+                }
+        return {"substeps": self.audit_steps, "joints": result}
 
     def solve(self, m, d, A, P, sol, residual):
         h = m.opt.timestep
@@ -74,6 +98,13 @@ class EndStops:
         return sol
 
     def audit(self, m, d, v):
+        # Hinge integration uses the post-solve velocity below, including the last substep.
+        self.audit_steps += 1
+        np.maximum(
+            self.high_water,
+            d.qpos[self.q] + m.opt.timestep * v[self.keep[self.ids]],
+            out=self.high_water,
+        )
         for i in np.flatnonzero(self.force):
             j = m.dof_jntid[i]
             work = m.opt.timestep * v[i] * self.force[i]

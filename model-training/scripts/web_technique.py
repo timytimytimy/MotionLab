@@ -28,6 +28,14 @@ def joint_metrics(m, q, k):
     return result
 
 
+def shin_tilt(shin, foot):
+    """Knee-to-ankle line from vertical in each foot's sagittal plane."""
+    length = np.linalg.norm(foot[:2])
+    if length <= 1e-10 or shin[2] <= 0:
+        raise ValueError("undefined weight-bearing direction")
+    return np.degrees(np.arctan2(shin[:2] @ foot[:2] / length, shin[2]))
+
+
 def measure(m, d, a):
     q = a["qpos"]
     if "depth" in a:
@@ -57,6 +65,11 @@ def measure(m, d, a):
         return p[:, [0, 2]] - p[0, [0, 2]]
 
     start, end = pose(q[0]), pose(q[k])
+    shank = {}
+    for side in "rl":
+        shin = d.body("tibia_" + side).xpos - d.body("talus_" + side).xpos
+        foot = d.body("toes_" + side).xpos - d.body("calcn_" + side).xpos
+        shank["shin_tilt_" + side + "_deg"] = shin_tilt(shin, foot)
 
     def lean(p):
         return np.degrees(np.arctan2(*(p[3] - p[2])))
@@ -65,6 +78,7 @@ def measure(m, d, a):
         {
             "frame": k,
             **joint_metrics(m, q, k),
+            **shank,
             "drop_mm": depth[k],
             "hip_deg": angles[0],
             "knee_deg": angles[1],

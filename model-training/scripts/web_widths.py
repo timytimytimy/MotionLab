@@ -61,6 +61,57 @@ def corpus(paths):
     return torch.cat(rows), torch.cat(targets), tasks, names
 
 
+def reserve_score(limits):
+    """Prefer less time at stops, then the largest worst-side flexion reserve."""
+    rows = limits["joints"]
+    selected = [
+        rows[name + "_" + side]
+        for name in ("ankle_angle", "hip_flexion", "knee_angle")
+        for side in "rl"
+    ]
+    if limits["substeps"] <= 0:
+        raise ValueError("missing audit")
+    if any(
+        not np.isfinite([r["upper_deg"], r["peak_deg"]]).all()
+        or not 0 <= r["stop_rows"] <= limits["substeps"]
+        for r in selected
+    ):
+        raise ValueError("invalid limit report")
+    margin = min(r["upper_deg"] - r["peak_deg"] for r in selected)
+    return sum(r["stop_rows"] for r in selected), -margin
+
+
+def select_plans(plans):
+    """Choose among independently verified equal-depth trials of the same stance."""
+    best = {}
+    for plan in plans:
+        directory = plan.with_suffix("")
+        with np.load(plan) as a, np.load(directory / "verified.npz") as b:
+            key = str(a["stance"])
+            goal = int(a["goal_mm"])
+            if (
+                key != str(b["stance"])
+                or goal != int(b["goal_mm"])
+                or a["reason"] != "recovered"
+                or b["reason"] != "recovered"
+                or b["lock"] < 50
+                or b["contact"] != "mesh-normal-v2"
+            ):
+                raise ValueError("invalid demonstration")
+            np.testing.assert_array_equal(a["names"], b["names"])
+            np.testing.assert_array_equal(a["qpos"], b["qpos"])
+            np.testing.assert_array_equal(a["u"], b["u"])
+            limits = json.loads(str(a["limits"]))
+            if limits["substeps"] != 20 * len(b["u"]):
+                raise ValueError("incomplete audit")
+            score = reserve_score(limits)
+            if key in best and best[key][1] != goal:
+                raise ValueError("unmatched goal")
+            if key not in best or score < best[key][0]:
+                best[key] = (score, goal, directory)
+    return [v[2] for v in best.values()]
+
+
 def fit(out, paths, gaussian=False):
     rows, targets, tasks, names = corpus(paths)
     stance = next(iter(tasks))
@@ -101,6 +152,7 @@ def rollout(out, stance):
         policy.load_state_dict(checkpoint["state"])
         policy.eval()
         report = evaluate(t, policy, out / (stance + ".npz"))
+        report["limits"] = t.env.session.live.knee.stops.foot_report(t.env.m)
         (out / (stance + ".json")).write_text(json.dumps(report, indent=2))
         print(json.dumps(report))
     finally:
@@ -139,7 +191,17 @@ def render(out):
                 writer = csv.DictWriter(f, list(r), lineterminator="\n")
                 writer.writeheader()
             writer.writerow(r)
-            labels.append(f"足跟间距 {width:.0f} mm")
+            yaw = []
+            for side in "rl":
+                axis = (
+                    scene.d.body("toes_" + side).xpos
+                    - scene.d.body("calcn_" + side).xpos
+                )
+                yaw.append(
+                    np.degrees(np.arctan2(axis[1], axis[0]))
+                    * (1 if side == "l" else -1)
+                )
+            labels.append(f"足跟 {width:.0f} mm    ·    外八 {np.mean(yaw):.0f}°")
             a["depth"] = np.r_[0, a["depth"]]
         video(
             out / "widths.mp4",
@@ -241,12 +303,17 @@ if __name__ == "__main__":
     parser.add_argument("--gaussian", action="store_true")
     parser.add_argument("--labels", nargs=3)
     actions = parser.add_mutually_exclusive_group(required=True)
+    actions.add_argument("--select-fit", type=Path, nargs="+")
     actions.add_argument("--fit", type=Path, nargs="+")
     actions.add_argument("--rollout")
     actions.add_argument("--compare", type=Path, nargs=3)
     actions.add_argument("--render", action="store_true")
     a = parser.parse_args()
-    if a.fit:
+    if a.select_fit:
+        paths = select_plans(a.select_fit)
+        fit(a.out, paths, a.gaussian)
+        (a.out / "selection.json").write_text(json.dumps([str(p) for p in paths]))
+    elif a.fit:
         fit(a.out, a.fit, a.gaussian)
     elif a.compare:
         compare_bottom(a.out, a.compare, a.labels)

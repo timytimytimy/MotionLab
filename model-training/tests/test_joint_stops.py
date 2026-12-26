@@ -9,7 +9,7 @@ from joint_stops import EndStops
 class TestStops(unittest.TestCase):
     def setUp(self):
         self.m = mj.MjModel.from_xml_string("""<mujoco><compiler angle="radian"/>
-        <worldbody><body><joint name="a" range="-1 1" damping="1"/>
+        <worldbody><body><joint name="ankle_angle_r" range="-1 1" damping="1"/>
         <joint name="b" axis="1 0 0" range="-1 1"/>
         <geom type="sphere" size=".1"/></body></worldbody></mujoco>""")
         self.d = mj.MjData(self.m)
@@ -40,6 +40,27 @@ class TestStops(unittest.TestCase):
             self.advance([-10 * sign, 0])
             self.assertLess(abs(self.d.qpos[0]), 1)
             np.testing.assert_array_equal(self.stops.force, 0)
+
+    def test_report_distinguishes_near_from_active(self):
+        self.d.qpos[0] = 0.999
+        self.advance([0.0, 0.0])
+        r = self.stops.foot_report(self.m)
+        self.assertEqual(r["substeps"], 1)
+        self.assertEqual(r["joints"]["ankle_angle_r"]["stop_rows"], 0)
+        self.d.qvel[0] = 1.0
+        self.advance([0.0, 0.0])
+        self.assertEqual(
+            self.stops.foot_report(self.m)["joints"]["ankle_angle_r"]["stop_rows"], 1
+        )
+        # Arrival at the bound and arrest of residual speed take separate substeps.
+        self.advance([0.0, 0.0])
+        self.advance([-10.0, 0.0])
+        self.assertLess(self.d.qpos[0], 1.0)
+        r = self.stops.foot_report(self.m)
+        self.assertEqual(r["substeps"], 4)
+        a = r["joints"]["ankle_angle_r"]
+        self.assertAlmostEqual(a["peak_deg"], np.degrees(1.0))
+        self.assertEqual(a["stop_rows"], 2)
 
     def test_both_limits(self):
         self.d.qpos[:] = [1, -1]
