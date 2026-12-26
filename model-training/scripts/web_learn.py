@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import torch
+from high_knee import model_id
 from squat_distill import Student, begin, evaluate, simulate, stance_pose
 from squat_tracking import Tracker
 from squat_transfer import open_body
@@ -63,6 +64,8 @@ def train(source, out, refit=False, ridge=False, verify_only=False):
     out.mkdir(parents=True, exist_ok=refit)
     with np.load(source) as a:
         goal = int(a["goal_mm"])
+        if str(a.get("knee_model", "legacy")) != model_id():
+            raise ValueError("knee model mismatch")
         if str(a["reason"]) != "recovered":
             raise ValueError("failed plan")
         u = a["u"]

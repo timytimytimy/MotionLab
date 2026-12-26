@@ -41,8 +41,22 @@ class Body:
         d, _ = fit(m)
         self.initial = {n: d.joint(n).qpos[0] for n in ex.names}
         self.root = d.qpos[:7].copy()
+        import os
+
+        if os.getenv("MOTIONLAB_KNEE_2023"):
+            from high_knee import install as install_knee
+
+            install_knee(ex, os.environ["MOTIONLAB_KNEE_2023"])
+            for side in "rl":
+                n = "knee_angle_" + side
+                ex.source_ranges[n] = m.joint(n).range.copy()
+                self.ranges[ex.names.index(n)] = ex.source_ranges[n]
         install(ex)
         self.routes = Routes(m, folder / "mob7.osim")
+        if os.getenv("MOTIONLAB_KNEE_2023"):
+            from high_knee import Paths
+
+            self.routes.knee = Paths(ex)
         self.case = Case(folder, lib)
         self.ids = [m.actuator(n).id for n in self.case.names]
         self.activation = d.act[m.actuator_actadr[self.ids]].copy()

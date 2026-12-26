@@ -93,6 +93,8 @@ class Routes:
         return lengths.sum(), grad, np.asarray(points)
 
     def apply(self, m, d):
+        if hasattr(self, "knee"):
+            self.knee.apply(m, d)
         for i in self.routes:
             L, G, _ = self.geometry(m, d, i)
             start = d.moment_rowadr[i]

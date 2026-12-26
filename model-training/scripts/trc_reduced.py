@@ -98,6 +98,13 @@ class Knee:
         self.keep = np.delete(np.arange(m.nv), [x[1] for x in self.curves])
         self.P = np.eye(m.nv)[:, self.keep]
         self.ids = {v: i for i, v in enumerate(self.keep)}
+        from high_knee import Tissue, model_id
+
+        self.tissue = (
+            Tissue(m, self.curves)
+            if model_id() != "legacy" and mode == "knees"
+            else None
+        )
         self.rows = []
         self.last = np.zeros(len(self.keep))
 
@@ -125,6 +132,8 @@ class Knee:
             push = self.test_push.apply(m, d, len(self.rows))
         surface = self.surface
         active = surface is not None and surface.add(m, d)
+        if self.tissue is not None:
+            d.qfrc_applied[:] += self.tissue.apply(m, d, True)
         c = self.chart(d)
         P = self.P
         M = np.empty((m.nv, m.nv))

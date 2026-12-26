@@ -129,6 +129,12 @@ class Exact:
             if self.m.joint(i).name != external_joint
             and not self.m.joint(i).name.startswith("wrist_hand_")
         ]
+        import os as env
+
+        if probe_hook and env.getenv("MOTIONLAB_KNEE_2023"):
+            from high_knee import install
+
+            install(self, env.environ["MOTIONLAB_KNEE_2023"])
         self.source_ranges = {n: self.m.joint(n).range.copy() for n in self.names}
         if len(self.names) != (84 if free_shoulders else 74):
             raise ValueError("chart")

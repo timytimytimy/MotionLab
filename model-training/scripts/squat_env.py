@@ -18,9 +18,10 @@ class Unloaded(Session):
         if getattr(self, "stance", None) is not None:
 
             def initialize(body, ex):
+                from high_knee import stance
                 from trc_ranges import violations
 
-                q = self.stance
+                q = stance(ex.m, ex.curves, self.stance)
                 if list(violations(ex.m, q)) or not np.isclose(
                     np.linalg.norm(q[3:7]), 1
                 ):
@@ -82,6 +83,11 @@ class SquatEnv(gym.Env):
             raise ValueError("unknown excitation mapping")
         self.action_map = action_map
         self.config = (task, start, ms, horizon, posture, "rib-v1", action_map)
+        from high_knee import model_id
+
+        self.high_flexion = model_id() != "legacy"
+        if self.high_flexion:
+            self.config += (model_id(),)
         self.end_stops = False
         self.task = task
         self.start = start
@@ -254,7 +260,20 @@ class SquatEnv(gym.Env):
             [d.body(n + "_" + s).xpos for s in "rl" for n in ("calcn", "toes")], axis=0
         )
         drift = float(np.linalg.norm(self.com[:2] - foot[:2]))
-        fall = bool(d.body("head").xpos[2] < 0.55 or self.com[2] < 0.45 or drift > 0.4)
+        low = self.com[2] < 0.45
+        if low and self.high_flexion:
+            # A folded body can have a low COM while supported. Preserve head
+            # and drift checks and reject ground collapse or loss of both feet.
+            low = not (
+                all(
+                    d.body("femur_" + side).xpos[2] < d.body("tibia_" + side).xpos[2]
+                    for side in "rl"
+                )
+                and d.body("torso").xpos[2] > 0
+                and d.body("head").xpos[2] > d.body("torso").xpos[2]
+                and all(r["min_N"] > 0 for r in rows)
+            )
+        fall = bool(d.body("head").xpos[2] < 0.55 or low or drift > 0.4)
         slip = max(r["max_move_mm"] for r in rows) * 0.001
         supported = bool(
             all(r["min_rear_N"] > 0 and r["min_N"] > 0 for r in rows) and slip < 0.03

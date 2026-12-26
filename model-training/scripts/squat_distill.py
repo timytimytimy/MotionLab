@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from high_knee import model_id
 from squat_sampling import Episode, Skills, trial
 from whole_body_ab import update
 
@@ -14,7 +15,7 @@ from whole_body_ab import update
 def stance_pose(root, stance):
     if stance == "native":
         return None
-    if stance not in {"280-15", "280-30", "400-15", "400-30", "520-15"}:
+    if stance not in {"280-15", "280-30", "400-15", "400-30", "520-15", "520-30"}:
         raise ValueError("unsupported stance")
     with np.load(root / f"stance5/{stance}.npz") as f:
         return f["qpos"][0].copy()
@@ -78,6 +79,10 @@ def simulate(t, u, path):
     if path is not None:
         np.savez(
             path,
+            knee_model=model_id(),
+            tissue=e.session.live.knee.tissue.history
+            if e.session.live.knee.tissue is not None
+            else [],
             x=torch.stack(x).numpy(),
             u=u[:n],
             qpos=ep.poses,

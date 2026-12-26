@@ -9,6 +9,7 @@ import numpy as np
 import opensim as osim
 from body_rollout import cone_step
 from fiber_fixedpoint import stationary
+from high_knee import check_model, model_id
 from mechanics import arms
 from rib_backward import DiscreteTrial
 from squat_stance import Screen, rays
@@ -113,6 +114,9 @@ def frame(s, q, v, a, prior):
     floor = np.r_[np.zeros(416), np.full(22, 0.01)]
     lo, hi = force(floor), force(np.ones(438))
     required = P.T @ (tau - d.qfrc_passive)
+    tissue = s.e.session.live.knee.tissue
+    if tissue is not None:
+        required -= P.T @ tissue.apply(m, d)
     J = np.hstack(contacts)
     frac, load, _ = recruit(
         np.column_stack((R * (hi - lo), J)),
@@ -137,6 +141,7 @@ def generate(s, path, out, stride):
     if drive.base_indices + drive.indices != list(range(438)):
         raise ValueError("channel order")
     with np.load(path) as f:
+        check_model(f)
         if (
             f["reset_allowed"]
             or f["bar_kg"]
@@ -178,6 +183,7 @@ def generate(s, path, out, stride):
     u, act = map(np.array, zip(*commands, strict=True))
     np.savez(
         out / (path.stem + ".npz"),
+        knee_model=model_id(),
         names=s.e.session.names,
         u=u,
         act=act,

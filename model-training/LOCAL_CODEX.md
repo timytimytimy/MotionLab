@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+[高屈膝 CPU 实验](handbook/high-knee.md)使用独立进程和缓存。旧人体或 GPU 实验先取消 MOTIONLAB_KNEE_2023。当前优先验证最低点制动和起身。以下为此前基线。
+
 [目标深度控制](handbook/atg.md)可从同一站姿重放 270 / 420 mm 两次闭环。高屈膝模型只用于独立离线验证。
 
 从[深蹲复现](handbook/web-deep.md)重建 400、520 mm 双站距的监督学习、独立物理重放和三视角视频。保留[足踝基线](handbook/foot-range.md)，仅离线重定向使用腰椎耦合，闭环只输出 438 路肌肉兴奋。

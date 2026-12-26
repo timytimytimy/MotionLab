@@ -23,9 +23,9 @@ export function legs(width,toeDeg,beta,tilt){
          [kx,ky,kz],[a,physics.ankle,0]]
 }
 
-function unloaded(width,toe,f,style,pitchDelta=0){
+function unloaded(width,toe,f,style,pitchDelta=0,arc=94){
  const sweep=Math.sin(f*Math.PI/2)
- const [H,K,A]=legs(width,toe,{sweep,angle:rad*94*f},rad*(4+(style-4)*sweep))
+ const [H,K,A]=legs(width,toe,{sweep,angle:rad*arc*f},rad*(4+(style-4)*sweep))
  // Match the editor's reduced body masses. Arms hang vertically from shoulders.
  const base=axis=> (mass.pelvis+mass.trunk+mass.arms)*H[axis]+2*(
    mass.foot*(A[axis]+(axis===2 ? .06*Math.cos(toe*rad):0))
@@ -40,13 +40,13 @@ function unloaded(width,toe,f,style,pitchDelta=0){
  return {H,K,A,pitch,height}
 }
 
-export function templates(){
+export function templates(arc=94){
  const clips=[]
- for(const [mm,toe] of [[280,15],[280,30],[400,15],[400,30],[520,15]]){
+ for(const [mm,toe] of [[280,15],[280,30],[400,15],[400,30],[520,15],...(arc>94?[[520,30]]:[])]){
   for(const [j,style] of [31,33,35,37,39].entries()){
    const frames=[]
    for(let i=0;i<=160;i++){
-    const frame=unloaded(mm/1000,toe,i/160,style)
+    const frame=unloaded(mm/1000,toe,i/160,style,0,arc)
     if(!frame)break
     frames.push(frame)
    }
@@ -77,4 +77,4 @@ export function factorial(){
  return spec
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)
- writeFileSync(process.argv[2],JSON.stringify(process.argv.includes('--factorial')?factorial():templates()),{flag:'wx'})
+ writeFileSync(process.argv[2],JSON.stringify(process.argv.includes('--factorial')?factorial():templates(process.argv.includes("--deep")?120:94)),{flag:'wx'})

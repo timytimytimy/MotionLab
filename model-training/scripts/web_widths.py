@@ -8,6 +8,7 @@ from pathlib import Path
 import mujoco as mj
 import numpy as np
 import torch
+from high_knee import check_model, model_id
 from squat_distill import evaluate
 from squat_view import video
 from web_compare import frames
@@ -48,6 +49,7 @@ def corpus(paths, conditioned=False):
     names = None
     for path in paths:
         with np.load(path / "verified.npz") as a:
+            check_model(a)
             stance = str(a["stance"])
             if conditioned:
                 stance += "@" + str(int(a["goal_mm"]))
@@ -150,6 +152,7 @@ def fit(out, paths, gaussian=False, conditioned=False):
         torch.save(
             {
                 "state": p.state_dict(),
+                "knee_model": model_id(),
                 "tasks": tasks,
                 "names": names.tolist(),
                 "rmse": error,
@@ -165,6 +168,7 @@ def fit(out, paths, gaussian=False, conditioned=False):
 
 def rollout(out, stance):
     checkpoint = torch.load(out / "bc.pt", weights_only=True, map_location="cpu")
+    check_model(checkpoint)
     goals = set(checkpoint["tasks"].values())
     if stance not in checkpoint["tasks"] and len(goals) != 1:
         raise ValueError("held-out rollout requires a single training goal")
@@ -193,7 +197,9 @@ def rollout(out, stance):
 
 
 def render(out, focus=None):
-    tasks = torch.load(out / "bc.pt", weights_only=True)["tasks"]
+    checkpoint = torch.load(out / "bc.pt", weights_only=True, map_location="cpu")
+    check_model(checkpoint)
+    tasks = checkpoint["tasks"]
     target = out
     if focus:
         tasks = {focus: tasks[focus]}
@@ -204,6 +210,7 @@ def render(out, focus=None):
     runs = []
     for stance in tasks:
         with np.load(out / (stance + ".npz")) as a:
+            check_model(a)
             runs.append(dict(a))
     with (
         renderer(runs[0]["names"]) as scene,
@@ -221,6 +228,14 @@ def render(out, focus=None):
                 )
                 * 1000
             )
+            if "tissue" in a and a["tissue"].size:
+                t = a["tissue"]
+                if t.shape != (20 * len(a["depth"]), 5):
+                    raise ValueError("contact clock")
+                for side, k in zip("rl", (0, 2), strict=True):
+                    r["calf_" + side + "_peak_N"] = t[:, k].max()
+                    r["calf_" + side + "_ms"] = np.count_nonzero(t[:, k]) * 0.5
+                r["calf_work_J"] = t[:, 4].sum() * 0.0005
             report = out / (stance + ".json")
             if report.exists():
                 limits = json.loads(report.read_text()).get("limits")

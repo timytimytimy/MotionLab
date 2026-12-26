@@ -12,7 +12,7 @@ from web_technique import measure
 from whole_body_replay import renderer
 
 
-def frames(scene, runs, goal, out, *, labels=None):
+def frames(scene, runs, goal, out, *, labels=None, failed=False):
     m = scene.m
     cols = [m.joint("hip_flexion_" + s).qposadr[0] for s in "rl"]
     joints = [
@@ -27,10 +27,17 @@ def frames(scene, runs, goal, out, *, labels=None):
         "BC  ·  无动作参考",
     ]
     single = widths and len(runs) == 1
+    high = single and str(runs[0].get("knee_model", "legacy")) != "legacy"
     if single:
         runs = runs * 3
         labels = ["侧面", labels[0], "正面"]
     peaks = [int(a["depth"].argmax()) for a in runs]
+    if failed:
+        if not high or str(runs[0]["reason"]) != "fall":
+            raise ValueError("expected a failed high-flexion plan")
+        peaks = [
+            int(a["tissue"][:, [0, 2]].sum(axis=1).argmax()) // 20 + 1 for a in runs
+        ]
     timeline = []
     for t in [*range(0, end, 4), end, *range(end + 1, end + 36)]:
         timeline.append((t, None))
@@ -47,7 +54,11 @@ def frames(scene, runs, goal, out, *, labels=None):
             draw,
             48,
             38,
-            "MotionLab    /    同一 BC 模型    ·    无动作参考"
+            "MotionLab    /    兴奋序列搜索    ·    跌倒，未入训练集"
+            if failed
+            else "MotionLab    /    高屈膝模型    ·    438 路肌肉 BC"
+            if high
+            else "MotionLab    /    同一 BC 模型    ·    无动作参考"
             if widths
             else f"MotionLab    /    徒手蹲起    ·    {goal} mm",
             35,
@@ -62,7 +73,7 @@ def frames(scene, runs, goal, out, *, labels=None):
                 else f"{min(t, end) * 0.01:.2f} s    /    "
             )
             + (
-                "底部定格"
+                ("接触峰值" if failed else "底部定格")
                 if angle is not None
                 else "3 倍慢放"
                 if t <= end
@@ -163,6 +174,19 @@ def frames(scene, runs, goal, out, *, labels=None):
                     TEAL if ok else PINK,
                     "ma",
                 )
+        if high:
+            data = runs[0]["tissue"]
+            window = data[max(0, min(t, end) - 1) * 20 : max(1, min(t, end)) * 20]
+            right, left = window[:, [0, 2]].max(axis=0)
+            text(
+                draw,
+                1554,
+                941,
+                f"大腿小腿接触估计    左 {left:.1f} N / 右 {right:.1f} N",
+                22,
+                GOLD,
+                "ra",
+            )
         text(
             draw,
             46,
@@ -179,6 +203,23 @@ def frames(scene, runs, goal, out, *, labels=None):
             frame.save(out / ("side.png" if angle == 0 else "front.png"))
         for _ in range(3 if t <= end and angle is None else 1):
             yield frame
+
+
+def failed_replay(path, out):
+    from high_knee import check_model
+
+    with np.load(path) as f:
+        check_model(f)
+        a = dict(f)
+    a["depth"] = np.r_[0, a["depth"]]
+    out.mkdir(parents=True, exist_ok=True)
+    with renderer(a["names"]) as scene:
+        video(
+            out / "attempt.mp4",
+            frames(
+                scene, [a], int(a["goal_mm"]), out, labels=["未恢复站立"], failed=True
+            ),
+        )
 
 
 def main(root, out, goal, style=35):

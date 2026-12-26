@@ -6,6 +6,7 @@ from pathlib import Path
 
 import mujoco as mj
 import numpy as np
+from high_knee import model_id
 from rib_backward import DiscreteTrial
 from scipy.interpolate import CubicSpline
 from scipy.optimize import least_squares
@@ -18,6 +19,26 @@ DEPTHS = (40, 60, 80, 120, 321)
 
 class WebScreen(Screen):
     """Include sagittal lumbar freedom in IK, with the host's active coupling."""
+
+    def allow_balance(self):
+        self.mobile = True
+        self.arm_links = []
+        for side in "rl":
+            for name in ("elbow_flex", "elv_angle", "shoulder_elv"):
+                j = self.m.joint(name + "_" + side)
+                self.legs.append(j)
+                self.pos.append(j.qposadr[0])
+                self.vel.append(j.dofadr[0])
+                for r in np.flatnonzero(
+                    (self.m.eq_obj2id == j.id)
+                    & self.m.eq_active0
+                    & (self.m.eq_type == mj.mjtEq.mjEQ_JOINT)
+                ):
+                    if np.any(self.m.eq_data[r, [0, 2, 3, 4]]):
+                        raise ValueError("arm coupling")
+                    child = self.m.jnt_qposadr[self.m.eq_obj1id[r]]
+                    self.arm_links.append((child, j.qposadr[0], self.m.eq_data[r, 1]))
+        self.arm_links = tuple(self.arm_links)
 
     def enable_trunk(self):
         lumbar = self.m.joint("flex_extension")
@@ -64,6 +85,8 @@ class WebScreen(Screen):
         if hasattr(self, "spine"):
             indices, coeff, parent = self.spine
             q[indices] = coeff * q[parent]
+        for i, j, gain in getattr(self, "arm_links", ()):
+            q[i] = q[j] * gain
         return q
 
 
@@ -91,10 +114,15 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
     # Preserve heel spacing and toe yaw of the existing training stance.
     # The editor uses ankle spacing, so only relative sagittal excursions transfer.
     q = s.q0 if native else seed[0]
+    from high_knee import stance
+
+    if not native and model_id() != "legacy":
+        q = stance(s.m, s.e.session.cache["reset"][1].curves, q)
     base, heel, rot = s.fk(q)
     joint = s.m.body("tibia_l").id
     hip = s.m.body("femur_l").id
     start = s.d.xpos[[hip, joint], 0].copy()
+    mobile = getattr(s, "mobile", False)
     trunk = hasattr(s, "spine")
     if trunk:
         upper = s.m.body("humerus_l").id
@@ -116,6 +144,17 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
         ]
 
     x0 = coords(q)
+    reach = getattr(s, "reach", False)
+    if reach:
+        wrists = [s.m.body("capitate_" + side).id for side in "rl"]
+        shoulders = [s.m.body("humerus_" + side).id for side in "rl"]
+
+        def span():
+            return s.d.xpos[wrists] - s.d.xpos[shoulders]
+
+        initial = span()
+        arm = np.linalg.norm(initial, axis=1)
+
     bounds = s.bounds() + np.array([0.005, -0.005])
     limits = np.vstack([np.tile([-np.inf, np.inf], (6, 1)), bounds]).T
     bottom = np.argmin(seed[:, 2])
@@ -142,13 +181,30 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
             if trunk:
                 # Penalize the full chain motion rather than the small master alone.
                 delta[-1] = (x[-1] - x0[-1]) * s.spine_gain
+            if mobile:
+                delta[-7:-1] = 0.4 * (x[-7:-1] - x0[-7:-1])
+                delta[-1] *= 3
+                # Smooth cost for spending all joint travel early in a deep descent.
+                # Reference IK only. Every active limit is still the source limit.
+                excursion = (x[6:18] - x0[6:18]) / (limits[1, 6:18] - limits[0, 6:18])
+                extra = 0.004 * excursion**3
+                if reach:
+                    # Soft task-space variation of the offline example. Let
+                    # IK distribute a forward reach between shoulder and elbow.
+                    fraction = z / maximum
+                    desired = initial[:, 0] * (1 - fraction) + arm * fraction
+                    extra = np.r_[extra, 0.006 * (span()[:, 0] - desired)]
+
+            else:
+                extra = np.empty(0)
             return np.r_[
-                com - base + [0, 0, z],
+                (com - base + [0, 0, z]) * ([0.04, 1, 1] if mobile else 1),
                 (p - heel).ravel(),
                 0.15 * (r - rot).ravel(),
                 0.008 * (move - target[:2]),
                 0.0015 * (pitch - target[2]),
                 0.001 * delta,
+                extra,
             ]
 
         res = least_squares(
@@ -182,7 +238,7 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
                 if trunk:
                     delta[-1] *= s.spine_gain
                 return np.r_[
-                    com - base + [0, 0, depths[i]],
+                    (com - base + [0, 0, depths[i]]) * ([0.04, 1, 1] if mobile else 1),
                     (p - heel).ravel(),
                     0.15 * (r - rot).ravel(),
                     0.004 * delta,
@@ -204,7 +260,8 @@ def repair(s, xs, drop, base, heel, rot):
             def objective(y, x=x, z=z):
                 com, p, r = s.fk(s.pose(y))
                 return np.r_[
-                    com - base + [0, 0, z],
+                    (com - base + [0, 0, z])
+                    * ([0.04, 1, 1] if getattr(s, "mobile", False) else 1),
                     (p - heel).ravel(),
                     0.15 * (r - rot).ravel(),
                     0.001 * (y - x),
@@ -230,7 +287,8 @@ def upright_return(s, curve, drop, base, heel, rot):
             if hasattr(s, "spine"):
                 delta[-1] *= s.spine_gain
             return np.r_[
-                com[:2] - base[:2],
+                (com[:2] - base[:2])
+                * ([0.04, 1] if getattr(s, "mobile", False) and not standing else 1),
                 (p - heel).ravel(),
                 0.15 * (r - rot).ravel(),
                 0.003 * delta,
@@ -254,11 +312,21 @@ def upright_return(s, curve, drop, base, heel, rot):
         )
         for u in z
     ]
+    if getattr(s, "mobile", False):
+        nodes[-1] = curve(drop[i])
     xs[i:] = CubicSpline(z, nodes)(drop[i:] / drop[i])
+    if getattr(s, "mobile", False):
+        # Close the top without re-solving a second, incompatible deep branch.
+        phase = drop[i:] / drop[i]
+        mix = np.minimum(1, phase * 2)
+        mix = mix**3 * (10 - 15 * mix + 6 * mix**2)
+        xs[i:] += mix[:, None] * (curve(drop[i:]) - xs[i:])
     expected = drop.copy()
     expected[i:] = base[2] - CubicSpline(z, [s.fk(s.pose(x))[0][2] for x in nodes])(
         drop[i:] / drop[i]
     )
+    if getattr(s, "mobile", False):
+        expected[i:] += mix * (drop[i:] - expected[i:])
     return repair(s, xs, expected, base, heel, rot), expected
 
 
@@ -273,7 +341,13 @@ def build(
     upright=False,
     trunk=False,
     smooth=False,
+    balance=False,
+    reach=False,
 ):
+    if reach and not balance:
+        raise ValueError("reach requires balance")
+    if balance and not trunk:
+        raise ValueError("balance requires trunk")
     if depths is not None and (not depths or min(depths) <= 0):
         raise ValueError("positive depths required")
     if native:
@@ -291,6 +365,9 @@ def build(
     try:
         with np.load(root / "squat/analysis.npz") as data:
             s = WebScreen(e, data)
+        if balance:
+            s.allow_balance()
+            s.reach = reach
         if trunk:
             s.enable_trunk()
         with (out / "manifest.csv").open("w") as f:
@@ -366,6 +443,7 @@ def build(
                         v, acc = rates(s.m, q, 0.01)
                         np.savez(
                             out / f"{key}.npz",
+                            knee_model=model_id(),
                             dt=0.01,
                             qpos=q,
                             qvel=v,
@@ -397,6 +475,8 @@ if __name__ == "__main__":
         action="store_true",
         help="Refit five sagittal templates to the 165-0 training reference",
     )
+    parser.add_argument("--reach", action="store_true")
+    parser.add_argument("--balance", action="store_true")
     parser.add_argument("--smooth", action="store_true")
     parser.add_argument("--trunk", action="store_true")
     parser.add_argument("--upright", action="store_true")

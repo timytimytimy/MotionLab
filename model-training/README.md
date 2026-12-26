@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[高屈膝人体与监督训练](handbook/high-knee.md)已接入 438 路 CPU 仿真。最深闭环下降 464.52 mm，恢复站立。触发大腿小腿接触后起身仍未通过。
+
 [全蹲可行性与半蹲复验](handbook/atg.md)区分同一模型的双目标物理闭环和 140° 供体离线试算。
 
 [深蹲闭环与三视角回放](handbook/web-deep.md)已在 520 mm 站距实现髋中心低于膝中心后起身。按足部支撑、限位受力和站稳分别验收。保留[足踝对照](handbook/foot-range.md)与[300 mm 同节拍对照](handbook/web-ankle.md)。

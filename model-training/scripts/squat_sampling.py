@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import torch
+from high_knee import model_id
 from squat_bank import configure
 from squat_course_reward import Progress
 from squat_tracking import Tracker
@@ -239,6 +240,8 @@ class Episode:
         if self.record:
             np.savez(
                 path,
+                knee_model=model_id(),
+                tissue=k.tissue.history if k.tissue is not None else [],
                 qpos=self.poses,
                 act=self.act,
                 depth=self.depth,

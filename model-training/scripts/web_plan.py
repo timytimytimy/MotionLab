@@ -9,15 +9,36 @@ import clarabel as cl
 import mujoco as mj
 import numpy as np
 from body_rollout import cone_step
+from high_knee import check_model, model_id
 from mechanics import arms
 from rib_backward import DiscreteTrial
 from squat_bank import configure
 
 
-def solve(A, y, prior, reg):
+def solve(A, y, prior, reg, margins=None):
     n = len(prior)
     eye = np.eye(n)
     H = A.T @ A + reg * eye
+    if margins is not None:
+        # Each affine contact margin should be >= 0. Penalise the infeasible
+        # part only. These are proposal costs, never applied reaction forces.
+        count = len(margins)
+        Q = np.eye(n + count)
+        Q[:n, :n] = H
+        u, _ = cone_step(
+            Q,
+            np.r_[A.T @ y + reg * prior, np.zeros(count)],
+            np.vstack(
+                [
+                    np.eye(n + count),
+                    -np.eye(n + count)[:n],
+                    np.hstack([margins[:, 1:], np.eye(count)]),
+                ]
+            ),
+            np.r_[np.zeros(n + count), np.ones(n), margins[:, 0]],
+            [cl.NonnegativeConeT(2 * (n + count))],
+        )
+        return np.clip(u[:n], 0, 1)
     u, _ = cone_step(
         H,
         A.T @ y + reg * prior,
@@ -42,7 +63,17 @@ def forecast(case, L, vel, state, x, u, params, steps):
 
 
 def plan(
-    e, ref, i, guess, window, reg, isometric=False, centroid=False, balance_load=False
+    e,
+    ref,
+    i,
+    guess,
+    window,
+    reg,
+    isometric=False,
+    centroid=False,
+    balance_load=False,
+    support=False,
+    cone=False,
 ):
     live = e.session.live
     k = live.knee
@@ -62,6 +93,8 @@ def plan(
     T = window * 0.01
     H = P.T @ M @ P + T * 0.5 * (P.T * m.dof_damping) @ P
     bias = P.T @ (M @ c + d.qfrc_bias - d.qfrc_passive)
+    if k.tissue is not None:
+        bias -= P.T @ k.tissue.apply(m, d)
     J = np.empty((d.nefc, m.nv))
     if mj.mj_isSparse(m):
         mj.mju_sparse2dense(J, d.efc_J, d.efc_J_rownnz, d.efc_J_rowadr, d.efc_J_colind)
@@ -160,8 +193,39 @@ def plan(
             load = diff @ (gain[rows, None] * B[rows]) @ acc
             lhs = np.vstack([lhs, load[:, 1:]])
             rhs = np.r_[rhs, diff @ base_force[rows] - load[:, 0]]
+    if support:
+        # Soft foot landmark costs in the offline excitation QP only.
+        dest = mj.MjData(m)
+        dest.qpos[:] = ref[0][j]
+        mj.mj_kinematics(m, dest)
+        for body in ("calcn_r", "calcn_l", "toes_r", "toes_l"):
+            jac = np.empty((3, m.nv))
+            mj.mj_jacBody(m, d, jac, None, m.body(body).id)
+            residual = (dest.body(body).xpos - d.body(body).xpos) / T
+            target_acc = (residual - 1.5 * (jac @ d.qvel)) / T
+            task = (jac @ P) @ acc
+            factor = np.sqrt(m.body_subtreemass[1] / 4)
+            lhs = np.vstack([lhs, factor * task[:, 1:]])
+            rhs = np.r_[rhs, factor * (target_acc - task[:, 0])]
+    margins = None
+    if cone:
+        gain = d.efc_D * (1 + T * 0.5 * D + G * T * T / 6)
+        pred = -(gain[:, None] * B) @ acc
+        pred[:, 0] += d.efc_D * (d.efc_aref - J @ c - G * T * 0.5 * d.efc_vel)
+        blocks = []
+        for contact in d.contact:
+            row = contact.efc_address
+            if row < 0 or m.geom("floor").id not in contact.geom:
+                continue
+            if contact.dim < 3:
+                continue
+            normal = pred[row]
+            fx, fy = pred[row + 1 : row + 3] / contact.friction[:2, None]
+            blocks.extend([normal + u * fx + v * fy for u in (-1, 1) for v in (-1, 1)])
+        if blocks:
+            margins = np.asarray(blocks) / np.sqrt(m.body_subtreemass[1])
     cmd = guess.copy()
-    cmd[idx] = solve(lhs, rhs, init[idx], reg)
+    cmd[idx] = solve(lhs, rhs, init[idx], reg, margins)
     return cmd
 
 
@@ -185,6 +249,7 @@ def run(a):
     e.session.live.joint.force_observer = observe
     tag = f"{a.stance}-{a.style}-{a.goal}.npz"
     with np.load(a.root / "native" / tag) as f:
+        check_model(f)
         if (
             f["goal_mm"] != a.goal
             or f["dt"] != 0.01
@@ -197,6 +262,7 @@ def run(a):
         ref = f["qpos"], f["qvel"]
 
     with np.load(a.root / "check" / tag) as f:
+        check_model(f)
         if f["goal_mm"] != a.goal or f["stance"] != a.stance or f["verified"]:
             raise ValueError("expected unverified inverse seed")
         ref[0][:, 2] += float(f["alignment_z_m"])
@@ -227,6 +293,8 @@ def run(a):
                     a.isometric,
                     a.centroid,
                     a.balance_load,
+                    a.support,
+                    a.cone,
                 )
                 if i
                 else seed
@@ -258,6 +326,10 @@ def run(a):
                 break
         np.savez(
             a.out,
+            knee_model=model_id(),
+            tissue=e.session.live.knee.tissue.history
+            if e.session.live.knee.tissue is not None
+            else [],
             limits=json.dumps(e.session.live.knee.stops.foot_report(e.m)),
             u=commands,
             qpos=q,
@@ -282,6 +354,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("root", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--cone", action="store_true")
+    p.add_argument("--support", action="store_true")
     p.add_argument("--balance-load", action="store_true")
     p.add_argument("--finish", action="store_true")
     p.add_argument("--stance", default="native")
