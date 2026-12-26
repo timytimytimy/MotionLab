@@ -1,0 +1,11 @@
+min_initial_axis_margin_rad,frame,chart,level,mass,ticks,left,right,back,together,other,peak_depth_mm,remote_mm,bar_mm,error_Ns,terminal,truncated,reason
+0.0400060359,240,30,4,20,52,0,0,0,0,,0,0,-3.379545,1.52655666e-16,True,False,flexion_l
+0.0339038358,240,60,4,20,47,0,0,0,0,,0,0,-2.76642,1.52655666e-16,True,False,flexion_l
+0.0368154844,654,30,4,20,90,0,0,0,0,,0,0,-10.0429875,1.52655666e-16,True,False,mcp2_abduction_l
+0.0368154844,654,60,4,20,84,0,0,0,0,,0,0,-8.755425,1.52655666e-16,True,False,mcp2_abduction_l
+0.0400060359,1080,30,4,20,53,0,0,0,0,,0,0,-3.5095275,1.52655666e-16,True,False,flexion_l
+0.0339038358,1080,60,4,20,49,0,0,0,0,,0,0,-3.0043125,1.52655666e-16,True,False,flexion_l
+0.0400060359,1496,30,4,20,55,0,0,0,0,,0,0,-3.77685,1.52655666e-16,True,False,flexion_l
+0.0339038358,1496,60,4,20,50,0,0,0,0,,0,0,-3.1269375,1.52655666e-16,True,False,flexion_r flexion_l
+0.0400060359,1911,30,4,20,56,0,0,0,0,,0,0,-3.91419,1.52655666e-16,True,False,flexion_l
+0.0339038358,1911,60,4,20,51,0,0,0,0,,0,0,-3.252015,1.52655666e-16,True,False,flexion_l

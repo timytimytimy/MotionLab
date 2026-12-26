@@ -111,6 +111,8 @@ PYTHONPATH=model-training/scripts python -m unittest discover -s model-training/
 
 ## 开发路线图
 
+[持杆初始募集对照](handbook/cpu-v134.md)已排除腕部是唯一瓶颈。下一步用实测接触约束检查肩带和手指是否有可行的初态，并保留撤载对照。
+
 先用同一杆位、关节域和独立接触标定复核手与上背承重，接着做五变体和带载裁判正例。CPU 并行补齐 KIT 清单，齐套后再开 GPU 做 W0，保留原版和 428 路迁移的独立结果。
 
 先完成[同版人体、D0、W0 与环境复验](handbook/pre-rl-review.md)。独立复核通过后进入对应训练阶段。握法与持续控制留给 RL。

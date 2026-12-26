@@ -106,7 +106,7 @@ def capture(r, root, poses, interior=None):
         )
 
 
-def dynamic(r, tmp, root, starts, windows, traces=None):
+def dynamic(r, tmp, root, starts, windows, traces=None, recruit=False):
     p = Probe(r, tmp)
     for row, q in starts:
         if row["axes"] or (row["min_gap_mm"] is not None and row["min_gap_mm"] < -1e-6):
@@ -125,6 +125,12 @@ def dynamic(r, tmp, root, starts, windows, traces=None):
         gear.target_pose = q[-7:]
         r.forward(q[:-7])
         force = r.force(act, lambda u: p.spine.start(r.d, u))
+        audit = {}
+        if recruit:
+            from trc_recruit import redistribute
+
+            act, force, audit = redistribute(r, act, force)
+            print(audit, flush=True)
         np.savez_compressed(
             tmp / name,
             allow_training=False,
@@ -163,6 +169,7 @@ def dynamic(r, tmp, root, starts, windows, traces=None):
             if n in r.idx or n in r.ex.curves
         ]
         result = {
+            **audit,
             "min_initial_axis_margin_rad": min(margins, default=None),
             "frame": f,
             "chart": row["chart"],
@@ -211,6 +218,8 @@ if __name__ == "__main__":
     ):
         raise ValueError("bad starts")
     extend = "--extend" in sys.argv
+    if "--recruit" in sys.argv and not extend:
+        raise ValueError("recruit requires extended grid")
     if extend:
         starts = [
             (row, q)
@@ -233,13 +242,30 @@ if __name__ == "__main__":
         if hand(r.m, g):
             r.m.geom_margin[g] = 0
             r.m.geom_gap[g] = 0
+    if "--flight" in sys.argv:
+        if not extend:
+            raise ValueError("flight requires extension grid")
+        # Paired negative control: the shaft is present but cannot push the body.
+        r.m.geom_conaffinity[r.m.geom("bar_load").id] = 0
     traces = [] if extend else None
     with TemporaryDirectory() as tmp:
         save(
             dest,
             "surface_" + str(mass),
-            list(dynamic(r, Path(tmp), root, starts, windows, traces)),
+            list(
+                dynamic(
+                    r, Path(tmp), root, starts, windows, traces, "--recruit" in sys.argv
+                )
+            ),
         )
 
+    if "--flight" in sys.argv:
+        for z in traces:
+            n = z["tick"]
+            if (
+                any(z[k] != 0 for k in ("l", "r", "back", "overlap_mm"))
+                or abs(z["bar_mm"] + 9.81 * 0.0005**2 * n * (n + 1) * 500) > 1e-6
+            ):
+                raise ValueError("flight control")
     if extend:
         save(dest, "traces_" + str(mass), traces)
