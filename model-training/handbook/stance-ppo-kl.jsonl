@@ -1,0 +1,17 @@
+{"test": "165-0", "before": {"valid": true, "steps": 44, "cut": false, "reason": "joint_range sternoclavicular_r3_l", "peak_mm": 75.05118288583124, "valid_windows": 43}}
+{"batch": 0, "train": "280-15", "valid": true, "steps": 29, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 37.01154010864127, "valid_windows": 28}
+{"batch": 0, "train": "400-15", "valid": true, "steps": 42, "cut": false, "reason": "joint_range sternoclavicular_r3_r", "peak_mm": 73.90975250632647, "valid_windows": 41}
+{"batch": 0, "proposed_kl": 1227.0927734375, "accepted_kl": 0.018723955377936363, "fraction": 0.00390625}
+{"batch": 0, "used": 71, "after": {"valid": true, "steps": 44, "cut": false, "reason": "joint_range sternoclavicular_r3_l", "peak_mm": 75.00619205479353, "valid_windows": 43}}
+{"batch": 1, "train": "280-15", "valid": true, "steps": 29, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 37.000859680211605, "valid_windows": 28}
+{"batch": 1, "train": "400-15", "valid": true, "steps": 42, "cut": false, "reason": "joint_range sternoclavicular_r3_r", "peak_mm": 73.91050531578148, "valid_windows": 41}
+{"batch": 1, "proposed_kl": 705.4620361328125, "accepted_kl": 0.010761813260614872, "fraction": 0.00390625}
+{"batch": 1, "used": 71, "after": {"valid": true, "steps": 44, "cut": false, "reason": "joint_range sternoclavicular_r3_l", "peak_mm": 75.0158093380554, "valid_windows": 43}}
+{"batch": 2, "train": "280-15", "valid": true, "steps": 29, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 36.99298498604564, "valid_windows": 28}
+{"batch": 2, "train": "400-15", "valid": true, "steps": 42, "cut": false, "reason": "joint_range sternoclavicular_r3_r", "peak_mm": 73.91120973294541, "valid_windows": 41}
+{"batch": 2, "proposed_kl": 650.099609375, "accepted_kl": 0.009915327653288841, "fraction": 0.00390625}
+{"batch": 2, "used": 71, "after": {"valid": true, "steps": 44, "cut": false, "reason": "joint_range sternoclavicular_r3_l", "peak_mm": 74.98127713337166, "valid_windows": 43}}
+{"batch": 3, "train": "400-15", "valid": true, "steps": 42, "cut": false, "reason": "joint_range sternoclavicular_r3_r", "peak_mm": 73.68234238939175, "valid_windows": 41}
+{"batch": 3, "train": "280-15", "valid": true, "steps": 30, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 40.253262834757166, "valid_windows": 29}
+{"batch": 3, "proposed_kl": 338.0469970703125, "accepted_kl": 0.005157693289220333, "fraction": 0.00390625}
+{"batch": 3, "used": 72, "after": {"valid": true, "steps": 44, "cut": false, "reason": "joint_range sternoclavicular_r3_l", "peak_mm": 73.93005477424374, "valid_windows": 43}}

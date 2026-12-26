@@ -1,0 +1,13 @@
+{"test": "165-0", "before": {"valid": true, "steps": 44, "cut": false, "reason": "joint_range sternoclavicular_r3_l", "peak_mm": 75.05118288583124, "valid_windows": 43}}
+{"batch": 0, "train": "280-15", "valid": true, "steps": 29, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 37.01154010864127, "valid_windows": 28}
+{"batch": 0, "train": "400-15", "valid": true, "steps": 42, "cut": false, "reason": "joint_range sternoclavicular_r3_r", "peak_mm": 73.90975250632647, "valid_windows": 41}
+{"batch": 0, "used": 71, "after": {"valid": true, "steps": 48, "cut": false, "reason": "joint_range sternoclavicular_r3_l", "peak_mm": 82.99960243032223, "valid_windows": 47}}
+{"batch": 1, "train": "280-15", "valid": true, "steps": 26, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 25.523928310318578, "valid_windows": 25}
+{"batch": 1, "train": "400-15", "valid": true, "steps": 25, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 24.520714504847497, "valid_windows": 24}
+{"batch": 1, "used": 51, "after": {"valid": true, "steps": 35, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 37.88727088629506, "valid_windows": 34}}
+{"batch": 2, "train": "280-15", "valid": true, "steps": 25, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 21.67011508762584, "valid_windows": 24}
+{"batch": 2, "train": "400-15", "valid": true, "steps": 24, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 21.503674014000218, "valid_windows": 23}
+{"batch": 2, "used": 49, "after": {"valid": true, "steps": 28, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 17.626404364560642, "valid_windows": 27}}
+{"batch": 3, "train": "400-15", "valid": true, "steps": 24, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 20.59135024158698, "valid_windows": 23}
+{"batch": 3, "train": "280-15", "valid": true, "steps": 24, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 18.245019772960557, "valid_windows": 23}
+{"batch": 3, "used": 48, "after": {"valid": true, "steps": 25, "cut": false, "reason": "joint_range acromioclavicular_r2_r", "peak_mm": 11.945433210852286, "valid_windows": 24}}

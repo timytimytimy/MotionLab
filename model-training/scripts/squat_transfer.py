@@ -61,8 +61,8 @@ def human(data, br):
     return goals, state
 
 
-def open_body(ms=0.5):
-    env = DiscreteTrial(task="dip", posture="girdle", ms=ms, horizon=300)
+def open_body(ms=0.5, *, stance=None):
+    env = DiscreteTrial(task="dip", posture="girdle", ms=ms, horizon=300, stance=stance)
     env.reset(seed=7)
     _, pi, _, _ = restore(Path(os.environ["W0_WEIGHTS"]))
     br = Compatible(

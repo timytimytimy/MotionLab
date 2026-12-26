@@ -1,0 +1,138 @@
+{
+  "absolute": {
+    "loss": [
+      1.2460994720458984,
+      0.5014910697937012
+    ],
+    "device": "mps",
+    "samples": 1071,
+    "steps": 300,
+    "human": {
+      "valid": 10,
+      "peak": 0.05894736021194724,
+      "reason": "joint_range subtalar_angle_l",
+      "success": false
+    },
+    "static_goal": {
+      "valid": 10,
+      "peak": 0.058510347125118045,
+      "reason": "joint_range subtalar_angle_l",
+      "success": false
+    },
+    "shallow": {
+      "valid": 32,
+      "peak": 30.063028830681237,
+      "reason": "joint_range sternoclavicular_r3_l",
+      "success": false
+    },
+    "random_backbone": false,
+    "relative": false,
+    "clips": [
+      "280-15",
+      "280-30",
+      "400-15"
+    ]
+  },
+  "relative": {
+    "relative": true,
+    "loss": [
+      2.0448594093322754,
+      0.38018476963043213
+    ],
+    "device": "mps",
+    "samples": 1071,
+    "steps": 300,
+    "human": {
+      "valid": 55,
+      "peak": 51.40935945339853,
+      "reason": "joint_range T12_L1_LB",
+      "success": false
+    },
+    "static_goal": {
+      "valid": 34,
+      "peak": 18.671186384814796,
+      "reason": "joint_range acromioclavicular_r2_l",
+      "success": false
+    },
+    "shallow": {
+      "valid": 31,
+      "peak": 37.28254503914996,
+      "reason": "joint_range acromioclavicular_r2_l",
+      "success": false
+    },
+    "random_backbone": false,
+    "clips": [
+      "280-15",
+      "280-30",
+      "400-15"
+    ]
+  },
+  "random": {
+    "random_backbone": true,
+    "relative": true,
+    "loss": [
+      1.9627231359481812,
+      0.26193302869796753
+    ],
+    "device": "mps",
+    "samples": 1071,
+    "steps": 300,
+    "human": {
+      "valid": 32,
+      "peak": 70.6437200697464,
+      "reason": "joint_range ankle_angle_l",
+      "success": false
+    },
+    "static_goal": {
+      "valid": 32,
+      "peak": 66.40457330772998,
+      "reason": "joint_range ankle_angle_l",
+      "success": false
+    },
+    "shallow": {
+      "valid": 33,
+      "peak": 70.46492058673837,
+      "reason": "joint_range ankle_angle_l",
+      "success": false
+    },
+    "clips": [
+      "280-15",
+      "280-30",
+      "400-15"
+    ]
+  },
+  "refined_alternate": {
+    "clips": [
+      "165-30",
+      "280-30",
+      "400-30"
+    ],
+    "random_backbone": false,
+    "relative": true,
+    "loss": [
+      1.8939157724380493,
+      0.4895455241203308
+    ],
+    "device": "mps",
+    "samples": 1071,
+    "steps": 300,
+    "human": {
+      "valid": 38,
+      "peak": 61.67411743805462,
+      "reason": "joint_range ankle_angle_r",
+      "success": false
+    },
+    "static_goal": {
+      "valid": 50,
+      "peak": 45.61225796198898,
+      "reason": "joint_range hip_flexion_l",
+      "success": false
+    },
+    "shallow": {
+      "valid": 22,
+      "peak": 23.028514988150395,
+      "reason": "joint_range sternoclavicular_r3_r",
+      "success": false
+    }
+  }
+}

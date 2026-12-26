@@ -15,6 +15,20 @@ class Unloaded(Session):
     """An explicit free-hand development posture, not measured resting anatomy."""
 
     def initial_pose(self, folder):
+        if getattr(self, "stance", None) is not None:
+
+            def initialize(body, ex):
+                from trc_ranges import violations
+
+                q = self.stance
+                if list(violations(ex.m, q)) or not np.isclose(
+                    np.linalg.norm(q[3:7]), 1
+                ):
+                    raise ValueError("invalid initial stance")
+                body.root[:] = q[:7]
+                return {n: q[ex.m.joint(n).qposadr[0]] for n in ex.names}
+
+            return initialize
         base = super().initial_pose(folder)
 
         def seed(body, ex):
@@ -53,6 +67,7 @@ class SquatEnv(gym.Env):
         ms=0.5,
         posture="source",
         action_map="linear",
+        stance=None,
     ):
         if task not in ("stand", "dip", "bridge", "shallow") or start not in (
             "stand",
@@ -86,6 +101,13 @@ class SquatEnv(gym.Env):
             reuse=True,
             end_on_contact=True,
         )
+        if stance is not None:
+            import hashlib
+
+            if start != "stand":
+                raise ValueError("stance requires standing reset")
+            self.session.stance = np.array(stance, dtype=float, copy=True)
+            self.config += (hashlib.sha256(self.session.stance.tobytes()).hexdigest(),)
         self.session.posture = posture
         self.action_space = gym.spaces.Box(-1.0, 1.0, (438,), np.float32)
         self.observation_space = gym.spaces.Box(
