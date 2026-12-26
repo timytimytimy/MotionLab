@@ -12,7 +12,7 @@ from rib_native import RibTrial
 from squat_env import SquatEnv
 
 
-class Controller:
+class Recruitment:
     def __init__(self, e):
         b, ex, ref, *_ = e.session.cache["reset"]
         m = e.m
@@ -46,6 +46,8 @@ class Controller:
         self.mapping = B.copy()
         self.base = base
 
+
+class Controller(Recruitment):
     def action(self, d):
         delta = (
             self.goal - d.qpos[self.position] - 0.04 * d.qvel[self.speed]

@@ -43,7 +43,7 @@ def bounded(base, direction, length):
     return delta
 
 
-def run(e, folder):
+def run(e, folder, seed=7, fixed=False):
     import torch
     from stable_baselines3 import PPO
 
@@ -55,22 +55,18 @@ def run(e, folder):
         batch_size=16,
         n_epochs=1,
         device="cpu",
-        seed=7,
+        seed=seed,
         policy_kwargs={"net_arch": [64, 64], "log_std_init": -3},
     )
     before = [p.detach().clone() for p in policy.policy.parameters()]
     probes = []
     results = {}
-    for feedback, synergy in [
-        (True, False),
-        (True, True),
-        (False, False),
-        (False, True),
-    ]:
-        key = ("feedback" if feedback else "open") + (
-            "-synergy" if synergy else "-sample"
-        )
-        o, _ = e.reset(seed=7)
+    cases = [(fb, mode) for fb in (True, False) for mode in ("sample", "synergy")]
+    if fixed:
+        cases.extend([(True, "fixed"), (False, "fixed")])
+    for feedback, mode in cases:
+        key = ("feedback-" if feedback else "open-") + mode
+        o, _ = e.reset(seed=seed)
         c = Controller(e)
         if not probes:
             end = target(e, c)[0]
@@ -94,11 +90,12 @@ def run(e, folder):
                 delta = odds(base, a) - base
                 probes.append(delta.copy())
             else:
-                delta = bounded(
-                    base,
-                    coordinated if synergy else probes[i],
-                    np.linalg.norm(probes[i]),
-                )
+                direction = {
+                    "fixed": probes[0],
+                    "synergy": coordinated,
+                    "sample": probes[i],
+                }[mode]
+                delta = bounded(base, direction, np.linalg.norm(probes[i]))
             u = response + delta
             o, _, t, l, r = e.step(u)
             states.append(o)
@@ -142,7 +139,7 @@ def run(e, folder):
             raise ValueError("amplitude")
     return {
         "ms": e.m.opt.timestep * 1000,
-        "seed": 7,
+        "seed": seed,
         "columns": [
             "ms",
             "drop_mm",
@@ -161,12 +158,18 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
     p.add_argument("--ms", type=float, default=0.5)
+    p.add_argument("--seed", type=int, default=7)
+    p.add_argument(
+        "--fixed",
+        action="store_true",
+        help="also hold the first random direction for all 30 windows",
+    )
     a = p.parse_args()
     a.folder.mkdir(parents=True, exist_ok=True)
     e = DiscreteTrial(posture="girdle", task="dip", horizon=150, ms=a.ms)
     try:
         (a.folder / "directions.json").write_text(
-            json.dumps(run(e, a.folder), allow_nan=False) + "\n"
+            json.dumps(run(e, a.folder, a.seed, a.fixed), allow_nan=False) + "\n"
         )
     finally:
         e.close()

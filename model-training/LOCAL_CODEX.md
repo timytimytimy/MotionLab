@@ -19,7 +19,7 @@ python3 model-training/scripts/local_check.py
 
 先看 [CPU 147 的成功复放、失败对照和等幅探索](handbook/cpu-v147.md)。运行 `python scripts/balance_review.py handbook/cpu-v147` 核对公开结果。给定节拍的往返已通过，接下来比较无节拍的协同探索，保留完整 1.5 s 时限和 0.5 s 连续恢复。仅在能复现物理错误时重开人体排查。
 
-当前主线看[全回合 PPO](handbook/standing-control.md)。按下方设置环境后运行本页的全回合命令。历史对照看 [CPU 146 小幅蹲起与恢复失败](handbook/cpu-v146.md)。在 model-training 下运行 `python scripts/dip_review.py handbook/cpu-v146` 复核公开摘要。要跟踪起身后 0.88 s 起的重心后移，按该页重放私有 438 路指令和受力曲线。不要将实验接触、默认环境或二次映射的快照混用。
+当前主线看[无节拍小幅蹲起](handbook/dip-policy.md)和[原全回合 PPO](handbook/standing-control.md)。按下方设置环境后运行本页的全回合命令。历史对照看 [CPU 146 小幅蹲起与恢复失败](handbook/cpu-v146.md)。在 model-training 下运行 `python scripts/dip_review.py handbook/cpu-v146` 复核公开摘要。要跟踪起身后 0.88 s 起的重心后移，按该页重放私有 438 路指令和受力曲线。不要将实验接触、默认环境或二次映射的快照混用。
 
 [CPU 143](handbook/cpu-v143.md) 提供两条独立复现命令链。无私有包可先在 model-training 下执行 `python scripts/stand_review.py handbook/cpu-v143`。已有成例可直接复用 analysis.npz 核对总质量效应。继续站立看 [CPU 144](handbook/cpu-v144.md)。先运行 `python scripts/stand_plot.py handbook/cpu-v144`。[本机对照](handbook/squat-demo.md#站立控制对照)保留原始反例。下列命令分别重放失败、对照无参考反馈、冻结短采样、复现独立长回合拒绝。
 
@@ -84,6 +84,35 @@ PYTHON
 ```
 
 结果见各训练目录 result.json。先查 blocked、updates、first_replay、reload_replay 和实际任务成绩。当前权重必须搭配同一任务的 ResidualStand。生成真人分析后运行 `python scripts/squat_view.py "$O/analysis.npz" "$O" --control "$P"`。左侧为站立 PPO 更新后，右侧为独立的给定节拍对照。
+
+### 无节拍小幅蹲起
+
+[实验方法、对照和边界](handbook/dip-policy.md)。使用上方同一套 438 路资源和 Python 环境。只复跑主线时，先指定私有目录 P，运行上面的 stand_regulate.py 和 dip_feedback.py 两条带 --discrete 的命令。只有 audit 需要原 dip-train 的批次和评估。新策略不依赖 CPU 147 给定节拍的成功轨迹。
+
+```bash
+R="$O/dip-policy"
+python -m unittest test_dip_policy test_dip_balance
+python scripts/dip_policy.py search "$R" --data "$P" --workers 4
+python scripts/dip_policy.py cross "$R" --workers 3
+C="$R/cross"
+python scripts/dip_policy.py train "$C"
+for h in 0.5 0.25; do
+  python scripts/dip_policy.py evaluate "$C" --ms "$h" &&
+  python scripts/dip_policy.py replay "$C" --ms "$h" || exit 1
+done
+```
+
+search 要求新目录。cross 在两档步长下筛选同一组策略权重，任一档失败即淘汰该候选。train 只做 300 步本地小试，先验证初始化，物理无效则停训。评估需要同一目录的 policy.zip 和 decoder.npz。查看 before.json、training.json、after-*.json 与 replay-*.json。用下方分析案例提供肌肉顺序，运行 `python scripts/squat_view.py "$O/analysis.npz" "$O" --learned "$C/after-0.5.npz"` 生成 dip.mp4。视频结尾停帧不计入稳定时长。所有人体、动作、模型和视频留在私有目录。
+
+以下为可选的原因对照。ablate 用筛选全身反馈前的策略。需要复现首轮细步长失败时，单独对 R 而非 C 运行 train 和 evaluate，禁止把其失败结果视作通过。
+
+```bash
+python scripts/dip_policy.py audit "$R" --data "$P"
+python scripts/dip_policy.py ablate "$R"
+for seed in 7 8 9; do
+  python scripts/dip_direction.py "$R/dir-$seed" --fixed --seed "$seed"
+done
+```
 
 ### 历史输入重放
 

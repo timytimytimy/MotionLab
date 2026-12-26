@@ -517,6 +517,88 @@ def control_frames(scene, folder, muscles):
         yield frame
 
 
+def learned_frames(scene, path, muscles):
+    """Replay accepted transitions only. Display the actual terminal timestamp."""
+    from squat_body import physical_frames
+
+    physical_frames(scene.m)
+    with np.load(path) as z:
+        obs, rows = z["obs"], z["metrics"]
+        np.testing.assert_array_equal(muscles, z["names"][:416])
+        if (
+            str(z["reason"]) != "recovered"
+            or rows[-1, 5] != 50
+            or len(rows) + 1 != len(obs)
+        ):
+            raise ValueError("expected complete recovery")
+    n = len(rows)
+    for tick in range(n + 25):
+        i = min(tick, n - 1)
+        frame = Image.new("RGB", (1600, 1000), BG)
+        g = ImageDraw.Draw(frame)
+        text(g, 48, 36, "MOTIONLAB    /    徒手小幅蹲起", 35)
+        text(
+            g,
+            1544,
+            41,
+            f"{(i + 1) / 100:.2f}  /  {n / 100:.2f} s      ·      0.25× 慢放",
+            23,
+            TEAL,
+            "ra",
+        )
+        row = obs[i + 1]
+        scene.d.qpos[:] = row[:136]
+        mj.mj_kinematics(scene.m, scene.d)
+        mj.mj_comPos(scene.m, scene.d)
+        frame.paste(
+            scene.render(
+                row[:136], row[271:687], scene.d.subtree_com[1].copy(), [], 18
+            ),
+            (32, 99),
+        )
+        for j, (name, values, unit) in enumerate(
+            [
+                ("重心下降", rows[:, 0], "mm"),
+                ("右膝屈曲", rows[:, 3], "°"),
+                ("双足竖直支撑力", rows[:, 6], "N"),
+                ("重心相对足部前后位置", rows[:, 1], "mm"),
+            ]
+        ):
+            y = 135 + j * 183
+            text(g, 790, y, name, 22)
+            text(g, 1546, y, f"{values[i]:.1f} {unit}", 22, TEAL, "ra")
+            curve(g, 836, y + 53, 700, 93, [values], i)
+        text(
+            g,
+            55,
+            866,
+            f"下降目标   40 mm      /      峰值   {rows[:, 0].max():.1f} mm",
+            24,
+            GOLD,
+        )
+        text(
+            g,
+            1544,
+            866,
+            f"已达到目标   ·   连续站稳   {int(rows[i, 5]) * 10} / 500 ms"
+            if rows[i, 4]
+            else "尚未达到目标",
+            24,
+            TEAL,
+            "ra",
+        )
+        g.line((48, 927, 1552, 927), fill="#284057")
+        text(
+            g,
+            50,
+            951,
+            "策略搜索初始化 + PPO 微调    /    438 路肌肉兴奋    /    曲线为仿真值    /    开发验证，非完整深蹲",
+            20,
+            GREY,
+        )
+        yield frame
+
+
 def render(a, out, preview=False):
     with tempfile.TemporaryDirectory() as tmp:
         lib = Path(tmp) / "render.so"
@@ -536,6 +618,10 @@ def render(a, out, preview=False):
         scene = Scene(
             Source(Path(os.environ["TSM_DIR"])), ct.CDLL(str(lib)), a["muscles"]
         )
+        if "--learned" in sys.argv:
+            path = Path(sys.argv[sys.argv.index("--learned") + 1])
+            video(out / "dip.mp4", learned_frames(scene, path, a["muscles"]))
+            return
         if "--control" in sys.argv:
             folder = Path(sys.argv[sys.argv.index("--control") + 1])
             video(out / "control.mp4", control_frames(scene, folder, a["muscles"]))
@@ -646,5 +732,6 @@ if __name__ == "__main__":
         "--preview" not in sys.argv
         and "--ppo" not in sys.argv
         and "--control" not in sys.argv
+        and "--learned" not in sys.argv
     ):
         export(a, out)
