@@ -1,0 +1,444 @@
+{
+  "initial": {
+    "pulse": [
+      {
+        "force_N": 0,
+        "start_ms": 200,
+        "steps": 131,
+        "lock": 50,
+        "reason": "recovered",
+        "success": true,
+        "peak_mm": 42.76756712614793,
+        "valid": true,
+        "reward": 5.641590214786392
+      },
+      {
+        "force_N": 20,
+        "start_ms": 200,
+        "steps": 150,
+        "lock": 31,
+        "reason": "timeout",
+        "success": false,
+        "peak_mm": 43.28299633844801,
+        "valid": true,
+        "reward": 1.4036007905291672
+      },
+      {
+        "force_N": -20,
+        "start_ms": 200,
+        "steps": 101,
+        "lock": 18,
+        "reason": "joint_range L3_L4_FE L2_L3_FE",
+        "success": false,
+        "peak_mm": 42.927921724099875,
+        "valid": false,
+        "reward": null
+      },
+      {
+        "force_N": 10,
+        "start_ms": 310,
+        "steps": 133,
+        "lock": 50,
+        "reason": "recovered",
+        "success": true,
+        "peak_mm": 42.703713769978165,
+        "valid": true,
+        "reward": 5.635329946099288
+      },
+      {
+        "force_N": -10,
+        "start_ms": 310,
+        "steps": 132,
+        "lock": 50,
+        "reason": "recovered",
+        "success": true,
+        "peak_mm": 42.83367853058206,
+        "valid": true,
+        "reward": 5.608605753216377
+      },
+      {
+        "force_N": 15,
+        "start_ms": 310,
+        "steps": 150,
+        "lock": 48,
+        "reason": "timeout",
+        "success": false,
+        "peak_mm": 42.672658515721885,
+        "valid": true,
+        "reward": 1.4815419450732479
+      },
+      {
+        "force_N": -15,
+        "start_ms": 310,
+        "steps": 132,
+        "lock": 50,
+        "reason": "recovered",
+        "success": true,
+        "peak_mm": 42.867377228455794,
+        "valid": true,
+        "reward": 5.58969076870567
+      }
+    ],
+    "clean": [
+      {
+        "force_N": 0,
+        "start_ms": 200,
+        "steps": 150,
+        "lock": 37,
+        "reason": "timeout",
+        "success": false,
+        "peak_mm": 41.05867781955696,
+        "valid": true,
+        "reward": 1.2132844742195292
+      }
+    ]
+  },
+  "A": {
+    "pulse_training": {
+      "trained": 7930,
+      "sampled": 9383,
+      "seconds": 919.05,
+      "epochs": 47,
+      "round": 12,
+      "success": 51,
+      "timeout": 8,
+      "invalid": 13,
+      "invalid_backward": 13
+    },
+    "pulse": [
+      {
+        "force_N": 0,
+        "start_ms": 200,
+        "steps": 131,
+        "lock": 50,
+        "reason": "recovered",
+        "success": true,
+        "peak_mm": 43.02197178718647,
+        "valid": true,
+        "reward": 5.614364826211705
+      },
+      {
+        "force_N": 20,
+        "start_ms": 200,
+        "steps": 150,
+        "lock": 31,
+        "reason": "timeout",
+        "success": false,
+        "peak_mm": 42.858153101267504,
+        "valid": true,
+        "reward": 1.3896721943989863
+      },
+      {
+        "force_N": -20,
+        "start_ms": 200,
+        "steps": 83,
+        "lock": 0,
+        "reason": "joint_range L3_L4_FE",
+        "success": false,
+        "peak_mm": 43.2114730824128,
+        "valid": false,
+        "reward": null
+      },
+      {
+        "force_N": 10,
+        "start_ms": 310,
+        "steps": 134,
+        "lock": 50,
+        "reason": "recovered",
+        "success": true,
+        "peak_mm": 42.95175520167405,
+        "valid": true,
+        "reward": 5.60233565023429
+      },
+      {
+        "force_N": -10,
+        "start_ms": 310,
+        "steps": 128,
+        "lock": 46,
+        "reason": "joint_range L3_L4_FE",
+        "success": false,
+        "peak_mm": 43.094476343201514,
+        "valid": false,
+        "reward": null
+      },
+      {
+        "force_N": 15,
+        "start_ms": 310,
+        "steps": 150,
+        "lock": 49,
+        "reason": "timeout",
+        "success": false,
+        "peak_mm": 42.917679716013126,
+        "valid": true,
+        "reward": 1.457939222978355
+      },
+      {
+        "force_N": -15,
+        "start_ms": 310,
+        "steps": 114,
+        "lock": 31,
+        "reason": "joint_range L3_L4_FE L2_L3_FE",
+        "success": false,
+        "peak_mm": 43.13119419826283,
+        "valid": false,
+        "reward": null
+      }
+    ],
+    "clean_training": {
+      "trained": 2100,
+      "sampled": 2100,
+      "seconds": 587.41,
+      "epochs": 20,
+      "round": 7,
+      "success": 0,
+      "timeout": 14,
+      "invalid": 0,
+      "invalid_backward": 0
+    },
+    "clean": [
+      {
+        "force_N": 0,
+        "start_ms": 200,
+        "steps": 150,
+        "lock": 34,
+        "reason": "timeout",
+        "success": false,
+        "peak_mm": 41.161183963856374,
+        "valid": true,
+        "reward": 1.124533116808001
+      }
+    ]
+  },
+  "B": {
+    "pulse_training": {
+      "trained": 7911,
+      "sampled": 9340,
+      "seconds": 861.86,
+      "epochs": 45,
+      "round": 12,
+      "success": 51,
+      "timeout": 8,
+      "invalid": 13,
+      "invalid_backward": 13
+    },
+    "pulse": [
+      {
+        "force_N": 0,
+        "start_ms": 200,
+        "steps": 130,
+        "lock": 50,
+        "reason": "recovered",
+        "success": true,
+        "peak_mm": 42.91353934510489,
+        "valid": true,
+        "reward": 5.605673808958802
+      },
+      {
+        "force_N": 20,
+        "start_ms": 200,
+        "steps": 150,
+        "lock": 31,
+        "reason": "timeout",
+        "success": false,
+        "peak_mm": 42.75532039166352,
+        "valid": true,
+        "reward": 1.3636291330036943
+      },
+      {
+        "force_N": -20,
+        "start_ms": 200,
+        "steps": 81,
+        "lock": 0,
+        "reason": "joint_range L4_L5_FE L3_L4_FE L2_L3_FE L1_L2_FE",
+        "success": false,
+        "peak_mm": 43.09375486754763,
+        "valid": false,
+        "reward": null
+      },
+      {
+        "force_N": 10,
+        "start_ms": 310,
+        "steps": 130,
+        "lock": 50,
+        "reason": "recovered",
+        "success": true,
+        "peak_mm": 42.84468862554392,
+        "valid": true,
+        "reward": 5.618882499374397
+      },
+      {
+        "force_N": -10,
+        "start_ms": 310,
+        "steps": 113,
+        "lock": 31,
+        "reason": "joint_range L3_L4_FE L2_L3_FE",
+        "success": false,
+        "peak_mm": 42.98467830830166,
+        "valid": false,
+        "reward": null
+      },
+      {
+        "force_N": 15,
+        "start_ms": 310,
+        "steps": 150,
+        "lock": 48,
+        "reason": "timeout",
+        "success": false,
+        "peak_mm": 42.81128506974097,
+        "valid": true,
+        "reward": 1.4350110665430638
+      },
+      {
+        "force_N": -15,
+        "start_ms": 310,
+        "steps": 97,
+        "lock": 15,
+        "reason": "joint_range L3_L4_FE L2_L3_FE",
+        "success": false,
+        "peak_mm": 43.02071056342438,
+        "valid": false,
+        "reward": null
+      }
+    ],
+    "clean_training": {
+      "trained": 2100,
+      "sampled": 2100,
+      "seconds": 547.46,
+      "epochs": 24,
+      "round": 7,
+      "success": 0,
+      "timeout": 14,
+      "invalid": 0,
+      "invalid_backward": 0
+    },
+    "clean": [
+      {
+        "force_N": 0,
+        "start_ms": 200,
+        "steps": 150,
+        "lock": 34,
+        "reason": "timeout",
+        "success": false,
+        "peak_mm": 41.08535769814215,
+        "valid": true,
+        "reward": 1.1265987539772981
+      }
+    ]
+  },
+  "C": {
+    "pulse_training": {
+      "trained": 7931,
+      "sampled": 9318,
+      "seconds": 868.19,
+      "epochs": 44,
+      "round": 12,
+      "success": 50,
+      "timeout": 9,
+      "invalid": 13,
+      "invalid_backward": 13
+    },
+    "pulse": [
+      {
+        "force_N": 0,
+        "start_ms": 200,
+        "steps": 131,
+        "lock": 50,
+        "reason": "recovered",
+        "success": true,
+        "peak_mm": 42.66092492446572,
+        "valid": true,
+        "reward": 5.601630971511934
+      },
+      {
+        "force_N": 20,
+        "start_ms": 200,
+        "steps": 150,
+        "lock": 30,
+        "reason": "timeout",
+        "success": false,
+        "peak_mm": 42.51270367443494,
+        "valid": true,
+        "reward": 1.3573831091746418
+      },
+      {
+        "force_N": -20,
+        "start_ms": 200,
+        "steps": 82,
+        "lock": 0,
+        "reason": "joint_range L3_L4_FE",
+        "success": false,
+        "peak_mm": 42.83190734100917,
+        "valid": false,
+        "reward": null
+      },
+      {
+        "force_N": 10,
+        "start_ms": 310,
+        "steps": 130,
+        "lock": 50,
+        "reason": "recovered",
+        "success": true,
+        "peak_mm": 42.59334768997491,
+        "valid": true,
+        "reward": 5.621029234650095
+      },
+      {
+        "force_N": -10,
+        "start_ms": 310,
+        "steps": 120,
+        "lock": 38,
+        "reason": "joint_range L3_L4_FE L2_L3_FE",
+        "success": false,
+        "peak_mm": 42.73073277005501,
+        "valid": false,
+        "reward": null
+      },
+      {
+        "force_N": 15,
+        "start_ms": 310,
+        "steps": 150,
+        "lock": 46,
+        "reason": "timeout",
+        "success": false,
+        "peak_mm": 42.560590663100804,
+        "valid": true,
+        "reward": 1.4336709545135704
+      },
+      {
+        "force_N": -15,
+        "start_ms": 310,
+        "steps": 106,
+        "lock": 24,
+        "reason": "joint_range L3_L4_FE L2_L3_FE",
+        "success": false,
+        "peak_mm": 42.766233512846256,
+        "valid": false,
+        "reward": null
+      }
+    ],
+    "clean_training": {
+      "trained": 2100,
+      "sampled": 2100,
+      "seconds": 580.05,
+      "epochs": 22,
+      "round": 7,
+      "success": 0,
+      "timeout": 14,
+      "invalid": 0,
+      "invalid_backward": 0
+    },
+    "clean": [
+      {
+        "force_N": 0,
+        "start_ms": 200,
+        "steps": 150,
+        "lock": 34,
+        "reason": "timeout",
+        "success": false,
+        "peak_mm": 41.48567923551882,
+        "valid": true,
+        "reward": 1.1282173079318314
+      }
+    ]
+  }
+}

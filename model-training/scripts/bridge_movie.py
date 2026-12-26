@@ -29,6 +29,10 @@ def frames(folder, scene, muscles, indices=None):
         if len(obs) != n + 1 or not n == len(forces["trace"]) == len(d["trace"]):
             raise ValueError("timeline")
         trials.append((d, np.array(d["trace"]), obs, np.array(forces["trace"]), color))
+    yield from compare(scene, trials, indices)
+
+
+def compare(scene, trials, indices=None, *, feedback=False, goal=80):
     duration = max(t[0]["valid"] for t in trials)
     cached = {}
     for i in indices or range(1, duration + 1):
@@ -38,7 +42,7 @@ def frames(folder, scene, muscles, indices=None):
         def t(x, y, s, size=20, c=WHITE, anchor="lm", g=g):
             g.text((x, y), s, font=font(size), fill=c, anchor=anchor)
 
-        t(46, 48, "徒手浅蹲    /    同一策略，两个物理步长", 34)
+        t(46, 48, feedback or "徒手浅蹲    /    同一策略，两个物理步长", 34)
         t(
             1552,
             50,
@@ -67,7 +71,7 @@ def frames(folder, scene, muscles, indices=None):
                     ),
                 )
             frame.paste(cached[k][1], (x, y + 27))
-            t(x + 10, y + 12, f"{d['ms']} ms", 29, color)
+            t(x + 10, y + 12, d.get("label", f"{d['ms']} ms"), 29, color)
             if i >= n:
                 reason = d["reason"]
                 status = (
@@ -75,19 +79,54 @@ def frames(folder, scene, muscles, indices=None):
                     if "shoulder gap" in reason
                     else "胸腰关节越界"
                     if "T12_L1" in reason
+                    else "已站稳"
+                    if reason == "recovered"
+                    else "超时"
+                    if reason == "timeout"
+                    else "关节越界"
+                    if reason.startswith("joint_range")
+                    else "跌倒"
+                    if reason == "fall"
                     else "终止"
                 )
                 status += f"   {d['stop_ms']:g} ms"
             else:
                 status = "已达深，恢复中" if data[j - 1, 14] else "下降中"
-            t(x + 425, y + 12, status, 19, PINK if i >= n else color, "rm")
+                if feedback and data[j - 1, 15] > 0:
+                    status = f"连续稳定   {int(data[j - 1, 15]) * 10} / 500 ms"
+                if d.get("force_N") and 20 < i <= 25:
+                    status = f"躯干受力   {d['force_N']:+g} N"
+                if feedback and data[j - 1, 8] == 0:
+                    status = "双侧后足卸力"
+                if feedback and data[j - 1, 10] == 0:
+                    status = "双侧前足卸力"
+            t(
+                x + 425,
+                y + 12,
+                status,
+                19,
+                PINK if (i >= n and not d["success"]) or "卸力" in status else color,
+                "rm",
+            )
+            if feedback:
+                front, rear = data[j - 1, 10], data[j - 1, 8]
+                split = x + 12 + 412 * rear / (front + rear)
+                g.line((x + 12, 817, x + 424, 817), fill="#283848", width=8)
+                if rear > 0:
+                    g.line((x + 12, 817, split, 817), fill="#84acff", width=8)
+                if front > 0:
+                    g.line((split, 817, x + 424, 817), fill="#f9b663", width=8)
+                t(x + 12, 792, f"后足 {rear:.0f} N", 16, "#84acff")
+                t(x + 424, 792, f"前足 {front:.0f} N", 16, "#f9b663", "rm")
             t(x + 12, 856, f"右膝屈曲   {data[j - 1, 9]:.1f}°", 21)
             t(x + 425, 856, f"下降   {data[j - 1, 1]:.1f} mm", 21, color, "rm")
             t(x + 12, 894, f"右股外侧肌激活  {loads[j - 1, 9] * 100:.1f}%", 19, GREY)
             t(x + 425, 894, f"双足   {data[j - 1, 11]:.0f} N", 19, GREY, "rm")
         for a, (label, col, unit, force) in enumerate(
             (
-                ("右肩胛与胸廓间隙", 7, "mm", False),
+                ("躯干相对初始前倾", 7, "°", False)
+                if feedback
+                else ("右肩胛与胸廓间隙", 7, "mm", False),
                 ("胸腰交界角度", 4, "°", False),
                 ("右膝肌肉合力矩（屈曲为正）", 2, "N·m", True),
                 ("右股外侧肌张力", 7, "N", True),
@@ -122,7 +161,8 @@ def frames(folder, scene, muscles, indices=None):
                 t(
                     x + k * 260,
                     y + 32,
-                    f"{trials[k][0]['ms']} ms    {s[j - 1]:.2f}",
+                    (trials[k][0].get("label") or f"{trials[k][0]['ms']} ms")
+                    + f"    {s[j - 1]:.2f}",
                     18,
                     colr,
                 )
@@ -130,7 +170,7 @@ def frames(folder, scene, muscles, indices=None):
         t(
             46,
             964,
-            "重心下降目标 80 mm    ·    黄点为重心    ·    肌束着色表示激活    ·    终止后停在最后有效帧    ·    仿真估计",
+            f"重心下降目标 {goal} mm    ·    黄点为重心    ·    肌束着色表示激活    ·    终止后停在最后有效帧    ·    仿真估计",
             20,
             GREY,
         )
@@ -140,7 +180,7 @@ def frames(folder, scene, muscles, indices=None):
                 yield frame
 
 
-def render(folder, out, preview):
+def render(folder, out, preview, provider=frames):
     env = DiscreteTrial(ms=0.5, task="bridge", posture="girdle", horizon=200)
     try:
         env.reset(seed=7)
@@ -164,9 +204,9 @@ def render(folder, out, preview):
                 SimpleNamespace(m=env.m, d=env.fk), ct.CDLL(str(lib)), muscles
             )
             if preview:
-                next(frames(folder, scene, muscles, [preview])).save(out)
+                next(provider(folder, scene, muscles, [preview])).save(out)
             else:
-                video(out, frames(folder, scene, muscles))
+                video(out, provider(folder, scene, muscles))
     finally:
         env.close()
 

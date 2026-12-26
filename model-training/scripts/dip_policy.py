@@ -92,8 +92,14 @@ class Dip(gym.Env):
         self.prior = prior
         self.dim = len(metadata["basis"]) if "basis" in metadata else 2
         self.action_space = gym.spaces.Box(-1.0, 1.0, (self.dim + 2,), np.float32)
+        self.layout = str(metadata.get("observation_layout", "original"))
+        if self.layout not in ("original", "balance-v1"):
+            raise ValueError("unknown observation layout")
         self.observation_space = gym.spaces.Box(
-            -np.inf, np.inf, (7 + self.dim,), np.float32
+            -np.inf,
+            np.inf,
+            (7 + self.dim + 2 * (self.layout == "balance-v1"),),
+            np.float32,
         )
 
     def features(self):
@@ -104,7 +110,7 @@ class Dip(gym.Env):
         )
         self.dx = b.com[0] - feet[0]
         self.drop = b.z0 - b.com[2]
-        return np.array(
+        old = np.array(
             [
                 1 - int(b.bottom),
                 int(b.bottom),
@@ -116,6 +122,22 @@ class Dip(gym.Env):
                 *self.act,
             ],
             np.float32,
+        )
+
+        if self.layout == "original":
+            return old
+        from recovery_inputs import encode, torso
+
+        if b.elapsed == 0:
+            self.center = self.dx
+            self.upright = b.fk.body("torso").xmat.reshape(3, 3).copy()
+        return encode(
+            old,
+            b.goal,
+            b.z0,
+            -b.m.opt.gravity[2],
+            self.center,
+            *torso(b.m, b.fk, self.upright),
         )
 
     def reset(self, *, seed=None, options=None):
@@ -134,6 +156,10 @@ class Dip(gym.Env):
         self.risk = drift_risk(self.dx, self.body.vcom[0])
         return obs, info
 
+    def distribute(self, y):
+        b, h = self.body, self.h
+        return allocate(h.A, h.A @ b.bias + y, b.bias) - b.bias
+
     def step(self, action):
         a = np.asarray(action, float)
         if a.shape != self.action_space.shape or not np.all(abs(a) <= 1):
@@ -145,9 +171,9 @@ class Dip(gym.Env):
         x = (b.fk.qpos[h.position] - self.prior["q0"]) / h.span
         v = b.fk.qvel[h.speed] / h.span
         y = w[0] * x + w[1] * v + self.act @ self.prior["basis"]
-        excitation = allocate(h.A, h.A @ b.bias + y, b.bias)
+        command = self.distribute(y)
         start = len(b.session.live.knee.rescues)
-        self.raw, old, end, limit, info = b.step(excitation - b.bias)
+        self.raw, old, end, limit, info = b.step(command)
         info["solver_retries"] = b.session.live.knee.rescues[start:]
         if "failure" in info:
             self.act = previous_act
