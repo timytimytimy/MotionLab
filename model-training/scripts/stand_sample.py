@@ -12,9 +12,9 @@ from stable_baselines3.common.env_checker import check_env
 from stand_verify import witness
 
 
-def run(folder, name, action_map="linear", horizon=8):
+def run(folder, name, env_type=SquatEnv, *, action_map="linear", horizon=8):
     steps = 16 if horizon == 8 else horizon
-    env = SquatEnv(horizon=horizon, task="stand", posture=name, action_map=action_map)
+    env = env_type(horizon=horizon, task="stand", posture=name, action_map=action_map)
     path = folder / (name + ".npz")
     rejected = path.with_suffix(".rejected.npz")
     if path.exists() or rejected.exists():
@@ -92,8 +92,26 @@ if __name__ == "__main__":
     p.add_argument(
         "--poses", nargs="+", choices=("source", "girdle"), default=["source", "girdle"]
     )
+    interface = p.add_mutually_exclusive_group()
+    interface.add_argument("--native-rib", action="store_true")
+    interface.add_argument("--elastic", action="store_true")
     opts = p.parse_args()
+    env_type = SquatEnv
+    if opts.native_rib:
+        from rib_native import RibTrial
+
+        env_type = RibTrial
+    if opts.elastic:
+        from rib_elastic import ElasticTrial
+
+        env_type = ElasticTrial
     opts.folder.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(1)
     for name in opts.poses:
-        run(opts.folder, name, opts.action_map, opts.horizon)
+        run(
+            opts.folder,
+            name,
+            env_type,
+            action_map=opts.action_map,
+            horizon=opts.horizon,
+        )

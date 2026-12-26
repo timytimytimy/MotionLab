@@ -17,6 +17,7 @@ class Knee:
     def __init__(self, r, mode):
         m = r.m
         self.scratch = mj.MjData(m)
+        self.surface = None
         self.equipment = getattr(r, "equipment", None)
         self.curves = []
         for n, (parent, curve) in r.ex.curves.items():
@@ -70,6 +71,8 @@ class Knee:
 
     def step(self, m, d):
         h = m.opt.timestep
+        surface = self.surface
+        active = surface is not None and surface.add(m, d)
         c = self.chart(d)
         P = self.P
         M = np.empty((m.nv, m.nv))
@@ -117,7 +120,16 @@ class Knee:
         d.qacc[:] = P @ sol.x + c
         # Independently re-evaluate native inverse, including all velocity terms.
         forces = d.efc_force.copy()
-        mj.mj_inverse(m, d)
+        if active:
+            # mj_inverse would erase the additional narrow-phase contacts.
+            mj.mj_fwdPosition(m, d)
+            mj.mj_fwdVelocity(m, d)
+            if surface.add(m, d) != active:
+                raise ValueError("narrow phase replay")
+            mj.mj_inverseSkip(m, d, mj.mjtStage.mjSTAGE_VEL, 1)
+            surface.measure(m, d, active)
+        else:
+            mj.mj_inverse(m, d)
         reaction = d.qfrc_inverse - d.qfrc_applied
         projected = max(abs(P.T @ reaction))
         power = abs(d.qvel @ reaction)

@@ -19,6 +19,8 @@ python3 model-training/scripts/local_check.py
 
 [CPU 143](handbook/cpu-v143.md) 提供两条独立复现命令链。无私有包可先在 model-training 下执行 `python scripts/stand_review.py handbook/cpu-v143`。已有成例可直接复用 analysis.npz 核对总质量效应。继续站立看 [CPU 144](handbook/cpu-v144.md)。先运行 `python scripts/stand_plot.py handbook/cpu-v144`。[本机对照](handbook/squat-demo.md#站立控制对照)保留原始反例。下列命令分别重放失败、对照无参考反馈、冻结短采样、复现独立长回合拒绝。
 
+继续站立看 [CPU 145](handbook/cpu-v145.md)。无私有资源可直接运行 `python scripts/rib_review.py handbook/cpu-v145`。复跑时严格区分默认、原生肩胸接触和弹性对照。原生接触具有正净功。控制器连续站稳与冻结策略短窗通过分开记录。
+
 [成例和误差](handbook/squat-demo.md) · [路线图](ROADMAP.md) · [三层验收](handbook/pre-rl-review.md)
 
 在仓库根目录运行，使用下文的 Python 3.12 环境与解压目录。已有基础环境只需补齐 requirements-squat。测力 C3D 另需获许可的 GroundLink 开发文件。正向控制不读取 C3D。回放渲染需要 C 编译器、FFmpeg 与中文字体。非 macOS 请设置 SQUAT_FONT 指向可用字体文件。不要在公共工作树内输出。
@@ -40,6 +42,10 @@ python scripts/stand_sample.py "$O/frozen"
 python scripts/stand_verify.py "$O/paired" --compare
 python scripts/squat_ppo.py "$O/check" --posture girdle --action-map quadratic
 python scripts/stand_sample.py "$O/long" --poses girdle --action-map quadratic --horizon 150
+python scripts/stand_sample.py "$O/frozen-native" --native-rib
+python scripts/stand_sample.py "$O/long-native" --poses girdle --action-map quadratic --horizon 150 --native-rib
+python scripts/stand_regulate.py "$O/contact" --ms 0.5
+python scripts/rib_work.py "$O/contact" --ms 0.5
 ```
 
 用已拒绝的原始输入复核步长和策略坐标。下列命令以两次拒绝均已复现为前提，五步输入重放到末尾仍显示 running 只表示五步有效。
