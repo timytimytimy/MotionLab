@@ -39,5 +39,6 @@ for goal in 40 60; do
 done
 if [[ -f "$out/warm40/after.npz" && -f "$out/warm60/after.npz" ]]; then
     python scripts/web_results.py "$out" --arm warm
+    python scripts/web_technique.py "$out"
     python scripts/web_results.py "$out" --arm warm --video 60
 fi

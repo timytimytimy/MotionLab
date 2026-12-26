@@ -1,0 +1,147 @@
+"""Ankle-relative sagittal motion at the lowest COM. Analysis only."""
+
+import argparse
+import csv
+from pathlib import Path
+
+import mujoco as mj
+import numpy as np
+from PIL import Image, ImageDraw
+from squat_view import BG, GREY, PINK, TEAL, WHITE, text
+from whole_body_replay import renderer
+
+
+def measure(m, d, a):
+    q = a["qpos"]
+    if "depth" in a:
+        if str(a["reason"]) != "recovered":
+            raise ValueError("failed episode")
+        depth = np.r_[0, a["depth"]]
+    else:
+        depth = (a["com"][0, 2] - a["com"][:, 2]) * 1000
+    if len(depth) != len(q):
+        raise ValueError("unsynchronized COM")
+    k = int(depth.argmax())
+    idx = [
+        [m.joint(j + "_" + s).qposadr[0] for s in "rl"]
+        for j in ("hip_flexion", "knee_angle", "ankle_angle")
+    ]
+    angles = np.rad2deg(q[k, idx] - q[0, idx]).mean(1)
+
+    def pose(row):
+        d.qpos[:] = row
+        mj.mj_kinematics(m, d)
+        p = np.array(
+            [
+                np.mean([d.body(n + "_" + s).xpos for s in "rl"], axis=0)
+                for n in ("talus", "tibia", "femur", "humerus")
+            ]
+        )
+        return p[:, [0, 2]] - p[0, [0, 2]]
+
+    start, end = pose(q[0]), pose(q[k])
+
+    def lean(p):
+        return np.degrees(np.arctan2(*(p[3] - p[2])))
+
+    return (
+        {
+            "frame": k,
+            "drop_mm": depth[k],
+            "hip_deg": angles[0],
+            "knee_deg": angles[1],
+            "ankle_deg": angles[2],
+            "hip_forward_mm": 1000 * (end - start)[2, 0],
+            "knee_forward_mm": 1000 * (end - start)[1, 0],
+            "lean_deg": lean(end) - lean(start),
+        },
+        start,
+        end,
+    )
+
+
+def compare(out):
+    img = Image.new("RGB", (1120, 830), BG)
+    draw = ImageDraw.Draw(img)
+    text(draw, 44, 35, "60 mm 任务    /    重心最低点的侧面姿态", 32)
+    text(
+        draw,
+        44,
+        94,
+        "面朝右侧    ·    灰线为各自起始姿态    ·    对齐踝关节，双侧取平均",
+        21,
+        GREY,
+    )
+    with (
+        np.load(out / "warm60/after.npz") as f,
+        renderer(f["names"]) as scene,
+        (out / "technique.csv").open("w") as file,
+    ):
+        writer = None
+        for goal in [40, 60]:
+            for tag in [
+                f"native/native-35-{goal}",
+                f"warm{goal}/verified",
+                f"warm{goal}/bc",
+                f"warm{goal}/after",
+                f"fade{goal}/after",
+            ]:
+                with np.load(out / (tag + ".npz")) as a:
+                    r, start, end = measure(scene.m, scene.d, a)
+                if writer is None:
+                    writer = csv.DictWriter(file, ["run", *r], lineterminator="\n")
+                    writer.writeheader()
+                writer.writerow({"run": tag, **r})
+                if tag not in ["native/native-35-60", "warm60/after"]:
+                    continue
+                policy = tag.startswith("warm")
+                x = 805 if policy else 280
+                c = PINK if policy else TEAL
+                text(
+                    draw,
+                    x,
+                    155,
+                    "辅助示范 BC + PPO" if policy else "Web 重定向参考",
+                    26,
+                    c,
+                    "ma",
+                )
+                for pose, color in [(start, GREY), (end, c)]:
+                    pts = [(x + 300 * u, 632 - 300 * v) for u, v in pose]
+                    draw.line(pts, fill=color, width=6)
+                    for px, py in pts:
+                        draw.ellipse((px - 7, py - 7, px + 7, py + 7), fill=color)
+                text(
+                    draw,
+                    x - 70,
+                    400,
+                    f"髋{'前移' if r['hip_forward_mm'] > 0 else '后移'} {abs(r['hip_forward_mm']):.0f} mm",
+                    21,
+                    c,
+                    "ra",
+                )
+                text(
+                    draw,
+                    x,
+                    675,
+                    f"屈髋 +{r['hip_deg']:.1f}°     屈膝 +{r['knee_deg']:.1f}°",
+                    25,
+                    WHITE,
+                    "ma",
+                )
+                text(draw, x, 726, f"躯干前倾变化 {r['lean_deg']:+.1f}°", 22, c, "ma")
+    text(
+        draw,
+        44,
+        784,
+        "线段连接踝、膝、髋和肩。角度相对起始站姿。参考仅用于对照，不代表唯一正确技术。",
+        19,
+        GREY,
+    )
+    img.save(out / "technique.png")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("out", type=Path)
+    compare(parser.parse_args().out)
