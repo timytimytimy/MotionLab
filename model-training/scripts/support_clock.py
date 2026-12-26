@@ -4,13 +4,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-import mujoco as mj
 import numpy as np
-from contact_ports import Ports
-from joint_start import Joint
-from native_contact import native
-from native_report import save
-from shoulder_seed import Transfer
 
 
 def summarize(samples):
@@ -74,6 +68,8 @@ class Clock:
         self.interval = {k: [] for k in "rl"}
 
     def configure(self, m):
+        from contact_ports import Ports
+
         h = m.opt.timestep
         self.n = round(0.01 / h)
         if self.n <= 0 or abs(self.n * h - 0.01) > 1e-12:
@@ -93,6 +89,8 @@ class Clock:
         )
 
     def before(self, ex, d, t):
+        import mujoco as mj
+
         m = ex.m
         h = m.opt.timestep
         if (
@@ -120,6 +118,8 @@ class Clock:
             )
 
     def after(self, m, d, t):
+        import mujoco as mj
+
         if not self.pending or abs(d.time - t * 0.001 - m.opt.timestep) > 1e-10:
             raise ValueError("phase")
         self.pending = False
@@ -176,6 +176,10 @@ class Clock:
 
 
 def probe(folder, lib, ms):
+    from joint_start import Joint
+    from native_contact import native
+    from shoulder_seed import Transfer
+
     clock = Clock()
     native(
         folder,
@@ -194,5 +198,7 @@ def probe(folder, lib, ms):
 
 
 if __name__ == "__main__":
+    from native_report import save
+
     folder, lib, dest, ms = sys.argv[1:]
     save(Path(dest), "support_" + ms, probe(Path(folder), lib, float(ms)))

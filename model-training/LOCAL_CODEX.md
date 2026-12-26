@@ -1,6 +1,6 @@
 # 在本机用 Codex 接手 MotionLab
 
-工作区选仓库根目录，开发范围为 `model-training/`。本页对应 CPU 140，继续使用原 CPU 135 私有包。第一次进入先看 [进度](PROGRESS.md) 顶部、[当前优先级](handbook/squat-first.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
+工作区选仓库根目录，开发范围为 `model-training/`。本页对应 CPU 141。原 CPU 135 私有包用于之前的物理回放。第一次进入先看 [进度](PROGRESS.md) 顶部、[当前优先级](handbook/squat-first.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
 
 ## 从 Git 开始
 
@@ -14,6 +14,10 @@ python3 model-training/scripts/local_check.py
 ```
 
 最后一条只用 Python 标准库，在仓库内按原顺序用左右手和背部竖直力复算两种负重共 2,000 步的杆高，再与两组 100 ms 记录核对。预期分别显示 5/5 和 1/5 达到 250 ms。此项检查不运行仿真，不能签收人体模型。
+
+## 优先运行徒手深蹲
+
+[CPU 141](handbook/cpu-v141.md) 给出 25 项针对性检查和两种回放命令。汇总模式只需 NumPy 和 SciPy。要看真人动作，先确认本机 D0_GROUND 的两份原始 C3D，再运行私有模式。不要把原始记录放进 Git。没有 C3D 时继续检查无参考采样器和同版徒手环境。合成测试不能替代真实体表标定。
 
 ## 本机复跑仿真
 

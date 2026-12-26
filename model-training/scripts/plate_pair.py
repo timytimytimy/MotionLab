@@ -4,8 +4,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from d0_ground import SOURCES, read, split
-from native_report import save
+from ground_trial import SOURCES, split, trial
 from scipy.spatial import ConvexHull
 
 
@@ -48,11 +47,8 @@ def verify(p, n):
     return err
 
 
-def audit(path):
-    from ground_c3d import c3d
-
-    points, force, _, _ = read(path)
-    c = c3d(path, extract_forceplat_data=True)
+def paired(path):
+    points, force, start, _, c, frame, origin = trial(path)
     raw = c["data"]["points"][:3].T
     labels = [
         s.strip().removeprefix("QTMMod_")
@@ -77,6 +73,13 @@ def audit(path):
     np.testing.assert_allclose(
         F.sum(1).reshape(-1, 8).mean(1), force[:, 2], rtol=0, atol=1e-9
     )
+    for i in indices:
+        verify(plates[i], len(points))
+    return points, start, frame, origin, indices, plates, groups, F
+
+
+def audit(path):
+    points, _, _, _, indices, plates, groups, F = paired(path)
     other = max(
         np.max(abs(p["force"][2])) for i, p in enumerate(plates) if i not in indices
     )
@@ -113,6 +116,8 @@ def audit(path):
 
 
 if __name__ == "__main__":
+    from native_report import save
+
     rows = []
     for n in SOURCES:
         rows.extend(audit(Path(sys.argv[1]) / n.rsplit("_squat_", 1)[0] / (n + ".c3d")))

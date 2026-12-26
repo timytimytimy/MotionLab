@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="460" viewBox="0 0 940 460">
+<rect width="940" height="460" fill="#f3f7f9"/>
+<g fill="#183348" font-family="system-ui,sans-serif" font-size="16">
+<text x="30" y="44" font-weight="bold" font-size="23">深蹲节奏与竖直冲量</text>
+<text x="908" y="42" text-anchor="end">GroundLink　/　两人六次开发记录</text>
+<text x="30" y="94" fill="#48697a">试次</text>
+<text x="150" y="94" fill="#48697a">下蹲 + 起身（秒）</text>
+<text x="610" y="94" fill="#48697a">骨盆下降</text>
+<text x="770" y="94" fill="#48697a">左脚冲量份额</text>
+<path d="M840 112V389" stroke="#9db1bd" stroke-dasharray="4 3"/>
+<text x="30" y="136">S001 · 1</text>
+<rect x="150" y="114" width="191.2" height="32" fill="#007b75"/>
+<text x="245.6" y="136" text-anchor="middle" fill="white">0.956</text>
+<rect x="341.2" y="114" width="180.0" height="32" fill="#465eaa"/>
+<text x="431.2" y="136" text-anchor="middle" fill="white">0.900</text>
+<text x="610" y="136">51.4 cm</text>
+<circle cx="825.371673220473" cy="130" r="5" fill="#007b75"/>
+<text x="852" y="136">49.46%</text>
+<text x="30" y="183">S001 · 2</text>
+<rect x="150" y="161" width="183.2" height="32" fill="#007b75"/>
+<text x="241.6" y="183" text-anchor="middle" fill="white">0.916</text>
+<rect x="333.2" y="161" width="192.0" height="32" fill="#465eaa"/>
+<text x="429.2" y="183" text-anchor="middle" fill="white">0.960</text>
+<text x="610" y="183">54.8 cm</text>
+<circle cx="805.9928953380982" cy="177" r="5" fill="#007b75"/>
+<text x="852" y="183">48.74%</text>
+<text x="30" y="230">S001 · 3</text>
+<rect x="150" y="208" width="179.2" height="32" fill="#007b75"/>
+<text x="239.6" y="230" text-anchor="middle" fill="white">0.896</text>
+<rect x="329.2" y="208" width="208.0" height="32" fill="#465eaa"/>
+<text x="433.2" y="230" text-anchor="middle" fill="white">1.040</text>
+<text x="610" y="230">54.9 cm</text>
+<circle cx="810.4948737466814" cy="224" r="5" fill="#007b75"/>
+<text x="852" y="230">48.91%</text>
+<text x="30" y="277">S002 · 1</text>
+<rect x="150" y="255" width="212.0" height="32" fill="#007b75"/>
+<text x="256.0" y="277" text-anchor="middle" fill="white">1.060</text>
+<rect x="362.0" y="255" width="160.8" height="32" fill="#465eaa"/>
+<text x="442.4" y="277" text-anchor="middle" fill="white">0.804</text>
+<text x="610" y="277">53.2 cm</text>
+<circle cx="782.7233676156329" cy="271" r="5" fill="#007b75"/>
+<text x="852" y="277">47.88%</text>
+<text x="30" y="324">S002 · 2</text>
+<rect x="150" y="302" width="286.4" height="32" fill="#007b75"/>
+<text x="293.2" y="324" text-anchor="middle" fill="white">1.432</text>
+<rect x="436.4" y="302" width="120.8" height="32" fill="#465eaa"/>
+<text x="496.79999999999995" y="324" text-anchor="middle" fill="white">0.604</text>
+<text x="610" y="324">53.3 cm</text>
+<circle cx="777.9378163200646" cy="318" r="5" fill="#007b75"/>
+<text x="852" y="324">47.70%</text>
+<text x="30" y="371">S002 · 3</text>
+<rect x="150" y="349" width="253.6" height="32" fill="#007b75"/>
+<text x="276.8" y="371" text-anchor="middle" fill="white">1.268</text>
+<rect x="403.6" y="349" width="140.0" height="32" fill="#465eaa"/>
+<text x="473.6" y="371" text-anchor="middle" fill="white">0.700</text>
+<text x="610" y="371">55.7 cm</text>
+<circle cx="793.2877962689406" cy="365" r="5" fill="#007b75"/>
+<text x="852" y="371">48.27%</text>
+<text x="30" y="431" fill="#48697a">绿色为下蹲，蓝色为起身。虚线标记双脚均分的位置，仅供比较。</text></g></svg>

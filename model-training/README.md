@@ -1,6 +1,6 @@
 # MotionLab 模型训练开发手册
 
-**[本机 Codex 接手](LOCAL_CODEX.md)** · [徒手深蹲优先](handbook/squat-first.md) · [CPU 140 分力复算](handbook/cpu-v140.md) · [CPU 139 腕姿与硬拉肩带](handbook/cpu-v139.md) · [CPU 138 三大项传力与离架](handbook/cpu-v138.md) · [CPU 137 五变体器械与重置](handbook/cpu-v137.md) · [CPU 136 手指定位与肌力干预](handbook/cpu-v136.md) · [五姿势对照图](handbook/cpu-v136/episodes.svg)
+**[本机 Codex 接手](LOCAL_CODEX.md)** · [徒手深蹲优先](handbook/squat-first.md) · [CPU 141 深蹲测力与采样](handbook/cpu-v141.md) · [CPU 140 分力复算](handbook/cpu-v140.md) · [CPU 139 腕姿与硬拉肩带](handbook/cpu-v139.md) · [CPU 138 三大项传力与离架](handbook/cpu-v138.md) · [CPU 137 五变体器械与重置](handbook/cpu-v137.md) · [CPU 136 手指定位与肌力干预](handbook/cpu-v136.md) · [五姿势对照图](handbook/cpu-v136/episodes.svg)
 
 **[训练前总验收](handbook/pre-rl-review.md) · 不放行**　[复验入口](scripts/pre_rl_review.py)统一执行 CPU 回归、归档及人体证据结构检查。[375 项累计回归通过](handbook/cpu-v139/regression.csv)。[带载与恢复](handbook/cpu-v133.md)已测自由杆和双手共同接触，尚无合格的负重动作证据。物理与数据缺口见总表。
 

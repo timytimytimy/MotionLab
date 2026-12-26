@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>MotionLab · 深蹲测力</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f6;color:#112e40;font:15px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1040px;margin:auto;padding:26px 4%}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:28px;margin:10px 0 16px}h2{font-size:18px;margin:0 0 14px}header{font-size:13px;letter-spacing:1px;color:#476679}
+section{background:white;border:1px solid #dce6eb;border-radius:16px;padding:20px;margin-bottom:14px}
+button,select{border:1px solid #c0d0d9;background:white;border-radius:8px;padding:8px 12px;color:inherit;font:inherit;cursor:pointer}
+button[aria-pressed=true],#play{background:#113449;color:white;border-color:#113449}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+p{margin:7px 0;color:#476679;font-size:14px}strong{font-size:26px;display:block}small{color:#587080}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.split{display:grid;grid-template-columns:1fr 1fr;gap:25px}
+.bar{display:flex;height:30px;overflow:hidden;border-radius:6px;margin:8px 0;color:white;font-weight:bold;line-height:30px;text-align:center}
+.bar span:first-child{background:#007b75}.bar span:last-child{background:#465eaa}
+canvas{width:100%;display:block}input{width:100%;accent-color:#007b75}#clock{white-space:nowrap}
+@media(max-width:630px){.split{grid-template-columns:1fr;gap:12px}strong{font-size:20px}section{padding:14px}button{padding:7px 9px}main{padding:16px 3%}h1{font-size:24px}}
+</style>
+<main>
+<header><b>MOTIONLAB &nbsp; / &nbsp; GROUNDLINK</b><span id="mode"></span></header>
+<h1>深蹲节奏与左右脚受力</h1>
+<nav></nav>
+<section><div class="grid" id="metrics"></div><p id="interval"></p></section>
+<section id="viewer" hidden>
+<div class="row"><h2>光学标记连线</h2><select id="view"><option value="0">侧面</option><option value="0.65">斜视</option><option value="1.570796327">正面</option></select></div>
+<div class="split"><canvas id="pose" width="700" height="570"></canvas><div>
+<select id="signal"><option value="-1">竖直地面力 · N</option><option value="0">大转子标记外力矩 · N·m</option><option value="1">膝标记中点外力矩 · N·m</option><option value="2">踝标记中点外力矩 · N·m</option></select>
+<canvas id="plot" width="700" height="420"></canvas><b id="current"></b>
+</div></div>
+<div class="row"><button id="play">播放</button><input id="time" type="range" aria-label="帧" min="0"><span id="clock"></span></div>
+<p>绿色为左侧，蓝色为右侧。外力矩沿身体左向轴取分量，只计同侧测力台对标记点的贡献。末帧仅有姿态。</p>
+</section>
+<section><h2>竖直冲量份额</h2><div id="bars"></div><p id="force"></p></section>
+<section><h2>六次动作的阶段时长</h2><div id="times"></div>
+<p>以双侧髋标记的最低点分段。下降量另按骨盆标记中心相对初始基线计算，不作比赛达深判定。</p></section>
+<p id="limits"></p>
+<p>两位开发样本 · 未核实外加载荷 · 不提供净关节力矩、肌肉激活或训练标签</p>
+</main>
+<script>
+'use strict'
+const {rows,clips}={"rows": [{"subject": "s001", "rep": 1, "first": 1577, "bottom": 1816, "end": 2041, "descent_ms": 956, "ascent_ms": 900, "pelvis_drop_mm": 513.693523, "mean_force_N": [356.6982047413793, 364.5131045258621], "impulse_Ns": [662.031868, 676.536322], "share": [0.4945821011927678, 0.5054178988072323]}, {"subject": "s001", "rep": 2, "first": 2285, "bottom": 2514, "end": 2754, "descent_ms": 916, "ascent_ms": 960, "pelvis_drop_mm": 547.817848, "mean_force_N": [350.0084024520256, 368.09781982942434], "impulse_Ns": [656.615763, 690.55151], "share": [0.48740477605114746, 0.5125952239488526]}, {"subject": "s001", "rep": 3, "first": 2975, "bottom": 3199, "end": 3459, "descent_ms": 896, "ascent_ms": 1040, "pelvis_drop_mm": 549.035642, "mean_force_N": [350.2237587809917, 365.8745521694215], "impulse_Ns": [678.033197, 708.333133], "share": [0.48907217546173387, 0.5109278245382662]}, {"subject": "s002", "rep": 1, "first": 1355, "bottom": 1620, "end": 1821, "descent_ms": 1060, "ascent_ms": 804, "pelvis_drop_mm": 532.055504, "mean_force_N": [327.7939222103005, 356.8410214592275], "impulse_Ns": [611.007871, 665.151664], "share": [0.4787864324502344, 0.5212135675497657]}, {"subject": "s002", "rep": 2, "first": 2167, "bottom": 2525, "end": 2676, "descent_ms": 1432, "ascent_ms": 604, "pelvis_drop_mm": 533.134423, "mean_force_N": [328.5410024557957, 360.20397838899805], "impulse_Ns": [668.909481, 733.3753], "share": [0.47701400604446836, 0.5229859939555316]}, {"subject": "s002", "rep": 3, "first": 2956, "bottom": 3273, "end": 3448, "descent_ms": 1268, "ascent_ms": 700, "pelvis_drop_mm": 557.373803, "mean_force_N": [332.1704354674797, 355.98161991869915], "impulse_Ns": [653.711417, 700.571828], "share": [0.48269918380331134, 0.5173008161966886]}], "clips": null}
+const el=id=>document.getElementById(id)
+const colors=['#007b75','#465eaa']
+const nav=document.querySelector('nav')
+const seconds=x=>(x/1000).toFixed(3)
+const label=r=>r.subject.toUpperCase()+' · '+r.rep
+let pick=0,frame=0,playing=false,handle
+el('mode').textContent=clips?'私有逐帧回放':'开发集汇总'
+el('limits').textContent=clips?'光学采样 250 Hz，每帧对应 8 个测力点。':'本页使用已归档的动作和双力台统计。未载入逐帧记录，不插值生成动作。'
+el('viewer').hidden=!clips
+rows.forEach((r,i)=>{
+  const b=document.createElement('button')
+  b.textContent=label(r); b.onclick=()=>select(i); nav.append(b)
+})
+function bar(a,b,share){
+  return '<div class="bar"><span style="width:'+share*100+'%">'+a+'</span><span style="width:'+(1-share)*100+'%">'+b+'</span></div>'
+}
+function select(i){
+  stop()
+  pick=i
+  const r=rows[i]
+  Array.from(nav.children).forEach((b,j)=>b.setAttribute('aria-pressed',j===i))
+  el('metrics').innerHTML=[['下蹲 / 秒',seconds(r.descent_ms)],['起身 / 秒',seconds(r.ascent_ms)],['骨盆下降 / 厘米',(r.pelvis_drop_mm/10).toFixed(1)]].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')
+  el('interval').textContent='起始帧 '+r.first+'　·　最低帧 '+r.bottom+'　·　结束帧 '+r.end
+  const pc=r.share.map(q=>(100*q).toFixed(2)+'%')
+  el('bars').innerHTML=bar('左脚 '+pc[0],'右脚 '+pc[1],r.share[0])
+  el('force').textContent='平均竖直力　左 '+r.mean_force_N[0].toFixed(1)+' N　右 '+r.mean_force_N[1].toFixed(1)+' N'
+  el('times').innerHTML=rows.map((x,j)=>'<div class="row" style="opacity:'+(j===i?1:0.75)+'"><small style="min-width:66px">'+label(x)+'</small><div style="width:100%"><div style="width:'+100*(x.end-x.first)/Math.max(...rows.map(t=>t.end-t.first))+'%">'+bar('↓ '+x.descent_ms,'↑ '+x.ascent_ms,x.descent_ms/(x.descent_ms+x.ascent_ms))+'</div></div></div>').join('')+'<small>↓ 下蹲　↑ 起身　单位为毫秒</small>'
+  if(clips){el('time').max=r.end-r.first; draw(r.bottom-r.first)}
+}
+function line(c,pts,color,width){
+  c.beginPath();c.strokeStyle=color;c.lineWidth=width;c.lineJoin='round'
+  pts.forEach(([x,y],j)=>j?c.lineTo(x,y):c.moveTo(x,y));c.stroke()
+}
+function draw(i){
+  frame=i; el('time').value=i
+  const clip=clips[pick],r=rows[pick], angle=+el('view').value
+  el('clock').textContent='帧 '+(r.first+i)+' · '+seconds(i*4)+' s'
+  const c=el('pose').getContext('2d')
+  const project=([x,y,z])=>[350+280*(x*Math.cos(angle)+y*Math.sin(angle)),510-280*z]
+  c.clearRect(0,0,700,570);line(c,[[30,510],[670,510]],'#9eb1be',3)
+  const p=clip.markers_m[i].map(side=>side.map(project))
+  for(const j of [0,5])line(c,[p[0][j],p[1][j]],'#698395',7)
+  p.forEach((side,j)=>{
+    line(c,[5,0,1,2,3,4,2].map(k=>side[k]),colors[j],8)
+    side.forEach(([x,y])=>{c.beginPath();c.arc(x,y,10,0,2*Math.PI);c.fillStyle=colors[j];c.fill()})
+  })
+  const s=+el('signal').value, data=s<0?clip.force_N.map(a=>a.map(f=>f[2])):clip.external_Nm.map(a=>a.map(m=>m[s][1]))
+  const g=el('plot').getContext('2d'),lo=Math.floor(Math.min(0,...data.flat())),hi=Math.ceil(Math.max(1,...data.flat()))
+  g.clearRect(0,0,700,420);g.fillStyle='#476679';g.font='24px sans-serif'
+  const X=t=>88+580*t/data.length,Y=v=>350-290*(v-lo)/(hi-lo)
+  for(const v of new Set([lo,0,hi])){
+    line(g,[[88,Y(v)],[668,Y(v)]],'#d5dfe6',2);g.fillText(v,5,Y(v)+8)
+  }
+  colors.forEach((color,j)=>line(g,data.map((v,t)=>[X(t),Y(v[j])]),color,4))
+  line(g,[[X(i),40],[X(i),369]],'#173448',3)
+  el('current').textContent=i===data.length?'光学终点，无后续测力窗口':'左 '+data[i][0].toFixed(2)+'　右 '+data[i][1].toFixed(2)
+}
+function stop(){playing=false;cancelAnimationFrame(handle);el('play').textContent='播放'}
+el('time').oninput=e=>{stop();draw(+e.target.value)}
+el('view').onchange=el('signal').onchange=()=>draw(frame)
+el('play').onclick=()=>{
+  if(playing){stop();return}
+  const n=+el('time').max, start=performance.now()-4*(frame===n?0:frame)
+  playing=true;el('play').textContent='暂停'
+  function step(t){draw(Math.max(0,Math.min(n,Math.floor((t-start)/4))));if(frame<n)handle=requestAnimationFrame(step);else stop()}
+  handle=requestAnimationFrame(step)
+}
+select(0)
+</script>
+</html>
