@@ -12,7 +12,16 @@ from native_report import save
 from shoulder_seed import Transfer
 
 
-def stance_seed(folder, deg, pitch=True, *, equilibrium=None, audit=None, max_nfev=100):
+def stance_seed(
+    folder,
+    deg,
+    pitch=True,
+    *,
+    equilibrium=None,
+    audit=None,
+    max_nfev=100,
+    neutral=False,
+):
     """One-time FK initialization. The stepping loop never sees the target."""
     transfer = Transfer(folder, chart="source")
 
@@ -79,7 +88,20 @@ def stance_seed(folder, deg, pitch=True, *, equilibrium=None, audit=None, max_nf
         if pitch:
             bounds[:, 1] = [-np.pi / 2, np.pi / 2]
         x = [body.root[2], 0, np.radians(deg * 0.65), np.radians(min(25, deg * 0.4))]
-        fit = least_squares(errors, x, bounds=bounds, max_nfev=max_nfev)
+        if neutral:
+
+            def fixed(y):
+                return errors([y[0], 0.0, y[1], y[2]])
+
+            fit = least_squares(
+                fixed,
+                np.array(x)[[0, 2, 3]],
+                bounds=bounds[:, [0, 2, 3]],
+                max_nfev=max_nfev,
+            )
+            fit.x = np.insert(fit.x, 1, 0.0)
+        else:
+            fit = least_squares(errors, x, bounds=bounds, max_nfev=max_nfev)
         if not fit.success:
             raise ValueError("stance")
         errors(fit.x)

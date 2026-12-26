@@ -81,6 +81,8 @@ def collect(episode, names, actor, critic, rng, *, lam):
     horizon bootstraps on its final state and never on a reset observation.
     """
     session = episode.session
+    if getattr(session, "full_domain", False) is not True:
+        raise ValueError("native collection requires full joint range checks")
     names = tuple(names)
     if not names or len(set(names)) != len(names) or any(
         not isinstance(n, str) or not n.strip() for n in names

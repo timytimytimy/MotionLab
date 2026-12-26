@@ -199,7 +199,7 @@ def panel(a, scene, i, az):
     n = len(a["frame"])
     bottom = np.argmin(a["com"][:, 2])
     text(g, 48, 30, "MOTIONLAB   /   徒手深蹲", 30)
-    text(g, 48, 80, "GroundLink   ·   单次重建   /   0.25× 慢放", 19, GREY)
+    text(g, 48, 80, "GroundLink   ·   无外载假设   /   0.25× 慢放", 19, GREY)
     text(g, 670, 38, f"{i / 100:.2f}  /  {(n - 1) / 100:.2f}  s", 25, TEAL, "ra")
     text(
         g,
@@ -341,7 +341,8 @@ def comparison(scene, folder, muscles):
         "recovered": "恢复站立",
     }
     count = max(len(o) for _, o, _, _ in trials)
-    for i in range(count + 32):
+    for tick in range(count * 4 + 48):
+        i = min(tick // 4, count - 1)
         frame = Image.new("RGB", (1600, 1000), BG)
         draw = ImageDraw.Draw(frame)
         text(draw, 58, 40, "MOTIONLAB   /   徒手站立实验", 32)
@@ -349,7 +350,7 @@ def comparison(scene, folder, muscles):
             draw,
             1540,
             48,
-            "438 路肌肉驱动    ·    100 Hz    ·    0.25× 慢放",
+            "438 路肌肉驱动    ·    100 Hz    ·    1/16 慢放",
             22,
             TEAL,
             "ra",
@@ -377,11 +378,16 @@ def comparison(scene, folder, muscles):
                 if reason.startswith("nonfoot_contact")
                 else reasons.get(reason, reason)
             )
+            if reason.startswith("joint_range"):
+                joint = reason.split()[1]
+                label = ("肘关节" if joint.startswith("elbow") else joint) + "越界"
             text(
                 draw,
                 x,
                 800,
-                f"第 {idx} 步   ·   " + (label if end else "运行中"),
+                (f"{result['last_substep'] * 0.5:.1f} ms   ·   " + label)
+                if end
+                else f"{idx * 10} ms   ·   运行中",
                 24,
                 PINK if end else TEAL,
                 "ma",
@@ -390,7 +396,7 @@ def comparison(scene, folder, muscles):
                 draw,
                 x,
                 853,
-                f"本回合最长连续站稳    {result['longest'] / 100:.2f} s",
+                f"连续满足站稳条件    {result['longest'] / 100:.2f} s",
                 21,
                 GREY,
                 "ma",
@@ -400,7 +406,7 @@ def comparison(scene, folder, muscles):
             draw,
             60,
             939,
-            "同一站姿起点   /   失败后画面停在终止帧   /   站稳采用开发判据，尚未通过持续站立验收",
+            "严格逐步检查   /   越界即终止，画面停在首个失败帧   /   无效回合不用于训练",
             22,
             GOLD,
         )

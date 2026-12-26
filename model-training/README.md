@@ -22,7 +22,7 @@
 
 以下为历史原文。原有“当前”“下一步”和严格禁令适用于当时版本或对应专项。现行顺序以路线图和分级验收为准。
 
-**[本机 Codex 接手](LOCAL_CODEX.md)** · [徒手深蹲优先](handbook/squat-first.md) · [CPU 141 深蹲测力与采样](handbook/cpu-v141.md) · [CPU 140 分力复算](handbook/cpu-v140.md) · [CPU 139 腕姿与硬拉肩带](handbook/cpu-v139.md) · [CPU 138 三大项传力与离架](handbook/cpu-v138.md) · [CPU 137 五变体器械与重置](handbook/cpu-v137.md) · [CPU 136 手指定位与肌力干预](handbook/cpu-v136.md) · [五姿势对照图](handbook/cpu-v136/episodes.svg)
+**[本机 Codex 接手](LOCAL_CODEX.md)** · [徒手深蹲优先](handbook/squat-first.md) · [CPU 142 真人回放与膝响应](handbook/cpu-v142.md) · [CPU 141 深蹲测力与采样](handbook/cpu-v141.md) · [CPU 140 分力复算](handbook/cpu-v140.md) · [CPU 139 腕姿与硬拉肩带](handbook/cpu-v139.md) · [CPU 138 三大项传力与离架](handbook/cpu-v138.md) · [CPU 137 五变体器械与重置](handbook/cpu-v137.md) · [CPU 136 手指定位与肌力干预](handbook/cpu-v136.md) · [五姿势对照图](handbook/cpu-v136/episodes.svg)
 
 **[训练前总验收](handbook/pre-rl-review.md) · 不放行**　[复验入口](scripts/pre_rl_review.py)统一执行 CPU 回归、归档及人体证据结构检查。[375 项累计回归通过](handbook/cpu-v139/regression.csv)。[带载与恢复](handbook/cpu-v133.md)已测自由杆和双手共同接触，尚无合格的负重动作证据。物理与数据缺口见总表。
 
@@ -33,6 +33,8 @@
 **正式 RL 仍未放行。** [主线看板](PROGRESS.md#主线看板)记录验收状态。当前最影响结果的是手部质量分布与接触、腕膝耦合偏差、[上背接触与肩带传力](handbook/cpu-v54.md)、躯干肌路，以及真人动作重定向误差。[五种握距与承重](handbook/cpu-v105.md)复核发现上背传力仍有缺口。
 
 ### 训练前的当前任务
+
+先完成 S001 第一次深蹲的净力矩、募集与残差，另在 438 路人体上完成站立及浅蹲的无更新联测。两项分别记录。负重专项保留在总表。
 
 | 工作 | 已有证据 | 还需解决 |
 | --- | --- | --- |

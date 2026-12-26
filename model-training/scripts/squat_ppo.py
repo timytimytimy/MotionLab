@@ -138,6 +138,8 @@ def episode(env, model, path):
         "stable": stable,
         "longest": longest,
         "reason": info["reason"],
+        "valid_episode": info.get("valid_transition", False),
+        "last_substep": info.get("substep", env.session.clock.steps),
         "reward": sum(rewards),
     }
 
@@ -169,6 +171,10 @@ def sample(model, path):
 
         def _on_step(self):
             for i, done in enumerate(self.locals["dones"]):
+                require(
+                    self.locals["infos"][i].get("valid_transition", False),
+                    "invalid transition",
+                )
                 if done:
                     info = self.locals["infos"][i]
                     require(
@@ -263,6 +269,7 @@ def run(out, steps, task):
     )
     record("sample", sample(model, out / "batch.npz"))
     record("episode", episode(env, model, out / "episode.npz"))
+    require(report["episode"]["valid_episode"], "episode domain")
     replay(env, out / "episode.npz")
     model.save(out / "initial")
     reload = PPO.load(out / "initial", device="cpu")
@@ -282,6 +289,7 @@ def run(out, steps, task):
         start = perf_counter()
         for i in range(16):
             o, _r, d, _info = vec.step(model.predict(o, deterministic=True)[0])
+            require(all(x["valid_transition"] for x in _info), "parallel domain")
             require(np.all(d == (i % 8 == 7)) and np.isfinite(o).all(), "parallel")
             np.testing.assert_array_equal(o[0], o[1])
         record("parallel_steps_s", 32 / (perf_counter() - start))
@@ -295,7 +303,29 @@ def run(out, steps, task):
         record(label, episode(env, policy, out / (label + ".npz")))
     model.set_env(env)
     start = perf_counter()
-    model.learn(total_timesteps=steps)
+
+    def accept_batch(local, _global):
+        # SB3 calls this before buffer insertion. False drops the entire open
+        # rollout without train(), including any valid prefix.
+        for info in local["infos"]:
+            if not info.get("valid_transition", False):
+                record("blocked", {"reason": info["reason"], "at": model.num_timesteps})
+                return False
+        return True
+
+    if steps == model.n_steps:
+        # One optimizer smoke test on exactly the inspected, unchanged on-policy buffer.
+        require(
+            model.rollout_buffer.full and model.num_timesteps == steps,
+            "incomplete preflight",
+        )
+        model.train()
+    else:
+        model.learn(total_timesteps=steps, callback=accept_batch)
+    if "blocked" in report:
+        record("discarded_rollout", True)
+        env.close()
+        return
     require(
         all(torch.isfinite(p).all() for p in model.policy.parameters()),
         "nonfinite policy",
@@ -332,7 +362,7 @@ def run(out, steps, task):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("output", type=Path)
-    p.add_argument("--steps", type=int, default=0, choices=[0, 64, 128, 256, 512])
+    p.add_argument("--steps", type=int, default=0, choices=[0, 16, 64, 128, 256, 512])
     p.add_argument("--task", choices=["stand", "dip", "shallow"], default="stand")
     opts = p.parse_args()
     run(opts.output, opts.steps, opts.task)

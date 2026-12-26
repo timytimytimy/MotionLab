@@ -25,13 +25,13 @@ canvas{width:100%;display:block}input{width:100%;accent-color:#007b75}#clock{whi
 <nav></nav>
 <section><div class="grid" id="metrics"></div><p id="interval"></p></section>
 <section id="viewer" hidden>
-<div class="row"><h2>光学标记连线</h2><select id="view"><option value="0">侧面</option><option value="0.65">斜视</option><option value="1.570796327">正面</option></select></div>
+<div class="row"><h2>全身光学标记</h2><select id="view"><option value="0">侧面</option><option value="0.65" selected>斜视</option><option value="-1.570796327">正面</option></select></div>
 <div class="split"><canvas id="pose" width="700" height="570"></canvas><div>
 <select id="signal"><option value="-1">竖直地面力 · N</option><option value="0">大转子标记外力矩 · N·m</option><option value="1">膝标记中点外力矩 · N·m</option><option value="2">踝标记中点外力矩 · N·m</option></select>
 <canvas id="plot" width="700" height="420"></canvas><b id="current"></b>
 </div></div>
-<div class="row"><button id="play">播放</button><input id="time" type="range" aria-label="帧" min="0"><span id="clock"></span></div>
-<p>绿色为左侧，蓝色为右侧。外力矩沿身体左向轴取分量，只计同侧测力台对标记点的贡献。末帧仅有姿态。</p>
+<div class="row"><button id="play" style="white-space:nowrap">播放</button><input id="time" type="range" aria-label="帧" min="0"><span id="clock"></span></div>
+<p>绿色为左侧，蓝色为右侧。灰色为头顶、颈和背部标记。外力矩沿身体左向轴取分量，只计同侧测力台对标记点的贡献。末帧仅有姿态。</p>
 </section>
 <section><h2>竖直冲量份额</h2><div id="bars"></div><p id="force"></p></section>
 <section><h2>六次动作的阶段时长</h2><div id="times"></div>
@@ -48,6 +48,7 @@ const nav=document.querySelector('nav')
 const seconds=x=>(x/1000).toFixed(3)
 const label=r=>r.subject.toUpperCase()+' · '+r.rep
 let pick=0,frame=0,playing=false,handle
+if(clips)el('view').value='0.65'
 el('mode').textContent=clips?'私有逐帧回放':'开发集汇总'
 el('limits').textContent=clips?'光学采样 250 Hz，每帧对应 8 个测力点。':'本页使用已归档的动作和双力台统计。未载入逐帧记录，不插值生成动作。'
 el('viewer').hidden=!clips
@@ -80,13 +81,18 @@ function draw(i){
   const clip=clips[pick],r=rows[pick], angle=+el('view').value
   el('clock').textContent='帧 '+(r.first+i)+' · '+seconds(i*4)+' s'
   const c=el('pose').getContext('2d')
-  const project=([x,y,z])=>[350+280*(x*Math.cos(angle)+y*Math.sin(angle)),510-280*z]
-  c.clearRect(0,0,700,570);line(c,[[30,510],[670,510]],'#9eb1be',3)
+  const project=([x,y,z])=>[332+266*(x*Math.cos(angle)+y*Math.sin(angle)),520-266*z]
+  c.clearRect(0,0,700,570);line(c,[[30,520],[670,520]],'#9eb1be',3)
   const p=clip.markers_m[i].map(side=>side.map(project))
   for(const j of [0,5])line(c,[p[0][j],p[1][j]],'#698395',7)
+  if(p[0].length>6){
+    const mid=p[0][0].map((v,k)=>(v+p[1][0][k])/2)
+    line(c,[mid,p[0][11],p[0][9],p[0][10]],'#698395',7)
+  }
   p.forEach((side,j)=>{
     line(c,[5,0,1,2,3,4,2].map(k=>side[k]),colors[j],8)
-    side.forEach(([x,y])=>{c.beginPath();c.arc(x,y,10,0,2*Math.PI);c.fillStyle=colors[j];c.fill()})
+    if(side.length>6)line(c,[9,5,6,7,8].map(k=>side[k]),colors[j],8)
+    side.forEach(([x,y],k)=>{c.beginPath();c.arc(x,y,k===10?11:8,0,2*Math.PI);c.fillStyle=k>=9?'#698395':colors[j];c.fill()})
   })
   const s=+el('signal').value, data=s<0?clip.force_N.map(a=>a.map(f=>f[2])):clip.external_Nm.map(a=>a.map(m=>m[s][1]))
   const g=el('plot').getContext('2d'),lo=Math.floor(Math.min(0,...data.flat())),hi=Math.ceil(Math.max(1,...data.flat()))

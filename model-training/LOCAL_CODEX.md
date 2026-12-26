@@ -42,11 +42,13 @@ python scripts/squat_ppo.py "$O/check"
 export D0_GROUND="${D0_GROUND:-$D/ground}"
 python scripts/squat_analysis.py "$D0_GROUND/s001_20220513/s001_20220513_squat_2.c3d" "$O"
 python scripts/squat_view.py "$O/analysis.npz" "$O"
-python scripts/squat_ppo.py "$O/run" --steps 128 --task stand
+python scripts/squat_ppo.py "$O/run" --steps 16 --task stand
 python scripts/squat_view.py "$O/analysis.npz" "$O" --ppo "$O/run"
 ```
 
-打开 `$O/squat.html` 查看逐帧同步曲线，或播放 `squat.mp4` 和 `standing.mp4`。PPO 输出 `result.json`、初始和更新后的模型、批次与回合。仅运行检查时不生成更新后的模型和延长对照。完整目标动作和专项签收另按分级验收执行。
+打开 `$O/squat.html` 查看逐帧同步曲线，或播放 `squat.mp4` 和 `standing.mp4`。PPO 输出 `result.json`、初始和更新后的模型、批次与回合。仅运行检查时不生成更新后的模型和延长对照。16 步模式仅在冻结采样、自举和重放通过后对已检查的原批次更新一次。遇越界整批丢弃。长回合未通过，禁止扩大训练。
+
+先在 model-training 目录执行 `python scripts/squat_review.py handbook/cpu-v142`。这是[CPU 142](handbook/cpu-v142.md)归档复核。本轮已完成 S001 第一次深蹲分析与同版人体短回合。无需重新遍历手部、卧推与硬拉。需要复跑真实物理时按下节准备环境，用 `bash scripts/local_squat.sh` 运行。请勿把对照手型用作正式重置。
 
 [CPU 141](handbook/cpu-v141.md) 给出 25 项针对性检查和两种回放命令。汇总模式只需 NumPy 和 SciPy。要看真人动作，先确认本机 D0_GROUND 的两份原始 C3D，再运行私有模式。不要把原始记录放进 Git。没有 C3D 时继续检查无参考采样器和同版徒手环境。合成测试不能替代真实体表标定。
 

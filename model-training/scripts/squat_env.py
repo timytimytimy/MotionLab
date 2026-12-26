@@ -11,6 +11,32 @@ from body_checkpoint import checksum
 from body_session import Session
 
 
+class Unloaded(Session):
+    """An explicit free-hand development posture, not measured resting anatomy."""
+
+    def initial_pose(self, folder):
+        base = super().initial_pose(folder)
+
+        def seed(body, ex):
+            q = base(body, ex)
+            # Maximum worst-case angular clearance for a common finger curl.
+            # No joints share a coordinate during integration.
+            axes = [
+                f"{prefix}{i}_flexion_{side}"
+                for side in "lr"
+                for i in range(2, 6)
+                for prefix in ("mcp", "pm", "md")
+            ]
+            ranges = np.array([ex.m.joint(n).range for n in axes])
+            lower, upper = max(ranges[:, 0]), min(ranges[:, 1])
+            if lower >= upper:
+                raise ValueError("no common curl interval")
+            q.update(dict.fromkeys(axes, (lower + upper) / 2))
+            return q
+
+        return seed
+
+
 class SquatEnv(gym.Env):
     metadata: ClassVar = {"render_modes": []}
 
@@ -20,7 +46,7 @@ class SquatEnv(gym.Env):
         self.task = task
         self.start = start
         self.horizon = horizon
-        self.session = Session(
+        self.session = Unloaded(
             Path(os.environ["TSM_DIR"]),
             Path(os.environ["DN_PROBE"]),
             ms,
@@ -31,6 +57,8 @@ class SquatEnv(gym.Env):
             lumbar_image=True,
             knee_deg=25 if start == "shallow" else 0,
             physical_frames=True,
+            full_domain=True,
+            reduced_knees=True,
             reuse=True,
             end_on_contact=True,
         )
@@ -137,7 +165,12 @@ class SquatEnv(gym.Env):
                 -5.0,
                 True,
                 False,
-                {"reason": raw["invalid_reason"], "success": False},
+                {
+                    "reason": raw["invalid_reason"],
+                    "success": False,
+                    "valid_transition": False,
+                    "substep": raw["substep"],
+                },
             )
         d = self.fk
         foot = np.mean(
@@ -191,6 +224,7 @@ class SquatEnv(gym.Env):
         impulse = sum(r["impulse_Ns"] for r in rows)
         err = mass * (self.vcom[2] - prev - self.m.opt.gravity[2] * 0.01) - impulse
         info = {
+            "valid_transition": True,
             "reason": "fall"
             if fall
             else "recovered"

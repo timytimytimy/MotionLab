@@ -12,6 +12,7 @@ NAMES = tuple(f"fixture_{i}" for i in range(438))
 
 
 class Fixture:
+    full_domain = True
     squat = True
     args = (None, None, 1)
 
@@ -60,6 +61,12 @@ def run(f, names=NAMES, policy=actor):
 
 
 class Batch(unittest.TestCase):
+    def test_unchecked_session(self):
+        f = Fixture([TOP, TOP])
+        f.full_domain = False
+        with self.assertRaisesRegex(ValueError, "range checks"):
+            run(f)
+
     def test_complete(self):
         f = Fixture([TOP] + [LOW] * 3 + [TOP] * 50)
         result = run(f)

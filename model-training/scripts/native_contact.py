@@ -220,6 +220,15 @@ def integrate(
         if getattr(excitation, "joint", extra) is not extra:
             raise ValueError("drive bound to another shoulder bank")
         excitation.bind(m, b.ids, b.case.names, act, h, ticks)
+    reduced = getattr(excitation, "reduced_knees", False)
+    if reduced:
+        from types import SimpleNamespace
+
+        from trc_reduced import Knee
+
+        if not interactive or not getattr(task_monitor, "full_domain", False):
+            raise ValueError("unmonitored coordinate reduction")
+        excitation.knee = Knee(SimpleNamespace(m=m, ex=ex), "knees")
     first = 0
     if interactive and getattr(excitation, "resume", None) is not None:
         from body_checkpoint import restore
@@ -270,7 +279,10 @@ def integrate(
             break
         if before_step is not None:
             before_step(ex, d, k * ms)
-        mj.mj_step2(m, d)
+        if reduced:
+            excitation.knee.step(m, d)
+        else:
+            mj.mj_step2(m, d)
         if excitation is not None:
             act = excitation.advance(k, act)
         if observer is not None:

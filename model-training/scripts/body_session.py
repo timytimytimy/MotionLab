@@ -58,6 +58,8 @@ class Session:
         reuse=False,
         physical_frames=False,
         end_on_contact=False,
+        full_domain=False,
+        reduced_knees=False,
     ):
         if method not in ("euler", "rk4", "split", "left_half"):
             raise ValueError("integrator")
@@ -75,6 +77,12 @@ class Session:
         if type(lumbar_image) is not bool or (lumbar_image and not squat):
             raise ValueError("lumbar image requires squat domain monitor")
         self.lumbar_image = lumbar_image
+        if type(full_domain) is not bool or (full_domain and not squat):
+            raise ValueError("joint range checks require squat clock")
+        if type(reduced_knees) is not bool or (reduced_knees and not full_domain):
+            raise ValueError("reduced knees require range monitoring")
+        self.reduced_knees = reduced_knees
+        self.full_domain = full_domain
         self.squat = squat
         if (reuse or knee_deg) and not squat:
             raise ValueError("squat only")
@@ -97,6 +105,13 @@ class Session:
             raise RuntimeError("active squat session required")
         return snapshot(self.live, self.clock)
 
+    def initial_pose(self, folder):
+        if self.seed_deg:
+            from knee_native import stance_seed
+
+            return stance_seed(folder, self.seed_deg, max_nfev=500, neutral=True)
+        return Transfer(folder, chart="source")
+
     def reset(self, *, snapshot=None):
         self.close()
         folder, lib, ms, windows = self.args
@@ -107,23 +122,18 @@ class Session:
 
             self.clock = SquatClock(folder)
             self.clock.end_on_contact = self.end_on_contact
+            self.clock.full_domain = self.full_domain
         else:
             self.clock = Clock()
         self.live = Live(j, windows, self.method)
         self.live.library = lib
+        self.live.reduced_knees = self.reduced_knees
         self.live.lumbar_image = self.lumbar_image
         self.live.fiber_start = self.fiber_start
         if snapshot is not None and not self.squat:
             raise ValueError("squat only")
         self.live.resume = snapshot
-        seed = None
-        if not self.cache:
-            if self.seed_deg:
-                from knee_native import stance_seed
-
-                seed = stance_seed(folder, self.seed_deg, max_nfev=500)
-            else:
-                seed = Transfer(folder, chart="source")
+        seed = None if self.cache else self.initial_pose(folder)
         self.live.physical_frames = self.physical_frames
         self.live.reset_cache = self.cache
         self.run = integrate(

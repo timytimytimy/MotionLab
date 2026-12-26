@@ -34,10 +34,13 @@ def qc(points):
     return np.stack([unit(forward), left, [0, 0, 1]])
 
 
-def trial(path):
+def trial(path, *, whole=False):
     from ground_c3d import c3d
 
-    if path.stem not in SOURCES or hashlib.sha256(path.read_bytes()).hexdigest() != SOURCES[path.stem]:
+    if (
+        path.stem not in SOURCES
+        or hashlib.sha256(path.read_bytes()).hexdigest() != SOURCES[path.stem]
+    ):
         raise ValueError("unapproved trial")
     c = c3d(path, extract_forceplat_data=True)
     par = c["parameters"]["POINT"]
@@ -65,19 +68,26 @@ def trial(path):
         def avg(*tags, s=s):
             return select(*[s + "_" + t for t in tags])
 
-        sides.append(
-            np.stack(
+        limb = [
+            avg("hip_grtr"),
+            avg("knee_lat", "knee_med"),
+            avg("ank_lat", "ank_med"),
+            avg("foot_heel"),
+            avg("foot_m2"),
+            select("trunk_" + s + "_acro"),
+        ]
+        if whole:
+            limb.extend(
                 [
-                    avg("hip_grtr"),
-                    avg("knee_lat", "knee_med"),
-                    avg("ank_lat", "ank_med"),
-                    avg("foot_heel"),
-                    avg("foot_m2"),
-                    select("trunk_" + s + "_acro"),
-                ],
-                axis=1,
+                    avg("elb_lat", "elb_med"),
+                    avg("wri_lat", "wri_med"),
+                    avg("hand"),
+                    select("trunk_c7"),
+                    select("head_top"),
+                    select("trunk_t12"),
+                ]
             )
-        )
+        sides.append(np.stack(limb, axis=1))
     points = np.stack(sides, axis=1)
     frame = qc(points)
     origin = points[0, :, 2].mean(0)
@@ -98,7 +108,9 @@ def trial(path):
         F.reshape(len(pts), 8, 3).mean(axis=1) @ frame.T,
         int(c["header"]["points"]["first_frame"]),
         [labels[i] for i in used],
-        c, frame, origin,
+        c,
+        frame,
+        origin,
     )
 
 

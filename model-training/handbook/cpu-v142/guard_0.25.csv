@@ -1,0 +1,4 @@
+step_ms,case,stopped,truncated,steps,time_ms,reason
+0.25,original,1,0,1,0.25,joint_range md3_flexion_r md4_flexion_r pm5_flexion_r md5_flexion_r md3_flexion_l md4_flexion_l pm5_flexion_l md5_flexion_l
+0.25,fixed,0,1,400,100,
+0.25,pulse,1,0,197,49.25,joint_range knee_angle_beta_rotation1_r knee_angle_beta_rotation1_l

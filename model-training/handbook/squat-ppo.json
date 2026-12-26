@@ -2,137 +2,153 @@
   "stand": [
     {
       "hold": {
-        "delta_mm": -0.7984025804851358,
-        "knee_deg": 12.068571861453144,
-        "slip_mm": 0.01312961785966656,
-        "peak_impulse_error_Ns": 0.00022885786005133468,
-        "support_N": 838.2158793925281
+        "delta_mm": -0.48723091836666566,
+        "knee_deg": 11.902738982151218,
+        "slip_mm": 0.015463295315405438,
+        "peak_impulse_error_Ns": 0.00023276601239885508,
+        "support_N": 840.3063339258362
       }
     },
     {
       "hold": {
-        "delta_mm": -0.7901000814207748,
-        "knee_deg": 12.069237040489423,
-        "slip_mm": 0.012974129598162663,
-        "peak_impulse_error_Ns": 0.0001141077548796332,
-        "support_N": 837.7719753688315
+        "delta_mm": -0.4801933868334718,
+        "knee_deg": 11.904343526107965,
+        "slip_mm": 0.015351260536820968,
+        "peak_impulse_error_Ns": 0.0001159535441663806,
+        "support_N": 839.8521235452329
       }
     }
   ],
   "shallow": [
     {
       "hold": {
-        "delta_mm": -1.1479461472070351,
-        "knee_deg": 25.490801703296782,
-        "slip_mm": 0.022292706943583946,
-        "peak_impulse_error_Ns": 0.0009112752628421816,
-        "support_N": 777.9218922603512
+        "delta_mm": -0.46828853467051346,
+        "knee_deg": 24.83233556863736,
+        "slip_mm": 0.16784183309941747,
+        "peak_impulse_error_Ns": 0.0002560470654149327,
+        "support_N": 834.3436028133667
       },
       "down": {
-        "delta_mm": -1.672894745132214,
-        "knee_deg": 26.747839545164204,
-        "slip_mm": 0.10472018391083737,
-        "peak_impulse_error_Ns": 0.0015619261912611648,
-        "support_N": 716.5596016534256
+        "delta_mm": -2.707071742542144,
+        "knee_deg": 27.12658805514377,
+        "slip_mm": 0.049031800851804176,
+        "peak_impulse_error_Ns": 0.0019730877622361476,
+        "support_N": 527.8193031342703
       },
       "up": {
-        "delta_mm": 5.425829080780598,
-        "knee_deg": 17.073624793883678,
-        "slip_mm": 0.4794833770062959,
-        "peak_impulse_error_Ns": 0.010059246667793786,
-        "support_N": 1362.5341981302802
+        "delta_mm": 9.37657407516712,
+        "knee_deg": 12.173427200014736,
+        "slip_mm": 1.1149904089385525,
+        "peak_impulse_error_Ns": 0.048790960758237745,
+        "support_N": 801.8288458874351
       }
     },
     {
       "hold": {
-        "delta_mm": -1.1415958853296937,
-        "knee_deg": 25.486861406243314,
-        "slip_mm": 0.02219104191863092,
-        "peak_impulse_error_Ns": 0.0004533575744876117,
-        "support_N": 777.8683910231696
+        "delta_mm": -0.4633475948084831,
+        "knee_deg": 24.83466161674727,
+        "slip_mm": 0.16785241830297912,
+        "peak_impulse_error_Ns": 0.00012744754148208415,
+        "support_N": 834.205072499406
       },
       "down": {
-        "delta_mm": -1.6646079233233468,
-        "knee_deg": 26.738267074802234,
-        "slip_mm": 0.1045866319076721,
-        "peak_impulse_error_Ns": 0.0007774593195408741,
-        "support_N": 716.6146015709934
+        "delta_mm": -2.6894987143210036,
+        "knee_deg": 27.11667891481621,
+        "slip_mm": 0.04929672399434548,
+        "peak_impulse_error_Ns": 0.000986223829698929,
+        "support_N": 527.8562600933462
       },
       "up": {
-        "delta_mm": 5.384087745237687,
-        "knee_deg": 17.11170075756053,
-        "slip_mm": 0.48213160952717565,
-        "peak_impulse_error_Ns": 0.004982096090614618,
-        "support_N": 1361.7805070131278
+        "delta_mm": 9.336217215044073,
+        "knee_deg": 12.278945837186457,
+        "slip_mm": 1.1197060749340204,
+        "peak_impulse_error_Ns": 0.02422845975273269,
+        "support_N": 808.9512302854479
       }
     }
   ],
   "sample": {
     "steps": 16,
     "timeouts": 2,
-    "steps_s": 26.68558006902813
+    "steps_s": 9.667382625551932
   },
   "episode": {
     "steps": 8,
     "stable": 8,
     "longest": 8,
     "reason": "timeout",
-    "reward": 7.628407931955084
+    "valid_episode": true,
+    "last_substep": 160,
+    "reward": 7.629674777605528
   },
   "replay_and_policy_reload": true,
-  "parallel_steps_s": 51.81051085394362,
+  "parallel_steps_s": 18.222394931140798,
   "hold": {
-    "steps": 100,
-    "stable": 37,
-    "longest": 37,
-    "reason": "timeout",
-    "reward": 74.82375766487621
+    "steps": 18,
+    "stable": 17,
+    "longest": 17,
+    "reason": "joint_range elbow_flex_r elbow_flex_l",
+    "valid_episode": false,
+    "last_substep": 344,
+    "reward": 11.218171731464164
   },
   "random": {
-    "steps": 53,
+    "steps": 3,
     "stable": 1,
     "longest": 1,
-    "reason": "lumbar_domain",
-    "reward": 21.25142180381925
+    "reason": "joint_range sternoclavicular_r3_r",
+    "valid_episode": false,
+    "last_substep": 42,
+    "reward": -3.2496991175587566
   },
   "before": {
-    "steps": 100,
-    "stable": 39,
-    "longest": 39,
-    "reason": "timeout",
-    "reward": 77.99634626964833
+    "steps": 18,
+    "stable": 17,
+    "longest": 17,
+    "reason": "joint_range elbow_flex_l",
+    "valid_episode": false,
+    "last_substep": 345,
+    "reward": 11.215193943714326
   },
   "learn": {
-    "steps": 128,
-    "seconds": 4.735405249986798
+    "steps": 16,
+    "seconds": 0.04558054206427187
   },
   "after": {
-    "steps": 100,
-    "stable": 69,
-    "longest": 69,
-    "reason": "timeout",
-    "reward": 93.46904201989877
+    "steps": 16,
+    "stable": 15,
+    "longest": 15,
+    "reason": "joint_range elbow_flex_l",
+    "valid_episode": false,
+    "last_substep": 303,
+    "reward": 9.296657439784981
   },
   "trained_replay": true,
   "extended_hold": {
-    "steps": 109,
-    "stable": 37,
-    "longest": 37,
-    "reason": "fall",
-    "reward": 71.90834097870645
+    "steps": 18,
+    "stable": 17,
+    "longest": 17,
+    "reason": "joint_range elbow_flex_r elbow_flex_l",
+    "valid_episode": false,
+    "last_substep": 344,
+    "reward": 11.218171731464164
   },
   "extended_before": {
-    "steps": 112,
-    "stable": 39,
-    "longest": 39,
-    "reason": "nonfoot_contact:3distph_l",
-    "reward": 74.93264597586204
+    "steps": 18,
+    "stable": 17,
+    "longest": 17,
+    "reason": "joint_range elbow_flex_l",
+    "valid_episode": false,
+    "last_substep": 345,
+    "reward": 11.215192059966206
   },
   "extended_after": {
-    "steps": 103,
-    "stable": 69,
-    "longest": 69,
-    "reason": "lumbar_domain",
-    "reward": 90.04886094952016
+    "steps": 16,
+    "stable": 15,
+    "longest": 15,
+    "reason": "joint_range elbow_flex_l",
+    "valid_episode": false,
+    "last_substep": 303,
+    "reward": 9.296651415614072
   }
 }

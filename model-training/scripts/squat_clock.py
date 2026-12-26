@@ -11,6 +11,7 @@ class SquatClock(Clock):
         super().__init__()
         self.f, self.dep, self.bounds = domain(folder)
         self.reason = None
+        self.full_domain = False
         self.completed_poses = ()
         self.clear()
 
@@ -27,6 +28,13 @@ class SquatClock(Clock):
         if not np.isfinite(np.r_[d.qpos, d.qvel]).all() or np.any(d.warning.number):
             self.reason = "solver"
             return True
+        if self.full_domain:
+            from trc_ranges import violations
+
+            bad = [n for n, *_ in violations(m, d.qpos)]
+            if bad:
+                self.reason = "joint_range " + " ".join(bad)
+                return True
         q = {n: d.joint(n).qpos[0] / a for n, a in self.f.items()}
         for n, a in q.items():
             lo, hi = self.bounds[n]
