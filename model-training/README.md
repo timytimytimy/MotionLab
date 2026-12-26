@@ -1,8 +1,8 @@
 # MotionLab 模型训练开发手册
 
-**[本机 Codex 接手](LOCAL_CODEX.md)** · [CPU 136 手指定位与肌力干预](handbook/cpu-v136.md) · [五姿势对照图](handbook/cpu-v136/episodes.svg)
+**[本机 Codex 接手](LOCAL_CODEX.md)** · [CPU 137 五变体器械与重置](handbook/cpu-v137.md) · [CPU 136 手指定位与肌力干预](handbook/cpu-v136.md) · [五姿势对照图](handbook/cpu-v136/episodes.svg)
 
-**[训练前总验收](handbook/pre-rl-review.md) · 不放行**　[复验入口](scripts/pre_rl_review.py)统一执行 CPU 回归、归档及人体证据结构检查。361 项回归通过。[带载与恢复](handbook/cpu-v133.md)已测自由杆和双手共同接触，尚无合格的负重动作证据。物理与数据缺口见总表。
+**[训练前总验收](handbook/pre-rl-review.md) · 不放行**　[复验入口](scripts/pre_rl_review.py)统一执行 CPU 回归、归档及人体证据结构检查。365 项回归通过。[带载与恢复](handbook/cpu-v133.md)已测自由杆和双手共同接触，尚无合格的负重动作证据。物理与数据缺口见总表。
 
 [旧权重反馈与台架动量](handbook/cpu-v117.md)已分项复核。旧解码器只用于兼容对照。保留真实物理反馈与随机直连基线。
 
@@ -52,7 +52,7 @@
 
 [承重重置](handbook/cpu-v67.md) → [重力拆分](handbook/cpu-v68.md) → [438 路候选](handbook/cpu-v69.md) → [肩胛接触](handbook/cpu-v70.md)。当前不使用整块肋骨凸包提供内部支撑，先验证运动与材料再接入接触。
 
-**当前路线**　保持 438 路基线。[428 路持杆探针](handbook/cpu-v136.md)已验证小指指令能改变越界结果。停止追求手写固定握持。下一步先核查软接触压入、独立标定和五变体同版接入，独立验证[420 路候选](handbook/cpu-v129.md)的肌腱状态、功率和动态承重，再决定是否改变正式模型。六模块、五变体、数据、复现和环境验收仍按总表推进。
+**当前路线**　保持 438 路基线。[428 路持杆探针](handbook/cpu-v136.md)已验证小指指令能改变越界结果。停止追求手写固定握持。[同版五个初始姿态](handbook/cpu-v137.md)已接入双支撑和卧推凳。优先核查卧推头肩支撑、软接触压入、独立标定和多阶段带载，独立验证[420 路候选](handbook/cpu-v129.md)的肌腱状态、功率和动态承重，再决定是否改变正式模型。六模块、五变体、数据、复现和环境验收仍按总表推进。
 
 **CPU 35**　[CPU 35 缺源结构对照](handbook/cpu-v35.md)覆盖 72 路，16 路仅骨段序列一致。继续独立力学核查。正式训练仍未放行。
 

@@ -1,6 +1,6 @@
 # 在本机用 Codex 接手 MotionLab
 
-工作区选仓库根目录，开发范围为 `model-training/`。本页对应 CPU 136，继续使用原 CPU 135 私有包。第一次进入先看 [进度](PROGRESS.md) 顶部、[最新实验](handbook/cpu-v136.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
+工作区选仓库根目录，开发范围为 `model-training/`。本页对应 CPU 137，继续使用原 CPU 135 私有包。第一次进入先看 [进度](PROGRESS.md) 顶部、[最新实验](handbook/cpu-v137.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
 
 ## 从 Git 开始
 
@@ -39,7 +39,7 @@ bash model-training/scripts/local_replay.sh
 
 完整回归还会同时用到 OpenSim、ezc3d 和 CasADi。本机 OpenSim 修改动态库搜索路径，直接混用会导致进程退出。读取 GroundLink 时单独启动解码器，传回点位、残差、采样信息和测力台数组。两份开发 C3D 分别以带力台和不带力台两种模式核对，106 个字段与单独解码一致。Linux 保留原生读取。
 
-私有包提供 CPU 135 输入，可以直接生成 CPU 136 的候选起点。完整 104 模块回归另需 W0 权重、获许可的动作、其他历史模型与归档，详见[总验收](handbook/pre-rl-review.md)。禁止把私有目录、缓存、模型、凭据或原始动作提交到 Git。
+私有包提供 CPU 135 输入，可以直接生成 CPU 136 的候选起点。完整 105 模块回归另需 W0 权重、获许可的动作、其他历史模型与归档，详见[总验收](handbook/pre-rl-review.md)。禁止把私有目录、缓存、模型、凭据或原始动作提交到 Git。
 
 ## CPU 136 本机复验
 
@@ -52,9 +52,20 @@ bash model-training/scripts/local_hands.sh
 
 预计 5 kg 固定兴奋跑满五个窗口，20 kg 跑满四个。双侧 RI5 指令第一窗设为 1 的诊断组，在 20 kg 跑满五个窗口。两档步长应有相同的失败帧。若不同，保留文件并查明差异。上面的 `local_replay.sh` 保留 CPU 135 原始基线。
 
+## CPU 137 五变体复验
+
+刚克隆时直接运行第一行，只用标准库检查 Git 中的表格。第二行需要上面的私有目录、已激活的环境及编译器。可直接执行，无需先运行 CPU 135 或 136 的全套实验。
+
+```bash
+python3 model-training/scripts/lift_review.py
+bash model-training/scripts/local_stations.sh
+```
+
+脚本把输出写在私有目录下新建的 stations 子目录。它重新生成手指起点，实跑器械和五个姿态的 40 次短窗对照，再比较公开统计。两次检查都应显示 boundary 4/20 和 interior 20/20。保留临界组的失败。10 ms 的结果只对应初始化。可选的渲染与验证条件见[五变体实验](handbook/cpu-v137.md)。
+
 ## 可直接交给本机 Codex 的任务
 
-> 核对本地改动和远端版本。读 model-training/PROGRESS.md 顶部、LOCAL_CODEX.md 与 handbook/pre-rl-review.md。只改 model-training。先跑 trc_hand_review.py，再按需运行 local_hands.sh。继续处理手部与上背接触标定、同一人体的六模块和五变体验收。将策略纠偏与物理可行性分开。禁止把 CPU 136 的诊断指令写入重置或策略，禁止用调摩擦、关节限位或隐藏约束换通过。更新进度和证据，不租云资源，不启动正式训练。
+> 核对本地改动和远端版本。读 model-training/PROGRESS.md 顶部、LOCAL_CODEX.md 与 handbook/pre-rl-review.md。只改 model-training。先跑 lift_review.py 和 git status，在独立分支开发。具备私有包时运行 local_stations.sh。复核卧推头肩支撑、手部与上背接触标定、同一人体的六模块和五变体分阶段验收。将策略纠偏与物理可行性分开。禁止把 CPU 136 的诊断指令写入重置或策略，禁止用调摩擦、关节限位或隐藏约束换通过。更新进度和证据，不租云资源，不启动正式训练。
 
 ## 交接边界
 
