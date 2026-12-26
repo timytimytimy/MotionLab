@@ -9,19 +9,24 @@ from dip_policy import Dip, episode, write
 from stand_residual import ResidualStand
 
 
-class Push:
-    """A horizontal torso COM test load from 200 to 250 ms, in world coordinates."""
+class TorsoPulse:
+    """Horizontal torso COM load for 50 ms. Never passed as a policy input."""
 
-    def __init__(self, force):
-        if force not in (-20, 0, 20):
-            raise ValueError("paired test only")
+    def __init__(self, force, start_ms):
+        if not abs(force) <= 20 or not 0 <= start_ms <= 500 or start_ms % 10:
+            raise ValueError("invalid pulse")
+        self.start_ms = start_ms
         self.force = force
         self.impulse = 0.0
         self.work = 0.0
 
     def apply(self, m, d, k):
         dt = m.opt.timestep
-        if not round(0.20 / dt) <= k < round(0.25 / dt):
+        if (
+            not round(self.start_ms / (1000 * dt))
+            <= k
+            < round((self.start_ms + 50) / (1000 * dt))
+        ):
             return None
         load = np.array([float(self.force), 0.0, 0.0])
         tau = np.zeros(m.nv)
@@ -42,6 +47,13 @@ class Push:
             "peak_side_J": float(knee.surface.peak),
             "solver_retries": knee.rescues,
         }
+
+
+class Push(TorsoPulse):
+    def __init__(self, force):
+        if force not in (-20, 0, 20):
+            raise ValueError("paired test only")
+        super().__init__(force, 200)
 
 
 def evaluate(weights, folder, stand=False, ms=0.5):
@@ -85,16 +97,18 @@ def evaluate(weights, folder, stand=False, ms=0.5):
                     ),
                 }
             else:
-                trace=Path(str(key)+".npz")
-                row = episode(env,predict,trace)
-                source=weights.parent/"actor.npy"
-                if source.exists() and body.task=="dip":
-                    actor=np.load(source).astype(np.float32)
-                    if actor.shape==(4,2):
+                trace = Path(str(key) + ".npz")
+                row = episode(env, predict, trace)
+                source = weights.parent / "actor.npy"
+                if source.exists() and body.task == "dip":
+                    actor = np.load(source).astype(np.float32)
+                    if actor.shape == (4, 2):
                         with np.load(trace) as z:
-                            old=actor.T[z["obs"][:-1,-4].astype(int)]
-                            row["same_obs_output_rms"]=float(np.sqrt(np.mean((z["actions"]-old)**2)))
-                            row["paired_steps"]=len(old)
+                            old = actor.T[z["obs"][:-1, -4].astype(int)]
+                            row["same_obs_output_rms"] = float(
+                                np.sqrt(np.mean((z["actions"] - old) ** 2))
+                            )
+                            row["paired_steps"] = len(old)
             row.update(push.report(body.session.live.knee))
             if row["valid"] and not np.isclose(push.impulse, force * 0.05):
                 raise ValueError("incomplete disturbance")

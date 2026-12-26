@@ -4,10 +4,10 @@
 
 ## 当前交接任务
 
-目标是一个可重放、可解释的 3D 徒手蹲起。以本机最新提交为准，已完成的对照直接复用。先执行 `python scripts/transfer_review.py handbook/cpu-v149`，这是记录复核。执行目录为 model-training。
+目标是一个可重放、可解释的 3D 徒手蹲起。以本机最新提交为准，已完成的对照直接复用。优先读[抗扰训练](handbook/ppo-pulse.md)和[复验命令](#完整回合抗扰训练)，有本机存档时先用 --verify 重算更新。执行目录为 model-training。
 
-1. 先看[配对实验](handbook/ppo-paired.md)和[重跑入口](#策略收益与抗扰)。本机三种子和固定初态抗扰已评估，种子 7 冻结迁移也已复验，两档步长 40 mm 回归逐帧一致，120 mm 右踝越界。无需重复此轮实验。复查时按 [CPU 149 复跑](handbook/cpu-v149.md#复跑) 找到本机同一版本的 policy.zip 和 decoder.npz，先冻结权重，双步长测 40 mm 回归和 120 mm 迁移。没有权重时单独报告初值，继续做不依赖权重的对照。禁止用重建初值冒充训练结果。
-2. 对齐前 420 ms、首次切换、最后合法窗口。记录双踝剩余活动度、速度、髋膝运动、重心速度、躯干俯仰、足底分区反力和冲量。先验证提前制动与髋踝协调是否有足够控制余量，再决定是否扩展观测或动作。每轮只变一个因素，保留原策略和失败反例。不得修改活动度、肌力、摩擦或写入姿态来过关。
+1. 以[原搜索策略](handbook/ppo-paired.md)和首次有效超时策略分别作基线，固定条件评价最终策略。对有推力的 40 mm 蹲起、纯站立和新初态分别计分。先分方向检查被排除回合，再决定课程。不要用同一初态重复跑相同短批次。
+2. 训练使用完整有效回合。前后方向都要覆盖可学习的有效失败，保留现有留出测试。按达深、起身、连续稳定 500 ms 计分，不挑选单个最好回合。没有学习增益时先检验动作对状态变化的响应，并限制重复加步数。不得修改活动度、肌力、摩擦或写入姿态来过关。
 3. [CPU 150](handbook/cpu-v150.md)已复验自由倾角和提前制动的预测拒绝。直接用 `python scripts/rib_event_review.py handbook/cpu-v150` 核对。另查 80 mm 的 middle11，保存每个步长最后共同有效时刻的物理状态和请求，先比较相同输入，再区分闭环放大与求解差异。不得将拒绝前的重复观测或部分窗口用于更新。不要重做单轴扫描。
 4. 按原判定验收达深后起身并连续稳定 0.50 s。输出同一时间轴的三维动作、主要肌群激活和张力、关节净矩与分肌贡献、足地反力及误差。关节反力若未独立求得则标为缺失。仿真估计与真人测量分栏。保持 40 mm 通过，再推进 120 mm 和完整徒手深蹲。独立报告站姿抗扰及多初态表现。
 5. 更新进度、路线图及复跑命令，保留失败，私有数据和权重不入库。正式训练和付费资源另需确认。专项承重、握持、世界模型和全量签收各保留原条件，按需进入对应阶段。
@@ -123,6 +123,25 @@ for seed in 7 8 9; do
   python scripts/dip_direction.py "$R/dir-$seed" --fixed --seed "$seed"
 done
 ```
+
+### 完整回合抗扰训练
+
+[本轮训练记录](handbook/ppo-pulse.md)。使用上文 C 中的 decoder.npz 和 actor.npy。复用同一人体和动作层初值，每个实验重建优化器。以下是独立的有界开发实验，输出目录必须是新目录。基线、第 12 轮及失败初值对照相互独立。先使用本地存档复核，再决定是否重新采样。
+
+```bash
+T="$O/perturb"
+python scripts/dip_train.py "$C" "$T/pulse7" --seed 7 --rounds 12 --workers 6
+python scripts/dip_train.py "$T/pulse7" --verify
+python scripts/dip_train.py "$T/pulse7/initial.zip" "$T/pulse-base" --evaluate --workers 2
+python scripts/dip_train.py "$T/pulse7/policy-12.zip" "$T/pulse-final" --evaluate --workers 7
+python scripts/dip_train.py "$C" "$T/relearn7" --from-timeout --seed 7 --workers 2 --rounds 7
+python scripts/dip_train.py "$T/relearn7" --verify
+for ck in initial policy-7; do
+  python scripts/dip_train.py "$T/relearn7/$ck.zip" "$T/clean-$ck" --evaluate --clean-only --workers 1 || exit 1
+done
+```
+
+以 updates.jsonl 记录每轮实际采样和进入优化的步数。训练目录中 rNN-I 对应零起算的轮次和回合，test-I 对应固定评估条件。NPZ 保存动作裁剪前的高斯请求、策略输入、环境观测和奖励。metrics 各列依次为下降 mm、重心相对双脚水平偏移 mm、水平速度 mm/s 和连续稳定窗数。发生物理拒绝时，最后一条是无效步，整个回合都不参与更新。--verify 从本机可信的初始权重、采样种子和轨迹重算每轮动作与优化，逐张量核对网络参数。它只验证训练计算，不代替物理复验。旧的 300 步命令只用于复现历史实验。
 
 ### 策略收益与抗扰
 

@@ -1,0 +1,1100 @@
+{
+  "seed": 7,
+  "control_ms": 10,
+  "dt_ms": 0.5,
+  "pulse_ms": 50,
+  "depth_mm": 40,
+  "lock_ms": 500,
+  "train": {
+    "totals": {
+      "back": {
+        "n": 24,
+        "success": 11,
+        "timeout": 0,
+        "rejected": 13,
+        "fall": 0
+      },
+      "none": {
+        "n": 24,
+        "success": 24,
+        "timeout": 0,
+        "rejected": 0,
+        "fall": 0
+      },
+      "forward": {
+        "n": 24,
+        "success": 16,
+        "timeout": 8,
+        "rejected": 0,
+        "fall": 0
+      },
+      "all": {
+        "n": 72,
+        "success": 51,
+        "timeout": 8,
+        "rejected": 13,
+        "fall": 0
+      }
+    },
+    "updates": [
+      {
+        "round": 1,
+        "accepted": 789,
+        "trained": 789,
+        "sampled": 789,
+        "seconds": 47.33,
+        "fps": 16.67,
+        "epochs": 4,
+        "kl": 0.011318757198750973,
+        "results": [
+          [
+            0,
+            450,
+            "recovered",
+            50
+          ],
+          [
+            0,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            -3,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            3,
+            450,
+            "recovered",
+            50
+          ],
+          [
+            -6,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            6,
+            450,
+            "recovered",
+            50
+          ]
+        ]
+      },
+      {
+        "round": 2,
+        "accepted": 794,
+        "trained": 1583,
+        "sampled": 1583,
+        "seconds": 96.32,
+        "fps": 16.43,
+        "epochs": 8,
+        "kl": 0.007916838862001896,
+        "results": [
+          [
+            0,
+            450,
+            "recovered",
+            50
+          ],
+          [
+            0,
+            140,
+            "recovered",
+            50
+          ],
+          [
+            -4,
+            260,
+            "recovered",
+            50
+          ],
+          [
+            4,
+            450,
+            "recovered",
+            50
+          ],
+          [
+            -8,
+            140,
+            "recovered",
+            50
+          ],
+          [
+            8,
+            450,
+            "recovered",
+            50
+          ]
+        ]
+      },
+      {
+        "round": 3,
+        "accepted": 797,
+        "trained": 2380,
+        "sampled": 2380,
+        "seconds": 173.41,
+        "fps": 13.72,
+        "epochs": 12,
+        "kl": 0.010844786651432514,
+        "results": [
+          [
+            0,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            0,
+            260,
+            "recovered",
+            50
+          ],
+          [
+            -5,
+            450,
+            "recovered",
+            50
+          ],
+          [
+            5,
+            260,
+            "recovered",
+            50
+          ],
+          [
+            -10,
+            260,
+            "recovered",
+            50
+          ],
+          [
+            10,
+            340,
+            "recovered",
+            50
+          ]
+        ]
+      },
+      {
+        "round": 4,
+        "accepted": 675,
+        "trained": 3055,
+        "sampled": 3182,
+        "seconds": 264.11,
+        "fps": 12.05,
+        "epochs": 16,
+        "kl": 0.01471551414579153,
+        "results": [
+          [
+            0,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            0,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            -6,
+            260,
+            "recovered",
+            50
+          ],
+          [
+            6,
+            450,
+            "recovered",
+            50
+          ],
+          [
+            -12,
+            260,
+            "joint_range L3_L4_FE",
+            45
+          ],
+          [
+            12,
+            140,
+            "timeout",
+            42
+          ]
+        ]
+      },
+      {
+        "round": 5,
+        "accepted": 677,
+        "trained": 3732,
+        "sampled": 3973,
+        "seconds": 344.82,
+        "fps": 11.52,
+        "epochs": 20,
+        "kl": 0.006242578849196434,
+        "results": [
+          [
+            0,
+            260,
+            "recovered",
+            50
+          ],
+          [
+            0,
+            140,
+            "recovered",
+            50
+          ],
+          [
+            -7,
+            140,
+            "joint_range L3_L4_FE L2_L3_FE",
+            30
+          ],
+          [
+            7,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            -14,
+            450,
+            "recovered",
+            50
+          ],
+          [
+            14,
+            260,
+            "timeout",
+            39
+          ]
+        ]
+      },
+      {
+        "round": 6,
+        "accepted": 542,
+        "trained": 4274,
+        "sampled": 4772,
+        "seconds": 426.68,
+        "fps": 11.18,
+        "epochs": 23,
+        "kl": 0.010937392711639404,
+        "results": [
+          [
+            0,
+            260,
+            "recovered",
+            50
+          ],
+          [
+            0,
+            260,
+            "recovered",
+            50
+          ],
+          [
+            -8,
+            260,
+            "joint_range L3_L4_FE",
+            49
+          ],
+          [
+            8,
+            140,
+            "recovered",
+            50
+          ],
+          [
+            -16,
+            450,
+            "joint_range L3_L4_FE L2_L3_FE",
+            42
+          ],
+          [
+            16,
+            140,
+            "timeout",
+            30
+          ]
+        ]
+      },
+      {
+        "round": 7,
+        "accepted": 555,
+        "trained": 4829,
+        "sampled": 5539,
+        "seconds": 512.04,
+        "fps": 10.82,
+        "epochs": 27,
+        "kl": 0.005787303205579519,
+        "results": [
+          [
+            0,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            0,
+            260,
+            "recovered",
+            50
+          ],
+          [
+            -8,
+            260,
+            "joint_range L3_L4_FE",
+            24
+          ],
+          [
+            8,
+            140,
+            "timeout",
+            47
+          ],
+          [
+            -16,
+            340,
+            "joint_range L3_L4_FE",
+            19
+          ],
+          [
+            16,
+            450,
+            "recovered",
+            50
+          ]
+        ]
+      },
+      {
+        "round": 8,
+        "accepted": 673,
+        "trained": 5502,
+        "sampled": 6304,
+        "seconds": 592.95,
+        "fps": 10.63,
+        "epochs": 31,
+        "kl": 0.005956202745437622,
+        "results": [
+          [
+            0,
+            140,
+            "recovered",
+            50
+          ],
+          [
+            0,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            -8,
+            450,
+            "recovered",
+            50
+          ],
+          [
+            8,
+            450,
+            "recovered",
+            50
+          ],
+          [
+            -16,
+            340,
+            "joint_range L3_L4_FE",
+            9
+          ],
+          [
+            16,
+            340,
+            "timeout",
+            44
+          ]
+        ]
+      },
+      {
+        "round": 9,
+        "accepted": 675,
+        "trained": 6177,
+        "sampled": 7103,
+        "seconds": 673.33,
+        "fps": 10.55,
+        "epochs": 35,
+        "kl": 0.007977954111993313,
+        "results": [
+          [
+            0,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            0,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            -8,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            8,
+            450,
+            "recovered",
+            50
+          ],
+          [
+            -16,
+            340,
+            "joint_range L3_L4_FE L2_L3_FE",
+            41
+          ],
+          [
+            16,
+            260,
+            "timeout",
+            37
+          ]
+        ]
+      },
+      {
+        "round": 10,
+        "accepted": 550,
+        "trained": 6727,
+        "sampled": 7846,
+        "seconds": 761.57,
+        "fps": 10.3,
+        "epochs": 39,
+        "kl": 0.010420962236821651,
+        "results": [
+          [
+            0,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            0,
+            260,
+            "recovered",
+            50
+          ],
+          [
+            -8,
+            140,
+            "joint_range L3_L4_FE L2_L3_FE L1_L2_FE",
+            0
+          ],
+          [
+            8,
+            140,
+            "timeout",
+            46
+          ],
+          [
+            -16,
+            260,
+            "joint_range L3_L4_FE",
+            27
+          ],
+          [
+            16,
+            450,
+            "recovered",
+            50
+          ]
+        ]
+      },
+      {
+        "round": 11,
+        "accepted": 543,
+        "trained": 7270,
+        "sampled": 8640,
+        "seconds": 844.23,
+        "fps": 10.23,
+        "epochs": 43,
+        "kl": 0.00415181927382946,
+        "results": [
+          [
+            0,
+            260,
+            "recovered",
+            50
+          ],
+          [
+            0,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            -8,
+            260,
+            "joint_range L3_L4_FE L2_L3_FE",
+            49
+          ],
+          [
+            8,
+            340,
+            "recovered",
+            50
+          ],
+          [
+            -16,
+            340,
+            "joint_range L3_L4_FE L2_L3_FE",
+            35
+          ],
+          [
+            16,
+            340,
+            "timeout",
+            47
+          ]
+        ]
+      },
+      {
+        "round": 12,
+        "accepted": 660,
+        "trained": 7930,
+        "sampled": 9383,
+        "seconds": 919.05,
+        "fps": 10.21,
+        "epochs": 47,
+        "kl": 0.010171801783144474,
+        "results": [
+          [
+            0,
+            140,
+            "recovered",
+            50
+          ],
+          [
+            0,
+            260,
+            "recovered",
+            50
+          ],
+          [
+            -8,
+            450,
+            "recovered",
+            50
+          ],
+          [
+            8,
+            140,
+            "recovered",
+            50
+          ],
+          [
+            -16,
+            260,
+            "joint_range L3_L4_FE L2_L3_FE",
+            0
+          ],
+          [
+            16,
+            450,
+            "recovered",
+            50
+          ]
+        ]
+      }
+    ]
+  },
+  "before": [
+    {
+      "seed": 7,
+      "start_ms": 200,
+      "valid": true,
+      "reason": "recovered",
+      "steps": 131,
+      "success": true,
+      "cut": false,
+      "peak_mm": 42.76756712614793,
+      "lock": 50,
+      "reward": 5.641590214786392,
+      "force_N": 0,
+      "impulse_Ns": 0.0,
+      "work_J": 0.0,
+      "max_step_error_Ns": 0.00013335953617584634,
+      "peak_side_J": 2.7061422843784313e-11
+    },
+    {
+      "seed": 7,
+      "start_ms": 200,
+      "valid": true,
+      "reason": "timeout",
+      "steps": 150,
+      "success": false,
+      "cut": true,
+      "peak_mm": 43.28299633844801,
+      "lock": 31,
+      "reward": 1.4036007905291672,
+      "force_N": 20,
+      "impulse_Ns": 1.0000000000000007,
+      "work_J": 0.01153613131051517,
+      "max_step_error_Ns": 0.00013335953617584634,
+      "peak_side_J": 2.494878590223388e-11
+    },
+    {
+      "seed": 7,
+      "start_ms": 200,
+      "valid": false,
+      "reason": "joint_range L3_L4_FE L2_L3_FE",
+      "steps": 101,
+      "success": false,
+      "cut": false,
+      "peak_mm": 42.927921724099875,
+      "lock": 18,
+      "reward": null,
+      "force_N": -20,
+      "impulse_Ns": -1.0000000000000007,
+      "work_J": 0.016436795576918357,
+      "max_step_error_Ns": 0.00013335953617584634,
+      "peak_side_J": 7.449814317962819e-13
+    },
+    {
+      "seed": 7,
+      "start_ms": 310,
+      "valid": true,
+      "reason": "recovered",
+      "steps": 133,
+      "success": true,
+      "cut": false,
+      "peak_mm": 42.703713769978165,
+      "lock": 50,
+      "reward": 5.635329946099288,
+      "force_N": 10,
+      "impulse_Ns": 0.5000000000000003,
+      "work_J": 0.0199104617856454,
+      "max_step_error_Ns": 0.00013335953617584634,
+      "peak_side_J": 2.912207170469963e-12
+    },
+    {
+      "seed": 7,
+      "start_ms": 310,
+      "valid": true,
+      "reason": "recovered",
+      "steps": 132,
+      "success": true,
+      "cut": false,
+      "peak_mm": 42.83367853058206,
+      "lock": 50,
+      "reward": 5.608605753216377,
+      "force_N": -10,
+      "impulse_Ns": -0.5000000000000003,
+      "work_J": -0.012898255201379603,
+      "max_step_error_Ns": 0.00013335953617584634,
+      "peak_side_J": 1.2103742191766927e-11
+    },
+    {
+      "seed": 7,
+      "start_ms": 310,
+      "valid": true,
+      "reason": "timeout",
+      "steps": 150,
+      "success": false,
+      "cut": true,
+      "peak_mm": 42.672658515721885,
+      "lock": 48,
+      "reward": 1.4815419450732479,
+      "force_N": 15,
+      "impulse_Ns": 0.7499999999999988,
+      "work_J": 0.03249400900220491,
+      "max_step_error_Ns": 0.00013335953617584634,
+      "peak_side_J": 0.0
+    },
+    {
+      "seed": 7,
+      "start_ms": 310,
+      "valid": true,
+      "reason": "recovered",
+      "steps": 132,
+      "success": true,
+      "cut": false,
+      "peak_mm": 42.867377228455794,
+      "lock": 50,
+      "reward": 5.58969076870567,
+      "force_N": -15,
+      "impulse_Ns": -0.7499999999999988,
+      "work_J": -0.01671884277027954,
+      "max_step_error_Ns": 0.00013335953617584634,
+      "peak_side_J": 1.2300023366379974e-11
+    }
+  ],
+  "after": [
+    {
+      "seed": 7,
+      "start_ms": 200,
+      "valid": true,
+      "reason": "recovered",
+      "steps": 131,
+      "success": true,
+      "cut": false,
+      "peak_mm": 43.02197178718647,
+      "lock": 50,
+      "reward": 5.614364826211705,
+      "force_N": 0,
+      "impulse_Ns": 0.0,
+      "work_J": 0.0,
+      "max_step_error_Ns": 0.00013627412209851153,
+      "peak_side_J": 1.5236685499237475e-11
+    },
+    {
+      "seed": 7,
+      "start_ms": 200,
+      "valid": true,
+      "reason": "timeout",
+      "steps": 150,
+      "success": false,
+      "cut": true,
+      "peak_mm": 42.858153101267504,
+      "lock": 31,
+      "reward": 1.3896721943989863,
+      "force_N": 20,
+      "impulse_Ns": 1.0000000000000007,
+      "work_J": 0.011352242732773835,
+      "max_step_error_Ns": 0.00013627412209851153,
+      "peak_side_J": 3.5332625729231396e-11
+    },
+    {
+      "seed": 7,
+      "start_ms": 200,
+      "valid": false,
+      "reason": "joint_range L3_L4_FE",
+      "steps": 83,
+      "success": false,
+      "cut": false,
+      "peak_mm": 43.2114730824128,
+      "lock": 0,
+      "reward": null,
+      "force_N": -20,
+      "impulse_Ns": -1.0000000000000007,
+      "work_J": 0.016531639038623747,
+      "max_step_error_Ns": 0.00013627412209851153,
+      "peak_side_J": 4.711773432920624e-12
+    },
+    {
+      "seed": 7,
+      "start_ms": 310,
+      "valid": true,
+      "reason": "recovered",
+      "steps": 134,
+      "success": true,
+      "cut": false,
+      "peak_mm": 42.95175520167405,
+      "lock": 50,
+      "reward": 5.60233565023429,
+      "force_N": 10,
+      "impulse_Ns": 0.5000000000000003,
+      "work_J": 0.019911401115231833,
+      "max_step_error_Ns": 0.00013627412209851153,
+      "peak_side_J": 3.4163438767786093e-11
+    },
+    {
+      "seed": 7,
+      "start_ms": 310,
+      "valid": false,
+      "reason": "joint_range L3_L4_FE",
+      "steps": 128,
+      "success": false,
+      "cut": false,
+      "peak_mm": 43.094476343201514,
+      "lock": 46,
+      "reward": null,
+      "force_N": -10,
+      "impulse_Ns": -0.5000000000000003,
+      "work_J": -0.01289992163173906,
+      "max_step_error_Ns": 0.00013627412209851153,
+      "peak_side_J": 2.3225161198067802e-11
+    },
+    {
+      "seed": 7,
+      "start_ms": 310,
+      "valid": true,
+      "reason": "timeout",
+      "steps": 150,
+      "success": false,
+      "cut": true,
+      "peak_mm": 42.917679716013126,
+      "lock": 49,
+      "reward": 1.457939222978355,
+      "force_N": 15,
+      "impulse_Ns": 0.7499999999999988,
+      "work_J": 0.03249569449950685,
+      "max_step_error_Ns": 0.00013627412209851153,
+      "peak_side_J": 3.377670713970569e-11
+    },
+    {
+      "seed": 7,
+      "start_ms": 310,
+      "valid": false,
+      "reason": "joint_range L3_L4_FE L2_L3_FE",
+      "steps": 114,
+      "success": false,
+      "cut": false,
+      "peak_mm": 43.13119419826283,
+      "lock": 31,
+      "reward": null,
+      "force_N": -15,
+      "impulse_Ns": -0.7499999999999988,
+      "work_J": -0.01672188351715985,
+      "max_step_error_Ns": 0.00013627412209851153,
+      "peak_side_J": 4.711773432920624e-12
+    }
+  ],
+  "control": {
+    "totals": {
+      "back": {
+        "n": 0,
+        "success": 0,
+        "timeout": 0,
+        "rejected": 0,
+        "fall": 0
+      },
+      "none": {
+        "n": 14,
+        "success": 0,
+        "timeout": 14,
+        "rejected": 0,
+        "fall": 0
+      },
+      "forward": {
+        "n": 0,
+        "success": 0,
+        "timeout": 0,
+        "rejected": 0,
+        "fall": 0
+      },
+      "all": {
+        "n": 14,
+        "success": 0,
+        "timeout": 14,
+        "rejected": 0,
+        "fall": 0
+      }
+    },
+    "updates": [
+      {
+        "round": 1,
+        "accepted": 300,
+        "trained": 300,
+        "sampled": 300,
+        "seconds": 97.6,
+        "fps": 3.07,
+        "epochs": 2,
+        "kl": 0.02101256139576435,
+        "results": [
+          [
+            0,
+            200,
+            "timeout",
+            31
+          ],
+          [
+            0,
+            200,
+            "timeout",
+            39
+          ]
+        ]
+      },
+      {
+        "round": 2,
+        "accepted": 300,
+        "trained": 600,
+        "sampled": 600,
+        "seconds": 182.86,
+        "fps": 3.28,
+        "epochs": 4,
+        "kl": 0.016031762585043907,
+        "results": [
+          [
+            0,
+            200,
+            "timeout",
+            34
+          ],
+          [
+            0,
+            200,
+            "timeout",
+            37
+          ]
+        ]
+      },
+      {
+        "round": 3,
+        "accepted": 300,
+        "trained": 900,
+        "sampled": 900,
+        "seconds": 262.66,
+        "fps": 3.43,
+        "epochs": 6,
+        "kl": 0.014568406157195568,
+        "results": [
+          [
+            0,
+            200,
+            "timeout",
+            36
+          ],
+          [
+            0,
+            200,
+            "timeout",
+            37
+          ]
+        ]
+      },
+      {
+        "round": 4,
+        "accepted": 300,
+        "trained": 1200,
+        "sampled": 1200,
+        "seconds": 345.75,
+        "fps": 3.47,
+        "epochs": 10,
+        "kl": 0.020223939791321754,
+        "results": [
+          [
+            0,
+            200,
+            "timeout",
+            33
+          ],
+          [
+            0,
+            200,
+            "timeout",
+            34
+          ]
+        ]
+      },
+      {
+        "round": 5,
+        "accepted": 300,
+        "trained": 1500,
+        "sampled": 1500,
+        "seconds": 433.74,
+        "fps": 3.46,
+        "epochs": 13,
+        "kl": 0.015057300217449665,
+        "results": [
+          [
+            0,
+            200,
+            "timeout",
+            34
+          ],
+          [
+            0,
+            200,
+            "timeout",
+            36
+          ]
+        ]
+      },
+      {
+        "round": 6,
+        "accepted": 300,
+        "trained": 1800,
+        "sampled": 1800,
+        "seconds": 516.1,
+        "fps": 3.49,
+        "epochs": 16,
+        "kl": 0.015352767892181873,
+        "results": [
+          [
+            0,
+            200,
+            "timeout",
+            33
+          ],
+          [
+            0,
+            200,
+            "timeout",
+            35
+          ]
+        ]
+      },
+      {
+        "round": 7,
+        "accepted": 300,
+        "trained": 2100,
+        "sampled": 2100,
+        "seconds": 587.41,
+        "fps": 3.58,
+        "epochs": 20,
+        "kl": 0.016614479944109917,
+        "results": [
+          [
+            0,
+            200,
+            "timeout",
+            33
+          ],
+          [
+            0,
+            200,
+            "timeout",
+            38
+          ]
+        ]
+      }
+    ]
+  },
+  "control_before": [
+    {
+      "seed": 7,
+      "start_ms": 200,
+      "valid": true,
+      "reason": "timeout",
+      "steps": 150,
+      "success": false,
+      "cut": true,
+      "peak_mm": 41.05867781955696,
+      "lock": 37,
+      "reward": 1.2132844742195292,
+      "force_N": 0,
+      "impulse_Ns": 0.0,
+      "work_J": 0.0,
+      "max_step_error_Ns": 0.0001316816854260135,
+      "peak_side_J": 4.904062215206788e-12
+    }
+  ],
+  "control_after": [
+    {
+      "seed": 7,
+      "start_ms": 200,
+      "valid": true,
+      "reason": "timeout",
+      "steps": 150,
+      "success": false,
+      "cut": true,
+      "peak_mm": 41.161183963856374,
+      "lock": 34,
+      "reward": 1.124533116808001,
+      "force_N": 0,
+      "impulse_Ns": 0.0,
+      "work_J": 0.0,
+      "max_step_error_Ns": 0.00013704649424081333,
+      "peak_side_J": 1.4408711500489498e-12
+    }
+  ]
+}

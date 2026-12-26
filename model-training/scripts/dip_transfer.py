@@ -8,7 +8,7 @@ import numpy as np
 from dip_policy import Dip, initial
 
 
-def recorded_theta(records):
+def recorded_theta(records, *, index=None):
     # Repeat the seed-7 draws using archived rankings; no new scoring or learning.
     rng = np.random.default_rng(7)
     mean = np.array([0.34, 0.0, 0.0, 0.0])
@@ -27,7 +27,7 @@ def recorded_theta(records):
         sd = np.sqrt(0.5 * sd**2 + 0.5 * params.var(0))
     if records[elite[-1]]["reason"] != "recovered":
         raise ValueError("archive")
-    return params[-1]
+    return params[-1] if index is None else candidates[index]
 
 
 def reconstruct(archive, prior):
