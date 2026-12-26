@@ -1,5 +1,7 @@
 # MotionLab 开发路线图
 
+当前主线是[自主蹲起与预训练迁移对照](handbook/ppo-capacity.md)。[百万步训练](handbook/ppo-million.md)没有稳定超越搜索初值，暂停四维线性 PPO 调参。保持 438 路人体、原接触和物理验收。先确认无噪声策略在独立扰动下能重复完成下降、起身和连续站稳，再推进 120 mm 和完整深蹲。
+
 [进度](PROGRESS.md) · [本机复跑](LOCAL_CODEX.md) · [验收](handbook/pre-rl-review.md) · [徒手成例](handbook/squat-demo.md)
 
 目标是让三维人体通过肌肉自主完成运动，解释各部位如何承重，并比较不同技术、负重和身体比例下的运动策略。每阶段保留可重放的动作、对应曲线和失败案例。旧 W0–W5 编号继续用于定位历史实验。

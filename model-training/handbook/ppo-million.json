@@ -1,0 +1,1415 @@
+{
+  "A": {
+    "reward": "A",
+    "seed": 7,
+    "batch_size": 128,
+    "sampled": 1196987,
+    "valid_budget": 1000008,
+    "gradient_steps": 552,
+    "distinct_used": 70656,
+    "invalid": 882,
+    "rounds": [
+      {
+        "round": 1,
+        "trained": 125215,
+        "accepted": 125215,
+        "recovered": 858,
+        "invalid": 71,
+        "episodes": 1008,
+        "gradients": 67,
+        "covered": 8576,
+        "elapsed_s": 76.88
+      },
+      {
+        "round": 2,
+        "trained": 250458,
+        "accepted": 125243,
+        "recovered": 850,
+        "invalid": 72,
+        "episodes": 1008,
+        "gradients": 10,
+        "covered": 1280,
+        "elapsed_s": 145.51
+      },
+      {
+        "round": 3,
+        "trained": 371527,
+        "accepted": 121069,
+        "recovered": 800,
+        "invalid": 106,
+        "episodes": 1008,
+        "gradients": 22,
+        "covered": 2816,
+        "elapsed_s": 218.37
+      },
+      {
+        "round": 4,
+        "trained": 489357,
+        "accepted": 117830,
+        "recovered": 761,
+        "invalid": 131,
+        "episodes": 1008,
+        "gradients": 65,
+        "covered": 8320,
+        "elapsed_s": 291.53
+      },
+      {
+        "round": 5,
+        "trained": 605338,
+        "accepted": 115981,
+        "recovered": 744,
+        "invalid": 146,
+        "episodes": 1008,
+        "gradients": 42,
+        "covered": 5376,
+        "elapsed_s": 364.71
+      },
+      {
+        "round": 6,
+        "trained": 728107,
+        "accepted": 122769,
+        "recovered": 788,
+        "invalid": 96,
+        "episodes": 1008,
+        "gradients": 69,
+        "covered": 8832,
+        "elapsed_s": 436.63
+      },
+      {
+        "round": 7,
+        "trained": 852079,
+        "accepted": 123972,
+        "recovered": 831,
+        "invalid": 82,
+        "episodes": 1008,
+        "gradients": 10,
+        "covered": 1280,
+        "elapsed_s": 506.81
+      },
+      {
+        "round": 8,
+        "trained": 974079,
+        "accepted": 122000,
+        "recovered": 820,
+        "invalid": 96,
+        "episodes": 1008,
+        "gradients": 131,
+        "covered": 16768,
+        "elapsed_s": 576.11
+      },
+      {
+        "round": 9,
+        "trained": 1000008,
+        "accepted": 25929,
+        "recovered": 821,
+        "invalid": 82,
+        "episodes": 1008,
+        "gradients": 136,
+        "covered": 17408,
+        "elapsed_s": 646.8
+      }
+    ],
+    "evaluation": {
+      "0": {
+        "regression": {
+          "success": 4,
+          "invalid": 1,
+          "total": 7
+        },
+        "negative": {
+          "success": 6,
+          "invalid": 2,
+          "total": 8
+        },
+        "positive": {
+          "success": 6,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 42.765766463927044,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 131,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.45240640654936,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.45240640655203,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          }
+        }
+      },
+      "125215": {
+        "regression": {
+          "success": 4,
+          "invalid": 1,
+          "total": 7
+        },
+        "negative": {
+          "success": 5,
+          "invalid": 3,
+          "total": 8
+        },
+        "positive": {
+          "success": 6,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 43.243821496816494,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 132,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.64961778446987,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 77,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.68453956948871,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 77,
+            "reached": false
+          }
+        }
+      },
+      "250458": {
+        "regression": {
+          "success": 3,
+          "invalid": 2,
+          "total": 7
+        },
+        "negative": {
+          "success": 5,
+          "invalid": 3,
+          "total": 8
+        },
+        "positive": {
+          "success": 5,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 42.73158587779324,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 132,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 56.99350933733616,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 77,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.059447835891454,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 77,
+            "reached": false
+          }
+        }
+      },
+      "371527": {
+        "regression": {
+          "success": 3,
+          "invalid": 2,
+          "total": 7
+        },
+        "negative": {
+          "success": 4,
+          "invalid": 4,
+          "total": 8
+        },
+        "positive": {
+          "success": 5,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 43.037798626709865,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 132,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.03004633129582,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 78,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.1340073658324,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 78,
+            "reached": false
+          }
+        }
+      },
+      "489357": {
+        "regression": {
+          "success": 2,
+          "invalid": 3,
+          "total": 7
+        },
+        "negative": {
+          "success": 3,
+          "invalid": 5,
+          "total": 8
+        },
+        "positive": {
+          "success": 5,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 43.006632431628276,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 132,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.04439698592589,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 78,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.12940567824065,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 78,
+            "reached": false
+          }
+        }
+      },
+      "605338": {
+        "regression": {
+          "success": 3,
+          "invalid": 2,
+          "total": 7
+        },
+        "negative": {
+          "success": 6,
+          "invalid": 2,
+          "total": 8
+        },
+        "positive": {
+          "success": 5,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 42.55177167775792,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 131,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.179039288484226,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 78,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.238830342304595,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 78,
+            "reached": false
+          }
+        }
+      },
+      "728107": {
+        "regression": {
+          "success": 3,
+          "invalid": 2,
+          "total": 7
+        },
+        "negative": {
+          "success": 5,
+          "invalid": 3,
+          "total": 8
+        },
+        "positive": {
+          "success": 5,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 42.923865078046134,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 132,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.26953020950709,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 77,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.30224920074445,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 77,
+            "reached": false
+          }
+        }
+      },
+      "852079": {
+        "regression": {
+          "success": 3,
+          "invalid": 2,
+          "total": 7
+        },
+        "negative": {
+          "success": 4,
+          "invalid": 4,
+          "total": 8
+        },
+        "positive": {
+          "success": 5,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 43.09343812559119,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 132,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.558582091760904,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 77,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.56001913469522,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 77,
+            "reached": false
+          }
+        }
+      },
+      "974079": {
+        "regression": {
+          "success": 3,
+          "invalid": 2,
+          "total": 7
+        },
+        "negative": {
+          "success": 5,
+          "invalid": 3,
+          "total": 8
+        },
+        "positive": {
+          "success": 5,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 42.94359758461796,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 132,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.3375725760108,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 77,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.344787420033796,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 77,
+            "reached": false
+          }
+        }
+      },
+      "1000008": {
+        "regression": {
+          "success": 3,
+          "invalid": 2,
+          "total": 7
+        },
+        "negative": {
+          "success": 4,
+          "invalid": 4,
+          "total": 8
+        },
+        "positive": {
+          "success": 5,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 43.16037185927479,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 132,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.65502462425154,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 77,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.64308124061834,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 77,
+            "reached": false
+          }
+        }
+      }
+    }
+  },
+  "C": {
+    "reward": "C",
+    "seed": 7,
+    "batch_size": 128,
+    "sampled": 1065987,
+    "valid_budget": 1000030,
+    "gradient_steps": 628,
+    "distinct_used": 80384,
+    "invalid": 510,
+    "rounds": [
+      {
+        "round": 1,
+        "trained": 125215,
+        "accepted": 125215,
+        "recovered": 858,
+        "invalid": 71,
+        "episodes": 1008,
+        "gradients": 56,
+        "covered": 7168,
+        "elapsed_s": 84.33
+      },
+      {
+        "round": 2,
+        "trained": 251578,
+        "accepted": 126363,
+        "recovered": 862,
+        "invalid": 63,
+        "episodes": 1008,
+        "gradients": 42,
+        "covered": 5376,
+        "elapsed_s": 186.65
+      },
+      {
+        "round": 3,
+        "trained": 379565,
+        "accepted": 127987,
+        "recovered": 886,
+        "invalid": 50,
+        "episodes": 1008,
+        "gradients": 56,
+        "covered": 7168,
+        "elapsed_s": 252.27
+      },
+      {
+        "round": 4,
+        "trained": 505725,
+        "accepted": 126160,
+        "recovered": 878,
+        "invalid": 60,
+        "episodes": 1008,
+        "gradients": 5,
+        "covered": 640,
+        "elapsed_s": 318.18
+      },
+      {
+        "round": 5,
+        "trained": 629566,
+        "accepted": 123841,
+        "recovered": 856,
+        "invalid": 77,
+        "episodes": 1008,
+        "gradients": 84,
+        "covered": 10752,
+        "elapsed_s": 386.87
+      },
+      {
+        "round": 6,
+        "trained": 752528,
+        "accepted": 122962,
+        "recovered": 860,
+        "invalid": 81,
+        "episodes": 1008,
+        "gradients": 213,
+        "covered": 27264,
+        "elapsed_s": 456.0
+      },
+      {
+        "round": 7,
+        "trained": 879316,
+        "accepted": 126788,
+        "recovered": 894,
+        "invalid": 53,
+        "episodes": 1008,
+        "gradients": 77,
+        "covered": 9856,
+        "elapsed_s": 534.2
+      },
+      {
+        "round": 8,
+        "trained": 1000030,
+        "accepted": 120714,
+        "recovered": 887,
+        "invalid": 55,
+        "episodes": 1008,
+        "gradients": 95,
+        "covered": 12160,
+        "elapsed_s": 599.66
+      }
+    ],
+    "evaluation": {
+      "0": {
+        "regression": {
+          "success": 4,
+          "invalid": 1,
+          "total": 7
+        },
+        "negative": {
+          "success": 6,
+          "invalid": 2,
+          "total": 8
+        },
+        "positive": {
+          "success": 6,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 42.76576646392583,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 131,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.452406406549805,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.452406406549805,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          }
+        }
+      },
+      "125215": {
+        "regression": {
+          "success": 3,
+          "invalid": 2,
+          "total": 7
+        },
+        "negative": {
+          "success": 6,
+          "invalid": 2,
+          "total": 8
+        },
+        "positive": {
+          "success": 6,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 42.9712791775636,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 132,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.83181491123124,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.83742838917605,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          }
+        }
+      },
+      "251578": {
+        "regression": {
+          "success": 4,
+          "invalid": 1,
+          "total": 7
+        },
+        "negative": {
+          "success": 6,
+          "invalid": 2,
+          "total": 8
+        },
+        "positive": {
+          "success": 6,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 42.96658667979902,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 132,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.709328162273366,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.73174804304748,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          }
+        }
+      },
+      "379565": {
+        "regression": {
+          "success": 3,
+          "invalid": 2,
+          "total": 7
+        },
+        "negative": {
+          "success": 6,
+          "invalid": 2,
+          "total": 8
+        },
+        "positive": {
+          "success": 6,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 43.07443034110814,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 131,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.85700688510242,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.86786644817954,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          }
+        }
+      },
+      "505725": {
+        "regression": {
+          "success": 3,
+          "invalid": 2,
+          "total": 7
+        },
+        "negative": {
+          "success": 5,
+          "invalid": 3,
+          "total": 8
+        },
+        "positive": {
+          "success": 6,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 43.014070947020585,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 131,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.796440363004685,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.81016690509211,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          }
+        }
+      },
+      "629566": {
+        "regression": {
+          "success": 3,
+          "invalid": 2,
+          "total": 7
+        },
+        "negative": {
+          "success": 5,
+          "invalid": 3,
+          "total": 8
+        },
+        "positive": {
+          "success": 6,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 43.178596269408786,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 131,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.95092284611791,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.98599183035557,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          }
+        }
+      },
+      "752528": {
+        "regression": {
+          "success": 5,
+          "invalid": 1,
+          "total": 7
+        },
+        "negative": {
+          "success": 6,
+          "invalid": 2,
+          "total": 8
+        },
+        "positive": {
+          "success": 6,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 43.48437448693332,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 132,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.85312302962697,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 75,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 58.2336894717288,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 76,
+            "reached": false
+          }
+        }
+      },
+      "879316": {
+        "regression": {
+          "success": 5,
+          "invalid": 1,
+          "total": 7
+        },
+        "negative": {
+          "success": 6,
+          "invalid": 2,
+          "total": 8
+        },
+        "positive": {
+          "success": 6,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 43.46239776311622,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 132,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 57.83243131974758,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 75,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.798861359704134,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 75,
+            "reached": false
+          }
+        }
+      },
+      "1000030": {
+        "regression": {
+          "success": 5,
+          "invalid": 1,
+          "total": 7
+        },
+        "negative": {
+          "success": 6,
+          "invalid": 2,
+          "total": 8
+        },
+        "positive": {
+          "success": 6,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 43.04447185231386,
+            "lock": 50,
+            "valid": true,
+            "success": true,
+            "steps": 131,
+            "reached": true
+          },
+          "80": {
+            "peak_mm": 58.068525652226086,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 75,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 57.99798438157744,
+            "lock": 0,
+            "valid": false,
+            "success": false,
+            "steps": 75,
+            "reached": false
+          }
+        }
+      }
+    }
+  },
+  "N2048": {
+    "reward": "A",
+    "seed": 7,
+    "batch_size": 2048,
+    "sampled": 907200,
+    "valid_budget": 907200,
+    "gradient_steps": 1776,
+    "distinct_used": 907200,
+    "invalid": 0,
+    "rounds": [
+      {
+        "round": 1,
+        "trained": 151200,
+        "accepted": 151200,
+        "recovered": 0,
+        "invalid": 0,
+        "episodes": 1008,
+        "gradients": 296,
+        "covered": 151200,
+        "elapsed_s": 106.16
+      },
+      {
+        "round": 2,
+        "trained": 302400,
+        "accepted": 151200,
+        "recovered": 0,
+        "invalid": 0,
+        "episodes": 1008,
+        "gradients": 296,
+        "covered": 151200,
+        "elapsed_s": 180.94
+      },
+      {
+        "round": 3,
+        "trained": 453600,
+        "accepted": 151200,
+        "recovered": 0,
+        "invalid": 0,
+        "episodes": 1008,
+        "gradients": 296,
+        "covered": 151200,
+        "elapsed_s": 260.56
+      },
+      {
+        "round": 4,
+        "trained": 604800,
+        "accepted": 151200,
+        "recovered": 0,
+        "invalid": 0,
+        "episodes": 1008,
+        "gradients": 296,
+        "covered": 151200,
+        "elapsed_s": 347.27
+      },
+      {
+        "round": 5,
+        "trained": 756000,
+        "accepted": 151200,
+        "recovered": 0,
+        "invalid": 0,
+        "episodes": 1008,
+        "gradients": 296,
+        "covered": 151200,
+        "elapsed_s": 411.8
+      },
+      {
+        "round": 6,
+        "trained": 907200,
+        "accepted": 151200,
+        "recovered": 0,
+        "invalid": 0,
+        "episodes": 1008,
+        "gradients": 296,
+        "covered": 151200,
+        "elapsed_s": 476.22
+      }
+    ],
+    "evaluation": {
+      "0": {
+        "regression": {
+          "success": 0,
+          "invalid": 0,
+          "total": 7
+        },
+        "negative": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "positive": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 0.6110124839165954,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "80": {
+            "peak_mm": 0.6110124839165954,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 0.6110124839165954,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          }
+        }
+      },
+      "151200": {
+        "regression": {
+          "success": 0,
+          "invalid": 0,
+          "total": 7
+        },
+        "negative": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "positive": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 0.6256893523873819,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "80": {
+            "peak_mm": 0.6259384270588253,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 0.6260214332556302,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          }
+        }
+      },
+      "302400": {
+        "regression": {
+          "success": 0,
+          "invalid": 0,
+          "total": 7
+        },
+        "negative": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "positive": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 0.6143442893943307,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "80": {
+            "peak_mm": 0.6143735714441156,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 0.6143836298394545,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          }
+        }
+      },
+      "453600": {
+        "regression": {
+          "success": 0,
+          "invalid": 0,
+          "total": 7
+        },
+        "negative": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "positive": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 0.6453548515932273,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "80": {
+            "peak_mm": 0.6454962091256844,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 0.6455433438521396,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          }
+        }
+      },
+      "604800": {
+        "regression": {
+          "success": 0,
+          "invalid": 0,
+          "total": 7
+        },
+        "negative": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "positive": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 0.6526970671826282,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "80": {
+            "peak_mm": 0.6532225487991816,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 0.6534031361962178,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          }
+        }
+      },
+      "756000": {
+        "regression": {
+          "success": 0,
+          "invalid": 0,
+          "total": 7
+        },
+        "negative": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "positive": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 0.6069294873795039,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "80": {
+            "peak_mm": 0.6067133213278897,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 0.6066411837890584,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          }
+        }
+      },
+      "907200": {
+        "regression": {
+          "success": 0,
+          "invalid": 0,
+          "total": 7
+        },
+        "negative": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "positive": {
+          "success": 0,
+          "invalid": 0,
+          "total": 8
+        },
+        "clean": {
+          "40": {
+            "peak_mm": 0.5718237245320168,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "80": {
+            "peak_mm": 0.5720252157603856,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          },
+          "120": {
+            "peak_mm": 0.5720923581328252,
+            "lock": 0,
+            "valid": true,
+            "success": false,
+            "steps": 150,
+            "reached": false
+          }
+        }
+      }
+    }
+  }
+}

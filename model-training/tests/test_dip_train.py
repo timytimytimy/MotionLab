@@ -9,6 +9,33 @@ from dip_train import TEST, conditions, timeout_actor, update
 
 
 class Training(unittest.TestCase):
+    def test_balanced_training_and_unseen_grid(self):
+        from collections import Counter
+
+        from dip_batch_train import balanced_jobs
+        from dip_checkpoint_eval import probes
+
+        jobs = balanced_jobs(1008, 7, 0)
+        self.assertEqual(jobs, balanced_jobs(1008, 7, 0))
+        self.assertNotEqual(jobs, balanced_jobs(1008, 7, 1))
+        self.assertEqual(len(jobs), 1008)
+        for (f, t), n in Counter(jobs).items():
+            self.assertEqual(n, 42 if f else 84)
+            self.assertEqual(Counter(jobs)[-f, t], n)
+        self.assertFalse({t for _, t in jobs} & {t for *_, t in probes()})
+
+    def test_training_budget_keeps_whole_valid_episodes(self):
+        from dip_batch_train import training_prefix
+
+        batch = [
+            ({"valid": v, "steps": s}, None)
+            for v, s in [(True, 8), (False, 40), (True, 5), (True, 7), (True, 8)]
+        ]
+        self.assertEqual(training_prefix(batch, 1), 3)
+        self.assertEqual(training_prefix(batch, 13), 3)
+        self.assertEqual(training_prefix(batch, 14), 4)
+        self.assertEqual(training_prefix(batch, 60), 5)
+
     def test_unseen_pulses(self):
         rng = np.random.default_rng(7)
         for index in range(12):

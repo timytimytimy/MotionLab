@@ -331,7 +331,7 @@ def verify(folder):
             batch.append((row, data))
         if "worlds" in log:
             verify_vector_requests(weights, batch, log["backend"])
-        n = update(model, batch)
+        n = update(model, batch[: log.get("used_prefix", len(batch))])
         if n != log["accepted"] or model.num_timesteps != log["trained"]:
             raise ValueError("step count mismatch")
         with ZipFile(folder / f"policy-{index + 1}.zip") as z:

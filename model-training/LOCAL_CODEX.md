@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+当前主线是[自主蹲起与预训练迁移对照](handbook/ppo-capacity.md)。[百万步训练](handbook/ppo-million.md)没有稳定超越搜索初值，暂停四维线性 PPO 调参。保持 438 路人体、原接触和物理验收。先确认无噪声策略在独立扰动下能重复完成下降、起身和连续站稳，再推进 120 mm 和完整深蹲。
+
 工作区选仓库根目录，开发范围为 `model-training/`。优先运行徒手开发实验。沿用 CPU 135 私有包的人体资源。第一次进入先看 [进度](PROGRESS.md) 顶部、[当前优先级](handbook/squat-first.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
 
 ## 当前交接任务
