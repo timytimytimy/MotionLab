@@ -52,7 +52,7 @@ def identity(m):
     return h.hexdigest()
 
 
-def reset(r, v, q):
+def reset(r, v, q, *, palms=False):
     m, d = r.m, r.d
     mj.mj_resetData(m, d)
     d.qpos[:7] = q[:7]
@@ -62,7 +62,24 @@ def reset(r, v, q):
     np.testing.assert_allclose(q, d.qpos, atol=1e-10, rtol=0)
     if list(violations(m, d.qpos)) or np.any(d.qvel) or np.any(d.warning.number):
         raise ValueError("reset")
-    if len(list(pads(r))) != 10:
+    contacts = [body for _, body, *_ in pads(r)]
+    if palms:
+        target = [
+            b + "_" + side
+            for side in "rl"
+            for b in (
+                "firstmc",
+                "fifthmc",
+                "distal_thumb",
+                "2distph",
+                "3distph",
+                "4distph",
+                "5distph",
+            )
+        ]
+        if not set(target).issubset(contacts):
+            raise ValueError("palm patch coverage")
+    elif len(contacts) != 10:
         raise ValueError("digits")
     if any(c.dist < -1e-5 and r.floor not in c.geom for c in d.contact):
         raise ValueError("non-floor collision")

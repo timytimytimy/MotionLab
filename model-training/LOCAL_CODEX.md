@@ -1,6 +1,6 @@
 # 在本机用 Codex 接手 MotionLab
 
-工作区选仓库根目录，开发范围为 `model-training/`。本页对应 CPU 137，继续使用原 CPU 135 私有包。第一次进入先看 [进度](PROGRESS.md) 顶部、[最新实验](handbook/cpu-v137.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
+工作区选仓库根目录，开发范围为 `model-training/`。本页对应 CPU 138，继续使用原 CPU 135 私有包。第一次进入先看 [进度](PROGRESS.md) 顶部、[最新实验](handbook/cpu-v138.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
 
 ## 从 Git 开始
 
@@ -39,7 +39,7 @@ bash model-training/scripts/local_replay.sh
 
 完整回归还会同时用到 OpenSim、ezc3d 和 CasADi。本机 OpenSim 修改动态库搜索路径，直接混用会导致进程退出。读取 GroundLink 时单独启动解码器，传回点位、残差、采样信息和测力台数组。两份开发 C3D 分别以带力台和不带力台两种模式核对，106 个字段与单独解码一致。Linux 保留原生读取。
 
-私有包提供 CPU 135 输入，可以直接生成 CPU 136 的候选起点。完整 105 模块回归另需 W0 权重、获许可的动作、其他历史模型与归档，详见[总验收](handbook/pre-rl-review.md)。禁止把私有目录、缓存、模型、凭据或原始动作提交到 Git。
+私有包提供 CPU 135 输入，可以直接生成 CPU 136 的候选起点。完整 106 模块回归另需 W0 权重、获许可的动作、其他历史模型与归档，详见[总验收](handbook/pre-rl-review.md)。禁止把私有目录、缓存、模型、凭据或原始动作提交到 Git。
 
 ## CPU 136 本机复验
 
@@ -63,9 +63,29 @@ bash model-training/scripts/local_stations.sh
 
 脚本把输出写在私有目录下新建的 stations 子目录。它重新生成手指起点，实跑器械和五个姿态的 40 次短窗对照，再比较公开统计。两次检查都应显示 boundary 4/20 和 interior 20/20。保留临界组的失败。10 ms 的结果只对应初始化。可选的渲染与验证条件见[五变体实验](handbook/cpu-v137.md)。
 
+## CPU 138 传力复验
+
+在仓库根目录运行 `python3 model-training/scripts/lift_verify.py`。无需私有包或第三方库。预期 36 + 16 + 6，含 4 次重复，RL locked。脚本检查试验组合、终止、分力、双支撑离架和五处同时支撑时长。它不启动训练或重新仿真。
+
+如需重新仿真，在已激活的 Linux 环境中使用 CPU 137 的 `local_stations.sh` 打印的 Results 目录。已生成并通过核对的目录可直接复用。把下方 S 换成该目录的绝对路径。保留原来的 MOTIONLAB_PRIVATE 设置。
+
+```bash
+S="$MOTIONLAB_PRIVATE/stations.XXXXXXXX"
+bash model-training/scripts/local_transfer.sh "$S"
+```
+
+新脚本会另建 transfer 目录，重新编译并核对 58 次实测，遇到差异保留现场。画图时 O 换成这一步打印的 Results 路径，需 EGL 和中文字体。
+
+```bash
+O="$MOTIONLAB_PRIVATE/transfer.XXXXXXXX"
+MUJOCO_GL=egl python model-training/scripts/lift_dashboard.py "$S" "$O" "$O/transfer.png"
+```
+
+[原版 W0 本机跟踪](handbook/w0-local.md)有独立的环境、数据和版本要求，不能将其回报当作 428 路人体的结果。
+
 ## 可直接交给本机 Codex 的任务
 
-> 核对本地改动和远端版本。读 model-training/PROGRESS.md 顶部、LOCAL_CODEX.md 与 handbook/pre-rl-review.md。只改 model-training。先跑 lift_review.py 和 git status，在独立分支开发。具备私有包时运行 local_stations.sh。复核卧推头肩支撑、手部与上背接触标定、同一人体的六模块和五变体分阶段验收。将策略纠偏与物理可行性分开。禁止把 CPU 136 的诊断指令写入重置或策略，禁止用调摩擦、关节限位或隐藏约束换通过。更新进度和证据，不租云资源，不启动正式训练。
+> 核对本地改动和远端版本。读 model-training/PROGRESS.md 顶部、LOCAL_CODEX.md 与 handbook/pre-rl-review.md。只改 model-training。先检查 git status，在独立分支运行 python3 model-training/scripts/lift_verify.py。具备私有包和对应环境时按本页运行 local_stations.sh 和 local_transfer.sh。先拆解卧推拇指空载残差与硬拉肩带联合力矩，再复核手部与上背接触标定、同一人体的六模块和五变体分阶段验收。将策略纠偏与物理可行性分开。禁止把 CPU 136 的诊断指令写入重置或策略，禁止用调摩擦、关节限位或隐藏约束换通过。更新进度和证据，不租云资源，不启动正式训练。
 
 ## 交接边界
 

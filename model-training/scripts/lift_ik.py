@@ -24,7 +24,7 @@ def group(m, *names):
     ]
 
 
-def prepare(r, q, variant):
+def prepare(r, q, variant, offset=0.0):
     m, d = r.m, r.d
     mj.mj_resetData(m, d)
     pose = source_pose(r.ex, r.idx, q)
@@ -34,6 +34,8 @@ def prepare(r, q, variant):
     if squat:
         d.qpos[:7] = q[:7]
     else:
+        if bench:
+            d.qpos[0] = offset
         for n in r.names[:6]:
             pose[n] = 0.0
         angle = -90 if bench else 45 if sumo else 60
@@ -146,10 +148,10 @@ class Fast:
             np.testing.assert_allclose(a, b, atol=1e-10, rtol=0)
 
 
-def solve(r, q, v):
+def solve(r, q, v, *, head=False, offset=0.0):
     m, d = r.m, r.d
     gear = r.equipment
-    p = prepare(r, q, v)
+    p = prepare(r, q, v, offset)
     fast = Fast(r).geometry()
     bench = v == "bench"
     squat = v.endswith("_bar")
@@ -218,13 +220,13 @@ def solve(r, q, v):
         low += [
             np.deg2rad(-110 if bench else 30),
             0.3,
-            -0.60 if bench else -0.5,
+            -0.60 + offset if bench else -0.5,
             0.9 if bench else HEIGHT - 1e-10,
         ]
         high += [
             np.deg2rad(-75 if bench else 90),
             0.95,
-            -0.35 if bench else 0.5,
+            -0.35 + offset if bench else 0.5,
             1.35 if bench else HEIGHT + 1e-10,
         ]
     base = d.qpos[-7:-4].copy()
@@ -325,7 +327,8 @@ def solve(r, q, v):
                     )
 
                 out.append(min(lower(i) for i in support[segments[0]]))
-            out.append(min(0.0, min(lower(i) for i in support["head"])))
+            head_gap = min(lower(i) for i in support["head"])
+            out.append(head_gap if head else min(0.0, head_gap))
             for side in "rl":
                 out.append(
                     min(
@@ -358,7 +361,7 @@ def solve(r, q, v):
     return span
 
 
-def inside(r, v, q):
+def inside(r, v, q, *, bench_blades=False, mirror_left=False):
     m, d = r.m, r.d
     d.qpos[:] = q
     mj.mj_forward(m, d)
@@ -373,6 +376,10 @@ def inside(r, v, q):
     x0 = np.array([p[n] for n in names])
     lo, hi = np.array([bounds[n] if n in bounds else m.joint(n).range for n in names]).T
     pts = {s: endpoints(d, s).copy() for s in "rl"}
+    if mirror_left:
+        if not bench_blades or v != "bench":
+            raise ValueError("bench only")
+        x0[:12] = x0[12:]
     hull = {}
     for s in "rl":
         blade = m.geom("scapula_" + s).id
@@ -394,6 +401,12 @@ def inside(r, v, q):
                     - q[-7:-4]
                 )
                 out.append(np.linalg.norm(closest(points[:, [0, 2, 1]])[:2]) - 0.0145)
+            elif v == "bench" and bench_blades:
+                blade, verts = hull[s]
+                height = (
+                    verts @ d.geom_xmat[blade].reshape(3, 3)[2] + d.geom_xpos[blade, 2]
+                )
+                out.append(height.min() - 0.43)
         return out
 
     def margins(y):
