@@ -55,7 +55,7 @@ def pack(slot, A, b, B, offset, d, surface, warm):
     return True
 
 
-def batch_solve(data, stiffness):
+def batch_solve(data, stiffness, solve=None):
     """Batched projected equations, including backward shoulder compression."""
     import torch
 
@@ -65,6 +65,8 @@ def batch_solve(data, stiffness):
     active = tissue[:, :, N:] > tissue[:, :, :N] @ data[:, -1:, :N].mT
     G = data[:, -5:-3, :N] * active * stiffness
     system = data[:, :N] + term @ rows + G.mT @ tissue
+    if solve is not None:
+        return solve(system[:, :, :N], system[:, :, N])
     return torch.linalg.solve_ex(system[:, :, :N], system[:, :, N], check_errors=False)
 
 
@@ -215,7 +217,7 @@ class Channels:
         return calls, lanes
 
 
-def projected_step(data, damping, velocity, h, corrections=4):
+def projected_step(data, damping, velocity, h, corrections=4, solve=None, initial=None):
     """FP64 reduced step for 45 equalities and isotropic unit 3D cones.
 
     Geometry, including the final discrete shoulder normal, is supplied by
@@ -236,7 +238,11 @@ def projected_step(data, damping, velocity, h, corrections=4):
     direction = data[:, -5:-3, :N]
     tissue = data[:, -3:-1]
     L = tissue[:, :, :N]
-    a, status = batch_solve(data, K_N_M)
+    if initial is None:
+        a, status = batch_solve(data, K_N_M, solve)
+    else:
+        a = initial
+        status = data.new_zeros(len(data), dtype=torch.int32)
     a = a.unsqueeze(-1)
     for iteration in range(corrections + 1):
         jar = B @ a - rows[:, :, N:]
@@ -271,7 +277,7 @@ def projected_step(data, damping, velocity, h, corrections=4):
             (w * sliding * scale / norm.clamp_min(1e-30)) * side
         )
         H += direction.mT @ ((gap > 0) * K_N_M * L)
-        dx, info = torch.linalg.solve_ex(H, r)
+        dx, info = (solve or torch.linalg.solve_ex)(H, r)
         status = status | info
         a = a - dx
     if damping is None:

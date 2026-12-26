@@ -252,7 +252,8 @@ def integrate(
         err = tangent(ex, d)
         mj.mj_step1(m, d)
         b.routes.apply(m, d)
-        state, F, _ = b.case.step(d.actuator_length[b.ids], state, act, h)
+        fiber_step = getattr(excitation, "fiber_step", None) or b.case.step
+        state, F, _ = fiber_step(d.actuator_length[b.ids], state, act, h)
         if muscle_observer is not None:
             muscle_observer(k * ms, b, d, act, state, F)
         d.qfrc_applied[:] = arms(m, d, np.eye(m.nv))[b.ids].T @ F

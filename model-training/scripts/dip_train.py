@@ -8,6 +8,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from dip_backend import GPU_MODES, make_env, resolve
 from dip_evaluate import TorsoPulse
 from dip_policy import Dip, initial
 from dip_transfer import recorded_theta
@@ -46,18 +47,16 @@ def timeout_actor(prior):
     return initial(recorded_theta(records, index=index), prior).astype(np.float32)
 
 
-def setup(path, ms, reward="A", physics="reference", channels=None):
+def setup(path, ms, reward="A", physics="reference", channels=None, fiber_cuda=None):
     global env
-    with np.load(path) as prior:
-        env = Dip(dict(prior), ms, reward_mode=reward)
-    if physics in ("direct", "newton"):
-        from dip_dynamics import direct
-
-        env.solver = direct
-        env.native_newton = physics == "newton"
-    elif physics in ("cuda", "cones", "hybrid"):
-        env.solver = channels.attach()
-        env.solver.selective = physics == "hybrid"
+    env = make_env(
+        path,
+        ms=ms,
+        reward_mode=reward,
+        physics=physics,
+        channels=channels,
+        fiber_cuda=fiber_cuda,
+    )
 
 
 def actor_weights(model):
@@ -83,12 +82,6 @@ def collect(args, *, pulse_factory=TorsoPulse):
     push = pulse_factory(*condition)
     knee = env.body.session.live.knee
     knee.test_push = push
-    knee.native_newton = getattr(env, "native_newton", False)
-    knee.acceleration_solver = getattr(env, "solver", None)
-    if getattr(getattr(knee.acceleration_solver, "channels", None), "h", None):
-        env.body.session.cache["reset"][0].case.step = knee.acceleration_solver.fibers
-    if knee.acceleration_solver is not None:
-        env.body.session.live.drive.base.vectorized = True
     states, actions, rewards, metrics = [obs], [], [], []
     raw = [env.raw]
     while True:
@@ -205,7 +198,19 @@ def frozen(a):
         for i, j in enumerate(TEST[:1] if a.clean_only else TEST)
     ]
     with ProcessPoolExecutor(
-        a.workers, initializer=setup, initargs=(a.source.parent / "decoder.npz", a.ms)
+        a.workers,
+        initializer=setup,
+        initargs=(
+            a.source.parent / "decoder.npz",
+            a.ms,
+            "A",
+            a.physics,
+            None,
+            a.fiber_cuda,
+        ),
+        mp_context=__import__("multiprocessing").get_context("spawn")
+        if a.physics in GPU_MODES
+        else None,
     ) as pool:
         rows = []
         for row, data in pool.map(collect, jobs):
@@ -227,6 +232,30 @@ def frozen(a):
     )
 
 
+def verify_vector_requests(weights, batch, backend):
+    """Match the sampled device, batch shape and FP32 operation order exactly."""
+    import torch
+
+    steps = max(row["steps"] for row, _ in batch)
+    states = np.zeros((steps, len(batch), weights[0].shape[1]), dtype=np.float32)
+    noise = np.empty((steps, len(batch), len(weights[1])), dtype=np.float32)
+    for i, (row, data) in enumerate(batch):
+        states[: row["steps"], i] = data["states"][:-1]
+        noise[:, i] = np.random.default_rng(row["seed"]).standard_normal(
+            (steps, len(weights[1])), dtype=np.float32
+        )
+    w, b, sigma = [torch.tensor(t, device=backend) for t in weights]
+    obs = torch.tensor(states, device=backend)
+    random = torch.tensor(noise, device=backend)
+    actions = (
+        torch.stack([obs[t] @ w.T + b + sigma * random[t] for t in range(steps)])
+        .cpu()
+        .numpy()
+    )
+    for i, (row, data) in enumerate(batch):
+        np.testing.assert_array_equal(actions[: row["steps"], i], data["actions"])
+
+
 def verify(folder):
     """Recompute requests and SB3 updates from local trajectories, without simulation."""
     from zipfile import ZipFile
@@ -244,6 +273,10 @@ def verify(folder):
         raise RuntimeError("replay CUDA updates on the original GPU environment")
     model = PPO.load(folder / "initial.zip", device=device)
     model.set_logger(configure(folder=str(folder), format_strings=[]))
+    seed = json.loads(logs[0]).get("optimizer_seed")
+    if seed is not None:
+        np.random.seed(seed)
+        torch.manual_seed(seed)
     for index, line in enumerate(logs):
         log = json.loads(line)
         weights = actor_weights(model)
@@ -255,10 +288,13 @@ def verify(folder):
                 raise ValueError("episode log mismatch")
             with np.load(path.with_suffix(".npz")) as z:
                 data = {k: z[k] for k in ("states", "actions", "rewards")}
-            rng = np.random.default_rng(row["seed"])
-            actions = [request(weights, x, rng) for x in data["states"][:-1]]
-            np.testing.assert_allclose(actions, data["actions"], atol=1e-7, rtol=0)
+            if "worlds" not in log:
+                rng = np.random.default_rng(row["seed"])
+                actions = [request(weights, x, rng) for x in data["states"][:-1]]
+                np.testing.assert_allclose(actions, data["actions"], atol=1e-7, rtol=0)
             batch.append((row, data))
+        if "worlds" in log:
+            verify_vector_requests(weights, batch, log["backend"])
         n = update(model, batch)
         if n != log["accepted"] or model.num_timesteps != log["trained"]:
             raise ValueError("step count mismatch")
@@ -277,9 +313,7 @@ def run(a):
     from stable_baselines3.common.logger import configure
 
     torch.set_num_threads(1)
-    if (
-        a.device == "cuda" or a.physics in ("cuda", "cones", "hybrid")
-    ) and not torch.cuda.is_available():
+    if (a.device == "cuda" or a.physics in GPU_MODES) and not torch.cuda.is_available():
         raise RuntimeError("CUDA unavailable")
     out = a.folder
     out.mkdir(parents=True, exist_ok=False)
@@ -318,12 +352,12 @@ def run(a):
 
     ctx = (
         mp.get_context("spawn")
-        if a.device == "cuda" or a.physics in ("cuda", "cones", "hybrid")
+        if a.device == "cuda" or a.physics in GPU_MODES
         else mp.get_context()
     )
     channels = (
         Channels(ctx, a.workers, cones=a.physics in ("cones", "hybrid"))
-        if a.physics in ("cuda", "cones", "hybrid")
+        if a.physics in GPU_MODES
         else None
     )
     start = time.monotonic()
@@ -378,6 +412,7 @@ def run(a):
                 "round": index + 1,
                 "device": str(model.device),
                 "workers": a.workers,
+                "backend": "cuda" if a.physics in GPU_MODES else "cpu",
                 "physics": a.physics,
                 "solve_requests": sum(r["solver_calls"] for r in rows),
                 "fallbacks": sum(r["solver_fallbacks"] for r in rows),
@@ -428,7 +463,7 @@ if __name__ == "__main__":
     p.add_argument(
         "--physics",
         choices=["reference", "direct", "newton", "cuda", "cones", "hybrid"],
-        default="reference",
+        default=None,
         help="reduced dynamics, independently of PPO device",
     )
     p.add_argument("--seed", type=int, default=7)
@@ -458,13 +493,22 @@ if __name__ == "__main__":
         help="match pulse times in each +/- pair with independent episode noise",
     )
     p.add_argument("--fiber-cuda", type=Path, help="compiled dip_muscle CUDA library")
+    p.add_argument(
+        "--backend",
+        choices=["cpu", "cuda"],
+        help="physics backend for training or frozen simulation",
+    )
     args = p.parse_args()
-    if args.fiber_cuda and args.physics not in ("cuda", "cones", "hybrid"):
+    try:
+        args.physics = resolve(args.backend, args.physics)
+    except ValueError as exc:
+        p.error(str(exc))
+    if args.fiber_cuda and args.physics not in GPU_MODES:
         p.error("fiber CUDA requires a GPU physics worker")
     if args.replicas < 1 or (args.replicas != 1 and (args.evaluate or args.verify)):
         p.error("positive replicas apply only to training")
-    if (args.device != "cpu" or args.physics != "reference") and (
-        args.evaluate or args.verify
+    if (args.device != "cpu" and (args.evaluate or args.verify)) or (
+        args.physics != "reference" and args.verify
     ):
         p.error("device selection is for training only")
     if args.reward != "A" and (args.verify or args.evaluate):

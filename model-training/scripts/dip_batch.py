@@ -1,0 +1,308 @@
+"""Experimental batched unloaded physics. Use only accepted steps for training."""
+
+import numpy as np
+import torch
+from dip_curves import Chart, Shoulder
+from dip_dynamics import HEIGHT, WIDTH, N, projected_step
+from dip_geometry import Blades, Geometry
+from dip_resident import MuscleBatch
+from dip_rigid import Constraints, Rigid, mv
+from rib_elastic import K_N_M
+
+
+class Batch:
+    def __init__(self, env, n, geometry, muscle=None, device="cuda"):
+        if n < 1 or device not in ("cpu", "cuda") or (device == "cuda" and not muscle):
+            raise ValueError(
+                "expected positive batch size, CPU or CUDA with muscle library"
+            )
+
+        self.n = n
+        self.device = device
+        m = env.body.m
+        s = env.body.session
+        live = s.live
+        self.h = m.opt.timestep
+        self.geo = Geometry(env, geometry, device)
+        self.solve = Lu(geometry) if device == "cuda" else torch.linalg.solve_ex
+        self.blades = Blades(env, geometry, device)
+        self.rig = Rigid(m, device)
+        self.constraints = Constraints(m, self.rig, device, s.cache["reset"][1])
+        self.chart = Chart(live.knee, device)
+        self.extra = Shoulder(live.drive.parts, device)
+        drive = live.drive
+        self.case = s.cache["reset"][0].case
+        if drive.indices != list(range(416, 438)) or live.method != "euler":
+            raise ValueError("activation order")
+        params = np.vstack(
+            [
+                drive.base.params,
+                [
+                    [
+                        a.getActivationTimeConstant(),
+                        a.getDeactivationTimeConstant(),
+                        a.getMinimumActivation(),
+                    ]
+                    for a, _ in drive.parts
+                ],
+            ]
+        )
+        self.params = self.put(params)
+        self.cuda = (
+            MuscleBatch(muscle, {**self.case.t, "params": params, "h": self.h})
+            if device == "cuda"
+            else None
+        )
+        self.rib = int(m.geom("torso_geom_13").bodyid[0])
+        self.mask = (
+            self.rig.anc[[int(m.geom("scapula_" + i).bodyid[0]) for i in "lr"]]
+            - self.rig.anc[self.rib]
+        )
+        self.margin = self.put(live.knee.surface.margin)
+        _, d, f = live.boundary
+        self.init = [
+            self.put(x) for x in (d.qpos, d.qvel, drive.history[-1], f, live.knee.last)
+        ] + [self.extra.initial]
+        self.reset()
+        from dip_batch_task import Support
+
+        self.support = Support(self, env)
+
+    def put(self, x):
+        return torch.tensor(np.asarray(x), device=self.device, dtype=torch.double)
+
+    def reset(self):
+        # Captured graphs retain the input addresses across episodes.
+        if hasattr(self, "q"):
+            for name, initial in zip(self.state[:6], self.init, strict=True):
+                getattr(self, name).copy_(initial)
+            self.errors.zero_()
+            self.push.zero_()
+            self.window.zero_()
+            return
+        self.q, self.v, self.act, self.fiber, self.warm, self.shoulder = [
+            x.repeat(self.n, 1) for x in self.init
+        ]
+        self.window = self.q.new_zeros(self.n, 5)
+        self.push = self.q.new_zeros(self.n)
+        self.errors = self.q.new_zeros(self.n, 6)
+
+    def forces(self, u, l, r):
+        h = self.h
+        extra, self.shoulder, bad = self.extra.advance(
+            l[:, 416:], -mv(r[:, 416:], self.v), self.act[:, 416:], self.shoulder, h
+        )
+        if self.cuda:
+            f = torch.empty_like(self.fiber)
+            error = torch.empty_like(f)
+            self.cuda.advance(
+                u, l[:, :416].contiguous(), self.act, self.fiber, f, error
+            )
+        else:
+            outputs = [
+                self.case.step(x.copy(), y.copy(), z.copy(), h)
+                for x, y, z in zip(
+                    l[:, :416].numpy(),
+                    self.fiber.numpy(),
+                    self.act[:, :416].numpy(),
+                    strict=True,
+                )
+            ]
+            self.fiber, f, error = [
+                self.put(np.array(a)) for a in zip(*outputs, strict=True)
+            ]
+            scale = 0.5 + 1.5 * self.act
+            delta = u - self.act
+            a, b, c = self.params.T
+            self.act = (
+                self.act + h * delta / torch.where(delta > 0, a * scale, b / scale)
+            ).maximum(c)
+        self.force = torch.cat([f, extra], 1)
+        return mv(r.mT, self.force), bad, error.abs().amax(1)
+
+    def tick(self, u, corrections=4, refinements=12, static=False):
+        h, q, v = self.h, self.q, self.v
+        p, axis, l, r = self.geo(q)
+        mass, bias, com, _ = self.rig.dynamics(p, axis, v)
+        J, D, ref, bad, points = self.constraints(q, v, p, axis)
+        tau, invalid, fiber_err = self.forces(u, l, r)
+        t = self.support.torso
+        tau += (
+            self.rig.point(axis, com[:, t : t + 1], self.rig.anc[t : t + 1])[:, 0, 0]
+            * self.push[:, None]
+        )
+        P, c, outside = self.chart.project(q, v)
+        A = P.mT @ mass @ P
+        damping = P.mT @ (self.rig.damping[:, None] * P)
+        transition, status = self.solve(A + h * damping, A)
+        advance = P @ transition
+        data = q.new_zeros(self.n, HEIGHT, WIDTH)
+        data[:, :N, :N] = A
+        data[:, :N, N] = mv(P.mT, tau - mv(mass, c) - bias - self.rig.damping * v)
+        data[:, N : N + 93, :N] = J @ P
+        data[:, N : N + 93, N] = ref - mv(J, c)
+        data[:, -6, :93] = D
+        gap, x, y, reference = self.blades(p, save=True)
+        rot = p[:, self.rib, None, 1:].mT
+        unit = mv(rot, y - x) / gap[:, :, None]
+        point = p[:, self.rib, None, 0] + mv(rot, y)
+        start = mv(self.rig.point(axis, point, self.mask).mT, unit)
+        normal = start
+        bad = bad | invalid | outside | (gap <= 0).any(1)
+        for i in range(refinements + 1):
+            data[:, -1, :N] = self.warm
+            data[:, -5:-3, :N] = normal @ P
+            data[:, -3:-1, :N] = h * h * (normal @ advance)
+            data[:, -3:-1, N] = self.margin - gap - h * mv(normal, v)
+            # After a secant update the preceding solution is already close.
+            warm = self.warm if static and i else None
+            rounds = 1 if warm is not None else corrections
+            a, _, res, info = projected_step(
+                data, None, None, None, rounds, self.solve, warm
+            )
+            status = status | info
+            self.warm = a
+            vel = v + h * mv(advance, a)
+            delta = h * vel
+            new_q, extrap = self.chart.integrate(q, vel, h)
+            end = self.blades(self.geo(new_q, only_pose=True), reference)[0]
+            bad = bad | extrap | (end <= 0).any(1)
+            dx = mv(normal, delta)
+            force = K_N_M * (self.margin - gap - dx).relu()
+            err = torch.where(
+                (force > 0) | (end < self.margin), (dx - (end - gap)).abs(), 0.0
+            )
+            if i == refinements or (not static and not (err >= 1e-12).any().item()):
+                break
+            rel = self.mask * delta[:, None, :]
+            scale = (end - gap - mv(start, delta)) / rel.square().sum(2).clamp_min(
+                1e-40
+            )
+            normal = torch.where(
+                (err >= 1e-12)[:, :, None], start + scale[:, :, None] * rel, normal
+            )
+        jar = mv(data[:, N : N + 93, :N], a) - data[:, N : N + 93, N]
+        self.window = self.window.maximum(
+            self.support.measure(self, p, axis, points, jar, D)
+        )
+        bad = (
+            bad
+            | self.support.invalid(new_q)
+            | (~torch.isfinite(new_q)).any(1)
+            | (~torch.isfinite(vel)).any(1)
+        )
+        self.q, self.v = new_q, vel
+        energy = force * dx + 0.5 * K_N_M * (
+            (self.margin - end).relu().square() - (self.margin - gap).relu().square()
+        )
+        peak = res.abs().amax(1)
+        power = (res * v[:, self.chart.keep]).sum(1).abs()
+        metrics = torch.stack(
+            [
+                (bad | (status != 0)).double(),
+                peak,
+                power,
+                err.amax(1),
+                energy.amax(1).relu(),
+                fiber_err,
+            ],
+            1,
+        )
+        self.errors = self.errors.maximum(metrics)
+
+    state = ("q", "v", "act", "fiber", "warm", "shoulder", "errors", "window", "push")
+
+    def capture(self, command, corrections=3):
+        """Capture common case, commit only after checking both contact residuals."""
+        import copy
+
+        self.command = command.clone()
+        self.limits = self.put([1.0, 1e-6, 1e-6, 1e-12, 1e-9, 1e-6])
+        self.retry_count = 0
+        self.graph = torch.cuda.CUDAGraph()
+        work = copy.copy(self)
+
+        def step():
+            for name in self.state:
+                setattr(work, name, getattr(self, name).clone())
+            work.tick(self.command, corrections, 3, static=True)
+            return (work.errors < self.limits).all(1)
+
+        stream = torch.cuda.Stream()
+        stream.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(stream):
+            for _ in range(3):
+                step()
+        torch.cuda.current_stream().wait_stream(stream)
+        with torch.cuda.graph(self.graph, stream=stream):
+            self.valid = step()
+        self.work = work
+
+    def replay(self, u):
+        import copy
+
+        self.command.copy_(u)
+        self.graph.replay()
+        ids = torch.where(~self.valid)[0]
+        if len(ids):
+            self.retry_count += len(ids)
+            retry = copy.copy(self)
+            retry.n = len(ids)
+            for name in self.state:
+                setattr(retry, name, getattr(self, name)[ids])
+            retry.tick(u[ids], 4, 12)
+            for name in self.state:
+                getattr(self.work, name)[ids] = getattr(retry, name)
+        for name in self.state:
+            getattr(self, name).copy_(getattr(self.work, name))
+
+
+class Lu:
+    def __init__(self, library):
+        import ctypes as ct
+
+        lib = ct.CDLL(str(library))
+        self.tile = lib.solve_tile if lib.enable_tile() == 0 else None
+        if self.tile:
+            self.tile.argtypes = [ct.c_void_p, ct.c_int] + [ct.c_void_p] * 4
+            self.tile.restype = ct.c_int
+        self.solve = lib.solve_lu
+        self.solve.argtypes = [ct.c_void_p] * 2 + [ct.c_int] * 3 + [ct.c_void_p] * 5
+        self.solve.restype = ct.c_int
+
+    def __call__(self, A, B):
+        count, n, _ = A.shape
+        if (
+            self.tile
+            and n == N
+            and B.numel() == count * n
+            and torch.cuda.is_current_stream_capturing()
+        ):
+            matrix = A.contiguous()
+            rhs = B.contiguous()
+            out = torch.empty_like(rhs)
+            info = A.new_empty(count, dtype=torch.int32)
+            rc = self.tile(
+                torch.cuda.current_stream().cuda_stream,
+                count,
+                *(t.data_ptr() for t in (matrix, rhs, out, info)),
+            )
+            if rc:
+                raise RuntimeError(("tile solve", rc))
+            return out, info
+        matrix = A.mT.contiguous().clone()
+        b = B.reshape(count, n, -1).mT.contiguous().clone()
+        pool = A.new_empty(count * 2, dtype=torch.long)
+        piv = A.new_empty((count, n), dtype=torch.int32)
+        info = A.new_empty(count, dtype=torch.int32)
+        rc = self.solve(
+            torch.cuda.current_stream().cuda_stream,
+            torch.cuda.current_blas_handle(),
+            n,
+            b.shape[1],
+            count,
+            *(t.data_ptr() for t in [matrix, b, pool, piv, info]),
+        )
+        if rc:
+            raise RuntimeError(("cuBLAS LU", rc))
+        return b.mT.reshape(B.shape), info

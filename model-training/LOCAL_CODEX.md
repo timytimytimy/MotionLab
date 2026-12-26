@@ -4,7 +4,7 @@
 
 ## 当前交接任务
 
-优先复跑[并行物理实验](handbook/physics-batch.md)。在 A800 分别验证原生引擎、含项目物理的整轮 PPO。先核对同载荷下一步状态、整段回放与异常终止，再比较同一采样量的训练耗时。
+按[批量人体与 PPO](handbook/physics-batch.md)复跑。原生基准用 dip_train.py，张量仿真用 dip_batch_train.py。仿真选 --backend，PPO 更新选 --device。保留同一初始存档和扰动序列，先比较 18 路整轮时间，再看大批量吞吐与失败类型。
 
 目标是一个可重放、可解释的 3D 徒手蹲起。以本机最新提交为准，已完成的对照直接复用。优先读[抗扰训练](handbook/ppo-pulse.md)和[复验命令](#完整回合抗扰训练)，先只读检查本机评估存档。执行目录为 model-training。
 
