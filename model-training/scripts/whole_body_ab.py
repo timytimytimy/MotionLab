@@ -1,0 +1,416 @@
+"""Paired whole-body tracking PPO. All actuation is native 438-muscle excitation."""
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+import mujoco as mj
+import numpy as np
+import torch
+from body_variant import AC, SC
+from dip_dynamics import direct
+from gymnasium.spaces import Box
+from squat_tracking_ppo import Trial, outcome
+from squat_transfer import read
+from stable_baselines3 import PPO
+from torch import nn
+from torch.distributions import Normal, kl_divergence
+
+LOWER = ("pelvis",) + tuple(
+    n + "_" + s for s in "rl" for n in ("femur", "tibia", "talus", "toes")
+)
+UPPER = ("torso", "head") + tuple(
+    n + "_" + s for s in "rl" for n in ("humerus", "ulna", "lunate")
+)
+
+
+def rotations(m, q, ids):
+    d = mj.MjData(m)
+    result = []
+    for row in q:
+        d.qpos[:] = row
+        mj.mj_kinematics(m, d)
+        result.append(d.xmat[ids].reshape(-1, 3, 3))
+    return np.asarray(result)
+
+
+def angles(current, start, target):
+    delta = current @ start.transpose(0, 2, 1)
+    return np.arccos(np.clip(((delta * target).sum((1, 2)) - 1) / 2, -1, 1))
+
+
+class Motion:
+    """Compare segment orientation changes, not absolute donor joint positions."""
+
+    def __init__(self, m, clip, human):
+        self.ids = [m.body(n).id for n in LOWER + UPPER]
+        self.shoulder = [
+            m.joint(n + "_" + s).qposadr[0] for s in "rl" for n in (*SC, *AC)
+        ]
+        a, b = clip["qpos"], human["qpos"]
+        if a.shape != b.shape or not np.array_equal(clip["dt"], human["dt"]):
+            raise ValueError("unsynchronized motion")
+        self.start = rotations(m, a[:1], self.ids)[0]
+        self.q0 = a[0, self.shoulder]
+        self.girdle = b[:, self.shoulder] - b[0, self.shoulder]
+        r = np.concatenate(
+            [
+                rotations(m, a, self.ids[: len(LOWER)]),
+                rotations(m, b, self.ids[len(LOWER) :]),
+            ],
+            1,
+        )
+        self.target = r @ r[0].transpose(0, 2, 1)
+
+    def measure(self, d, t):
+        i = min(t, len(self.target) - 1)
+        err = angles(d.xmat[self.ids].reshape(-1, 3, 3), self.start, self.target[i])
+        shoulder = d.qpos[self.shoulder] - self.q0 - self.girdle[i]
+        return np.array(
+            [
+                np.sqrt(np.mean(v**2))
+                for v in (err[: len(LOWER)], err[len(LOWER) :], shoulder)
+            ]
+        )
+
+
+def imitation(errors, upper):
+    # Soft error, 0 at perfect tracking. No pose overwrite or preferred technique.
+    penalties = 1 - np.exp(-0.5 * (errors / np.radians([15.0, 15.0, 8.0])) ** 2)
+    return -0.5 * penalties[0] - (
+        0.25 * (penalties[1] + penalties[2]) if upper else 0.0
+    )
+
+
+class JointPolicy(nn.Module):
+    def __init__(self, trial, unfreeze, seed):
+        super().__init__()
+        e = trial.env
+        e.observation_space = Box(-np.inf, np.inf, (3124,), np.float32)
+        e.action_space = Box(-1e10, 1e10, (438,), np.float32)
+        self.net = PPO(
+            "MlpPolicy",
+            e,
+            n_steps=64,
+            batch_size=32,
+            seed=seed,
+            device="cpu",
+            policy_kwargs={"log_std_init": -7.0, "net_arch": [128, 128]},
+        ).policy
+        nn.init.zeros_(self.net.action_net.weight)
+        nn.init.zeros_(self.net.action_net.bias)
+        self.teacher = trial.model.requires_grad_(False)
+        for module in (self.teacher.pi.enc[-1], self.teacher.pi.dec[-1]):
+            module.requires_grad_(unfreeze)
+
+    def forward(self, rows):
+        x, g, h, s, x0, g0, h0, s0, bias = rows.split(
+            [2141, 277, 204, 64] * 2 + [438], 1
+        )
+        m = self.teacher
+        prior = (bias + (m.raw(x, g, h, s) - m.raw(x0, g0, h0, s0))).clamp(0, 1)
+        obs = torch.cat([m.pi.obs_norm(x), m.pi.goal_norm(g), h, s, prior], 1)
+        correction = self.net.get_distribution(obs).distribution
+        # The log probability is for the full, pre-clipping excitation.
+        return Normal(
+            prior + correction.loc, correction.scale
+        ), self.net.predict_values(obs.detach()).flatten()
+
+
+def row(trial, t):
+    x, h, s = read(trial.env, trial.br)
+    g = trial.goals[min(t, len(trial.goals) - 1)][None]
+    return torch.cat([x, g, h, s], 1)
+
+
+def advantages(rewards, values, tail):
+    out = []
+    gae = 0.0
+    for r, v in zip(reversed(rewards), reversed(values), strict=True):
+        gae = r + 0.99 * tail - v + 0.99 * 0.95 * gae
+        tail = v
+        out.append(gae)
+    return out[::-1]
+
+
+@torch.no_grad()
+def sample(policy, trial, motion, upper, noise, budget, device, record=None):
+    e = trial.env
+    e.reset(seed=7)
+    e.goal = trial.depth
+    k = e.session.live.knee
+    k.native_newton = True
+    k.acceleration_solver = direct
+    e.session.live.drive.base.vectorized = True
+    init = torch.cat([row(trial, 0), torch.Tensor(e.bias)[None]], 1)
+    batch = []
+    errors = []
+    depth = []
+    tail = 0.0
+    clipped = 0
+    poses = [e.fk.qpos.copy()]
+    activations = [e.bias.copy()]
+    contacts = []
+    for t in range(e.horizon):
+        state = torch.cat([row(trial, t), init], 1).to(device)
+        dist, value = policy(state)
+        if t == budget:
+            tail = value.item()
+            break
+        raw = (
+            dist.mean
+            if noise is None
+            else dist.mean
+            + dist.scale * torch.as_tensor(noise[t : t + 1], device=device)
+        )
+        u = raw.clamp(0, 1)
+        _, r, end, cut, info = e.step(u[0].cpu().double().numpy() - e.bias)
+        usable, truncated = outcome(info, cut)
+        if not usable:
+            tail = value.item()
+            break
+        clipped += int((u != raw).sum())
+        if info["valid_transition"]:
+            errors.append(motion.measure(e.fk, t + 1))
+            r += imitation(errors[-1], upper)
+            depth.append((e.z0 - e.com[2]) * 1000)
+            if record:
+                poses.append(e.fk.qpos.copy())
+                activations.append(e.session.live.drive.history[-1].copy())
+                contacts.append(info["support_N"])
+        batch.append(
+            (
+                state,
+                raw,
+                dist.log_prob(raw).sum(1),
+                dist.mean,
+                dist.scale,
+                value.item(),
+                float(r),
+            )
+        )
+        if end:
+            break
+        if truncated:
+            tail = policy(torch.cat([row(trial, t + 1), init], 1).to(device))[1].item()
+            break
+    reason = info["reason"] if end or cut else "budget"
+    if not batch:
+        raise RuntimeError(reason)
+    if not usable:
+        raise RuntimeError(("uncertified transition", reason))
+    x, a, lp, mu, std, v, r = zip(*batch, strict=True)
+    adv = torch.tensor(advantages(r, v, tail), device=device, dtype=torch.float32)
+    result = tuple(torch.cat(z) for z in (x, a, lp, mu, std)) + (
+        adv,
+        adv + torch.tensor(v, device=device),
+    )
+    report = {
+        "n": len(batch),
+        "valid": len(depth),
+        "reason": reason,
+        "peak": max([0.0] + depth),
+        "lock": int(e.lock),
+        "bottom": bool(e.bottom),
+        "success": bool(info["success"]),
+        "clip": clipped / (438 * len(batch)),
+        "steps": int(info.get("substep", 20 * len(batch))),
+        "degrees": np.degrees(np.mean(errors, axis=0)).tolist() if errors else None,
+    }
+    if record:
+        np.savez(
+            record,
+            qpos=poses,
+            act=activations,
+            depth=depth,
+            errors=errors,
+            support=contacts,
+            names=e.session.names,
+            reason=reason,
+        )
+    return result, report
+
+
+def update(policy, opt, batches):
+    x, a, logs, mu, std, adv, returns = [
+        torch.cat(v) for v in zip(*batches, strict=True)
+    ]
+    old = Normal(mu, std)
+    adv = (adv - adv.mean()) / (adv.std() + 1e-8)
+    actor = {
+        k: p
+        for k, p in policy.named_parameters()
+        if p.requires_grad
+        and not k.startswith(("net.value_net", "net.mlp_extractor.value_net"))
+    }
+    start = {k: p.detach().clone() for k, p in actor.items()}
+    keys = ("teacher.pi.enc", "teacher.pi.dec")
+
+    def norm(prefix, items):
+        return (
+            sum(
+                float(z.square().sum().detach())
+                for k, z in items.items()
+                if k.startswith(prefix)
+            )
+            ** 0.5
+        )
+
+    for epoch in range(2):
+        dist, value = policy(x)
+        logdiff = dist.log_prob(a).sum(1) - logs
+        if not epoch:
+            mismatch = float(logdiff.detach().abs().max())
+            if mismatch > 0.1:
+                raise ValueError(("old log-probability mismatch", mismatch))
+        ratio = logdiff.exp()
+        loss = (
+            -torch.minimum(adv * ratio, adv * ratio.clamp(0.8, 1.2)).mean()
+            + 0.5 * (value - returns).square().mean()
+        )
+        opt.zero_grad()
+        loss.backward()
+        if not epoch:
+            grad = [
+                norm(key, {n: p.grad for n, p in actor.items() if p.grad is not None})
+                for key in keys
+            ]
+        nn.utils.clip_grad_norm_(policy.parameters(), 0.5, error_if_nonfinite=True)
+        opt.step()
+        with torch.no_grad():
+            if kl_divergence(old, policy(x)[0]).sum(1).mean().item() > 0.02:
+                break
+    with torch.no_grad():
+        delta = {k: p - start[k] for k, p in actor.items()}
+        for i in range(24):
+            fraction = 2.0 ** (-i)
+            if i:
+                for k, p in actor.items():
+                    p.copy_(start[k] + fraction * delta[k])
+            kl = kl_divergence(old, policy(x)[0]).sum(1).mean().item()
+            if not i:
+                proposed = kl
+            if 0 <= kl <= 0.02:
+                break
+        else:
+            raise RuntimeError("KL backtracking failed")
+        change = [
+            norm(key, {n: p - start[n] for n, p in actor.items()}) for key in keys
+        ]
+        if any(not torch.isfinite(p).all() for p in policy.parameters()):
+            raise RuntimeError("nonfinite")
+    return {
+        "proposed": proposed,
+        "kl": kl,
+        "grad": grad,
+        "change": change,
+        "log_error": mismatch,
+        "fraction": fraction,
+    }
+
+
+def run(args):
+    torch.set_num_threads(1)
+    torch.manual_seed(args.seed)
+    out = args.out / args.arm
+    out.mkdir(parents=True, exist_ok=False)
+    tick = time.monotonic()
+
+    def log(**record):
+        record["seconds"] = time.monotonic() - tick
+        with (out / "metrics.jsonl").open("a") as f:
+            f.write(json.dumps(record) + "\n")
+        print(record, flush=True)
+
+    def load(name):
+        with np.load(args.bank / (name + ".npz")) as clip, np.load(args.data) as data:
+            t = Trial(args.tracker, clip)
+            return t, Motion(t.env.m, clip, data)
+
+    train = ["280-15", "400-30"]
+    test = ["165-0", "520-15"]
+    trials = {name: load(name) for name in train + test}
+    dev = args.device
+    p = JointPolicy(trials[train[0]][0], args.arm == "B", args.seed).to(dev)
+    opt = torch.optim.Adam(
+        [v for v in p.parameters() if v.requires_grad], lr=1e-5, eps=1e-5
+    )
+
+    def evaluate(n):
+        for name in test:
+            _, report = sample(
+                p, *trials[name], True, None, 300, dev, out / f"{n}-{name}.npz"
+            )
+            log(eval=n, stance=name, **report)
+
+    log(
+        arm=args.arm,
+        device=dev,
+        teacher_grad=[k for k, v in p.teacher.named_parameters() if v.requires_grad],
+    )
+    evaluate(0)
+    total = 0
+    while total < args.budget:
+        samples = []
+        for j, name in enumerate(train):
+            left = min(125, (args.budget - total) // 2)
+            if not left:
+                raise ValueError("even budget required")
+            trial, motion = trials[name]
+            i = 0
+            while left:
+                noise = np.random.default_rng([args.seed, total, j, i]).standard_normal(
+                    (300, 438), dtype=np.float32
+                )
+                batch, report = sample(
+                    p, trial, motion, args.arm != "L", noise, left, dev
+                )
+                samples.append(batch)
+                log(start=total, stance=name, **report)
+                i += 1
+                left -= report["n"]
+        total += sum(len(s[0]) for s in samples)
+        log(update=total, **update(p, opt, samples))
+        if total % 2000 == 0 or total == args.budget:
+            path = out / f"{total}.pt"
+            torch.save(
+                {
+                    "policy": p.state_dict(),
+                    "optimizer": opt.state_dict(),
+                    "config": vars(args)
+                    | {
+                        "out": str(out),
+                        "tracker": str(args.tracker),
+                        "bank": str(args.bank),
+                        "data": str(args.data),
+                    },
+                },
+                path,
+            )
+            restored = JointPolicy(trials[train[1]][0], args.arm == "B", args.seed).to(
+                dev
+            )
+            restored.load_state_dict(
+                torch.load(path, map_location=dev, weights_only=True)["policy"]
+            )
+            with torch.no_grad():
+                inp = samples[0][0][:4]
+                torch.testing.assert_close(
+                    p(inp)[0].mean, restored(inp)[0].mean, atol=0, rtol=0
+                )
+            p.load_state_dict(restored.state_dict())
+            evaluate(total)
+    for t, _ in trials.values():
+        t.env.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    for name in ("tracker", "bank", "data", "out"):
+        parser.add_argument(name, type=Path)
+    parser.add_argument("--arm", choices=["L", "A", "B"], required=True)
+    parser.add_argument("--budget", type=int, default=2000)
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--seed", type=int, default=7)
+    run(parser.parse_args())

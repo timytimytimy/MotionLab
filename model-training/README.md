@@ -1,6 +1,6 @@
 # MotionLab 模型训练开发手册
 
-当前主线为[多站姿全身跟踪与 438 路肌肉 PPO](handbook/stance-tracking.md)。已完成 16 组逆解筛查、12 组前向对照和四轮短程更新，尚无完整蹲起。优先解决整段全身示范不足和更新后退化，保持原物理边界。先验证有参考的达深、反转和恢复，再去掉参考并学习自主选站姿。旧 12 维 PPO 仅作对照。
+当前按[全身肌肉策略计划](handbook/whole-body-policy-plan.md)和[首轮对照结果](handbook/whole-body-ab.md)开发。已验证全身模仿误差与主干梯度。下一步对齐教师输入和运动目标，分开验收带参考的完整蹲起与无参考自主动作。保留 60 mm 成例、KIT 权重和原物理标准。
 
 [本机运行](LOCAL_CODEX.md) · [路线图](ROADMAP.md) · [进度](PROGRESS.md) · [开发、专项与产品验收](handbook/pre-rl-review.md)
 
