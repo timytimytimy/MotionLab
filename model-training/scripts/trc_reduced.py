@@ -89,9 +89,17 @@ class Knee:
         B = J @ P
         offset = J @ c - d.efc_aref
 
+        # Experimental implicit tissue uses the same damped step as integration.
+        prepare = getattr(surface, "prepare_step", None)
+        if prepare is not None:
+            prepare(m, d, P, A)
+
         def residual(a):
             mj.mj_constraintUpdate(m, d, B @ a + offset, None, 0)
-            return A @ a + b - B.T @ d.efc_force
+            r = A @ a + b - B.T @ d.efc_force
+            if prepare is not None:
+                r -= surface.reduced(a)
+            return r
 
         sol = root(residual, self.last, tol=1e-10)
         # Multiple active fingers can make unscaled finite differences stall.
@@ -118,6 +126,8 @@ class Knee:
         self.last = sol.x
         err = max(abs(residual(sol.x)))
         d.qacc[:] = P @ sol.x + c
+        if prepare is not None:
+            surface.apply(d, sol.x)
         # Independently re-evaluate native inverse, including all velocity terms.
         forces = d.efc_force.copy()
         if active:
@@ -162,6 +172,8 @@ class Knee:
         u += h * du
         v = np.zeros(m.nv)
         v[self.keep] = u
+        if prepare is not None:
+            surface.check_step(m, v)
         mj.mj_integratePos(m, d.qpos, v, h)
         d.qvel[:] = v
         for q, i, x, j, f in self.curves:

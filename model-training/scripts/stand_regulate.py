@@ -51,12 +51,23 @@ class Controller:
         return allocate(self.A, self.A @ self.base + delta, self.base) - self.base
 
 
-def run(folder, ms, contact, elastic=False):
+def run(folder, ms, contact, elastic=False, backward=False):
+    from rib_backward import BackwardTrial
+
+    elastic = elastic or backward
     from rib_elastic import ElasticTrial
 
     if elastic and not contact:
         raise ValueError("incompatible alternatives")
-    variant = ElasticTrial if elastic else RibTrial if contact else SquatEnv
+    variant = (
+        BackwardTrial
+        if backward
+        else ElasticTrial
+        if elastic
+        else RibTrial
+        if contact
+        else SquatEnv
+    )
     env = variant(posture="girdle", ms=ms, horizon=150)
     try:
         o, _ = env.reset(seed=7)
@@ -132,6 +143,9 @@ def run(folder, ms, contact, elastic=False):
             key = f"feedback-{ms}-elastic"
             report["native"] = False
             report["elastic"] = True
+            if backward:
+                report["backward"] = True
+                key = f"feedback-{ms}-backward"
             if info["valid_transition"]:
                 report.update(env.surface.work(env.session.clock.gaps))
         print(report, flush=True)
@@ -149,8 +163,10 @@ if __name__ == "__main__":
     p.add_argument("folder", type=Path)
     p.add_argument("--ms", type=float, nargs="+", default=[0.5, 0.25])
     p.add_argument("--bare", action="store_true")
-    p.add_argument("--elastic", action="store_true")
+    options = p.add_mutually_exclusive_group()
+    options.add_argument("--elastic", action="store_true")
+    options.add_argument("--backward", action="store_true")
     a = p.parse_args()
     a.folder.mkdir(parents=True, exist_ok=True)
     for ms in a.ms:
-        run(a.folder, ms, not a.bare, a.elastic)
+        run(a.folder, ms, not a.bare, a.elastic, a.backward)

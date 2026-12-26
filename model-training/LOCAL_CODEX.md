@@ -17,6 +17,8 @@ python3 model-training/scripts/local_check.py
 
 ## 优先运行徒手深蹲
 
+先看 [CPU 146 小幅蹲起与恢复失败](handbook/cpu-v146.md)。在 model-training 下运行 `python scripts/dip_review.py handbook/cpu-v146` 复核公开摘要。要跟踪起身后 0.88 s 起的重心后移，按该页重放私有 438 路指令和受力曲线。不要将实验接触、默认环境或二次映射的快照混用。
+
 [CPU 143](handbook/cpu-v143.md) 提供两条独立复现命令链。无私有包可先在 model-training 下执行 `python scripts/stand_review.py handbook/cpu-v143`。已有成例可直接复用 analysis.npz 核对总质量效应。继续站立看 [CPU 144](handbook/cpu-v144.md)。先运行 `python scripts/stand_plot.py handbook/cpu-v144`。[本机对照](handbook/squat-demo.md#站立控制对照)保留原始反例。下列命令分别重放失败、对照无参考反馈、冻结短采样、复现独立长回合拒绝。
 
 继续站立看 [CPU 145](handbook/cpu-v145.md)。无私有资源可直接运行 `python scripts/rib_review.py handbook/cpu-v145`。复跑时严格区分默认、原生肩胸接触和弹性对照。原生接触具有正净功。控制器连续站稳与冻结策略短窗通过分开记录。
