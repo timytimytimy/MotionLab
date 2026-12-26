@@ -82,6 +82,21 @@ function assemble(read, ms) {
     if (i) check(near(original[i-1].support,control[i-1].support), 'shared force');
   }
   check(original[split].drop !== control[split].drop, 'no intervention');
+  for (const rows of [original, control]) {
+    // CPU152 mass and a stationary reset. Do not use the stored momentum
+    // residual, endpoint height or measured velocity to correct the integral.
+    const weight = 41.33050524011225 / .05;
+    const kg = weight / 9.81;
+    let v = 0, y = 0;
+    for (const r of rows) {
+      const dv = .01 * (r.support - weight) / kg;
+      y -= 10 * (v + .5*dv);
+      v += dv;
+      r.vz = round(v*1000);
+      r.fromForce = round(y);
+      r.dropError = round(y - r.drop);
+    }
+  }
   return {ms, split, original, control};
 }
 
@@ -128,14 +143,63 @@ function plot(d, index) {
   return svg + label(22,523,'虚线为首次达深，实线为选中窗口。两组从第 43 窗起分开记录。所有数值均为仿真估计。',14) + '</svg>';
 }
 
+function verifyLocal(record, batch) {
+  const axes = 'T12_L1_FE flex_extension hip_flexion_r knee_angle_r ankle_angle_r hip_flexion_l knee_angle_l ankle_angle_l';
+  const cuts = 'lumbar5 femur_r tibia_r talus_r femur_l tibia_l talus_l';
+  const rows = record.windows;
+  if (record.format !== 'motionlab-dip-155' || record.ms !== batch.ms ||
+      record.axes.join(' ') !== axes || record.cuts.join(' ') !== cuts ||
+      !Array.isArray(rows) || rows.length !== batch.original.length) throw Error('layout');
+  const matrix = (m,n,k) => Array.isArray(m) && m.length===n &&
+    m.every(v => Array.isArray(v) && v.length===k && v.every(Number.isFinite));
+  rows.forEach((r,i) => {
+    const expected = batch.original[i];
+    if (r.ms !== expected.t || r.hold !== expected.stable ||
+      ![r.drop,r.error,r.left,r.right].every(Number.isFinite) ||
+      Math.abs(r.drop-expected.drop) > .001 ||
+      Math.abs(r.left+r.right-expected.support) > .001 ||
+      r.error < 0 || r.error > 1e-6 ||
+      !matrix(r.reaction,7,3) || !matrix(r.moments,8,6) || !matrix(r.groups,4,3) ||
+      r.groups.some(([f,,a]) => f < -1e-7 || a<0 || a>1)) throw Error('window');
+    for (const [muscle,passive,constraint,surface,inertia,net] of r.moments) {
+      if (!(Math.abs(muscle+passive+constraint+surface-inertia-net) <= 1e-6))
+        throw Error('moment');
+    }
+  });
+  return rows;
+}
+
+function localTable(row) {
+  if (!row) return '';
+  const names = ['T12/L1','腰椎坐标','右髋','右膝','右踝','左髋','左膝','左踝'];
+  const f = v => v.toFixed(2);
+  const cells = values => '<td>'+values.join('</td><td>')+'</td>';
+  return '<h2 class="blue">原策略 · 本地记录　'+row.ms+' ms</h2>'+
+    '<p>左足 '+f(row.left)+' N，右足 '+f(row.right)+' N。净矩按肌肉、被动、约束、肩胸项相加后减去附加惯量项核对。</p>'+
+    '<div style="overflow:auto"><table><thead><tr>'+
+    cells(['轴 / N·m','肌肉','被动','约束','肩胸','附加惯量','刚体净矩'])+'</tr></thead><tbody>'+
+    row.moments.map((v,i)=>'<tr>'+cells([names[i],...v.map(f)])+'</tr>').join('')+
+    '</tbody></table></div><section><div><h2>切面反力估计 / N</h2><table>'+
+    '<tr>'+cells(['近端对远端','X','Y','Z','模'])+'</tr>'+
+    row.reaction.map((v,i)=>'<tr>'+cells([['L5 以上','右髋','右膝','右踝','左髋','左膝','左踝'][i],...v.map(f),f(Math.hypot(...v))])+'</tr>').join('')+
+    '</table></div><div><h2>右侧肌肉</h2><table><tr>'+cells(['肌束','激活','张力 N','贡献 N·m'])+'</tr>'+
+    row.groups.map(([force,tau,a],i)=>'<tr>'+cells([['臀大肌第 2 束','股外侧肌','半膜肌','比目鱼肌'][i],f(a*100)+'%',f(force),['髋','膝','膝','踝'][i]+' '+f(tau)])+'</tr>').join('')+
+    '</table><p>世界坐标下的窗平均向量。反力含未分离组织和模型误差，不能解读为骨面压力或椎间盘剪切力。</p></div></section>';
+}
+
 function viewer(document, timer, data, plot) {
   const el = id => document.getElementById(id);
   const f = (x,n=1) => x == null ? '—' : x.toFixed(n);
-  let i = 46, running = null;
+  let i = 46, running = null, version = 0;
+  const local = new Map();
   const batch = () => data[Number(el('step').value)];
   function draw() {
     const d = batch();
     const a = d.original[i], b = d.control[i];
+    const windows = local.get(d.ms);
+    el('joint').innerHTML = localTable(windows?.[i]);
+    el('joint').hidden = !windows?.[i];
+    el('loaded').textContent = windows ? (a ? '已核对本地文件' : '本地原策略已结束') : '未载入此步长';
     el('chart').innerHTML = plot(d, i);
     el('clock').textContent = b.t+' ms';
     el('slider').value = i;
@@ -143,7 +207,9 @@ function viewer(document, timer, data, plot) {
     el('marker').textContent = (i < d.split ? '共同阶段' : '两组已分开') + (!a ? ' · 原策略已结束' : '');
     let html = '';
     for (const [title,k,n] of [
-      ['重心下降 / mm','drop',2],['相对双足水平位置 / mm','offset',2],
+      ['重心下降 / mm','drop',2],['反力积分下降 / mm','fromForce',2],
+      ['积分减记录 / mm','dropError',4],['积分竖直速度 / mm/s','vz',1],
+      ['相对双足水平位置 / mm','offset',2],
       ['躯干相对初始倾角 / °','pitch',2],['T12/L1 屈伸 / °','t12',2],
       ['腰椎屈伸坐标 / °','lumbar',2],['右髋屈曲 / °','hip',2],
       ['右膝屈曲 / °','knee',2],['右踝角 / °','ankle',2],
@@ -183,6 +249,29 @@ function viewer(document, timer, data, plot) {
     }, 40);
   };
   el('step').onchange = () => go(i);
+  el('file').onchange = async e => {
+    stop();
+    const file = e.target.files[0], ticket = ++version, d = batch();
+    e.target.value = '';
+    if (!file) return;
+    local.delete(d.ms);
+    draw();
+    try {
+      if (file.size > 2000000) throw Error('size');
+      const record = JSON.parse(await file.text());
+      if (ticket !== version || batch() !== d) return;
+      local.set(d.ms,verifyLocal(record,d));
+      draw();
+    } catch {
+      if (ticket !== version || batch() !== d) return;
+      el('loaded').textContent = '载入失败，请核对文件、步长和轨迹';
+    }
+  };
+  el('clear').onclick = () => {
+    ++version;
+    local.clear();
+    draw();
+  };
   el('slider').oninput = e => go(Number(e.target.value));
   el('prev').onclick = () => go(i-1);
   el('next').onclick = () => go(i+1);
@@ -193,6 +282,41 @@ function viewer(document, timer, data, plot) {
   };
   el('stand').onclick = () => go(batch().original.length-1);
   draw();
+}
+
+function turnaround(d) {
+  const colors = ['#165CAD','#AD471B'];
+  const label = (x,y,s,size=15,c='#384F62',a='start',w=450) =>
+    '<text x="'+x+'" y="'+y+'" fill="'+c+'" font-size="'+size+'" text-anchor="'+a+'" font-weight="'+w+'">'+s+'</text>';
+  const ln = (x,y,u,v,c='#DBE3EB',dash='') =>
+    '<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+c+'" stroke-dasharray="'+dash+'"/>';
+  const x = t => 90+(t-300)*1.9;
+  let out = '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="612" viewBox="0 0 960 612" style="font-family:system-ui,sans-serif" role="img" aria-label="双足反力和重建竖直速度，达到目标深度后仍在下降"><rect width="960" height="612" fill="#FBFCFD"/>';
+  out += label(34,42,'达到 40 mm 后，身体还在下降',25,'#172F49','start',700);
+  out += label(34,73,'无推力   /   仿真步长 0.5 ms   /   每 10 ms 汇总一次   /   局部时间轴',14);
+  out += label(674,45,'● 原搜索策略',16,colors[0]) + label(803,45,'● 手写踝反馈',16,colors[1]);
+  for (const [top,key,title,lo,hi,ticks,mark] of [
+    [144,'support','双足竖直反力  /  N',550,1150,[600,800,1000,1100],826.610104802245],
+    [366,'vz','由反力积分得到的重心竖直速度  /  mm·s⁻¹',-150,270,[-100,0,100,200],0]
+  ]) {
+    const y = v => top+142*(hi-v)/(hi-lo);
+    out += label(34,top-25,title,17,'#173958','start',650);
+    out += '<rect x="'+x(420)+'" y="'+top+'" width="95" height="142" fill="#E6EFF7"/>';
+    for (const v of ticks) out += label(74,y(v)+5,v,13,'#556B7B','end')+ln(90,y(v),850,y(v));
+    out += ln(90,y(mark),850,y(mark),'#526D84','4 4');
+    out += label(860,y(mark)+4,key==='support'?'自重 826.6':'换向',13);
+    for (const t of [300,350,400,420,470,500,550,600,650,700])
+      out += label(x(t),top+166,t,13,'#485D73','middle');
+    out += label(874,top+166,'ms',13);
+    for (const [j,rows] of [d.control,d.original].entries()) {
+      const points = rows.filter(r=>r.t>=300 && r.t<=700).map(r=>x(r.t)+','+y(r[key]).toFixed(2));
+      out += '<polyline points="'+points.join(' ')+'" fill="none" stroke="'+colors[1-j]+'" stroke-width="3"/>';
+      for (const t of [420,470]) out += '<circle cx="'+x(t)+'" cy="'+y(rows[t/10-1][key])+'" r="4.4" fill="'+colors[1-j]+'" stroke="white"/>';
+    }
+  }
+  out += label(34,567,'浅蓝区域为原策略从首次达深到最低采样点的 50 ms。速度向上为正。',16,'#172F49','start',600);
+  out += label(34,593,'反力按窗口平均，速度按窗末显示。虚线分别表示模型自重和零速度。两条轨迹共用前 420 ms。',14);
+  return out+'</svg>\n';
 }
 
 function page(data) {
@@ -223,21 +347,30 @@ td,th{text-align:right;padding:6px 2px;border-bottom:1px solid #edf1f5}th{font-w
 <button id="split">首次达深</button><button id="low">原策略最低点</button><button id="stand">原策略完成</button>
 </nav><div class="time"><b id="clock"></b><input id="slider" aria-label="逐窗回放" type="range" min="0" max="132" step="1"><span id="marker"></span></div></div>
 <div id="chart"></div>
+<article style="margin-top:12px">
+<label>原策略可选本地文件 joint_windows.json　<input id="file" type="file" accept=".json"></label>
+<button id="clear">清除本地数据</button> <span id="loaded" role="status"></span>
+<p>先选步长再载入。文件只在本页读取，不上传。载入后逐窗展示原策略受力，公开对照数据保留在下方。</p>
+<div id="joint" hidden></div>
+</article>
 <section>
 <article><h2>动作与地面反力</h2><table><thead><tr><th>窗口末时刻</th><th class="blue">原策略</th><th class="rust">踝反馈</th></tr></thead><tbody id="body"></tbody></table></article>
 <article><h2 class="rust">踝反馈对照 · 右侧肌肉合力矩 / N·m</h2>
 <div id="moment"></div>
-<p>只展示对照组记录到的右侧肌肉量。原策略缺少同回合的分肌记录。此处合力矩来自肌肉对关节轴的贡献，未包含其他关节载荷。</p>
+<p>此栏仅为对照组。公开摘要缺少原策略同回合分肌数据。此处合力矩来自肌肉对关节轴的贡献，未包含其他关节载荷。</p>
 <table><thead><tr><th>右侧肌束</th><th>激活</th><th>张力 N</th><th>贡献 N·m</th></tr></thead><tbody id="muscles"></tbody></table>
 <p id="knee"></p>
 <h2>如何读这组数据</h2>
+<p>反力积分从静止起算，速度向上为正，下降量向下为正。未用记录姿态校正积分。</p>
 <p>角度、重心与激活取每个 10 ms 窗的末值。反力、张力和力矩取该窗均值。水平位置相对双足标记均值，沿模型前方为正。躯干角为相对初始值的变化。</p>
-<p>破折号表示未记录或该回合已结束。未独立计算关节反力、腰椎剪切力和完整关节净矩。模型输出不能替代真人测量。</p>
+<p>下方公开记录的破折号表示未记录或该回合已结束。原策略的切面估计和净矩只随本地文件展示。模型输出不能替代真人测量。</p>
 </article></section>
 <footer>MotionLab · CPU 154　来源为 CPU 149 与 CPU 152 公开仿真摘要。曲线回放不包含人体网格或私有权重。每种步长各一组，不能推断泛化能力。</footer>
 </main><script>
 const data = ${JSON.stringify(data)};
 ${plot.toString()}
+${verifyLocal.toString()}
+${localTable.toString()}
 ${viewer.toString()}
 viewer(document, window, data, plot);
 </script></body></html>
@@ -258,6 +391,42 @@ function verify(read, html) {
     nodes.step.value = String(j);
     nodes.step.onchange();
     const d = datasets[j];
+    // Synthetic display contract only. These values are never put in the HTML.
+    const mock = {
+      format:'motionlab-dip-155', ms:d.ms,
+      axes:'T12_L1_FE flex_extension hip_flexion_r knee_angle_r ankle_angle_r hip_flexion_l knee_angle_l ankle_angle_l'.split(' '),
+      cuts:'lumbar5 femur_r tibia_r talus_r femur_l tibia_l talus_l'.split(' '),
+      windows:d.original.map(r=>({
+        ms:r.t,drop:r.drop,hold:r.stable,error:1e-9,left:r.support/2,right:r.support/2,
+        moments:Array.from({length:8},()=>[20,2,3,-1,4,20]),
+        reaction:Array.from({length:7},()=>[3,4,0]),
+        groups:Array.from({length:4},()=>[5,-3,.25])
+      }))
+    };
+    for (const row of verifyLocal(mock,d)) {
+      const table = localTable(row);
+      assert(table.includes('5.00') && table.includes('25.00%') &&
+        !/NaN|undefined|Infinity/.test(table), 'local display');
+    }
+    for (const change of [
+      r=>{r.ms=1;}, r=>{r.windows.pop();}, r=>{r.cuts.reverse();},
+      r=>{r.windows[40].left+=1;}, r=>{r.windows[45].moments[0][4]*=-1;},
+      r=>{r.windows[2].reaction[3][0]=null;}, r=>{r.windows[1].groups[0][2]=1.1;}
+    ]) {
+      const copy = JSON.parse(JSON.stringify(mock));
+      change(copy);
+      let failed = false;
+      try { verifyLocal(copy,d); } catch { failed=true; }
+      assert(failed,'invalid local file');
+    }
+    for (const arr of [d.original,d.control]) {
+      // Historical comparison, not a clinical or simulator acceptance threshold.
+      const vk = arr[41].vz;
+      assert(vk < 0 && arr[59].vz > 0, 'rise transition');
+      const expected = [[.042793,.063599],[.032262,.037368]][j][Number(arr === d.control)];
+      const observed = Math.max(...arr.map(r => Math.abs(r.dropError)));
+      assert(Math.abs(observed - expected) < .000001, 'integrated support mismatch');
+    }
     for (let i=0;i<d.control.length;i++) {
       nodes.slider.oninput({target:{value:String(i)}});
       assert(nodes.clock.textContent === (i+1)*10+' ms', 'frame');
@@ -301,7 +470,21 @@ function verify(read, html) {
       assert(rejected,'accepted alteration '+path);
     }
   }
-  return 'Verified 528 windows, 266 viewer positions, 14 negative controls';
+  for (const ms of [.5,.25]) {
+    const altered = assemble(path => {
+      const raw = read(path);
+      if (path === '149/warm-dip-'+ms) {
+        // Exchange consecutive forces near turnaround without changing total impulse.
+        const a = raw.trace[45], b = raw.trace[46];
+        [a[4], b[4]] = [b[4], a[4]];
+      }
+      return raw;
+    }, ms);
+    const correct = datasets.find(x => x.ms === ms).original;
+    assert(Math.abs(altered.original.at(-1).vz-correct.at(-1).vz)<1e-6,'same end velocity');
+    assert(Math.abs(altered.original[45].vz-correct[45].vz)>1,'missed clock swap');
+  }
+  return 'Verified 528 windows, 266 viewer positions, 14 rejected records, 2 force swaps and 14 rejected local fixtures';
 }
 
 import {readFileSync,writeFileSync} from 'node:fs';
@@ -310,10 +493,13 @@ const read = p => JSON.parse(readFileSync(new URL('cpu-v'+p+'.json',root),'utf8'
 const file = new URL('cpu-v154.html',root);
 const figure = new URL('cpu-v154.svg',root);
 const data = [.5,.25].map(h => assemble(read,h));
+const forceFile = new URL('cpu-v155.svg',root);
 const snapshot = plot(data[0],46)+'\n';
 if (process.argv[2] === '--build') {
   writeFileSync(file,page(data));
   writeFileSync(figure,snapshot);
+  writeFileSync(forceFile,turnaround(data[0]));
 } else if (process.argv.length !== 2) throw Error('expected --build or no arguments');
 if (readFileSync(figure,'utf8') !== snapshot) throw Error('outdated SVG');
+if (readFileSync(forceFile,'utf8') !== turnaround(data[0])) throw Error('outdated impulse plot');
 console.log(verify(read,readFileSync(file,'utf8')));
