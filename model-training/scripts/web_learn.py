@@ -92,6 +92,11 @@ def train(source, out, refit=False, ridge=False, verify_only=False):
                 raise ValueError("not verified")
             np.testing.assert_array_equal(data["u"], u)
             np.testing.assert_array_equal(data["qpos"], expected)
+            if model_id() == "lai140-glmax2-v1":
+                import mujoco as mj
+                from web_calibration import validate_glute
+
+                validate_glute(t.env.m, mj.MjData(t.env.m), expected)
             rows = torch.from_numpy(data["x"])
             target = torch.from_numpy(data["u"]).double()
         if not refit:

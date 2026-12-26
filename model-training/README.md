@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[宽站距与足底支撑实验](handbook/squat-balance.md)包含三站距生成、臀大肌绕行、动量优化和无参考闭环复现。
+
 [深蹲活动度、姿态与训练复现](handbook/squat-mobility.md)包含真人开发样本、肌肉静力检查、独立重放及共享 BC。
 
 [高屈膝人体与监督训练](handbook/high-knee.md)已接入 438 路 CPU 仿真。最深闭环下降 464.52 mm，恢复站立。触发大腿小腿接触后起身仍未通过。

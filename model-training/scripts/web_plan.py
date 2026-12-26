@@ -76,6 +76,7 @@ def plan(
     cone=False,
     segment=False,
     stationary_feet=False,
+    pressure_course=None,
 ):
     live = e.session.live
     k = live.knee
@@ -226,10 +227,16 @@ def plan(
             lhs = np.vstack([lhs, factor * task[:, 1:]])
             rhs = np.r_[rhs, factor * (target_acc - task[:, 0])]
     margins = None
-    if cone:
+    if cone or pressure_course is not None:
         gain = d.efc_D * (1 + T * 0.5 * D + G * T * T / 6)
         pred = -(gain[:, None] * B) @ acc
         pred[:, 0] += d.efc_D * (d.efc_aref - J @ c - G * T * 0.5 * d.efc_vel)
+        if pressure_course is not None:
+            from web_pressure import costs
+
+            predicted, target = costs(m, d, B, pred, pressure_course, i, j)
+            lhs = np.vstack([lhs, predicted[:, 1:]])
+            rhs = np.r_[rhs, target - predicted[:, 0]]
         blocks = []
         for contact in d.contact:
             row = contact.efc_address
@@ -240,7 +247,7 @@ def plan(
             normal = pred[row]
             fx, fy = pred[row + 1 : row + 3] / contact.friction[:2, None]
             blocks.extend([normal + u * fx + v * fy for u in (-1, 1) for v in (-1, 1)])
-        if blocks:
+        if blocks and cone:
             margins = np.asarray(blocks) / np.sqrt(m.body_subtreemass[1])
     cmd = guess.copy()
     cmd[idx] = solve(lhs, rhs, init[idx], reg, margins)
@@ -313,6 +320,12 @@ def run(a):
         # Reuse the search result up to the end of motion. At rest the
         # terminal target has zero velocity, not the final finite difference.
         ref[1][-1] = 0
+    course = None
+    if a.pressure:
+        from web_pressure import targets
+
+        course = targets(e.m, *ref)
+        print("required CoP margin mm", 1000 * course[3].min(), flush=True)
     commands = []
     q = [e.fk.qpos.copy()]
     depth = []
@@ -320,6 +333,9 @@ def run(a):
     hips = [int(e.m.joint("hip_flexion_" + s).qposadr[0]) for s in "rl"]
     try:
         for i, seed in enumerate(seq):
+            settle = a.settle and i >= len(ref[0]) - 1
+            if settle:
+                ref[1][-1] = 0
             cmd = (
                 prefix[i]
                 if i < len(prefix)
@@ -333,10 +349,11 @@ def run(a):
                     a.isometric,
                     a.centroid,
                     a.balance_load,
-                    a.support,
-                    a.cone,
-                    a.segment,
+                    a.support or settle,
+                    a.cone and not settle,
+                    a.segment and not settle,
                     a.stationary_feet,
+                    None if settle else course,
                 )
                 if i
                 else seed
@@ -396,6 +413,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("root", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--settle", action="store_true")
+    p.add_argument("--pressure", action="store_true")
     p.add_argument("--refine", type=Path)
     p.add_argument("--stationary-feet", action="store_true")
     p.add_argument("--segment", action="store_true")

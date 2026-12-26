@@ -14,6 +14,10 @@ MONO = ("vasint", "vasmed", "vaslat", "bfsh")
 
 
 def model_id():
+    if os.getenv("MOTIONLAB_GLUTE_WRAP"):
+        if not os.getenv("MOTIONLAB_KNEE_2023"):
+            raise ValueError("requires high knee")
+        return "lai140-glmax2-v1"
     return "lai140-v2" if os.getenv("MOTIONLAB_KNEE_2023") else "legacy"
 
 

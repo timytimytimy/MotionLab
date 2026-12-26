@@ -33,12 +33,14 @@ def frames(scene, runs, goal, out, *, labels=None, failed=False):
         labels = ["侧面", labels[0], "正面"]
     peaks = [int(a["depth"].argmax()) for a in runs]
     timeout = failed and str(runs[0]["reason"]) == "timeout"
+    contact_peak = False
     if failed and not timeout:
         if not high or str(runs[0]["reason"]) != "fall":
             raise ValueError("expected a failed high-flexion plan")
-        peaks = [
-            int(a["tissue"][:, [0, 2]].sum(axis=1).argmax()) // 20 + 1 for a in runs
-        ]
+        force = runs[0]["tissue"][:, [0, 2]].sum(axis=1)
+        contact_peak = force.max() > 0
+        if contact_peak:
+            peaks = [int(force.argmax()) // 20 + 1] * len(runs)
     timeline = []
     for t in [*range(0, end, 4), end, *range(end + 1, end + 36)]:
         timeline.append((t, None))
@@ -76,7 +78,7 @@ def frames(scene, runs, goal, out, *, labels=None, failed=False):
                 else f"{min(t, end) * 0.01:.2f} s    /    "
             )
             + (
-                ("接触峰值" if failed and not timeout else "底部定格")
+                ("接触峰值" if contact_peak else "底部定格")
                 if angle is not None
                 else "3 倍慢放"
                 if t <= end

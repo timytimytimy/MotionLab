@@ -76,5 +76,13 @@ export function factorial(){
  }
  return spec
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)
- writeFileSync(process.argv[2],JSON.stringify(process.argv.includes('--factorial')?factorial():templates(process.argv.includes("--deep")?120:94)),{flag:'wx'})
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ if(process.argv.includes('--balance')){
+  const spec=templates(120)
+  for(const mm of [400,520,280]){
+   const clip=spec.clips.find(c=>c.mm===mm&&c.toe===30&&c.style===39)
+   const clips=[{...clip,down:92,up:114,hold:0}]
+   writeFileSync(process.argv[2]+'/'+mm+'.json',JSON.stringify({...spec,clips}),{flag:'wx'})
+  }
+ }else writeFileSync(process.argv[2],JSON.stringify(process.argv.includes('--factorial')?factorial():templates(process.argv.includes("--deep")?120:94)),{flag:'wx'})
+}

@@ -1,4 +1,4 @@
-"""Surface-marker excursion on the five development repetitions only."""
+"""Audit marker excursion, static torque capacity and muscle routing."""
 
 import argparse
 from itertools import islice
@@ -136,6 +136,135 @@ def capacity(reference, out):
                                 b.case.names[i],
                             ]
                         )
+    finally:
+        e.close()
+
+
+def validate_glute(m, d, qs):
+    import mujoco as mj
+    from mechanics import arms
+
+    ids = [m.actuator(f"glmax{j}_{side}").id for side in "rl" for j in (1, 2)]
+    joints = [
+        m.joint(j + "_" + s)
+        for s in "rl"
+        for j in ("hip_flexion", "hip_adduction", "hip_rotation")
+    ]
+    pos = [j.qposadr[0] for j in joints]
+    vel = [j.dofadr[0] for j in joints]
+    lengths = []
+    jac = []
+    for q in qs:
+        d.qpos[:] = q
+        mj.mj_step1(m, d)
+        lengths.append(d.actuator_length[ids])
+        jac.append(-arms(m, d, np.eye(m.nv))[ids][:, vel])
+    jac = np.array(jac)
+    dx = np.diff(qs[:, pos], axis=0)
+    mismatch = np.diff(lengths, axis=0) - np.einsum(
+        "ijk,ik->ij", 0.5 * (jac[1:] + jac[:-1]), dx
+    )
+    residual = np.max(abs(mismatch), axis=0) * 1000
+    print("peak path integral residual mm", residual, flush=True)
+    if not np.isfinite(residual).all() or residual.max() > 0.01:
+        raise ValueError("hip path discontinuity, inspect before training")
+
+
+def compare_paths(references, out):
+    """Compare same-coordinate OpenSim donor and host paths without transferring strengths."""
+    import csv
+    import os
+
+    import mujoco as mj
+    import opensim as osim
+    from fiber_fixedpoint import stationary
+    from high_knee import check_model
+    from joint_source import couple
+    from knee_flexion import KneeSource
+    from mechanics import arms
+    from rib_backward import DiscreteTrial
+
+    osim.Logger.setLevelString("error")
+    source = KneeSource(Path(os.environ["MOTIONLAB_KNEE_2023"]))
+    e = DiscreteTrial(task="dip", posture="girdle", ms=0.5, horizon=300)
+    e.reset(seed=7)
+    try:
+        m = e.m
+        d = mj.MjData(m)
+        b = e.session.cache["reset"][0]
+        with out.open("x") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(
+                [
+                    "clip",
+                    "muscle",
+                    "joint",
+                    "length_mm",
+                    "donor_mm",
+                    "arm_mm",
+                    "donor_arm_mm",
+                    "passive_N",
+                    "fully_active_total_N",
+                ]
+            )
+            for path in references:
+                with np.load(path) as a:
+                    check_model(a)
+                    qs = a["qpos"]
+                    q = qs[a["com"][:, 2].argmin()]
+                validate_glute(m, d, qs)
+                d.qpos[:] = q
+                mj.mj_forward(m, d)
+                b.routes.apply(m, d)
+                A = arms(m, d, np.eye(m.nv))[b.ids]
+                L = d.actuator_length[b.ids]
+                lo, hi = [stationary(b.case, L, np.full(416, x))[1] for x in (0.0, 1.0)]
+                for side in "rl":
+                    for joint in (
+                        "hip_flexion",
+                        "hip_adduction",
+                        "hip_rotation",
+                        "knee_angle",
+                        "ankle_angle",
+                        "subtalar_angle",
+                    ):
+                        key = joint + "_" + side
+                        c = source.coords.get(key)
+                        val = q[m.joint(key).qposadr[0]]
+                        if not c.getRangeMin() <= val <= c.getRangeMax():
+                            raise ValueError((path.name, key, val))
+                        c.setValue(source.state, float(val), False)
+                    couple(source.model, source.state)
+                    for joint in ("hip_flexion", "ankle_angle"):
+                        key = joint + "_" + side
+                        arm = A[:, m.joint(key).dofadr[0]]
+                        for idx in np.flatnonzero(abs(arm) > 1e-6):
+                            name = b.case.names[idx]
+                            ms = source.model.getMuscles()
+                            if not ms.contains(name):
+                                continue
+                            muscle = ms.get(name)
+                            donor = muscle.computeMomentArm(
+                                source.state, source.coords.get(key)
+                            )
+                            w.writerow(
+                                [
+                                    path.stem,
+                                    name,
+                                    key,
+                                    *np.round(
+                                        [
+                                            L[idx] * 1000,
+                                            muscle.getLength(source.state) * 1000,
+                                            arm[idx] * 1000,
+                                            donor * 1000,
+                                            lo[idx],
+                                            hi[idx],
+                                        ],
+                                        4,
+                                    ),
+                                ]
+                            )
     finally:
         e.close()
 

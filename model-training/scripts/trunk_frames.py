@@ -1,6 +1,7 @@
 """Reparent and restore the abdominal pivot in a temporary copy. No new constraints."""
 
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -13,6 +14,21 @@ from body_variant import lat_reference, mobilize
 from knee_frames import restore
 from mechanics import project, setup
 from paired_mechanics import paired
+
+
+def restore_glutes(path):
+    # The pinned host already provides the pelvis cylinders and via points.
+    tree = ET.parse(path)
+    for side in "rl":
+        # P3 of glmax1 enters its cylinder. Never activate its discontinuous path.
+        key = f"glmax2_{side}"
+        tendon = tree.find(f".//spatial[@name='{key}_tendon']")
+        if tendon is None or [p.get("site") for p in tendon] != [
+            f"{key}-P{i}" for i in range(1, 5)
+        ]:
+            raise ValueError("unexpected hip routing")
+        tendon.insert(2, ET.Element("geom", geom=f"Gmax2_at_pelvis_{side}_wrap"))
+    tree.write(path)
 
 
 def variant(
@@ -33,6 +49,10 @@ def variant(
     with tempfile.TemporaryDirectory() as temp:
         dest = Path(temp) / "model"
         shutil.copytree(SOURCE.parents[1], dest)
+        if os.getenv("MOTIONLAB_GLUTE_WRAP"):
+            if not os.getenv("MOTIONLAB_KNEE_2023"):
+                raise ValueError("requires high knee")
+            restore_glutes(dest / "leg/assets/myolegs_tendon.xml")
         chain = dest / "torso/assets/myotorso_bimanual_chain.xml"
         tree = ET.parse(chain)
         sac = tree.find(".//body[@name='sacrum']")

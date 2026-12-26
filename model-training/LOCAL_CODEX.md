@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+[宽站距实验](handbook/squat-balance.md)新增 MOTIONLAB_GLUTE_WRAP=1，仅配合高屈膝 CPU 分支使用。复现历史基线先取消两项模型开关。400、520 mm 是待验证站距，不能直接用 280 mm 策略替代。
+
 [高屈膝 CPU 实验](handbook/high-knee.md)使用独立进程和缓存。旧人体或 GPU 实验先取消 MOTIONLAB_KNEE_2023。当前优先验证最低点制动和起身。以下为此前基线。
 
 [目标深度控制](handbook/atg.md)可从同一站姿重放 270 / 420 mm 两次闭环。高屈膝模型只用于独立离线验证。
