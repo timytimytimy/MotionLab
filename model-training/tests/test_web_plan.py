@@ -100,3 +100,16 @@ class WebPlan(unittest.TestCase):
         w = model.features((x[0:1] + x[1:2]) / 2)
         self.assertTrue(torch.all(w > 0))
         self.assertAlmostEqual(float(w.sum()), 1.0)
+
+    def test_absolute_angle_margin_checks_both_sides_and_entire_trial(self):
+        from web_technique import joint_metrics
+
+        def joint(key):
+            i = int(key.endswith("_l"))
+            return SimpleNamespace(qposadr=[i], range=np.deg2rad([-40.0, 30.0]))
+
+        q = np.deg2rad([[1.0, 3.0], [25.0, 27.0], [29.0, 20.0]])
+        r = joint_metrics(SimpleNamespace(joint=joint), q, 1)
+        self.assertAlmostEqual(r["ankle_start_deg"], 2.0)
+        self.assertAlmostEqual(r["ankle_bottom_deg"], 26.0)
+        self.assertAlmostEqual(r["ankle_min_margin_deg"], 1.0)

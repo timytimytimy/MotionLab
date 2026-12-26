@@ -15,6 +15,10 @@ from whole_body_replay import renderer
 def frames(scene, runs, goal, out, *, labels=None):
     m = scene.m
     cols = [m.joint("hip_flexion_" + s).qposadr[0] for s in "rl"]
+    joints = [
+        [m.joint(name + "_" + s).qposadr[0] for s in "rl"]
+        for name in ("ankle_angle", "knee_angle", "hip_flexion")
+    ]
     end = max(len(a["qpos"]) for a in runs) - 1
     widths = labels is not None
     labels = labels or [
@@ -84,17 +88,30 @@ def frames(scene, runs, goal, out, *, labels=None):
             )
             text(draw, x, 121, label, 28, color, "ma")
             hip = np.rad2deg((q - a["qpos"][0])[cols]).mean()
+            if widths:
+                ankle, knee, flexion = np.rad2deg(q[joints]).mean(axis=1)
+                text(
+                    draw,
+                    x,
+                    740,
+                    f"踝背屈 {ankle:.1f}°    /    屈膝 {knee:.1f}°",
+                    25,
+                    WHITE,
+                    "ma",
+                )
             text(
                 draw,
                 x,
                 700,
-                f"屈髋 {hip:+.1f}°    /    下降 {a['depth'][i]:.1f} mm",
+                f"屈髋 {flexion:.1f}°    /    下降 {a['depth'][i]:.1f} mm"
+                if widths
+                else f"屈髋 {hip:+.1f}°    /    下降 {a['depth'][i]:.1f} mm",
                 26,
                 color,
                 "ma",
             )
             line = [
-                (x - 200 + 400 * k / end, 760 + 130 * d / max(80, goal))
+                (x - 200 + 400 * k / end, 790 + 92 * d / max(80, goal))
                 for k, d in enumerate(a["depth"][: i + 1])
             ]
             if len(line) > 1:
@@ -114,7 +131,9 @@ def frames(scene, runs, goal, out, *, labels=None):
             draw,
             46,
             941,
-            "角度相对各自站姿，双侧取平均。曲线向下代表重心下降。结束后定格旋转。",
+            "角度为模型关节绝对角度，双侧取平均。曲线向下代表重心下降。"
+            if widths
+            else "角度相对各自站姿，双侧取平均。曲线向下代表重心下降。结束后定格旋转。",
             22,
             WHITE,
         )

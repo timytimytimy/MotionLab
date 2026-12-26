@@ -1,6 +1,6 @@
 # MotionLab 模型训练开发手册
 
-从[三种站距的监督学习](handbook/web-widths.md)继续。使用合成 Web 参考、经独立复验的 438 路兴奋和冻结的 MuscleMimic 特征。保留[40、60、120 mm 单起点基线](handbook/web-independent.md)，旧策略不参与示范生成。
+从[踝背屈与屈膝对照](handbook/web-ankle.md)继续。保留[240 mm 跨站距基线](handbook/web-widths.md)。按重心最低帧报告绝对角度、相对变化和全程采样余量。旧策略不参与训练。
 
 当前主线为[Web 动作参考到肌肉控制](handbook/web-training.md)。用原生 438 路物理逐条验证逆解与轨迹优化结果。只有成功复验的状态和兴奋指令可以训练 MuscleMimic 行为克隆与 PPO。40 / 60 mm 阶段分别统计独立生成、旧策略辅助、无参考与抗扰表现。
 

@@ -1,6 +1,6 @@
 # 在本机用 Codex 接手 MotionLab
 
-当前优先复现[三种站距监督学习](handbook/web-widths.md)。使用原生 CPU 接触、固定的 MuscleMimic 特征与独立验证的兴奋序列。此前单起点对照可运行 `bash scripts/web_independent.sh "$D/whole/independent-repeat"`。
+当前优先复现[300 mm 三站距试验](handbook/web-ankle.md)。保留[240 mm 基线](handbook/web-widths.md)作为对照。使用原生 CPU 接触、冻结的 MuscleMimic 特征与独立验证的兴奋序列。
 
 先读[Web 训练实验](handbook/web-training.md)和[独立基线](handbook/distill.md)。从 model-training 在 Bash 载入私有 env.sh，运行 `bash scripts/web_experiment.sh "$D/whole/web-repeat-01"`，输出目录需未使用。当前只用 CPU 原生接触。不要将旧 165-0 IK 站姿当作原生重置。脚本分别生成纯 Web 与旧示范辅助结果，未通过物理复验的分支跳过 BC。
 

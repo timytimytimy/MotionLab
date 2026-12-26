@@ -147,17 +147,109 @@ def render(out):
         )
 
 
+def compare_bottom(out, paths, labels):
+    """Compare the lowest COM of separate successful trials at one stance."""
+    import csv
+
+    import mujoco as mj
+    from PIL import Image, ImageDraw
+    from squat_view import BG, BLUE, GOLD, TEAL, WHITE, text
+    from web_technique import measure
+    from whole_body_replay import renderer
+
+    out.mkdir(parents=True, exist_ok=True)
+    stance, goals, runs = None, [], []
+    for path in paths:
+        with np.load(path) as data:
+            runs.append(dict(data))
+        task = torch.load(path.parent / "bc.pt", weights_only=True)["tasks"]
+        stance = stance or path.stem
+        if path.stem != stance or stance not in task:
+            raise ValueError("expected matched stance")
+        goals.append(task[stance])
+    img = Image.new("RGB", (1600, 1050), BG)
+    draw = ImageDraw.Draw(img)
+    text(
+        draw,
+        52,
+        32,
+        f"MotionLab    /    最低点对照    ·    足跟间距 {stance.split('-')[0]} mm",
+        36,
+    )
+    with renderer(runs[0]["names"]) as scene, (out / "bottom.csv").open("w") as f:
+        for i, (run, goal, color) in enumerate(
+            zip(runs, goals, [BLUE, GOLD, TEAL], strict=True)
+        ):
+            np.testing.assert_array_equal(run["names"], runs[0]["names"])
+            np.testing.assert_array_equal(run["qpos"][0], runs[0]["qpos"][0])
+            r, _, end = measure(scene.m, scene.d, run)
+            r.update(
+                model=paths[i].parent.name,
+                goal_mm=goal,
+                hip_above_knee_mm=1000 * (end[2, 1] - end[1, 1]),
+            )
+            if i == 0:
+                writer = csv.DictWriter(f, list(r), lineterminator="\n")
+                writer.writeheader()
+            writer.writerow(r)
+            k = r["frame"]
+            q = run["qpos"][k]
+            scene.d.qpos[:] = q
+            mj.mj_kinematics(scene.m, scene.d)
+            mj.mj_comPos(scene.m, scene.d)
+            pic = scene.render(
+                q, run["act"][k, :416], scene.d.subtree_com[1].copy(), [], 0
+            )
+            x = 275 + i * 525
+            img.paste(pic.resize((480, 544), Image.Resampling.LANCZOS), (x - 240, 141))
+            text(
+                draw,
+                x,
+                108,
+                f"{labels[i] if labels else paths[i].parent.name}    /    {goal} mm",
+                27,
+                color,
+                "ma",
+            )
+            for j, (name, key, unit) in enumerate(
+                [
+                    ("踝背屈", "ankle_bottom_deg", "°"),
+                    ("屈膝", "knee_bottom_deg", "°"),
+                    ("屈髋", "hip_bottom_deg", "°"),
+                    ("膝前移", "knee_forward_mm", " mm"),
+                    ("髋高于膝", "hip_above_knee_mm", " mm"),
+                ]
+            ):
+                text(draw, x - 150, 682 + j * 55, name, 27, WHITE)
+                text(
+                    draw, x + 150, 682 + j * 55, f"{r[key]:.1f}{unit}", 27, color, "ra"
+                )
+    text(
+        draw,
+        50,
+        990,
+        "各自重心最低帧    ·    关节角度为双侧平均绝对角度    ·    膝前移相对踝与各自初态",
+        23,
+        WHITE,
+    )
+    img.save(out / "angles.png")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("out", type=Path)
     parser.add_argument("--gaussian", action="store_true")
+    parser.add_argument("--labels", nargs=3)
     actions = parser.add_mutually_exclusive_group(required=True)
     actions.add_argument("--fit", type=Path, nargs="+")
     actions.add_argument("--rollout")
+    actions.add_argument("--compare", type=Path, nargs=3)
     actions.add_argument("--render", action="store_true")
     a = parser.parse_args()
     if a.fit:
         fit(a.out, a.fit, a.gaussian)
+    elif a.compare:
+        compare_bottom(a.out, a.compare, a.labels)
     elif a.rollout:
         rollout(a.out, a.rollout)
     else:

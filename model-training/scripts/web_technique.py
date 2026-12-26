@@ -11,6 +11,23 @@ from squat_view import BG, GREY, PINK, TEAL, WHITE, text
 from whole_body_replay import renderer
 
 
+def joint_metrics(m, q, k):
+    """Bilateral mean at COM minimum and worst-side margin over all recorded frames."""
+    result = {}
+    for key, name in (
+        ("ankle", "ankle_angle"),
+        ("knee", "knee_angle"),
+        ("hip", "hip_flexion"),
+    ):
+        joints = [m.joint(name + "_" + s) for s in "rl"]
+        angles = np.rad2deg(q[:, [j.qposadr[0] for j in joints]])
+        upper = np.rad2deg([j.range[1] for j in joints])
+        result[key + "_start_deg"] = angles[0].mean()
+        result[key + "_bottom_deg"] = angles[k].mean()
+        result[key + "_min_margin_deg"] = (upper - angles).min()
+    return result
+
+
 def measure(m, d, a):
     q = a["qpos"]
     if "depth" in a:
@@ -47,6 +64,7 @@ def measure(m, d, a):
     return (
         {
             "frame": k,
+            **joint_metrics(m, q, k),
             "drop_mm": depth[k],
             "hip_deg": angles[0],
             "knee_deg": angles[1],
