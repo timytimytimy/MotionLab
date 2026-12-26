@@ -1,0 +1,5 @@
+# Add to the working native body + GroundLink environment.
+gymnasium==1.1.1
+stable-baselines3==2.6.0
+pillow>=10
+ezc3d==1.7.3

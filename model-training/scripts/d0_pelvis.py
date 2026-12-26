@@ -52,13 +52,11 @@ def left(v):
     return np.eye(3) + (1 - np.cos(t)) / t**2 * W + (t - np.sin(t)) / t**3 * W @ W
 
 
-def evaluate(rig, x, target, neutral, obs):
+def tangent(rig, x):
+    """Source-to-MuJoCo velocity map at the current FK pose."""
     m, d = rig.m, rig.d
-    fit = rig.fk(x)
-    mj.mj_comPos(m, d)
     B = np.zeros((m.nv, len(x)))
     B[:3, :3] = np.eye(3)
-    Q = Rotation.from_rotvec(x[3:6]).as_matrix()
     U = left(x[3:6])
     B[3:6, 3:6] = d.xmat[1].reshape(3, 3).T @ U
     for i, n in enumerate(rig.names):
@@ -72,6 +70,16 @@ def evaluate(rig, x, target, neutral, obs):
         )
     if hasattr(rig, "refine_basis"):
         rig.refine_basis(x, B)
+    return B
+
+
+def evaluate(rig, x, target, neutral, obs):
+    m, d = rig.m, rig.d
+    fit = rig.fk(x)
+    mj.mj_comPos(m, d)
+    B = tangent(rig, x)
+    Q = Rotation.from_rotvec(x[3:6]).as_matrix()
+    U = left(x[3:6])
     pos = neutral @ Q.T
     error = np.r_[(fit - target).ravel(), (pos - obs).ravel()]
     J = []

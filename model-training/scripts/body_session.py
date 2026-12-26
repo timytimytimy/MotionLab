@@ -54,6 +54,10 @@ class Session:
         fiber_start="legacy",
         include_levator=False,
         lumbar_image=False,
+        knee_deg=0,
+        reuse=False,
+        physical_frames=False,
+        end_on_contact=False,
     ):
         if method not in ("euler", "rk4", "split", "left_half"):
             raise ValueError("integrator")
@@ -72,6 +76,12 @@ class Session:
             raise ValueError("lumbar image requires squat domain monitor")
         self.lumbar_image = lumbar_image
         self.squat = squat
+        if (reuse or knee_deg) and not squat:
+            raise ValueError("squat only")
+        self.end_on_contact = end_on_contact
+        self.physical_frames = physical_frames
+        self.seed_deg = knee_deg
+        self.cache = {} if reuse else None
         self.args = folder, lib, ms, windows
         self.run = None
 
@@ -90,12 +100,13 @@ class Session:
     def reset(self, *, snapshot=None):
         self.close()
         folder, lib, ms, windows = self.args
-        j = Joint(folder)
+        j = self.cache["joint"] if self.cache else Joint(folder)
         j.include_levator = self.include_levator
         if self.squat:
             from squat_clock import SquatClock
 
             self.clock = SquatClock(folder)
+            self.clock.end_on_contact = self.end_on_contact
         else:
             self.clock = Clock()
         self.live = Live(j, windows, self.method)
@@ -105,6 +116,16 @@ class Session:
         if snapshot is not None and not self.squat:
             raise ValueError("squat only")
         self.live.resume = snapshot
+        seed = None
+        if not self.cache:
+            if self.seed_deg:
+                from knee_native import stance_seed
+
+                seed = stance_seed(folder, self.seed_deg, max_nfev=500)
+            else:
+                seed = Transfer(folder, chart="source")
+        self.live.physical_frames = self.physical_frames
+        self.live.reset_cache = self.cache
         self.run = integrate(
             folder,
             lib,
@@ -113,7 +134,7 @@ class Session:
             windows * 10,
             j,
             joint_start=True,
-            initial_pose=Transfer(folder, chart="source"),
+            initial_pose=seed,
             preserve_chart=True,
             before_step=self.clock.before,
             observer=self.clock.after,

@@ -1,6 +1,6 @@
 # 在本机用 Codex 接手 MotionLab
 
-工作区选仓库根目录，开发范围为 `model-training/`。本页对应 CPU 141。原 CPU 135 私有包用于之前的物理回放。第一次进入先看 [进度](PROGRESS.md) 顶部、[当前优先级](handbook/squat-first.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
+工作区选仓库根目录，开发范围为 `model-training/`。优先运行徒手开发实验。沿用 CPU 135 私有包的人体资源。第一次进入先看 [进度](PROGRESS.md) 顶部、[当前优先级](handbook/squat-first.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
 
 ## 从 Git 开始
 
@@ -16,6 +16,37 @@ python3 model-training/scripts/local_check.py
 最后一条只用 Python 标准库，在仓库内按原顺序用左右手和背部竖直力复算两种负重共 2,000 步的杆高，再与两组 100 ms 记录核对。预期分别显示 5/5 和 1/5 达到 250 ms。此项检查不运行仿真，不能签收人体模型。
 
 ## 优先运行徒手深蹲
+
+[成例和误差](handbook/squat-demo.md) · [路线图](ROADMAP.md) · [三层验收](handbook/pre-rl-review.md)
+
+在仓库根目录运行，使用下文的 Python 3.12 环境与解压目录。已有基础环境只需补齐 requirements-squat。测力 C3D 另需获许可的 GroundLink 开发文件。正向控制不读取 C3D。回放渲染需要 C 编译器、FFmpeg 与中文字体。非 macOS 请设置 SQUAT_FONT 指向可用字体文件。不要在公共工作树内输出。
+
+```bash
+export MOTIONLAB_PRIVATE="${MOTIONLAB_PRIVATE:-$HOME/MotionLab-CPU135-Private}"
+D="$MOTIONLAB_PRIVATE"
+source "$D/venv/bin/activate"
+python -m pip install -r model-training/requirements-replay.txt -r model-training/requirements-squat.txt
+cd model-training
+export TSM_DIR="$D/donors" PYTHONPATH="$PWD/scripts:$PWD/tests"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+O="$(mktemp -d "$D/squat.XXXXXXXX")"
+export DN_PROBE="$O/dn_probe.so"
+"${CXX:-c++}" -std=c++17 -O3 -fPIC -shared -I"$D/core" -I"$D/core/include" scripts/dn_probe.cpp -o "$DN_PROBE"
+python -m unittest test_squat_dev test_squat_batch test_squat_replay
+python scripts/squat_ppo.py "$O/check"
+```
+
+默认只做无更新检查。SB3 子进程需要本机共享内存，OpenMP 启动失败应先检查运行环境，不能把中断当成通过。以下命令独立生成本机分析与有限实验。请在同一终端运行。
+
+```bash
+export D0_GROUND="${D0_GROUND:-$D/ground}"
+python scripts/squat_analysis.py "$D0_GROUND/s001_20220513/s001_20220513_squat_2.c3d" "$O"
+python scripts/squat_view.py "$O/analysis.npz" "$O"
+python scripts/squat_ppo.py "$O/run" --steps 128 --task stand
+python scripts/squat_view.py "$O/analysis.npz" "$O" --ppo "$O/run"
+```
+
+打开 `$O/squat.html` 查看逐帧同步曲线，或播放 `squat.mp4` 和 `standing.mp4`。PPO 输出 `result.json`、初始和更新后的模型、批次与回合。仅运行检查时不生成更新后的模型和延长对照。完整目标动作和专项签收另按分级验收执行。
 
 [CPU 141](handbook/cpu-v141.md) 给出 25 项针对性检查和两种回放命令。汇总模式只需 NumPy 和 SciPy。要看真人动作，先确认本机 D0_GROUND 的两份原始 C3D，再运行私有模式。不要把原始记录放进 Git。没有 C3D 时继续检查无参考采样器和同版徒手环境。合成测试不能替代真实体表标定。
 
@@ -116,7 +147,7 @@ node model-training/scripts/transfer_audit.cjs
 
 ## 可直接交给本机 Codex 的任务
 
-> 核对 git status 和远端版本，在独立分支工作。读 model-training/handbook/squat-first.md、PROGRESS.md 顶部和 handbook/pre-rl-review.md。只改 model-training。先从有同步测力的徒手深蹲开发样本做可复核的 3D 回放、关节净力矩和肌肉募集估计，报告残差和缺失数据。并行核对同一版人体站立与浅蹲的重置、动作、物理步、奖励、终止、重放，暂不更新参数。若缺测力数据就先做后者，不要重复跑过去的手指和支架实验。每次提交说明目标、实际结果和首个阻塞。禁止调物理参数掩盖问题，保留正式验收条件，不租云资源，不启动正式训练。
+> 核对本地及远端变更，读当前进度、路线图、徒手成例与分级验收。保持 438 路站立基线，优先比较多种子延长回合，记录首次失败和最长连续站稳。不要用缩短回合、改强度、改摩擦、加约束或额外控制掩盖失败。专项待办留在对应阶段。只在本机做开发实验，正式或付费训练须另行确认。
 
 ## 交接边界
 

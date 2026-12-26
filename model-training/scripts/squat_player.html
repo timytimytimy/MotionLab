@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>MotionLab · 徒手深蹲分析</title>
+<style>
+*{box-sizing:border-box}body{background:#091420;color:#edf4f8;margin:0 auto;padding:18px 2vw;max-width:1900px;font:15px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}main{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(310px,1fr);gap:2vw}video{width:100%}aside{border-left:1px solid #294151;padding:8px 0 0 2vw}h1,h2{margin:0 0 14px;font-size:20px;font-weight:550}button,select{background:#163144;color:white;font:inherit;border:1px solid #345364;border-radius:6px;padding:4px 9px;cursor:pointer}button:hover,button.on{background:#23614f}nav,.row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}output{color:#4fe5c3;margin-left:auto}select{max-width:100%;width:100%;margin:4px 0 12px}p,small{color:#aac0d1}small{font-size:13px}canvas{display:block;width:100%;height:85px;cursor:crosshair}b{margin-left:auto;font-weight:500;font-size:18px}strong{color:#f9b663}details{border-top:1px solid #294151;margin-top:20px;padding-top:14px}summary{cursor:pointer}@media(max-width:940px){main{grid-template-columns:1fr}aside{border:0}}
+</style>
+<main><section><video controls playsinline preload="auto" src="data:video/mp4;base64,@VIDEO@"></video>
+<nav><button id="prev">上一帧</button><button id="next">下一帧</button><button id="low">最低点</button><button data-rate="1" class="on">¼ 倍速</button><button data-rate="2">½ 倍速</button><button data-rate="4">原速</button><output></output></nav>
+<p><strong>这是对真人动作的逆向分析。</strong> 视频使用同步测力和动作捕捉数据，骨架来自通用人体模型。箭头从左右压力中心出发，肌路颜色随估计激活变化，线宽仅用于显示。正向 PPO 实验未读取这段动作。</p>
+<details open><summary>这些数值能说明什么</summary>
+<p>蓝绿曲线分别标识右脚和左脚。地面反力来自两块测力台，经过坐标变换与平滑。压力中心由测力台力矩换算，不能推断足底压强分布。角度、重心和有符号的净力矩来自模型。肌肉力矩是该肌肉对所选轴的贡献，正负号遵循模型坐标。关节反力是扣除跨关节肌肉拉力后的平衡估计，包含其余未分离的组织作用。</p>
+<p>模型重力约 @WEIGHT@ N，样本平均竖直反力约 @MEAN@ N。未按受试者个体标定。募集解有多种可能，缺少同步肌电和关节内测量。不能据此判断真人肌肉激活、关节压力或损伤风险。</p></details></section>
+<aside><h2>逐肌分析　<span style="color:#4fe5c3">416 路</span></h2>
+<label>肌肉<select id="muscle"></select></label><label>力矩轴<select id="axis"></select></label>
+<div id="plots"></div><small>单击曲线定位。时间轴覆盖完整动作，各曲线按自身幅值显示，虚线为零。</small>
+</aside></main>
+<script>
+const d=@DATA@;
+const q=s=>document.querySelector(s),video=q('video'),mus=q('#muscle'),axis=q('#axis'),n=d.frames;
+const floats=s=>new Float32Array(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
+const act=floats(d.activation),force=floats(d.force),mom=floats(d.contribution);
+const cn={vaslat:'股外侧肌',vasmed:'股内侧肌',vasint:'股中间肌',recfem:'股直肌',glmax2:'臀大肌中束',soleus:'比目鱼肌',bflh:'股二头肌长头',semimem:'半膜肌',gasmed:'腓肠肌内侧头',tibant:'胫骨前肌'};
+d.muscles.forEach((m,i)=>mus.add(new Option((cn[m.slice(0,-2)]||'')+'  '+m,i)));
+d.axes.forEach((a,i)=>axis.add(new Option(a,i)));
+mus.value=d.muscles.indexOf('vaslat_l');axis.value=6;
+const plots=[['激活估计','%','#ff8871'],['肌腱张力',' N','#4fe5c3'],['该肌肉的力矩',' N·m','#84acff'],['该轴未解释的力矩',' N·m','#f9b663']].map(([label,unit,color])=>{
+const box=document.createElement('div');box.innerHTML='<div class="row">'+label+'<b></b></div><canvas width="820" height="170"></canvas>';q('#plots').append(box);
+const canvas=box.querySelector('canvas');canvas.onclick=e=>seek(Math.round(e.offsetX/canvas.clientWidth*(n-1)));return {canvas,color,unit,val:box.querySelector('b')}});
+function bind(){let m=+mus.value,k=+axis.value;
+for(let j=0;j<4;j++){let p=plots[j];p.y=Array.from({length:n},(_,i)=>[100*act[i*416+m],force[i*416+m],mom[(i*15+k)*416+m],d.residual[i][k]][j]);
+p.lo=Math.min(0,...p.y);p.hi=Math.max(0,...p.y)}paint()}
+function seek(i){video.pause();video.currentTime=(Math.max(0,Math.min(n-1,i))+.1)/25;paint()}
+function frame(){return Math.min(n-1,Math.floor(video.currentTime*25+.0001))}
+q('#prev').onclick=()=>seek(frame()-1);q('#next').onclick=()=>seek(frame()+1);q('#low').onclick=()=>seek(d.bottom);
+for(let b of document.querySelectorAll('[data-rate]'))b.onclick=()=>{video.playbackRate=+b.dataset.rate;document.querySelector('.on').classList.remove('on');b.classList.add('on')};
+function paint(){let i=frame();q('output').textContent=(i/100).toFixed(2)+' s   ·   '+(i+1)+' / '+n;
+plots.forEach(p=>{let c=p.canvas.getContext('2d'),x=t=>t*820/(n-1),y=v=>154-(v-p.lo)*138/Math.max(.01,p.hi-p.lo);
+p.val.textContent=p.y[i].toFixed(2)+p.unit;p.val.style.color=p.color;
+c.clearRect(0,0,820,170);c.strokeStyle='#587284';c.lineWidth=2;c.setLineDash([7,6]);c.beginPath();c.moveTo(0,y(0));c.lineTo(820,y(0));c.stroke();c.setLineDash([]);
+c.beginPath();c.moveTo(x(i),0);c.lineTo(x(i),170);c.stroke();c.beginPath();c.lineWidth=4;c.strokeStyle=p.color;p.y.forEach((v,t)=>c.lineTo(x(t),y(v)));c.stroke();c.beginPath();c.arc(x(i),y(p.y[i]),7,0,7);c.fillStyle=p.color;c.fill()})}
+mus.onchange=axis.onchange=bind;video.onseeked=paint;video.onpause=paint;video.onplay=function tick(){paint();if(!video.paused)requestAnimationFrame(tick)};bind()
+</script></html>

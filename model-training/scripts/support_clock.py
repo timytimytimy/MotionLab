@@ -134,6 +134,9 @@ class Clock:
             g = c.geom2 if c.geom1 == self.floor else c.geom1
             side = next((k for k in "rl" if g in self.ids[k]), None)
             if side is None:
+                if getattr(self, "end_on_contact", False):
+                    self.reason = "nonfoot_contact:" + m.body(m.geom_bodyid[g]).name
+                    continue
                 raise ValueError("foreign support")
             force = np.zeros(6)
             mj.mj_contactForce(m, d, i, force)

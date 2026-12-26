@@ -12,14 +12,8 @@ from native_report import save
 from shoulder_seed import Transfer
 
 
-def probe(folder, lib, ms, deg, source, pitch=False, *, equilibrium=None, audit=None):
-    class Setup(Joint):
-        def add(self, s):
-            self.include_levator = getattr(audit, "include_levator", False)
-            super().add(s)
-            if source:
-                source_stops(s, folder)
-
+def stance_seed(folder, deg, pitch=True, *, equilibrium=None, audit=None, max_nfev=100):
+    """One-time FK initialization. The stepping loop never sees the target."""
     transfer = Transfer(folder, chart="source")
 
     def start(body, ex):
@@ -85,12 +79,25 @@ def probe(folder, lib, ms, deg, source, pitch=False, *, equilibrium=None, audit=
         if pitch:
             bounds[:, 1] = [-np.pi / 2, np.pi / 2]
         x = [body.root[2], 0, np.radians(deg * 0.65), np.radians(min(25, deg * 0.4))]
-        fit = least_squares(errors, x, bounds=bounds, max_nfev=100)
+        fit = least_squares(errors, x, bounds=bounds, max_nfev=max_nfev)
         if not fit.success:
             raise ValueError("stance")
         errors(fit.x)
         body.root[:] = d.qpos[:7]
         return pose
+
+    return start
+
+
+def probe(folder, lib, ms, deg, source, pitch=False, *, equilibrium=None, audit=None):
+    class Setup(Joint):
+        def add(self, s):
+            self.include_levator = getattr(audit, "include_levator", False)
+            super().add(s)
+            if source:
+                source_stops(s, folder)
+
+    start = stance_seed(folder, deg, pitch, equilibrium=equilibrium, audit=audit)
 
     keys = [n for n, *_ in schema(folder)]
     rows = []

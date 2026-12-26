@@ -1,5 +1,27 @@
 # MotionLab 模型训练开发手册
 
+[本机运行](LOCAL_CODEX.md) · [路线图](ROADMAP.md) · [进度](PROGRESS.md) · [开发、专项与产品验收](handbook/pre-rl-review.md)
+
+目标是一个肌肉驱动、遵守物理规律的 3D 人体模拟器。它应能完成深蹲、卧推和硬拉，随负重、身体比例和任务调整策略，并在动画中解释肌肉激活、张力、力矩贡献、关节反力与身体各部位受力。比较技术时必须注明测量来源、估计误差和验证范围。
+
+## 开发路线图
+
+目前可以[重建一次实测深蹲并在本机查看同步曲线](handbook/squat-demo.md)，也可以用同一套 438 路正向环境运行小规模 PPO。两种结果分别报告。下一目标是让自主策略稳定站立，再推进扰动和自主蹲起。进入各阶段的依据见[五阶段路线图](ROADMAP.md)。
+
+| 工作 | 正式入口 |
+|---|---|
+| 动作、测力与肌肉分析 | [光学和测力核对](handbook/cpu-v141.md) → [逆向分析](scripts/squat_analysis.py) → [渲染与导出](scripts/squat_view.py) |
+| 自主控制 | [原生物理会话](scripts/body_session.py) → [Gymnasium](scripts/squat_env.py) → [SB3 PPO、快照与回放](scripts/squat_ppo.py) |
+| 物理与标定依据 | [徒手原则](handbook/squat-first.md) · [人体完整性](handbook/body-acceptance.md) · [六模块](handbook/body-modules.md) · [原版 W0](handbook/w0-local.md) |
+
+禁止隐藏控制、未来姿态泄漏和以调参掩盖物理问题。正式训练、大规模运行和付费资源未获批准。
+
+
+<details>
+<summary>展开旧开发手册、CPU 实验索引与 W0–W5 专项资料</summary>
+
+以下为历史原文。原有“当前”“下一步”和严格禁令适用于当时版本或对应专项。现行顺序以路线图和分级验收为准。
+
 **[本机 Codex 接手](LOCAL_CODEX.md)** · [徒手深蹲优先](handbook/squat-first.md) · [CPU 141 深蹲测力与采样](handbook/cpu-v141.md) · [CPU 140 分力复算](handbook/cpu-v140.md) · [CPU 139 腕姿与硬拉肩带](handbook/cpu-v139.md) · [CPU 138 三大项传力与离架](handbook/cpu-v138.md) · [CPU 137 五变体器械与重置](handbook/cpu-v137.md) · [CPU 136 手指定位与肌力干预](handbook/cpu-v136.md) · [五姿势对照图](handbook/cpu-v136/episodes.svg)
 
 **[训练前总验收](handbook/pre-rl-review.md) · 不放行**　[复验入口](scripts/pre_rl_review.py)统一执行 CPU 回归、归档及人体证据结构检查。[375 项累计回归通过](handbook/cpu-v139/regression.csv)。[带载与恢复](handbook/cpu-v133.md)已测自由杆和双手共同接触，尚无合格的负重动作证据。物理与数据缺口见总表。
@@ -111,7 +133,7 @@ PYTHONPATH=model-training/scripts python -m unittest discover -s model-training/
 
 **[力量三项人体覆盖与训练准入](handbook/lift-coverage.md)**　现有 354 路人体仅作简化深蹲基线。正式三项训练前先验证主动手、独立肩带、躯干和足地传力。关节可动、肌肉可控和受力可信分开验收。
 
-## 开发路线图
+## 旧版开发路线图
 
 [持杆初始募集对照](handbook/cpu-v134.md)已排除腕部是唯一瓶颈。[十个起点和小指接触力矩](handbook/cpu-v136.md)已分解，持续纠偏留给策略。
 
@@ -247,3 +269,5 @@ W0–W5 是唯一的阶段编号。W1 按开发依赖拆成五步。每个链接
 - 训练源码、任务注册、数据转换和评测放在本目录下的 src/，命令行入口放 scripts/，配置放 configs/，上游补丁放 patches/，回归放 tests/。按需建子目录。文档及实验结论随实现一起更新。
 - 上游检出与运行产物按手册保存在仓库外。不要提交原始动捕、凭据、检查点、临时缓存或受限回放。训练修改不得影响打开 index.html、产品构建或已有 V92 求解。
 - 产品侧 [杠铃尺寸](../src/biomechanics/barbell.js)、[试次求解](../src/simulation/trial.js) 和 [深蹲分析](../src/motions/squat/forward/solve.js) 保持原位，仅作对照。跨目录变更须记录接口单位、输入模型版本和兼容测试。
+
+</details>

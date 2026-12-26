@@ -107,60 +107,95 @@ def integrate(
         or before_step != task_monitor.before
     ):
         raise ValueError("unbound task monitor")
-    free = "chart" if preserve_chart else True
-    b = Body(folder, lib, free)
-    b.fiber_start = getattr(excitation, "fiber_start", "legacy")
+    # Private per-Session cache, never shared between workers. Restore both
+    # MuJoCo (including the changing local chart) and OpenSim muscle states.
+    from copy import copy
 
-    def hook(spec):
-        wrist(spec)
-        if extra is not None:
-            extra.add(spec)
-
-    ex = Exact(folder, free_shoulders=free, probe_hook=hook)
-    m = ex.m
-    install(ex)
-    if getattr(excitation, "lumbar_image", False):
-        from lumbar_image import install_image
-
-        if task_monitor is None or not preserve_chart:
-            raise ValueError("source domain monitor required")
-        install_image(m, folder)
-    if (
-        m.neq != (45 if preserve_chart else 35)
-        or m.nu != 416
-        or not np.all(m.eq_active0)
-    ):
-        raise ValueError(m.neq)
-    d = mj.MjData(m)
-    pose = b.initial if initial_pose is None else initial_pose(b, ex)
-    # A one-time initializer can fit the floating base and joints together.
-    d.qpos[:7] = b.root
-    B = ex.forward(d, pose)
-    floor = m.geom("floor").id
-    initializer = getattr(getattr(extra, "audit", None), "load_start", None)
-    if initializer is None:
-        d.qpos[2] -= min(c.dist for c in d.contact if floor in c.geom)
+    cache = getattr(excitation, "reset_cache", None)
+    if cache:
+        b, ex, initial, state, act, eq, banks = cache["reset"]
+        m = ex.m
+        m.eq_data[:] = eq
+        d = copy(initial)
+        state, act = state.copy(), act.copy()
+        z0, h = d.qpos[2], m.opt.timestep
+        for (_, bank), values in zip(extra.banks, banks, strict=True):
+            bank.state.setY(values)
+            bank.model.realizeDynamics(bank.state)
     else:
-        m.opt.timestep = 0.001 * ms
+        free = "chart" if preserve_chart else True
+        b = Body(folder, lib, free)
+        b.fiber_start = getattr(excitation, "fiber_start", "legacy")
+
+        def hook(spec):
+            wrist(spec)
+            if extra is not None:
+                extra.add(spec)
+
+        ex = Exact(folder, free_shoulders=free, probe_hook=hook)
+        m = ex.m
+        install(ex)
+        if getattr(excitation, "physical_frames", False):
+            from squat_body import physical_frames
+
+            physical_frames(m)
+            physical_frames(b.m)
+        if getattr(excitation, "lumbar_image", False):
+            from lumbar_image import install_image
+
+            if task_monitor is None or not preserve_chart:
+                raise ValueError("source domain monitor required")
+            install_image(m, folder)
+        if (
+            m.neq != (45 if preserve_chart else 35)
+            or m.nu != 416
+            or not np.all(m.eq_active0)
+        ):
+            raise ValueError(m.neq)
+        d = mj.MjData(m)
+        pose = b.initial if initial_pose is None else initial_pose(b, ex)
+        # A one-time initializer can fit the floating base and joints together.
+        d.qpos[:7] = b.root
+        B = ex.forward(d, pose)
+        floor = m.geom("floor").id
+        initializer = getattr(getattr(extra, "audit", None), "load_start", None)
+        if initializer is None:
+            d.qpos[2] -= min(c.dist for c in d.contact if floor in c.geom)
+        else:
+            m.opt.timestep = 0.001 * ms
+            m.opt.cone = int(getattr(mj.mjtCone, "mjCONE_" + cone.upper()))
+            m.opt.disableflags |= int(mj.mjtDisableBit.mjDSBL_ACTUATION)
+            initializer(m, d)
+            b.root[:] = d.qpos[:7]
+            B = ex.forward(d, pose)
+        z0 = d.qpos[2]
+        b.routes.apply(m, d)
+        P = np.column_stack([np.eye(m.nv)[:, :6], B])
+        L = d.actuator_length[b.ids].copy()
+        if joint_start:
+            act = extra.recruit_all(b, m, d, P, ex, L)
+        else:
+            act, _ = b.recruit(d, arms(m, d, P)[b.ids], L, P)
+        if b.fiber_start == "final":
+            b.fiber_start = "static"
+        state, _ = b.equilibrate(L, act)
+        h = m.opt.timestep = 0.001 * ms
         m.opt.cone = int(getattr(mj.mjtCone, "mjCONE_" + cone.upper()))
         m.opt.disableflags |= int(mj.mjtDisableBit.mjDSBL_ACTUATION)
-        initializer(m, d)
-        b.root[:] = d.qpos[:7]
-        B = ex.forward(d, pose)
-    z0 = d.qpos[2]
-    b.routes.apply(m, d)
-    P = np.column_stack([np.eye(m.nv)[:, :6], B])
-    L = d.actuator_length[b.ids].copy()
-    if joint_start:
-        act = extra.recruit_all(b, m, d, P, ex, L)
-    else:
-        act, _ = b.recruit(d, arms(m, d, P)[b.ids], L, P)
-    if b.fiber_start == "final":
-        b.fiber_start = "static"
-    state, _ = b.equilibrate(L, act)
-    h = m.opt.timestep = 0.001 * ms
-    m.opt.cone = int(getattr(mj.mjtCone, "mjCONE_" + cone.upper()))
-    m.opt.disableflags |= int(mj.mjtDisableBit.mjDSBL_ACTUATION)
+        if cache is not None:
+            banks = [os.Vector(bank.state.getY()) for _, bank in extra.banks]
+            cache.update(
+                joint=extra,
+                reset=(
+                    b,
+                    ex,
+                    copy(d),
+                    state.copy(),
+                    act.copy(),
+                    m.eq_data.copy(),
+                    banks,
+                ),
+            )
     ids = np.array(
         [
             i
