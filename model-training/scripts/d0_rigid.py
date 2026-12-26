@@ -19,12 +19,12 @@ def align(v):
 
 
 def inspect(root):
-    import ezc3d
+    from ground_c3d import c3d
 
     for key in SOURCES:
         file = root / key.rsplit("_squat_", 1)[0] / (key + ".c3d")
         p, *_ = read(file)
-        c = ezc3d.c3d(str(file))
+        c = c3d(file)
         labels = [
             s.strip().removeprefix("QTMMod_")
             for s in c["parameters"]["POINT"]["LABELS"]["value"]

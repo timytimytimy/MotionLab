@@ -7,9 +7,9 @@ from scipy.spatial.transform import Rotation
 
 
 def cluster(path, *, thorax=False):
-    import ezc3d
+    from ground_c3d import c3d
 
-    c = ezc3d.c3d(str(path))
+    c = c3d(path)
     labels = [
         s.strip().removeprefix("QTMMod_")
         for s in c["parameters"]["POINT"]["LABELS"]["value"]

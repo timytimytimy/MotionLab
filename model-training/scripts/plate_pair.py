@@ -49,10 +49,10 @@ def verify(p, n):
 
 
 def audit(path):
-    import ezc3d
+    from ground_c3d import c3d
 
     points, force, _, _ = read(path)
-    c = ezc3d.c3d(str(path), extract_forceplat_data=True)
+    c = c3d(path, extract_forceplat_data=True)
     raw = c["data"]["points"][:3].T
     labels = [
         s.strip().removeprefix("QTMMod_")

@@ -42,7 +42,7 @@ for line in sys.stdin:
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
-        env={k: v for k, v in os.environ.items() if k != "LD_LIBRARY_PATH"},
+        env={k: v for k, v in os.environ.items() if k not in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH")},
     ) as proc:
 
         def lookup(q):

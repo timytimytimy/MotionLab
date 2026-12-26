@@ -2,7 +2,7 @@
 
 from pathlib import Path
 import sys
-import ezc3d
+from ground_c3d import c3d
 import numpy as np
 from d0_ground import SOURCES, read, split, Rotation, save
 from d0_rigid import align
@@ -19,7 +19,7 @@ def run(root):
     for key in SOURCES:
         path = root / key.rsplit("_squat_", 1)[0] / (key + ".c3d")
         p, *_ = read(path)
-        c = ezc3d.c3d(str(path))
+        c = c3d(path)
         names = [
             s.strip().removeprefix("QTMMod_")
             for s in c["parameters"]["POINT"]["LABELS"]["value"]

@@ -48,7 +48,7 @@ def project(R, a, b, limits):
 
 
 def run(root):
-    import ezc3d
+    from ground_c3d import c3d
 
     m = fixture().compile()
     d = mj.MjData(m)
@@ -56,7 +56,7 @@ def run(root):
     for key in SOURCES:
         file = root / key.rsplit("_squat_", 1)[0] / (key + ".c3d")
         p, *_ = read(file)
-        c = ezc3d.c3d(str(file))
+        c = c3d(file)
         names = [
             s.strip().removeprefix("QTMMod_")
             for s in c["parameters"]["POINT"]["LABELS"]["value"]

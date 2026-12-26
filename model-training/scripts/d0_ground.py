@@ -43,11 +43,11 @@ def qc(points):
 
 
 def read(path):
-    import ezc3d
+    from ground_c3d import c3d
 
     if digest(path) != SOURCES[path.stem]:
         raise ValueError("unapproved trial")
-    c = ezc3d.c3d(str(path), extract_forceplat_data=True)
+    c = c3d(path, extract_forceplat_data=True)
     par = c["parameters"]["POINT"]
     labels = [s.strip().removeprefix("QTMMod_") for s in par["LABELS"]["value"]]
     if (
