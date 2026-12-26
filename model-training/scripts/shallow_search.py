@@ -8,6 +8,31 @@ from pathlib import Path
 import numpy as np
 from dip_policy import Dip, episode, write
 
+DESIGN = [
+    [0.16, 0.32, 0.30],
+    [0.225, 0.32, 0.28],
+    [0.18, 0.39, 0.31],
+    [0.24, 0.38, 0.35],
+    [0.25, 0.45, 0.32],
+    [0.3, 0.42, 0.33],
+]
+
+
+def probe_values(e):
+    b = e.body
+    hip, ankle = [
+        np.degrees(b.fk.joint(k + "_r").qpos[0]) for k in ("hip_flexion", "ankle_angle")
+    ]
+    return [
+        round(e.drop * 1000, 1),
+        round(e.dx * 1000, 1),
+        round(b.vcom[0] * 1000),
+        round(hip, 2),
+        round(ankle, 2),
+        round(b.session.clock.gaps[1], 3),
+        round(np.degrees(b.fk.joint("flex_extension").qpos[0]), 2),
+    ]
+
 
 def expand(source):
     """Change basis without changing the policy's pre-allocation muscle request."""
@@ -85,19 +110,7 @@ def measure(args):
     def predict(o):
         nonlocal probe
         if b.elapsed == 39:
-            hip, ankle = [
-                np.degrees(b.fk.joint(k + "_r").qpos[0])
-                for k in ("hip_flexion", "ankle_angle")
-            ]
-            probe = [
-                round(e.drop * 1000, 1),
-                round(e.dx * 1000, 1),
-                round(b.vcom[0] * 1000),
-                round(hip, 2),
-                round(ankle, 2),
-                round(b.session.clock.gaps[1], 3),
-                round(np.degrees(b.fk.joint("flex_extension").qpos[0]), 2),
-            ]
+            probe = probe_values(e)
         return w @ o[: w.shape[1]]
 
     try:
@@ -195,15 +208,7 @@ def search(source, out, workers, compare):
             return w
 
         # Experimental design in weight space, never commands indexed by time.
-        design = [
-            [0.16, 0.32, 0.30],
-            [0.225, 0.32, 0.28],
-            [0.18, 0.39, 0.31],
-            [0.24, 0.38, 0.35],
-            [0.25, 0.45, 0.32],
-            [0.3, 0.42, 0.33],
-        ]
-        samples = batch("exp", map(weights, design))
+        samples = batch("exp", map(weights, DESIGN))
         fit = batch("fit", map(weights, proposals(samples)))
         best = min(range(len(fit)), key=lambda i: abs(fit[i]["probe"][2]))
         w = np.array(fit[best]["matrix"])
