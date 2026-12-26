@@ -1,0 +1,16 @@
+frame,ms,ticks,end_root_mm,min_support_N,max_curve_mm,max_curve_deg,max_power_error_W,outside_ticks,axes
+240,1,100,-10.6061329,625.564098,5.77777954,0.36682291,4.04121181e-14,87,knee_angle_translation2_l knee_angle_translation2_r
+654,1,100,-10.7828386,591.323089,6.97670145,0.831045047,7.46069873e-14,91,ankle_angle_l knee_angle_translation2_l knee_angle_translation2_r
+1080,1,100,-10.452171,644.947748,5.08304777,0.368236576,5.06261699e-14,88,knee_angle_translation2_l knee_angle_translation2_r
+1496,1,100,-11.0306236,632.408869,5.24657525,0.369141489,5.59552404e-14,90,ankle_angle_r knee_angle_translation2_l knee_angle_translation2_r
+1911,1,100,-10.4984094,572.427949,7.21594159,0.726387309,5.68434189e-14,93,ankle_angle_l knee_angle_beta_translation1_l knee_angle_translation2_l knee_angle_translation2_r
+240,0.5,200,-10.5822398,624.911847,5.78790746,0.362915112,9.14823772e-14,173,knee_angle_translation2_l knee_angle_translation2_r
+654,0.5,200,-10.7591178,590.81313,6.98909801,0.823294128,7.63833441e-14,181,ankle_angle_l knee_angle_translation2_l knee_angle_translation2_r
+1080,0.5,200,-10.4270221,644.402905,5.09206326,0.364396381,6.17284002e-14,174,knee_angle_translation2_l knee_angle_translation2_r
+1496,0.5,200,-11.0056182,631.732454,5.25586441,0.364700128,5.63993297e-14,179,ankle_angle_r knee_angle_translation2_l knee_angle_translation2_r
+1911,0.5,200,-10.476237,571.491858,7.2286618,0.719385775,9.76996262e-14,184,ankle_angle_l knee_angle_beta_translation1_l knee_angle_translation2_l knee_angle_translation2_r
+240,0.25,400,-10.5674098,624.554103,5.79298081,0.361084898,8.70414851e-14,345,knee_angle_translation2_l knee_angle_translation2_r
+654,0.25,400,-10.7446976,590.528363,6.99528431,0.819578011,7.63833441e-14,361,ankle_angle_l knee_angle_translation2_l knee_angle_translation2_r
+1080,0.25,400,-10.4123163,644.089777,5.09656455,0.362623312,6.66133815e-14,347,knee_angle_translation2_l knee_angle_translation2_r
+1496,0.25,400,-10.9909814,631.403589,5.26050221,0.36267902,5.15143483e-14,357,ankle_angle_r knee_angle_translation2_l knee_angle_translation2_r
+1911,0.25,400,-10.4628461,571.90054,7.23504952,0.716040477,6.75015599e-14,366,ankle_angle_l knee_angle_beta_translation1_l knee_angle_translation2_l knee_angle_translation2_r

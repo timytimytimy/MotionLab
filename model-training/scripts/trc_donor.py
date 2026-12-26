@@ -6,16 +6,16 @@ from pathlib import Path
 import numpy as np
 import opensim as os
 from d0_chart import Source
-from joint_source import checked
 from native_report import save
 from paired_mechanics import axes
+from trc_defaults import lumbar
 from trc_family import family
 
 
 def run(folder, root, capture=None):
     rig = Source(folder)
     os.Logger.setLevelString("error")
-    model = os.Model(str(checked(folder, "torso")))
+    model = lumbar(folder)
     initial = model.initSystem()
     muscles = [
         a

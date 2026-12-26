@@ -1,0 +1,14 @@
+field,ticks,max_abs_difference
+frame,1000,0
+ms,1000,0
+tick,1000,0
+root_mm,1000,0
+support_N,1000,0
+min_rear_N,1000,0
+peak_spine_N,1000,0
+curve_mm,1000,0
+curve_deg,1000,0
+power_error_W,1000,7.63833441e-14
+speed_error_mps,1000,9.02056208e-17
+outside,1000,0
+max_violation,1000,0

@@ -9,9 +9,9 @@ import opensim as os
 from body_cpu import SOURCE
 from d0_chart import Source
 from dn_case import load
-from joint_source import checked
 from mechanics import arms
 from native_report import save
+from trc_defaults import lumbar
 
 
 def family(name):
@@ -72,7 +72,7 @@ def run(folder):
             group.append((n, lever, f))
         yield from summary(label, group)
     os.Logger.setLevelString("error")
-    o = os.Model(str(checked(folder, "torso")))
+    o = lumbar(folder)
     s = o.initSystem()
     c = o.getCoordinateSet().get("L1_T12_Flex_Ext")
     group = []

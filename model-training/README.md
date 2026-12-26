@@ -1,6 +1,6 @@
 # MotionLab 模型训练开发手册
 
-**[训练前总验收](handbook/pre-rl-review.md) · 不放行**　[复验入口](scripts/pre_rl_review.py)统一执行 CPU 回归、归档及人体证据结构检查。331 项回归通过。[伸肌组非线性复验](handbook/cpu-v129.md)支持继续做动态验证。全身静力仍有缺口。物理与数据缺口见总表。
+**[训练前总验收](handbook/pre-rl-review.md) · 不放行**　[复验入口](scripts/pre_rl_review.py)统一执行 CPU 回归、归档及人体证据结构检查。334 项回归通过。[五次无杠底部](handbook/cpu-v130.md)有全身静态解，原生自由响应均越界。物理与数据缺口见总表。
 
 [旧权重反馈与台架动量](handbook/cpu-v117.md)已分项复核。旧解码器只用于兼容对照。保留真实物理反馈与随机直连基线。
 

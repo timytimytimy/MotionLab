@@ -1,0 +1,5 @@
+order,FmaxMuscleStrain,FmaxTendonStrain,KshapeActive,KshapePassive,Af,Flen,force_N
+clean,0.6,0.04,0.45,5,0.25,1.4,0.670935269
+arm_then_raw,0.6,0.033,0.5,4,0.3,1.8,0.690730347
+arm_then_isolated,0.6,0.04,0.45,5,0.25,1.4,0.670935269
+restore_registry,0.6,0.033,0.5,4,0.3,1.8,0.690730347

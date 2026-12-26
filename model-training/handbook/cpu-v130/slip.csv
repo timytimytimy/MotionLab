@@ -1,0 +1,11 @@
+frame,noslip_iterations,first_shear_N,mean_shear_N,peak_speed_mps,root_mm,max_curve_mm,end_axes
+240,0,210.494312,193.303776,0.0139823739,-10.5822398,5.78790746,knee_angle_translation2_r knee_angle_translation2_l
+654,0,262.07863,185.78246,0.0367412009,-10.7591178,6.98909801,knee_angle_translation2_r knee_angle_translation2_l
+1080,0,240.451708,231.020657,0.0192693273,-10.4270221,5.09206326,knee_angle_translation2_r knee_angle_translation2_l
+1496,0,246.452217,230.199079,0.0166818686,-11.0056182,5.25586441,knee_angle_translation2_r ankle_angle_r knee_angle_translation2_l
+1911,0,207.205531,158.826141,0.00974113189,-10.476237,7.2286618,knee_angle_translation2_r knee_angle_translation2_l knee_angle_beta_translation1_l
+240,20,277.551474,261.735313,0.0077023105,-10.6332547,5.77247075,knee_angle_translation2_r knee_angle_translation2_l
+654,20,376.069173,233.579711,0.0126528447,-10.8370088,6.97898687,knee_angle_translation2_r knee_angle_translation2_l
+1080,20,314.19529,300.825002,0.00974411153,-10.4774052,5.06679601,knee_angle_translation2_r knee_angle_translation2_l
+1496,20,316.116939,295.797096,0.00904343578,-11.0407247,5.23311435,knee_angle_translation2_r ankle_angle_r knee_angle_translation2_l
+1911,20,275.42716,190.024517,0.00862968128,-10.517266,7.21949103,knee_angle_translation2_r knee_angle_translation2_l knee_angle_beta_translation1_l

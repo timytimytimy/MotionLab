@@ -31,7 +31,8 @@ def invert(fn, start, end, target, low, high):
     act = np.where(target == low, start, np.where(target == high, end, (a + b) * 0.5))
     result = fn(act)
     if not np.isfinite(result).all() or max(abs(result - target)) > 1e-6:
-        raise ValueError("force")
+        i = int(np.argmax(abs(result - target)))
+        raise ValueError(("force", i, result[i], target[i], act[i], low[i], high[i]))
     return act, result
 
 

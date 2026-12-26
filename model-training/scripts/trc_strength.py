@@ -6,14 +6,14 @@ from pathlib import Path
 import numpy as np
 import opensim as os
 from dn_case import load
-from joint_source import checked
 from native_report import save
 from trc_capacity import Captured, Static, probe
+from trc_defaults import lumbar
 
 
 def donor(folder):
     os.Logger.setLevelString("error")
-    model = os.Model(str(checked(folder, "torso")))
+    model = lumbar(folder)
     state = model.initSystem()
     c = model.getCoordinateSet().get("L1_T12_Flex_Ext")
     result = {}
