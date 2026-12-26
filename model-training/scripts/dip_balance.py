@@ -182,6 +182,8 @@ class Balance:
         self.j = [c.speed.index(k) for k in m.ankles]
         self.integral = np.zeros(2)
         self.pitch_lead = 0.04
+        self.pitch_goal = 0.0
+        self.pitch_rate = 0.0
         self.hips = [c.speed.index(k) for k in m.hips]
         self.spine = [
             e.session.cache["reset"][1].names.index(k)
@@ -239,7 +241,9 @@ class Balance:
                 mj.mj_jacBody(e.m, d, None, J, e.m.body("torso").id)
                 R = d.body("torso").xmat.reshape(3, 3) @ self.initial.T
                 pitch = np.arctan2(R[0, 2], R[2, 2])
-                correction = pitch + self.pitch_lead * (J[1] @ d.qvel)
+                correction = (pitch - self.pitch_goal) + self.pitch_lead * (
+                    J[1] @ d.qvel - self.pitch_rate
+                )
                 if self.mode != "spine":
                     delta[self.hips] -= correction / c.span[self.hips]
                 if self.mode in ("spine", "upright", "pivot", "elastic"):
@@ -279,12 +283,19 @@ class Balance:
         return allocate(c.A, c.A @ c.base + delta, c.base) - c.base
 
 
-def support_moment(e, q, mode):
+def support_moment(e, q, mode, pitch=0.0):
     """Nominal sagittal demand, equal body weight per foot, no state writes."""
     m = e.m
     _, ex, ref, *_ = e.session.cache["reset"]
     d = mj.MjData(m)
     d.qpos[:] = ref.qpos
+    if pitch:
+        from scipy.spatial.transform import Rotation
+
+        origin = Rotation.from_quat(ref.qpos[[4, 5, 6, 3]])
+        d.qpos[3:7] = np.roll(
+            (Rotation.from_rotvec([0, pitch, 0]) * origin).as_quat(), 1
+        )
     B = ex.forward(d, dict(zip(ex.names, q, strict=True)))
     load = np.zeros(m.nv)
     for side in "rl":

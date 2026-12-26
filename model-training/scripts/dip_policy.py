@@ -61,8 +61,10 @@ class Dip(gym.Env):
 
     scale = np.array([2.0, 0.1])
 
-    def __init__(self, prior, ms=0.5):
-        self.body = DiscreteTrial(task="dip", posture="girdle", horizon=150, ms=ms)
+    def __init__(self, prior, ms=0.5, *, task="dip"):
+        if task not in ("dip", "shallow"):
+            raise ValueError("unsupported task")
+        self.body = DiscreteTrial(task=task, posture="girdle", horizon=150, ms=ms)
         self.prior = prior
         self.action_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (9,), np.float32)
