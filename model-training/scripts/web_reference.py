@@ -188,6 +188,12 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
                 # Reference IK only. Every active limit is still the source limit.
                 excursion = (x[6:18] - x0[6:18]) / (limits[1, 6:18] - limits[0, 6:18])
                 extra = 0.004 * excursion**3
+                if getattr(s, "aligned", False):
+                    # Soft offline preferences only. Keep the lumbar curve
+                    # close to standing and avoid reversing loaded hip yaw.
+                    extra = np.r_[
+                        extra, 0.018 * delta[-1] / 3, 0.006 * (x[[8, 14]] - x0[[8, 14]])
+                    ]
                 if reach:
                     # Soft task-space variation of the offline example. Let
                     # IK distribute a forward reach between shoulder and elbow.
@@ -343,7 +349,10 @@ def build(
     smooth=False,
     balance=False,
     reach=False,
+    aligned=False,
 ):
+    if aligned and not balance:
+        raise ValueError("aligned requires balance")
     if reach and not balance:
         raise ValueError("reach requires balance")
     if balance and not trunk:
@@ -368,6 +377,7 @@ def build(
         if balance:
             s.allow_balance()
             s.reach = reach
+            s.aligned = aligned
         if trunk:
             s.enable_trunk()
         with (out / "manifest.csv").open("w") as f:
@@ -475,6 +485,7 @@ if __name__ == "__main__":
         action="store_true",
         help="Refit five sagittal templates to the 165-0 training reference",
     )
+    parser.add_argument("--aligned", action="store_true")
     parser.add_argument("--reach", action="store_true")
     parser.add_argument("--balance", action="store_true")
     parser.add_argument("--smooth", action="store_true")

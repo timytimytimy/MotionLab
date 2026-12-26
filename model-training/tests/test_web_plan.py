@@ -125,6 +125,25 @@ class WebPlan(unittest.TestCase):
         self.assertTrue(torch.all(w > 0))
         self.assertAlmostEqual(float(w.sum()), 1.0)
 
+    def test_hip_planes_preserve_sign_and_laterality(self):
+        from web_technique import hip_planes
+
+        names = [
+            "hip_adduction_r",
+            "hip_adduction_l",
+            "hip_rotation_r",
+            "hip_rotation_l",
+        ]
+        model = SimpleNamespace(
+            joint=lambda name: SimpleNamespace(qposadr=[names.index(name)])
+        )
+        q = np.deg2rad([[-10, -20, -30, -15], [-35, -32, 12, -4]])
+        r = hip_planes(model, q, 1)
+        self.assertAlmostEqual(r["hip_abduction_bottom_r_deg"], 35)
+        self.assertAlmostEqual(r["hip_external_rotation_start_r_deg"], 30)
+        self.assertAlmostEqual(r["hip_external_rotation_bottom_r_deg"], -12)
+        self.assertAlmostEqual(r["hip_external_rotation_bottom_l_deg"], 4)
+
     def test_absolute_angle_margin_checks_both_sides_and_entire_trial(self):
         from web_technique import joint_metrics
 

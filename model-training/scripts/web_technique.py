@@ -38,6 +38,20 @@ def joint_metrics(m, q, k):
     return result
 
 
+def hip_planes(m, q, k):
+    """OpenSim hip coordinates. Positive values denote outward motion."""
+    result = {}
+    for source, label in (
+        ("hip_adduction", "abduction"),
+        ("hip_rotation", "external_rotation"),
+    ):
+        for side in "rl":
+            idx = m.joint(source + "_" + side).qposadr[0]
+            for phase, i in (("start", 0), ("bottom", k)):
+                result[f"hip_{label}_{phase}_{side}_deg"] = -np.degrees(q[i, idx])
+    return result
+
+
 def shin_tilt(shin, foot):
     """Knee-to-ankle line from vertical in each foot's sagittal plane."""
     length = np.linalg.norm(foot[:2])
@@ -93,6 +107,10 @@ def measure(m, d, a):
         shin = d.body("tibia_" + side).xpos - d.body("talus_" + side).xpos
         foot = d.body("toes_" + side).xpos - d.body("calcn_" + side).xpos
         shank["shin_tilt_" + side + "_deg"] = shin_tilt(shin, foot)
+        lateral = np.array([-foot[1], foot[0]]) / np.linalg.norm(foot[:2])
+        shank["knee_outward_" + side + "_mm"] = (
+            (1 if side == "l" else -1) * 1000 * (shin[:2] @ lateral)
+        )
 
     def lean(p):
         return np.degrees(np.arctan2(*(p[3] - p[2])))
@@ -104,6 +122,8 @@ def measure(m, d, a):
             "hip_ankle_mm": span,
             **joint_metrics(m, q, k),
             **shank,
+            **hip_planes(m, q, k),
+            "peak_lumbar_flexion_delta_deg": lumbar.max(),
             "drop_mm": depth[k],
             "final_drop_mm": depth[-1],
             "lumbar_flexion_delta_deg": lumbar[k],
