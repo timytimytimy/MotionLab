@@ -118,6 +118,8 @@ class Joint(Extra):
         target = b.support_target(d, P)[6:]
         names = b.case.names + labels
         if hasattr(self, "audit"):
+            if hasattr(self.audit, "bind_force"):
+                self.audit.bind_force(evaluate, start.copy(), end.copy())
             self.audit(A, lo, hi, target, names, ex.names, np.r_[L, extra_lengths])
             if hasattr(self.audit, "reallocate"):
                 target = self.audit.reallocate(target)
