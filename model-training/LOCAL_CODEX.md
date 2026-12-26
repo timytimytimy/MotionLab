@@ -17,7 +17,7 @@ python3 model-training/scripts/local_check.py
 
 ## 优先运行徒手深蹲
 
-先看 [CPU 147 的成功复放、失败对照和等幅探索](handbook/cpu-v147.md)。运行 `python scripts/balance_review.py handbook/cpu-v147` 核对公开结果。给定节拍的往返已通过，接下来比较无节拍的协同探索，保留完整 1.5 s 时限和 0.5 s 连续恢复。仅在能复现物理错误时重开人体排查。
+先看 [CPU 147 的成功复放、失败对照和等幅探索](handbook/cpu-v147.md)。运行 `python scripts/balance_review.py handbook/cpu-v147` 核对公开结果。[CPU 148](handbook/cpu-v148.md#复跑)可用 `python scripts/intent_review.py handbook/cpu-v148` 核对单指令对照与主线进展奖励。无节拍小幅蹲起在固定初态已通过，后续按四维策略开展抗扰和浅蹲，保持各任务原判定。仅在能复现物理错误时重开人体排查。
 
 当前主线看[无节拍小幅蹲起](handbook/dip-policy.md)和[原全回合 PPO](handbook/standing-control.md)。按下方设置环境后运行本页的全回合命令。历史对照看 [CPU 146 小幅蹲起与恢复失败](handbook/cpu-v146.md)。在 model-training 下运行 `python scripts/dip_review.py handbook/cpu-v146` 复核公开摘要。要跟踪起身后 0.88 s 起的重心后移，按该页重放私有 438 路指令和受力曲线。不要将实验接触、默认环境或二次映射的快照混用。
 

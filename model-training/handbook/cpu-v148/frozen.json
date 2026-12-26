@@ -1,0 +1,1 @@
+[{"action_dim": 1, "obs_dim": 1160, "windows": 16, "frozen": true, "reward_sum": 0.09239715105202435, "peak_side_J": 0.0}, {"action_dim": 439, "obs_dim": 1160, "windows": 16, "frozen": true, "reward_sum": 0.09235377232866701, "peak_side_J": 0.0}]

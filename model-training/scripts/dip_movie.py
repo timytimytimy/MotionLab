@@ -22,8 +22,11 @@ def font(n):
     )
 
 
-def movie(root, out, balance=False):
+def movie(root, out, balance=False, intent=False):
     suffix = "damped_motion-0.5-discrete" if balance else "0.5"
+    if intent:
+        balance = True
+        suffix = "intent-0.5"
     with np.load(root / f"body-{suffix}.npz") as f:
         xyz = f["xyz"]
         ids = list(f["names"])
@@ -34,10 +37,11 @@ def movie(root, out, balance=False):
         )
 
     L = read("load")
-    D = read("dip")
+    source = suffix if intent else "dip-" + suffix
+    D = np.array(json.loads((root / (source + ".json")).read_text())["trace"])
     success = False
     if balance:
-        r = json.loads((root / f"dip-{suffix}.json").read_text())
+        r = json.loads((root / f"{source}.json").read_text())
         if not r["success"] or r["lock"] != 50:
             raise ValueError("no recovery")
         success = True
@@ -75,12 +79,14 @@ def movie(root, out, balance=False):
         def panel(x1, y1, x2, y2):
             d.rounded_rectangle((x1, y1, x2, y2), radius=18, fill="#15263e")
 
-        t, hip, knee, ankle, force, part, act, dx, _, _, _ = L[i]
+        t, hip, knee, ankle, force, part, act, dx, _, _, _ = L[i, :11]
         _t2, _, drop, right, _, support, *_ = D[i]
         text(
             38,
             42,
-            "徒手小幅蹲起   /   恢复站立"
+            "徒手小幅蹲起   /   按实际下降量切换动作"
+            if intent
+            else "徒手小幅蹲起   /   恢复站立"
             if success
             else "徒手小幅蹲起   /   起身后向后失衡",
             32,
@@ -197,22 +203,52 @@ def movie(root, out, balance=False):
             else white,
             "rm",
         )
-        text(541, 394, "右股外侧肌", 23)
-        text(
-            1222,
-            394,
-            f"激活  {act:.3f}       张力  {force:.0f} N       膝力矩  {part:+.1f} N·m",
-            20,
-            amber,
-            "rm",
-        )
-        graph(L[:, 4], 429, 104, 0, max(1400, 1.06 * max(L[:, 4])), amber)
-        for pos, tag in [
-            (546, "0.01 s"),
-            (881, f"{(n + 1) / 200:.2f} s"),
-            (1216, f"{n / 100:.2f} s"),
-        ]:
-            text(pos, 559, tag, 16, slate, "mm")
+        if intent:
+            text(58, 173, "屈腿请求" if r["filters"][i][0] else "回到站姿", 22, mint)
+            text(
+                465,
+                173,
+                f"前掌合力  {actual[i, 12] + actual[i, 13]:.0f} N",
+                19,
+                amber,
+                "rm",
+            )
+            text(542, 397, "右侧肌肉", 20)
+            for hx, title in [(838, "激活"), (997, "张力 N"), (1222, "肌肉贡献 N·m")]:
+                text(hx, 397, title, 18, slate, "rm")
+            for j, (name, idx, joint) in enumerate(
+                [
+                    ("臀大肌中束", 11, "髋"),
+                    ("股外侧肌", 4, "膝"),
+                    ("半膜肌", 14, "膝"),
+                    ("比目鱼肌", 17, "踝"),
+                ]
+            ):
+                y = 435 + 38 * j
+                tension, tau, activation = L[i, idx : idx + 3]
+                text(542, y, name, 20)
+                line([(674, y), (754, y)], "#436182", 8)
+                line([(674, y), (674 + 80 * activation, y)], mint, 8)
+                text(838, y, f"{activation:.3f}", 19, mint, "rm")
+                text(997, y, f"{tension:.0f}", 20, amber, "rm")
+                text(1222, y, f"{joint}   {tau:+.1f}", 20, white, "rm")
+        else:
+            text(541, 394, "右股外侧肌", 23)
+            text(
+                1222,
+                394,
+                f"激活  {act:.3f}       张力  {force:.0f} N       膝力矩  {part:+.1f} N·m",
+                20,
+                amber,
+                "rm",
+            )
+            graph(L[:, 4], 429, 104, 0, max(1400, 1.06 * max(L[:, 4])), amber)
+            for pos, tag in [
+                (546, "0.01 s"),
+                (881, f"{(n + 1) / 200:.2f} s"),
+                (1216, f"{n / 100:.2f} s"),
+            ]:
+                text(pos, 559, tag, 16, slate, "mm")
         text(541, 607, "右侧各轴肌肉合力矩   /   N·m", 20, slate)
         for j, (key, value) in enumerate(
             zip(("髋", "膝", "踝"), (hip, knee, ankle), strict=True)
@@ -276,5 +312,6 @@ if __name__ == "__main__":
     p.add_argument("folder", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--balance", action="store_true")
+    p.add_argument("--intent", action="store_true")
     a = p.parse_args()
-    movie(a.folder, a.out, a.balance)
+    movie(a.folder, a.out, a.balance, a.intent)

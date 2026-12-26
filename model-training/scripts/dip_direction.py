@@ -43,7 +43,7 @@ def bounded(base, direction, length):
     return delta
 
 
-def run(e, folder, seed=7, fixed=False):
+def run(e, folder, seed=7, fixed=False, *, hold=False):
     import torch
     from stable_baselines3 import PPO
 
@@ -62,11 +62,13 @@ def run(e, folder, seed=7, fixed=False):
     probes = []
     results = {}
     cases = [(fb, mode) for fb in (True, False) for mode in ("sample", "synergy")]
+    if fixed and hold:
+        raise ValueError("choose one matching protocol")
     if fixed:
         cases.extend([(True, "fixed"), (False, "fixed")])
     for feedback, mode in cases:
         key = ("feedback-" if feedback else "open-") + mode
-        o, _ = e.reset(seed=seed)
+        o, _ = e.reset(seed=7 if hold else seed)
         c = Controller(e)
         if not probes:
             end = target(e, c)[0]
@@ -80,28 +82,42 @@ def run(e, folder, seed=7, fixed=False):
             desired[ids] = (end[ids] - c.goal[ids]) / c.span[ids]
             coordinated = allocate(c.A, c.A @ c.base + desired, c.base) - c.base
         rows = []
+        alignment = []
         states = [o]
         commands = []
         for i in range(30):
             response = c.action(e.fk) if feedback else np.zeros_like(c.base)
             base = c.base + response
             if key == "feedback-sample":
-                a = policy.predict(o, deterministic=False)[0]
-                delta = odds(base, a) - base
+                if hold and i:
+                    delta = bounded(base, probes[0], np.linalg.norm(probes[0]))
+                else:
+                    a = policy.predict(o, deterministic=False)[0]
+                    delta = odds(base, a) - base
                 probes.append(delta.copy())
             else:
-                direction = {
-                    "fixed": probes[0],
-                    "synergy": coordinated,
-                    "sample": probes[i],
-                }[mode]
-                delta = bounded(base, direction, np.linalg.norm(probes[i]))
+                delta = bounded(
+                    base,
+                    coordinated
+                    if mode == "synergy"
+                    else probes[0 if hold or mode == "fixed" else i],
+                    np.linalg.norm(probes[i]),
+                )
             u = response + delta
             o, _, t, l, r = e.step(u)
             states.append(o)
             commands.append(u)
             if r["valid_transition"]:
                 np.testing.assert_allclose(e.last - base, delta, atol=1e-12, rtol=0)
+                if hold:
+                    desired = coordinated if mode == "synergy" else probes[0]
+                    actual = e.last - base
+                    alignment.append(
+                        float(
+                            (actual @ desired)
+                            / (np.linalg.norm(actual) * np.linalg.norm(desired))
+                        )
+                    )
                 rows.append(
                     [
                         10 * (i + 1),
@@ -126,6 +142,8 @@ def run(e, folder, seed=7, fixed=False):
             "last": rows[-1],
             "peak_side_J": e.surface.peak,
         }
+        if hold:
+            report["cosine"] = alignment
         print(key, report, flush=True)
         results[key] = report | {"trace": np.round(rows, 10).tolist()}
         np.savez_compressed(folder / (key + ".npz"), obs=states, commands=commands)
@@ -140,6 +158,7 @@ def run(e, folder, seed=7, fixed=False):
     return {
         "ms": e.m.opt.timestep * 1000,
         "seed": seed,
+        **({"hold": True, "reset_seed": 7} if hold else {}),
         "columns": [
             "ms",
             "drop_mm",
@@ -164,12 +183,26 @@ if __name__ == "__main__":
         action="store_true",
         help="also hold the first random direction for all 30 windows",
     )
+    p.add_argument(
+        "--hold-seeds",
+        type=int,
+        nargs="+",
+        help="constant norm and fixed direction, separate folder per policy seed",
+    )
     a = p.parse_args()
+    if a.hold_seeds and (a.fixed or a.seed != 7):
+        p.error("--hold-seeds defines its own protocol")
     a.folder.mkdir(parents=True, exist_ok=True)
     e = DiscreteTrial(posture="girdle", task="dip", horizon=150, ms=a.ms)
     try:
-        (a.folder / "directions.json").write_text(
-            json.dumps(run(e, a.folder, a.seed, a.fixed), allow_nan=False) + "\n"
-        )
+        for seed in a.hold_seeds or [a.seed]:
+            out = a.folder / f"seed-{seed}" if a.hold_seeds else a.folder
+            out.mkdir(exist_ok=True)
+            (out / "directions.json").write_text(
+                json.dumps(
+                    run(e, out, seed, a.fixed, hold=bool(a.hold_seeds)), allow_nan=False
+                )
+                + "\n"
+            )
     finally:
         e.close()

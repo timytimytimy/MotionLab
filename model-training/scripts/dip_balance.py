@@ -309,6 +309,28 @@ def support_moment(e, q, mode):
     return rows, (B.T @ (d.qfrc_bias - load))[rows]
 
 
+def hip_terms(e, c, ctrl):
+    # Approximate one common trunk rotation about fixed bilateral hip centres.
+    # The mass is the sum of all parts above the femora, including the arms.
+    z = mj.MjData(e.m)
+    z.qpos[:] = e.fk.qpos
+    mj.mj_forward(e.m, z)
+    hip = np.mean([z.joint("hip_flexion_" + s).xanchor for s in "rl"], axis=0)
+    inertia = 0.0
+    legs = {e.m.body("femur_" + s).id for s in "rl"}
+    for k in range(1, e.m.nbody):
+        if e.m.body_parentid[k] in legs:
+            legs.add(k)
+        if k in legs:
+            continue
+        offset = z.xipos[k] - hip
+        inertia += e.m.body_mass[k] * (
+            offset[0] ** 2 + offset[2] ** 2
+        ) + e.m.body_inertia[k] @ (z.ximat[k].reshape(3, 3)[1] ** 2)
+    stiffness = sum(c.capacity[ctrl.hips] / c.span[ctrl.hips])
+    return inertia, stiffness
+
+
 def run(folder, ms, mode, src, task="dip", horizon=150, frozen=False, discrete=False):
     cls = DiscreteTrial if discrete else BackwardTrial
     e = cls(posture="girdle", ms=ms, task=task, horizon=horizon)
@@ -365,24 +387,7 @@ def run(folder, ms, mode, src, task="dip", horizon=150, frozen=False, discrete=F
         if mode in ("gravity", "proximal", "leg", "motion", "damped", "damped_motion"):
             channels, initial = support_moment(e, start, mode)
         if mode in ("damped", "damped_motion"):
-            # Approximate one common trunk rotation about fixed bilateral hip centres.
-            # The mass is the sum of all parts above the femora, including the arms.
-            z = mj.MjData(e.m)
-            z.qpos[:] = e.fk.qpos
-            mj.mj_forward(e.m, z)
-            hip = np.mean([z.joint("hip_flexion_" + s).xanchor for s in "rl"], axis=0)
-            inertia = 0.0
-            legs = {e.m.body("femur_" + s).id for s in "rl"}
-            for k in range(1, e.m.nbody):
-                if e.m.body_parentid[k] in legs:
-                    legs.add(k)
-                if k in legs:
-                    continue
-                offset = z.xipos[k] - hip
-                inertia += e.m.body_mass[k] * (
-                    offset[0] ** 2 + offset[2] ** 2
-                ) + e.m.body_inertia[k] @ (z.ximat[k].reshape(3, 3)[1] ** 2)
-            stiffness = sum(c.capacity[ctrl.hips] / c.span[ctrl.hips])
+            inertia, stiffness = hip_terms(e, c, ctrl)
             ctrl.pitch_lead = 2 * np.sqrt(inertia / stiffness)
             print(
                 "nominal hip inertia, stiffness, lead",

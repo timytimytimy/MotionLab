@@ -11,14 +11,19 @@ from body_rollout import arms
 from rib_backward import BackwardTrial, DiscreteTrial
 
 
-def run(folder, ms, discrete=False, balance=False):
+def run(folder, ms, discrete=False, balance=False, intent=False):
+    if intent:
+        discrete = balance = True
     variant = DiscreteTrial if discrete else BackwardTrial
     key = f"{ms}-discrete" if discrete else str(ms)
     if balance:
         key = "damped_motion-" + key
+    if intent:
+        key = f"intent-{ms}"
+    source = key if intent else "dip-" + key
     e = variant(posture="girdle", task="dip", ms=ms, horizon=150)
     try:
-        with np.load(folder / f"dip-{key}.npz") as file:
+        with np.load(folder / f"{source}.npz") as file:
             saved = file["obs"]
             commands = file["commands"]
         o, _ = e.reset(seed=7)
@@ -36,6 +41,18 @@ def run(folder, ms, discrete=False, balance=False):
             raise ValueError("channel")
         f0 = b.case.step
         s0 = k.step
+        muscles = []
+        if intent:
+            from dip_balance import Monitor
+
+            monitor = Monitor(e)
+            s0 = monitor.after
+            for name, j in (("glmax2_r", 0), ("semimem_r", 1), ("soleus_r", 2)):
+                ix = e.session.names.index(name)
+                if b.case.names[ix] != name:
+                    raise ValueError("channel")
+                muscles.append((name, ix, j))
+        lower = []
         tension = None
         q = []
 
@@ -53,6 +70,10 @@ def run(folder, ms, discrete=False, balance=False):
             err = max(abs(tau.sum(0) - B.T @ data.qfrc_applied))
             if not np.isfinite(err) or err > 1e-7:
                 raise ValueError("moment")
+            if intent:
+                lower.append(
+                    [z for _, ix, j in muscles for z in (tension[ix], tau[ix, j])]
+                )
             q.append([*tau.sum(0), tension[iv], tau[iv, 1], err])
 
         info = []
@@ -73,6 +94,9 @@ def run(folder, ms, discrete=False, balance=False):
         with patch.object(k, "step", measure), patch.object(b.case, "step", force):
             for i, cmd in enumerate(commands, 1):
                 q.clear()
+                lower.clear()
+                if intent:
+                    monitor.rows.clear()
                 o, _, stop, trunc, r = e.step(cmd)
                 np.testing.assert_array_equal(o, saved[i])
                 if len(q) != round(10 / ms) or not r["valid_transition"]:
@@ -85,12 +109,32 @@ def run(folder, ms, discrete=False, balance=False):
                         o[271 + iv],
                         *values,
                         max(row[-1] for row in q),
+                        *(
+                            [
+                                z
+                                for a, (_, ix, _) in enumerate(muscles)
+                                for z in (
+                                    *np.mean(lower, axis=0)[2 * a : 2 * a + 2],
+                                    o[271 + ix],
+                                )
+                            ]
+                            if intent
+                            else []
+                        ),
+                        *(
+                            [
+                                sum(row[j] <= 1e-9 for row in monitor.rows)
+                                for j in (8, 9)
+                            ]
+                            if intent
+                            else []
+                        ),
                     ]
                 )
                 if stop or trunc:
                     break
         if balance:
-            ref = json.loads((folder / f"dip-{key}.json").read_text())
+            ref = json.loads((folder / f"{source}.json").read_text())
             if (
                 len(info) != len(commands)
                 or len(info) != ref["valid"]
@@ -130,6 +174,12 @@ def run(folder, ms, discrete=False, balance=False):
                 "dy_mm",
                 "torso_rad_s",
                 "residual",
+                *[
+                    name + "_" + suffix
+                    for name, _, _ in muscles
+                    for suffix in ("N", "Nm", "activation")
+                ],
+                *(["front_zero_r_steps", "front_zero_l_steps"] if intent else []),
             ],
             "trace": np.round(info, 10).tolist(),
         }
@@ -147,5 +197,6 @@ if __name__ == "__main__":
     p.add_argument("--ms", type=float, default=0.5)
     p.add_argument("--discrete", action="store_true")
     p.add_argument("--balance", action="store_true")
+    p.add_argument("--intent", action="store_true")
     a = p.parse_args()
-    run(a.folder, a.ms, a.discrete, a.balance)
+    run(a.folder, a.ms, a.discrete, a.balance, a.intent)
