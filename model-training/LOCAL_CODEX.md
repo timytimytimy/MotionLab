@@ -17,7 +17,7 @@ python3 model-training/scripts/local_check.py
 
 ## 优先运行徒手深蹲
 
-[CPU 143](handbook/cpu-v143.md) 提供两条独立复现命令链。无私有包可先在 model-training 下执行 `python scripts/stand_review.py handbook/cpu-v143`。已有成例可直接复用 analysis.npz 核对总质量效应。继续站立时先看起始动态失衡，保留严格肘限位和长回合。
+[CPU 143](handbook/cpu-v143.md) 提供两条独立复现命令链。无私有包可先在 model-training 下执行 `python scripts/stand_review.py handbook/cpu-v143`。已有成例可直接复用 analysis.npz 核对总质量效应。继续站立看 [CPU 144](handbook/cpu-v144.md)。先运行 `python scripts/stand_plot.py handbook/cpu-v144`。固定指令稳定 740 ms 未达到持续站立，冻结随机采样还会出现肩胛穿越。
 
 [成例和误差](handbook/squat-demo.md) · [路线图](ROADMAP.md) · [三层验收](handbook/pre-rl-review.md)
 
@@ -35,20 +35,19 @@ O="$(mktemp -d "$D/squat.XXXXXXXX")"
 export DN_PROBE="$O/dn_probe.so"
 "${CXX:-c++}" -std=c++17 -O3 -fPIC -shared -I"$D/core" -I"$D/core/include" scripts/dn_probe.cpp -o "$DN_PROBE"
 python -m unittest test_squat_dev test_squat_batch test_squat_replay
-python scripts/squat_ppo.py "$O/check"
+python -m unittest test_stand_balance
+python scripts/stand_sample.py "$O/frozen"
 ```
 
-默认只做无更新检查。SB3 子进程需要本机共享内存，OpenMP 启动失败应先检查运行环境，不能把中断当成通过。以下命令独立生成本机分析与有限实验。请在同一终端运行。
+冻结站立检查会分别报告两种起点的拒绝或完整重放。进程成功退出也可能表示成功复现拒绝。当前禁止以旧批次继续更新。SB3 子进程需要本机共享内存，OpenMP 启动失败应先检查运行环境，不能把中断当成通过。以下命令独立生成本机受力分析。请在同一终端运行。
 
 ```bash
 export D0_GROUND="${D0_GROUND:-$D/ground}"
 python scripts/squat_analysis.py "$D0_GROUND/s001_20220513/s001_20220513_squat_2.c3d" "$O"
 python scripts/squat_view.py "$O/analysis.npz" "$O"
-python scripts/squat_ppo.py "$O/run" --steps 16 --task stand
-python scripts/squat_view.py "$O/analysis.npz" "$O" --ppo "$O/run"
 ```
 
-打开 `$O/squat.html` 查看逐帧同步曲线，或播放 `squat.mp4` 和 `standing.mp4`。PPO 输出 `result.json`、初始和更新后的模型、批次与回合。仅运行检查时不生成更新后的模型和延长对照。16 步模式仅在冻结采样、自举和重放通过后对已检查的原批次更新一次。遇越界整批丢弃。长回合未通过，禁止扩大训练。
+打开 `$O/squat.html` 查看逐帧同步曲线，或播放 `squat.mp4`。旧版站立对照与批次保留在本机作历史记录。遇越界整批丢弃。
 
 先在 model-training 目录执行 `python scripts/squat_review.py handbook/cpu-v142`。这是[CPU 142](handbook/cpu-v142.md)归档复核。本轮已完成 S001 第一次深蹲分析与同版人体短回合。无需重新遍历手部、卧推与硬拉。需要复跑真实物理时按下节准备环境，用 `bash scripts/local_squat.sh` 运行。请勿把对照手型用作正式重置。
 

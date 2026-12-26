@@ -32,6 +32,10 @@ class Unloaded(Session):
             if lower >= upper:
                 raise ValueError("no common curl interval")
             q.update(dict.fromkeys(axes, (lower + upper) / 2))
+            if self.posture != "source":
+                from stand_balance import pose_delta
+
+                q.update(pose_delta(self.posture))
             return q
 
         return seed
@@ -40,9 +44,16 @@ class Unloaded(Session):
 class SquatEnv(gym.Env):
     metadata: ClassVar = {"render_modes": []}
 
-    def __init__(self, *, horizon=150, task="stand", start="stand", ms=0.5):
+    def __init__(
+        self, *, horizon=150, task="stand", start="stand", ms=0.5, posture="source"
+    ):
         if task not in ("stand", "dip", "shallow") or start not in ("stand", "shallow"):
             raise ValueError("unknown development task")
+        if posture not in ("source", "girdle", "girdle_thumb") or (
+            start != "stand" and posture != "source"
+        ):
+            raise ValueError("unsupported standing seed")
+        self.config = (task, start, ms, horizon, posture, "rib-v1")
         self.task = task
         self.start = start
         self.horizon = horizon
@@ -62,6 +73,7 @@ class SquatEnv(gym.Env):
             reuse=True,
             end_on_contact=True,
         )
+        self.session.posture = posture
         self.action_space = gym.spaces.Box(-1.0, 1.0, (438,), np.float32)
         self.observation_space = gym.spaces.Box(
             -np.inf, np.inf, (136 + 135 + 438 * 2 + 7,), np.float32
@@ -100,13 +112,24 @@ class SquatEnv(gym.Env):
         super().reset(seed=seed)
         saved = (options or {}).get("checkpoint")
         if saved is not None and (
-            saved["config"] != [self.task, self.start]
+            saved["config"] != list(self.config)
             or checksum(saved["state"]) != saved["hash"]
         ):
             raise ValueError("task checkpoint")
         state = saved["state"] if saved else {}
         o = self.session.reset(snapshot=state.get("body"))
         self.m = self.session.live.boundary[1].model
+        from stand_balance import Gap
+
+        try:
+            clock = self.session.clock
+            clock.rib_gap = Gap(self.m)
+            clock.gaps = clock.rib_gap(o["qpos"])
+            if not all(np.isfinite(x) and x > 0 for x in clock.gaps):
+                raise ValueError("scapula_rib at reset")
+        except Exception:
+            self.close()
+            raise
         self.fk = mj.MjData(self.m)
         if (self.m.nq, self.m.nv, len(self.session.names)) != (136, 135, 438):
             raise ValueError("unexpected body")
@@ -137,7 +160,7 @@ class SquatEnv(gym.Env):
         }
         return {
             "state": state,
-            "config": [self.task, self.start],
+            "config": list(self.config),
             "hash": checksum(state),
         }
 
@@ -242,6 +265,7 @@ class SquatEnv(gym.Env):
             "momentum_error_Ns": float(err),
             "lumbar_margin": raw["diagnostic"]["lumbar_margin_rad"],
             "bottom": self.bottom,
+            "rib_gap_mm": tuple(self.session.clock.gaps),
         }
         return (
             self.observe(o),

@@ -12,6 +12,7 @@ class SquatClock(Clock):
         self.f, self.dep, self.bounds = domain(folder)
         self.reason = None
         self.full_domain = False
+        self.rib_gap = None
         self.completed_poses = ()
         self.clear()
 
@@ -34,6 +35,16 @@ class SquatClock(Clock):
             bad = [n for n, *_ in violations(m, d.qpos)]
             if bad:
                 self.reason = "joint_range " + " ".join(bad)
+                return True
+        if self.rib_gap is not None:
+            self.gaps = self.rib_gap(d.qpos)
+            bad = [
+                s
+                for s, g in zip("lr", self.gaps, strict=True)
+                if not (np.isfinite(g) and g > 0)
+            ]
+            if bad:
+                self.reason = "scapula_rib " + " ".join(bad)
                 return True
         q = {n: d.joint(n).qpos[0] / a for n, a in self.f.items()}
         for n, a in q.items():

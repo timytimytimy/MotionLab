@@ -157,7 +157,7 @@ def replay(env, path):
     require(t or l, "incomplete episode")
 
 
-def sample(model, path):
+def sample(model, path, posture):
     # Exercise SB3's rollout buffer, GAE and TimeLimit bootstrapping without train().
     import torch
     from stable_baselines3.common.callbacks import BaseCallback
@@ -168,13 +168,25 @@ def sample(model, path):
         def __init__(self):
             super().__init__()
             self.expected = []
+            self.commands = []
 
         def _on_step(self):
+            self.commands.append(self.locals["clipped_actions"].copy())
             for i, done in enumerate(self.locals["dones"]):
-                require(
-                    self.locals["infos"][i].get("valid_transition", False),
-                    "invalid transition",
-                )
+                item = self.locals["infos"][i]
+                if not item.get("valid_transition", False):
+                    reason = item.get("reason", "invalid transition")
+                    substep = item.get("substep", -1)
+                    np.savez_compressed(
+                        path.with_suffix(".rejected.npz"),
+                        commands=np.stack(self.commands),
+                        posture=posture,
+                        reason=reason,
+                        substep=substep,
+                    )
+                    raise RuntimeError(
+                        f"step {len(self.commands)} substep {substep} {reason}"
+                    )
                 if done:
                     info = self.locals["infos"][i]
                     require(
@@ -218,7 +230,13 @@ def sample(model, path):
         "invalid batch",
     )
     np.savez_compressed(
-        path, starts=b.episode_starts, advantages=b.advantages, returns=b.returns
+        path,
+        starts=b.episode_starts,
+        advantages=b.advantages,
+        returns=b.returns,
+        commands=np.stack(cb.commands),
+        observations=b.observations,
+        posture=posture,
     )
     return {
         "steps": model.n_steps,
@@ -227,7 +245,9 @@ def sample(model, path):
     }
 
 
-def run(out, steps, task):
+def run(out, steps, task, posture="source"):
+    if posture != "source" and (task != "stand" or steps):
+        raise ValueError("candidate reset is for frozen standing checks only")
     import torch
     from stable_baselines3 import PPO
     from stable_baselines3.common.env_checker import check_env
@@ -255,7 +275,8 @@ def run(out, steps, task):
                 < 0.05,
                 "step convergence",
             )
-    env = SquatEnv(horizon=8, task=task)
+    record("posture", posture)
+    env = SquatEnv(horizon=8, task=task, posture=posture)
     check_env(env)
     model = PPO(
         "MlpPolicy",
@@ -267,7 +288,7 @@ def run(out, steps, task):
         seed=7,
         policy_kwargs={"net_arch": [64, 64], "log_std_init": -3},
     )
-    record("sample", sample(model, out / "batch.npz"))
+    record("sample", sample(model, out / "batch.npz", posture))
     record("episode", episode(env, model, out / "episode.npz"))
     require(report["episode"]["valid_episode"], "episode domain")
     replay(env, out / "episode.npz")
@@ -281,7 +302,7 @@ def run(out, steps, task):
     record("replay_and_policy_reload", True)
     env.close()
     vec = SubprocVecEnv(
-        [partial(SquatEnv, horizon=8, task=task) for _ in range(2)],
+        [partial(SquatEnv, horizon=8, task=task, posture=posture) for _ in range(2)],
         start_method="spawn",
     )
     try:
@@ -364,5 +385,6 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument("--steps", type=int, default=0, choices=[0, 16, 64, 128, 256, 512])
     p.add_argument("--task", choices=["stand", "dip", "shallow"], default="stand")
+    p.add_argument("--posture", choices=["source", "girdle"], default="source")
     opts = p.parse_args()
-    run(opts.output, opts.steps, opts.task)
+    run(opts.output, opts.steps, opts.task, opts.posture)
