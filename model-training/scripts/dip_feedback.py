@@ -11,7 +11,7 @@ from scipy.optimize import least_squares
 from stand_regulate import Controller
 
 
-def target(e, c):
+def target(e, c, *, free_pitch=False, trunk_delta=None):
     m = e.m
     _, ex, ref, *_ = e.session.cache["reset"]
     d = mj.MjData(m)
@@ -20,7 +20,14 @@ def target(e, c):
     axes = ("hip_flexion", "knee_angle", "ankle_angle")
 
     def residuals(x):
-        for key, q in zip(axes, x, strict=True):
+        if len(x) == 4:
+            from scipy.spatial.transform import Rotation
+
+            origin = Rotation.from_quat(ref.qpos[[4, 5, 6, 3]])
+            d.qpos[3:7] = np.roll(
+                (Rotation.from_rotvec([0, x[3], 0]) * origin).as_quat(), 1
+            )
+        for key, q in zip(axes, x[:3], strict=True):
             for side in "lr":
                 pose[key + "_" + side] = q
         ex.forward(d, pose)
@@ -41,6 +48,52 @@ def target(e, c):
         bounds=np.array([m.joint(k + "_r").range for k in axes]).T,
     )
     err = max(abs(residuals(sol.x) - desired))
+    if free_pitch:
+        from scipy.optimize import minimize
+
+        observed = sol.x.copy()
+        fixed_error = residuals(observed) - desired
+        limits = np.array([m.joint(k + "_r").range for k in axes])
+        start = np.array([c.goal[ex.names.index(k + "_r")] for k in axes])
+        span = limits[:, 1] - start
+        if min(span) <= 0:
+            raise ValueError("joint span")
+
+        def loss(x):
+            # Fraction of available flexion, plus a right-angle scale for global pitch.
+            return float(
+                np.sum(((x[:3] - start) / span) ** 2) + (x[3] / (np.pi / 2)) ** 2
+            )
+
+        sol = minimize(
+            loss,
+            np.r_[observed, 0.0],
+            method="SLSQP",
+            bounds=[*limits, (-np.pi / 2, np.pi / 2)],
+            constraints={"type": "eq", "fun": lambda x: residuals(x) - desired},
+            options={"ftol": 1e-12, "maxiter": 100},
+        )
+        if trunk_delta is not None:
+            sol = least_squares(
+                lambda x: residuals(np.r_[x, trunk_delta]) - desired,
+                observed,
+                bounds=limits.T,
+            )
+            sol.x = np.r_[sol.x, trunk_delta]
+        err = max(abs(residuals(sol.x) - desired))
+        if not sol.success or err > 1e-5:
+            raise ValueError((sol.message, err))
+        return (
+            np.array([pose[k] for k in ex.names]),
+            {
+                "fixed_deg": np.degrees(observed).tolist(),
+                "fixed_error_mm": (1000 * fixed_error).tolist(),
+                "limits_deg": np.degrees(limits).tolist(),
+                "free_deg": np.degrees(sol.x).tolist(),
+                "max_error_mm": 1000 * err,
+            },
+            float(sol.x[-1]),
+        )
     if not sol.success or err > 1e-5:
         raise ValueError((sol.x, err))
     print("target", np.degrees(sol.x), err, flush=True)

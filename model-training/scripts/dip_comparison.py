@@ -21,22 +21,29 @@ def extract(folder, keys):
                 obs = z["obs"]
             data = json.loads((folder / (key + ".json")).read_text())
             xyz = []
+            ankles = []
             for x in obs[: data["valid"] + 1]:
                 e.fk.qpos[:] = x[: e.m.nq]
                 mj.mj_kinematics(e.m, e.fk)
                 mj.mj_comPos(e.m, e.fk)
+                ankles.append(
+                    np.degrees([e.fk.joint("ankle_angle_" + s).qpos[0] for s in "rl"])
+                )
                 xyz.append(np.vstack((e.fk.xpos, e.fk.subtree_com[1])))
             np.savez_compressed(
                 folder / ("side-" + key + ".npz"),
                 xyz=xyz,
+                ankles=ankles,
                 names=[e.m.body(i).name for i in range(e.m.nbody)] + ["COM"],
             )
     finally:
         e.close()
 
 
-def draw(folder, keys, labels, out):
+def draw(folder, keys, labels, out, transfer=False):
     colors = ["#ff9887", "#ffce7c", "#4ce0c5"]
+    if transfer:
+        colors = ["#4ce0c5", "#ff9887", "#ffce7c"]
     white = "#f0f6ff"
     slate = "#aec5e2"
     bg = "#0c1526"
@@ -45,6 +52,7 @@ def draw(folder, keys, labels, out):
         with np.load(folder / ("side-" + key + ".npz")) as z:
             xyz = z["xyz"]
             ids = list(z["names"])
+            ankle = z["ankles"] if transfer else None
         report = json.loads((folder / (key + ".json")).read_text())
         trace = np.array(report["trace"])
         if len(xyz) != 1 + len(trace):
@@ -52,7 +60,7 @@ def draw(folder, keys, labels, out):
         ground = np.mean(
             [xyz[0, ids.index(n + "_" + s), 0] for s in "lr" for n in ("calcn", "toes")]
         )
-        sets.append((xyz, ids, trace, report, ground))
+        sets.append((xyz, ids, trace, report, ground, ankle))
 
     duration = max(len(v[2]) for v in sets)
 
@@ -69,7 +77,14 @@ def draw(folder, keys, labels, out):
         def line(points, c, w=2):
             d.line(points, fill=c, width=w, joint="curve")
 
-        text(35, 43, "同一次徒手蹲起   /   肌肉反馈对照", 32)
+        text(
+            35,
+            43,
+            "徒手蹲起   /   从 40 mm 到 120 mm"
+            if transfer
+            else "同一次徒手蹲起   /   肌肉反馈对照",
+            32,
+        )
         text(
             1404,
             43,
@@ -78,7 +93,7 @@ def draw(folder, keys, labels, out):
             slate,
             "rm",
         )
-        for k, (xyz, ids, data, r, ground) in enumerate(sets):
+        for k, (xyz, ids, data, r, ground, ankle) in enumerate(sets):
             t = min(i, len(data))
             row = data[t - 1]
             color = colors[k]
@@ -117,6 +132,60 @@ def draw(folder, keys, labels, out):
             dot(a, b, 10, bg)
             dot(a, b, 7, "#f7fafc")
             dot(a, 603, 5, white)
+            if transfer:
+                keys_by_col = dict(zip(r["columns"], row, strict=True))
+                done = t == len(data)
+                status = (
+                    "已达下降目标，正在恢复"
+                    if keys_by_col["bottom"]
+                    else "尚未达到下降目标"
+                )
+                if done:
+                    if r["success"]:
+                        status = f"已站稳 0.50 s   ·   用时 {t / 100:.2f} s"
+                    elif "ankle" in r["reason"]:
+                        status = f"双踝越界   ·   {r['stop_ms']:g} ms"
+                    elif "shoulder gap" in r["reason"]:
+                        status = "肩胛间距检查失败"
+                    else:
+                        status = "未完成   ·   " + str(t * 10) + " ms"
+                text(
+                    x + 23,
+                    642,
+                    status,
+                    21,
+                    "#4ce0c5"
+                    if done and r["success"]
+                    else "#ff9887"
+                    if done
+                    else white,
+                )
+                text(x + 23, 691, f"下降  {row[1]:.1f} mm", 20)
+                text(
+                    x + 416,
+                    691,
+                    f"屈膝  {keys_by_col['knee_deg']:.1f}°",
+                    20,
+                    white,
+                    "rm",
+                )
+                text(
+                    x + 23,
+                    735,
+                    f"双踝背屈    右 {ankle[t, 0]:.1f}°     左 {ankle[t, 1]:.1f}°",
+                    19,
+                    slate,
+                )
+                line([(x + 23, 768), (x + 417, 768)], "#3d5270", 8)
+                line(
+                    [
+                        (x + 23, 768),
+                        (x + 23 + 394 * np.clip(max(ankle[t]) / 30, 0, 1), 768),
+                    ],
+                    color,
+                    8,
+                )
+                continue
             dot(center + scale * row[5] / 1000, 603, 6, "#eb74c6")
             txt = "下降中" if not row[20] else "已达到下降目标"
             if i >= 150 and r.get("horizon", 150) > 150:
@@ -145,7 +214,9 @@ def draw(folder, keys, labels, out):
         text(
             34,
             830,
-            "面朝右    ·    白点为重心及其投影    ·    粉点为压力中心    ·    结束后停在最后有效帧    ·    仿真估计",
+            "面朝右    ·    白点为重心及投影    ·    横条表示踝背屈接近 30° 上限的程度    ·    失败后停在最后有效帧    ·    仿真估计"
+            if transfer
+            else "面朝右    ·    白点为重心及其投影    ·    粉点为压力中心    ·    结束后停在最后有效帧    ·    仿真估计",
             19,
             slate,
         )
@@ -193,7 +264,8 @@ if __name__ == "__main__":
     p.add_argument("--keys", nargs=3, required=True)
     p.add_argument("--labels", nargs=3, required=True)
     p.add_argument("--cached", action="store_true")
+    p.add_argument("--transfer", action="store_true")
     a = p.parse_args()
     if not a.cached:
         extract(a.folder, a.keys)
-    draw(a.folder, a.keys, a.labels, a.out)
+    draw(a.folder, a.keys, a.labels, a.out, a.transfer)

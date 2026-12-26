@@ -409,5 +409,125 @@
         "solver_retries": []
       }
     }
+  },
+  "frozen_transfer": {
+    "seed": 7,
+    "matches_dip_observations": true,
+    "trials": [
+      {
+        "task": "dip",
+        "ms": 0.25,
+        "source": "policy",
+        "goal_mm": 40.0,
+        "valid": 132,
+        "stop_ms": 1320.0,
+        "reason": "recovered",
+        "success": true,
+        "lock": 50,
+        "peak_drop_mm": 43.20316966141291,
+        "peak_side_J": 8.336735024020526e-12,
+        "last_valid_ankles_right_left": {
+          "last_ms": 1320,
+          "angle_deg": [
+            12.203945513678772,
+            12.198862999162635
+          ],
+          "speed_deg_s": [
+            -1.9307871163265886,
+            -1.9029214386168174
+          ],
+          "upper_deg": [
+            30.000012857270395,
+            30.000012857270395
+          ]
+        }
+      },
+      {
+        "task": "dip",
+        "ms": 0.5,
+        "source": "policy",
+        "goal_mm": 40.0,
+        "valid": 132,
+        "stop_ms": 1320.0,
+        "reason": "recovered",
+        "success": true,
+        "lock": 50,
+        "peak_drop_mm": 43.053178372127185,
+        "peak_side_J": 1.9293100298017457e-11,
+        "last_valid_ankles_right_left": {
+          "last_ms": 1320,
+          "angle_deg": [
+            12.191056946714959,
+            12.186557559599212
+          ],
+          "speed_deg_s": [
+            -2.0820708972439053,
+            -2.0151098570552155
+          ],
+          "upper_deg": [
+            30.000012857270395,
+            30.000012857270395
+          ]
+        }
+      },
+      {
+        "task": "shallow",
+        "ms": 0.25,
+        "source": "policy",
+        "goal_mm": 120.0,
+        "valid": 75,
+        "stop_ms": 754.25,
+        "reason": "joint_range ankle_angle_r",
+        "success": false,
+        "lock": 0,
+        "peak_drop_mm": 57.7802668193157,
+        "peak_side_J": 9.713622618108485e-12,
+        "baseline_bottom_ms": 420,
+        "last_valid_ankles_right_left": {
+          "last_ms": 750,
+          "angle_deg": [
+            29.931196924221933,
+            29.92992650903631
+          ],
+          "speed_deg_s": [
+            16.332346635787196,
+            16.369077685596235
+          ],
+          "upper_deg": [
+            30.000012857270395,
+            30.000012857270395
+          ]
+        }
+      },
+      {
+        "task": "shallow",
+        "ms": 0.5,
+        "source": "policy",
+        "goal_mm": 120.0,
+        "valid": 75,
+        "stop_ms": 754.5,
+        "reason": "joint_range ankle_angle_r",
+        "success": false,
+        "lock": 0,
+        "peak_drop_mm": 57.821653268353316,
+        "peak_side_J": 0.0,
+        "baseline_bottom_ms": 420,
+        "last_valid_ankles_right_left": {
+          "last_ms": 750,
+          "angle_deg": [
+            29.92852973535104,
+            29.92594450875019
+          ],
+          "speed_deg_s": [
+            16.420100906243523,
+            16.46098300352063
+          ],
+          "upper_deg": [
+            30.000012857270395,
+            30.000012857270395
+          ]
+        }
+      }
+    ]
   }
 }
