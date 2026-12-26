@@ -1,0 +1,1 @@
+{"label": "brake0.5", "fields_checked": 16, "boundary_ms": 410, "substep": 831, "failure": {"reason": "invalid predicted shoulder gap", "last_gap_mm": [0.3770530007564012, 0.0072818371029802435], "candidate_gap_mm": [0.3540123748344853, 0.0], "rejected_step": 832}, "valid_transition": false, "done": true, "cut": false, "reward": -5.0}

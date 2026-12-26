@@ -196,11 +196,14 @@ class IntentEnv(gym.Wrapper):
         ):
             raise ValueError("intent command")
         e = self.env
+        before = self.observe(self.raw)
         self.applied = self.ctrl.command(e, a)
         m = self.ctrl.monitor
         vx = e.vcom[0]
         with patch.object(e.session.live.knee, "step", m.after):
             self.raw, r, t, l, info = e.step(self.applied)
+        if "failure" in info:
+            return before, r, t, l, info
         if info["valid_transition"]:
             info["balance"] = m.summarize(info, vx)
         if self.integrated:
@@ -248,18 +251,9 @@ def run(
             u = leg_request(e, anticipate) if hold is None else hold
             if scripted:
                 u = cycle(e.elapsed)[0]
-            try:
-                _, r, t, l, info = wrapper.step([u])
-            except ValueError as exc:
-                if task != "shallow" or str(exc) != "invalid predicted shoulder gap":
-                    raise
-                failure = {
-                    "reason": str(exc),
-                    "last_gap_mm": (e.surface.gaps * 1000).tolist(),
-                    "candidate_gap_mm": e.surface.probe.minimum.tolist(),
-                    "rejected_step": e.session.clock.steps + 1,
-                }
-                info = {"valid_transition": False, "success": False, "reason": str(exc)}
+            _, r, t, l, info = wrapper.step([u])
+            if "failure" in info:
+                failure = info["failure"]
                 print("rejected", failure, flush=True)
                 break
             actions.append(wrapper.applied)

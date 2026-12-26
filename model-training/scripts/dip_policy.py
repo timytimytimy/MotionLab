@@ -117,6 +117,7 @@ class Dip(gym.Env):
         if a.shape != self.action_space.shape or not np.all(abs(a) <= 1):
             raise ValueError("policy input")
         b, h = self.body, self.h
+        previous_act = self.act.copy()
         self.act += (a[:-2] - self.act) / 20
         w = a[-2:] * self.scale
         x = (b.fk.qpos[h.position] - self.prior["q0"]) / h.span
@@ -126,6 +127,8 @@ class Dip(gym.Env):
         start = len(b.session.live.knee.rescues)
         self.raw, old, end, limit, info = b.step(excitation - b.bias)
         info["solver_retries"] = b.session.live.knee.rescues[start:]
+        if "failure" in info:
+            self.act = previous_act
         obs = self.features()
         info["legacy_reward"] = old
         if not info["valid_transition"]:
@@ -186,8 +189,15 @@ def episode(env, predict, path=None):
             metrics=x,
             names=b.session.names,
             reason=info["reason"],
+            valid_transition=info["valid_transition"],
+            rejected_step=info.get("failure", {}).get("rejected_step", -1),
         )
     return {
+        **(
+            {"completed_windows": b.elapsed, "failure": info["failure"]}
+            if "failure" in info
+            else {}
+        ),
         "reason": info["reason"],
         "valid": info["valid_transition"],
         "steps": len(actions),

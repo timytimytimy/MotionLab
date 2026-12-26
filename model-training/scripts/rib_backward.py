@@ -119,6 +119,15 @@ def secant(normal, delta, distance):
     return normal + delta * ((distance - normal @ delta) / den)
 
 
+class PredictedIntersection(ValueError):
+    """A finite candidate reached the forbidden mesh boundary. Never integrate it."""
+
+    def __init__(self, start, end):
+        super().__init__("invalid predicted shoulder gap")
+        self.start_mm = (np.asarray(start) * 1000).tolist()
+        self.end_mm = (np.asarray(end) * 1000).tolist()
+
+
 class Discrete(Backward):
     """Implicit compression with a discrete gap gradient on relative axes only."""
 
@@ -170,8 +179,10 @@ class Discrete(Backward):
         q = d.qpos.copy()
         mj.mj_integratePos(m, q, delta, 1.0)
         end = np.array(self.probe(q)) * 0.001
-        if not np.isfinite(end).all() or min(end) <= 0:
-            raise ValueError("invalid predicted shoulder gap")
+        if not np.isfinite(end).all():
+            raise ValueError("nonfinite predicted shoulder gap")
+        if min(end) <= 0:
+            raise PredictedIntersection(self.gaps, end)
         f = self.force(a)
         actual = end - self.gaps
         error = self.J @ delta - actual
@@ -216,14 +227,45 @@ class DiscreteTrial(SquatEnv):
 
     def reset(self, **kw):
         obs = super().reset(**kw)
+        self.boundary_obs = obs[0].copy()
         self.surface = Discrete(self.session.clock.rib_gap)
         self.session.live.knee.surface = self.surface
         return obs
 
     def step(self, action):
         begin = len(self.surface.history)
-        result = super().step(action)
+        try:
+            result = super().step(action)
+        except PredictedIntersection as exc:
+            # The session has stopped before the proposed step. No end-of-window
+            # state exists. Return only the previous boundary, marked unusable.
+            self.close()
+            clock = self.session.clock
+            count = len(self.surface.history) - begin
+            if count:
+                self.surface.audit(clock.gaps, count)
+            failure = {
+                "reason": str(exc),
+                "last_gap_mm": exc.start_mm,
+                "candidate_gap_mm": exc.end_mm,
+                "rejected_step": clock.steps + 1,
+            }
+            return (
+                self.boundary_obs.copy(),
+                -5.0,
+                True,
+                False,
+                {
+                    "success": False,
+                    "valid_transition": False,
+                    "reason": str(exc),
+                    "substep": clock.steps,
+                    "observation_at_ms": 10 * self.elapsed,
+                    "failure": failure,
+                },
+            )
         if result[-1]["valid_transition"]:
+            self.boundary_obs = result[0].copy()
             count = len(self.surface.history) - begin
             result[-1]["contact_balance_J"] = self.surface.audit(
                 self.session.clock.gaps, count
