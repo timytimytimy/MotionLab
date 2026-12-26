@@ -1,6 +1,6 @@
 # 在本机用 Codex 接手 MotionLab
 
-从[足踝活动范围与限位](handbook/foot-range.md)复现 300 / 321 mm 监督学习。保留原生 CPU 物理、上游关节范围与 438 路肌肉兴奋。脚尖朝向属于各自站立初态，不在过程中覆盖。
+从[深蹲复现](handbook/web-deep.md)重建 400、520 mm 双站距的监督学习、独立物理重放和三视角视频。保留[足踝基线](handbook/foot-range.md)，仅离线重定向使用腰椎耦合，闭环只输出 438 路肌肉兴奋。
 
 先读[Web 训练实验](handbook/web-training.md)和[独立基线](handbook/distill.md)。从 model-training 在 Bash 载入私有 env.sh，运行 `bash scripts/web_experiment.sh "$D/whole/web-repeat-01"`，输出目录需未使用。当前只用 CPU 原生接触。不要将旧 165-0 IK 站姿当作原生重置。脚本分别生成纯 Web 与旧示范辅助结果，未通过物理复验的分支跳过 BC。
 

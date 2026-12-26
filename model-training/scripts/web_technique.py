@@ -64,7 +64,13 @@ def measure(m, d, a):
         )
         return p[:, [0, 2]] - p[0, [0, 2]]
 
-    start, end = pose(q[0]), pose(q[k])
+    start, finish, end = pose(q[0]), pose(q[-1]), pose(q[k])
+    # Report the five coupled lumbar coordinates separately from independent T12/L1.
+    fe = [
+        m.joint(n).qposadr[0]
+        for n in ("flex_extension", "L4_L5_FE", "L3_L4_FE", "L2_L3_FE", "L1_L2_FE")
+    ]
+    lumbar = -np.rad2deg(q[:, fe] - q[0, fe]).sum(axis=1)
     shank = {}
     for side in "rl":
         shin = d.body("tibia_" + side).xpos - d.body("talus_" + side).xpos
@@ -80,6 +86,13 @@ def measure(m, d, a):
             **joint_metrics(m, q, k),
             **shank,
             "drop_mm": depth[k],
+            "final_drop_mm": depth[-1],
+            "lumbar_flexion_delta_deg": lumbar[k],
+            "final_lumbar_delta_deg": lumbar[-1],
+            "final_lean_delta_deg": lean(finish) - lean(start),
+            "hip_height_mm": 1000
+            * np.mean([d.body("femur_" + side).xpos[2] for side in "rl"]),
+            "hip_above_knee_mm": 1000 * (end[2, 1] - end[1, 1]),
             "hip_deg": angles[0],
             "knee_deg": angles[1],
             "ankle_deg": angles[2],

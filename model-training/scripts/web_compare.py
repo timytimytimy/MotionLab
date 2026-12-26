@@ -26,15 +26,18 @@ def frames(scene, runs, goal, out, *, labels=None):
         "438 路兴奋独立重放",
         "BC  ·  无动作参考",
     ]
-    peak = int(runs[0]["depth"].argmax())
-    pause = 4 * round(peak / 4)
+    single = widths and len(runs) == 1
+    if single:
+        runs = runs * 3
+        labels = ["侧面", labels[0], "正面"]
+    peaks = [int(a["depth"].argmax()) for a in runs]
     timeline = []
     for t in [*range(0, end, 4), end, *range(end + 1, end + 36)]:
         timeline.append((t, None))
-        if widths and t == pause:
+        if widths and t == 4 * (max(peaks) // 4):
             # Inspect the same physical state from the side and front.
             timeline.extend(
-                (t, angle)
+                (max(peaks), angle)
                 for angle in [*range(30, -1, -3), *range(0, 91, 3), *range(90, 32, -3)]
             )
     for t, angle in timeline:
@@ -53,7 +56,11 @@ def frames(scene, runs, goal, out, *, labels=None):
             draw,
             1548,
             46,
-            f"{min(t, end) * 0.01:.2f} s    /    "
+            (
+                "各自最低点    /    "
+                if angle is not None and not single
+                else f"{min(t, end) * 0.01:.2f} s    /    "
+            )
             + (
                 "底部定格"
                 if angle is not None
@@ -69,19 +76,22 @@ def frames(scene, runs, goal, out, *, labels=None):
             zip(runs, labels, [BLUE, GOLD, TEAL][: len(runs)], strict=True)
         ):
             x = 275 + 525 * j if len(runs) == 3 else 430 + 740 * j
-            i = min(t, len(a["qpos"]) - 1)
+            i = peaks[j] if angle is not None else min(t, len(a["qpos"]) - 1)
             q = a["qpos"][i]
             scene.d.qpos[:] = q
             mj.mj_kinematics(m, scene.d)
             mj.mj_comPos(m, scene.d)
+            view = (0, 32, 90)[j] if single else (32 if widths else 5)
+            if angle is not None and (not single or j == 1):
+                view = angle
+            elif not single or j == 1:
+                view += max(t - end, 0) * (1.6 if widths else 2)
             pic = scene.render(
                 q,
                 a["act"][i, :416] if j or widths else np.zeros(416),
                 scene.d.subtree_com[1].copy(),
                 [],
-                angle
-                if angle is not None
-                else (32 if widths else 5) + max(t - end, 0) * (1.6 if widths else 2),
+                view,
             )
             frame.paste(
                 pic.resize((480, 544), Image.Resampling.LANCZOS), (x - 240, 165)
@@ -90,6 +100,22 @@ def frames(scene, runs, goal, out, *, labels=None):
             hip = np.rad2deg((q - a["qpos"][0])[cols]).mean()
             if widths:
                 ankle, knee, flexion = np.rad2deg(q[joints]).mean(axis=1)
+                gap = 1000 * np.mean(
+                    [
+                        scene.d.body("femur_" + side).xpos[2]
+                        - scene.d.body("tibia_" + side).xpos[2]
+                        for side in "rl"
+                    ]
+                )
+                text(
+                    draw,
+                    x,
+                    659,
+                    f"髋中心{'高' if gap >= 0 else '低'}于膝 {abs(gap):.1f} mm",
+                    24,
+                    TEAL if gap < 0 else GREY,
+                    "ma",
+                )
                 text(
                     draw,
                     x,
@@ -116,6 +142,16 @@ def frames(scene, runs, goal, out, *, labels=None):
             ]
             if len(line) > 1:
                 draw.line(line, color, width=4)
+            if angle is not None and "ankle_l_ms" in a:
+                text(
+                    draw,
+                    x,
+                    898,
+                    f"全程踝限位受力    左 {a['ankle_l_ms']:g} / 右 {a['ankle_r_ms']:g} ms",
+                    20,
+                    GOLD,
+                    "ma",
+                )
             if i == len(a["qpos"]) - 1 and (j or widths):
                 ok = str(a["reason"]) == "recovered"
                 text(
@@ -137,7 +173,7 @@ def frames(scene, runs, goal, out, *, labels=None):
             22,
             WHITE,
         )
-        if t == pause and angle is None:
+        if (widths and angle == 30) or (not widths and t == 4 * round(peaks[0] / 4)):
             frame.save(out / "bottom.png")
         if angle in (0, 90):
             frame.save(out / ("side.png" if angle == 0 else "front.png"))

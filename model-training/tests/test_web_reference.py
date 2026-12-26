@@ -95,3 +95,32 @@ class GuidanceTest(unittest.TestCase):
         live = g.begin(fake, {}, 30, None, 0, lambda **kw: notes.append(kw))
         self.assertEqual(live.phase, 70)
         self.assertEqual(notes[0]["reference"], "a")
+
+
+class WebLumbarTest(unittest.TestCase):
+    def test_follow_active_joint_links_and_intersect_ranges(self):
+        import mujoco as mj
+        from web_reference import WebScreen
+
+        names = ["L4_L5_FE", "Abs_r3", "L2_L3_FE", "L1_L2_FE", "L3_L4_FE"]
+        ratios = [1, 5, 1, 2, 1]
+        joints = "".join(
+            f'<joint name="{name}" range="-1 1"/>'
+            for name in ["flex_extension", *names]
+        )
+        links = "".join(
+            f'<joint joint1="{name}" joint2="flex_extension" polycoef="0 {ratio} 0 0 0"/>'
+            for name, ratio in zip(names, ratios, strict=True)
+        )
+        model = mj.MjModel.from_xml_string(
+            f'<mujoco><compiler angle="radian"/><worldbody><body><freejoint/><geom size=".1"/><body>{joints}<geom size=".1"/></body></body></worldbody><equality>{links}</equality></mujoco>'
+        )
+        s = WebScreen.__new__(WebScreen)
+        s.m, s.q0 = model, model.qpos0.copy()
+        s.curves, s.legs, s.pos, s.vel = [], [], [], []
+        s.enable_trunk()
+        np.testing.assert_allclose(s.bounds(), [[-0.2, 0.2]])
+        self.assertEqual(s.spine_gain, 6)
+        x = np.r_[np.zeros(6), -0.15]
+        np.testing.assert_allclose(s.pose(x)[8:], np.array(ratios) * x[-1])
+        np.testing.assert_allclose(model.joint("flex_extension").range, [-1, 1])

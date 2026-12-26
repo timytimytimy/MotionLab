@@ -159,15 +159,23 @@ def rollout(out, stance):
         t.env.close()
 
 
-def render(out):
+def render(out, focus=None):
     tasks = torch.load(out / "bc.pt", weights_only=True)["tasks"]
-    if len(tasks) not in (2, 3):
-        raise ValueError("comparison requires two or three stances")
+    target = out
+    if focus:
+        tasks = {focus: tasks[focus]}
+        target = out / focus
+        target.mkdir(exist_ok=True)
+    if len(tasks) not in (1, 2, 3):
+        raise ValueError("expected one to three stances")
     runs = []
     for stance in tasks:
         with np.load(out / (stance + ".npz")) as a:
             runs.append(dict(a))
-    with renderer(runs[0]["names"]) as scene, (out / "comparison.csv").open("w") as f:
+    with (
+        renderer(runs[0]["names"]) as scene,
+        (target / "comparison.csv").open("w") as f,
+    ):
         labels = []
         for i, (stance, a) in enumerate(zip(tasks, runs, strict=True)):
             np.testing.assert_array_equal(a["names"], runs[0]["names"])
@@ -180,9 +188,19 @@ def render(out):
                 )
                 * 1000
             )
+            report = out / (stance + ".json")
+            if report.exists():
+                limits = json.loads(report.read_text()).get("limits")
+                if limits:
+                    for side in "rl":
+                        ms = limits["joints"]["ankle_angle_" + side]["stop_rows"] * 0.5
+                        a["ankle_" + side + "_ms"] = r["ankle_" + side + "_ms"] = ms
             r.update(
                 stance=stance,
                 heel_width_mm=width,
+                support_windows=int(np.count_nonzero(a["support"])),
+                total_windows=len(a["support"]),
+                supported_at_bottom=bool(a["support"][r["frame"] - 1]),
                 goal_mm=tasks[stance],
                 hip_above_knee_mm=1000 * (end[2, 1] - end[1, 1]),
                 reason=str(a["reason"]),
@@ -204,8 +222,8 @@ def render(out):
             labels.append(f"足跟 {width:.0f} mm    ·    外八 {np.mean(yaw):.0f}°")
             a["depth"] = np.r_[0, a["depth"]]
         video(
-            out / "widths.mp4",
-            frames(scene, runs, max(tasks.values()), out, labels=labels),
+            target / "widths.mp4",
+            frames(scene, runs, max(tasks.values()), target, labels=labels),
         )
 
 
@@ -279,13 +297,16 @@ def compare_bottom(out, paths, labels):
                     ("屈膝", "knee_bottom_deg", "°"),
                     ("屈髋", "hip_bottom_deg", "°"),
                     ("膝前移", "knee_forward_mm", " mm"),
-                    ("髋高于膝", "hip_above_knee_mm", " mm"),
+                    (
+                        "髋低于膝" if r["hip_above_knee_mm"] < 0 else "髋高于膝",
+                        "hip_above_knee_mm",
+                        " mm",
+                    ),
                 ]
             ):
+                value = abs(r[key]) if key == "hip_above_knee_mm" else r[key]
                 text(draw, x - 150, 682 + j * 55, name, 27, WHITE)
-                text(
-                    draw, x + 150, 682 + j * 55, f"{r[key]:.1f}{unit}", 27, color, "ra"
-                )
+                text(draw, x + 150, 682 + j * 55, f"{value:.1f}{unit}", 27, color, "ra")
     text(
         draw,
         50,
@@ -307,6 +328,7 @@ if __name__ == "__main__":
     actions.add_argument("--fit", type=Path, nargs="+")
     actions.add_argument("--rollout")
     actions.add_argument("--compare", type=Path, nargs=3)
+    actions.add_argument("--focus")
     actions.add_argument("--render", action="store_true")
     a = parser.parse_args()
     if a.select_fit:
@@ -320,4 +342,4 @@ if __name__ == "__main__":
     elif a.rollout:
         rollout(a.out, a.rollout)
     else:
-        render(a.out)
+        render(a.out, a.focus)
