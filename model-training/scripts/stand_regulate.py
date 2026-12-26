@@ -51,16 +51,19 @@ class Controller:
         return allocate(self.A, self.A @ self.base + delta, self.base) - self.base
 
 
-def run(folder, ms, contact, elastic=False, backward=False):
-    from rib_backward import BackwardTrial
+def run(folder, ms, contact, elastic=False, backward=False, discrete=False):
+    from rib_backward import BackwardTrial, DiscreteTrial
 
+    backward = backward or discrete
     elastic = elastic or backward
     from rib_elastic import ElasticTrial
 
     if elastic and not contact:
         raise ValueError("incompatible alternatives")
     variant = (
-        BackwardTrial
+        DiscreteTrial
+        if discrete
+        else BackwardTrial
         if backward
         else ElasticTrial
         if elastic
@@ -146,6 +149,13 @@ def run(folder, ms, contact, elastic=False, backward=False):
             if backward:
                 report["backward"] = True
                 key = f"feedback-{ms}-backward"
+            if discrete:
+                key = f"feedback-{ms}-discrete"
+                report.update(
+                    discrete=True,
+                    peak_positive_side_J=env.surface.peak,
+                    refinements=env.surface.refinements,
+                )
             if info["valid_transition"]:
                 report.update(env.surface.work(env.session.clock.gaps))
         print(report, flush=True)
@@ -166,7 +176,8 @@ if __name__ == "__main__":
     options = p.add_mutually_exclusive_group()
     options.add_argument("--elastic", action="store_true")
     options.add_argument("--backward", action="store_true")
+    options.add_argument("--discrete", action="store_true")
     a = p.parse_args()
     a.folder.mkdir(parents=True, exist_ok=True)
     for ms in a.ms:
-        run(a.folder, ms, not a.bare, a.elastic, a.backward)
+        run(a.folder, ms, not a.bare, a.elastic, a.backward, a.discrete)

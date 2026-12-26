@@ -107,3 +107,125 @@ class BackwardTrial(SquatEnv):
         self.surface = Backward(self.session.clock.rib_gap)
         self.session.live.knee.surface = self.surface
         return obs
+
+
+def secant(normal, delta, distance):
+    """Minimum change to a gap differential to satisfy the finite chain rule."""
+    den = delta @ delta
+    if not den:
+        if abs(distance) > 1e-12:
+            raise ValueError("gap changed with no relative motion")
+        return normal
+    return normal + delta * ((distance - normal @ delta) / den)
+
+
+class Discrete(Backward):
+    """Implicit compression with a discrete gap gradient on relative axes only."""
+
+    def __init__(self, gap):
+        from stand_balance import Gap
+
+        super().__init__(gap)
+        self.probe = Gap(gap.m)
+        self.margin = np.array(list(CLEARANCE.values()))
+        self.axes = []
+        m = gap.m
+        for side in CLEARANCE:
+            body = m.geom("scapula_" + side).bodyid[0]
+            ids = []
+            while body != m.geom(RIB).bodyid[0]:
+                if not body:
+                    raise ValueError("rib must be upstream")
+                start = m.body_dofadr[body]
+                ids.extend(range(start, start + m.body_dofnum[body]))
+                body = m.body_parentid[body]
+            if not ids or np.any(
+                m.jnt_type[m.dof_jntid[ids]] != mj.mjtJoint.mjJNT_HINGE
+            ):
+                raise ValueError("expected relative angular coordinates")
+            self.axes.append(ids)
+        self.refinements = 0
+        self.peak = 0.0
+
+    def prepare_step(self, m, d, P, A):
+        h = m.opt.timestep
+        D = P.T @ (m.dof_damping[:, None] * P)
+        self.advance = P @ np.linalg.solve(A + h * D, A)
+        self.start = self.J.copy()
+        for i, ids in enumerate(self.axes):
+            if np.max(abs(np.delete(self.J[i], ids))) > 1e-10:
+                raise ValueError("nonlocal gap derivative")
+        self.linearize(m, d, P)
+
+    def linearize(self, m, d, P):
+        h = m.opt.timestep
+        self.speed = self.J @ d.qvel
+        self.G = self.J @ P
+        self.y = self.margin - self.gaps - h * self.speed
+        self.L = h * h * (self.J @ self.advance)
+
+    def refine(self, m, d, P, a):
+        h = m.opt.timestep
+        delta = h * (d.qvel + h * (self.advance @ a))
+        q = d.qpos.copy()
+        mj.mj_integratePos(m, q, delta, 1.0)
+        end = np.array(self.probe(q)) * 0.001
+        if not np.isfinite(end).all() or min(end) <= 0:
+            raise ValueError("invalid predicted shoulder gap")
+        f = self.force(a)
+        actual = end - self.gaps
+        error = self.J @ delta - actual
+        active = (end < self.margin) | (f > 0)
+        if np.all(~active | (abs(error) < 1e-12)):
+            return False
+        for i, ids in enumerate(self.axes):
+            if active[i]:
+                self.J[i, ids] = secant(self.start[i, ids], delta[ids], actual[i])
+        self.linearize(m, d, P)
+        self.refinements += 1
+        return True
+
+    def audit(self, last_mm, count):
+        # Check the generalized work actually delivered, separately on each side.
+        g, f = map(np.asarray, zip(*self.history[-count:], strict=True))
+        end = np.vstack((g[1:], np.asarray(last_mm) * 0.001))
+        displacement = np.array(self.predicted[-count:])
+        storage = (
+            0.5
+            * K_N_M
+            * (
+                np.maximum(0, self.margin - end) ** 2
+                - np.maximum(0, self.margin - g) ** 2
+            )
+        )
+        defect = f * displacement + storage
+        if (
+            not np.isfinite(defect).all()
+            or np.max(defect) > 1e-9
+            or np.max(abs(f - K_N_M * np.maximum(0, self.margin - end))) > 1e-6
+        ):
+            raise ValueError(("contact energy", np.max(defect)))
+        self.peak = max(self.peak, float(np.max(defect)))
+        return float(defect.sum())
+
+
+class DiscreteTrial(SquatEnv):
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.config = (*self.config, "rib-discrete-v1")
+
+    def reset(self, **kw):
+        obs = super().reset(**kw)
+        self.surface = Discrete(self.session.clock.rib_gap)
+        self.session.live.knee.surface = self.surface
+        return obs
+
+    def step(self, action):
+        begin = len(self.surface.history)
+        result = super().step(action)
+        if result[-1]["valid_transition"]:
+            count = len(self.surface.history) - begin
+            result[-1]["contact_balance_J"] = self.surface.audit(
+                self.session.clock.gaps, count
+            )
+        return result

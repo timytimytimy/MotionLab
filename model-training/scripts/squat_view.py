@@ -428,6 +428,95 @@ def comparison(scene, folder, muscles):
         yield frame
 
 
+def control_frames(scene, folder, muscles):
+    """Compare actual PPO evaluation to the separately prompted descent."""
+    import json
+
+    from squat_body import physical_frames
+
+    physical_frames(scene.m)
+    with np.load(folder / "stand-train/after.npz") as z:
+        stand = z["obs"]
+        if not np.array_equal(muscles, z["names"][:416]):
+            raise ValueError("different muscle order")
+
+    def trace(name):
+        return np.asarray(
+            json.loads((folder / f"{name}-0.5-discrete.json").read_text())["trace"]
+        )
+
+    with np.load(folder / "dip-0.5-discrete.npz") as z:
+        dip = z["obs"]
+    moves, loads = trace("dip"), trace("load")
+    if (
+        len(stand) != 151
+        or len(dip) != 151
+        or not np.array_equal(moves[:, 0], loads[:, 0])
+    ):
+        raise ValueError("incomplete comparison")
+    for tick in range(180):
+        i = min(tick, 149)
+        frame = Image.new("RGB", (1600, 1000), BG)
+        g = ImageDraw.Draw(frame)
+        text(g, 48, 36, "MOTIONLAB    /    肌肉驱动的站立与小幅蹲起", 33)
+        text(
+            g,
+            1544,
+            41,
+            f"{(i + 1) / 100:.2f}  /  1.50 s      ·      0.25× 慢放",
+            23,
+            TEAL,
+            "ra",
+        )
+        for j, (obs, title) in enumerate(
+            [
+                (stand, "站立   ·   反馈 + PPO 更新后"),
+                (dip, "蹲起   ·   给定节拍的肌肉反馈"),
+            ]
+        ):
+            x = 266 + 509 * j
+            text(g, x, 136, title, 24, WHITE, "ma")
+            row = obs[i + 1]
+            d = scene.d
+            d.qpos[:] = row[:136]
+            mj.mj_kinematics(scene.m, d)
+            mj.mj_comPos(scene.m, d)
+            im = scene.render(row[:136], row[271:687], d.subtree_com[1].copy(), [], 24)
+            frame.paste(im.resize((508, 576), Image.Resampling.LANCZOS), (x - 254, 191))
+            knee = np.degrees(d.joint("knee_angle_r").qpos[0])
+            text(g, x, 790, f"右膝屈曲   {knee:.1f}°", 25, TEAL, "ma")
+        for j, (label, vals, unit) in enumerate(
+            [
+                ("重心下降", moves[:, 2], "mm"),
+                ("重心相对足部前后位置", loads[:, 7], "mm"),
+                ("右膝肌肉合力矩", loads[:, 2], "N·m"),
+                ("右股外侧肌张力", loads[:, 4], "N"),
+            ]
+        ):
+            y = 136 + j * 184
+            text(g, 1070, y, label, 21)
+            text(g, 1546, y, f"{vals[i]:.1f} {unit}", 21, TEAL, "ra")
+            curve(g, 1094, y + 53, 442, 92, [vals], i)
+        text(
+            g,
+            52,
+            874,
+            "右侧曲线对应给定节拍的蹲起实验。重心向后偏移，起身未恢复站稳。",
+            24,
+            GOLD,
+        )
+        g.line((48, 927, 1552, 927), fill="#284057")
+        text(
+            g,
+            50,
+            951,
+            "438 路兴奋   /   肌肉力为模型估计   /   两个独立回合   /   蹲起未使用 PPO 权重",
+            20,
+            GREY,
+        )
+        yield frame
+
+
 def render(a, out, preview=False):
     with tempfile.TemporaryDirectory() as tmp:
         lib = Path(tmp) / "render.so"
@@ -447,6 +536,10 @@ def render(a, out, preview=False):
         scene = Scene(
             Source(Path(os.environ["TSM_DIR"])), ct.CDLL(str(lib)), a["muscles"]
         )
+        if "--control" in sys.argv:
+            folder = Path(sys.argv[sys.argv.index("--control") + 1])
+            video(out / "control.mp4", control_frames(scene, folder, a["muscles"]))
+            return
         if "--ppo" in sys.argv:
             folder = Path(sys.argv[sys.argv.index("--ppo") + 1])
             video(out / "standing.mp4", comparison(scene, folder, a["muscles"]))
@@ -549,5 +642,9 @@ if __name__ == "__main__":
     with np.load(sys.argv[1]) as data:
         a = dict(data)
     render(a, out, "--preview" in sys.argv)
-    if "--preview" not in sys.argv and "--ppo" not in sys.argv:
+    if (
+        "--preview" not in sys.argv
+        and "--ppo" not in sys.argv
+        and "--control" not in sys.argv
+    ):
         export(a, out)

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from muscle_qp import allocate
-from rib_backward import BackwardTrial
+from rib_backward import BackwardTrial, DiscreteTrial
 from stand_regulate import Controller
 
 
@@ -38,6 +38,29 @@ def response(ctrl, d, a, mode):
         raise ValueError(mode)
     delta = (ctrl.goal - d.qpos[ctrl.position] - 0.04 * d.qvel[ctrl.speed]) / ctrl.span
     return allocate(ctrl.A, ctrl.A @ ctrl.base + delta, ctrl.base + a) - ctrl.base
+
+
+class ResidualStand(DiscreteTrial):
+    """Declared residual action interface. No task trajectory or torque actuation."""
+
+    def __init__(self, *, task="stand", ms=0.5):
+        super().__init__(task=task, posture="girdle", ms=ms, horizon=150)
+        self.config = (*self.config, "stand-odds-v1")
+
+    def reset(self, **kw):
+        result = super().reset(**kw)
+        self.control = Controller(self)
+        return result
+
+    def step(self, action):
+        a = np.asarray(action)
+        if a.shape != (438,) or not np.all(np.isfinite(a) & (abs(a) <= 1)):
+            raise ValueError("policy command")
+        base = self.control.base + self.control.action(self.fk)
+        command = odds(base, a)
+        out = super().step(command - self.bias)
+        out[-1]["policy_delta_rms"] = float(np.sqrt(np.mean((self.last - base) ** 2)))
+        return out
 
 
 def report(e, actions, mode, folder, policy=None, seed=7):

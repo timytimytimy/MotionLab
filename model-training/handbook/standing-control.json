@@ -1,0 +1,310 @@
+{
+  "stand": {
+    "task": "stand",
+    "seed": 7,
+    "config": [
+      "stand",
+      "stand",
+      0.5,
+      150,
+      "girdle",
+      "rib-v1",
+      "linear",
+      "rib-discrete-v1",
+      "stand-odds-v1"
+    ],
+    "updates": 4,
+    "batches": [
+      {
+        "steps": 150,
+        "timeouts": 1,
+        "steps_s": 5.330432361934078,
+        "stable": 146,
+        "balance_J": -0.0022867622702253568,
+        "rms": 0.004969211329529854,
+        "min_knee_deg": 9.918477649388352,
+        "peak_slip_mm": 0.5144440378396905,
+        "peak_impulse_Ns": 0.00035798645710372057,
+        "drop_mm": 1.7470612216539116
+      },
+      {
+        "steps": 150,
+        "timeouts": 1,
+        "steps_s": 6.00709159194717,
+        "stable": 150,
+        "balance_J": 0.0,
+        "rms": 0.00472975017413392,
+        "min_knee_deg": 10.37303681005375,
+        "peak_slip_mm": 0.3963684109405414,
+        "peak_impulse_Ns": 0.00012566143819370268,
+        "drop_mm": 0.34882964263560634
+      },
+      {
+        "steps": 150,
+        "timeouts": 1,
+        "steps_s": 6.705367190193917,
+        "stable": 150,
+        "balance_J": 0.0,
+        "rms": 0.004904697955390333,
+        "min_knee_deg": 10.374370735198243,
+        "peak_slip_mm": 0.4021772636352887,
+        "peak_impulse_Ns": 0.00013422696262743727,
+        "drop_mm": 0.4437998019247713
+      },
+      {
+        "steps": 150,
+        "timeouts": 1,
+        "steps_s": 6.6092059848266596,
+        "stable": 150,
+        "balance_J": 0.0,
+        "rms": 0.004970810254794042,
+        "min_knee_deg": 10.49526590769394,
+        "peak_slip_mm": 0.3879039358182495,
+        "peak_impulse_Ns": 0.00011226298412481128,
+        "drop_mm": 0.3081021849029586
+      }
+    ],
+    "first_replay": true,
+    "before": {
+      "steps": 150,
+      "stable": 150,
+      "longest": 150,
+      "reason": "timeout",
+      "valid_episode": true,
+      "last_substep": 3000,
+      "reward": 143.5432541004575,
+      "drop_mm_from_pose": 0.6061684702205472
+    },
+    "after": {
+      "steps": 150,
+      "stable": 150,
+      "longest": 150,
+      "reason": "timeout",
+      "valid_episode": true,
+      "last_substep": 3000,
+      "reward": 143.77680459529114,
+      "drop_mm_from_pose": 0.5347206136312455
+    },
+    "reload_replay": true,
+    "initial_half": {
+      "steps": 150,
+      "stable": 146,
+      "longest": 146,
+      "reason": "timeout",
+      "valid_episode": true,
+      "last_substep": 6000,
+      "reward": 143.96281345088642,
+      "positive_side_J": 2.9299874723333576e-11
+    },
+    "policy-4_half": {
+      "steps": 150,
+      "stable": 145,
+      "longest": 145,
+      "reason": "timeout",
+      "valid_episode": true,
+      "last_substep": 6000,
+      "reward": 143.92638547037527,
+      "positive_side_J": 3.079750845532314e-11
+    }
+  },
+  "dip": {
+    "task": "dip",
+    "seed": 7,
+    "config": [
+      "dip",
+      "stand",
+      0.5,
+      150,
+      "girdle",
+      "rib-v1",
+      "linear",
+      "rib-discrete-v1",
+      "stand-odds-v1"
+    ],
+    "updates": 2,
+    "batches": [
+      {
+        "steps": 150,
+        "timeouts": 1,
+        "successes": 0,
+        "steps_s": 5.061828925591203,
+        "stable": 146,
+        "balance_J": -0.0022738396234144227,
+        "rms": 0.004962725406597038,
+        "min_knee_deg": 9.914846247601595,
+        "peak_slip_mm": 0.5123671882922154,
+        "peak_impulse_Ns": 0.00035804482915224867,
+        "drop_mm": 1.7225678754900775
+      },
+      {
+        "steps": 150,
+        "timeouts": 1,
+        "successes": 0,
+        "steps_s": 5.664472380000168,
+        "stable": 149,
+        "balance_J": 0.0,
+        "rms": 0.0047549736640507614,
+        "min_knee_deg": 10.35555647383111,
+        "peak_slip_mm": 0.395152136362208,
+        "peak_impulse_Ns": 0.00014745012611250274,
+        "drop_mm": 0.3711128001973041
+      }
+    ],
+    "first_replay": true,
+    "before": {
+      "steps": 150,
+      "stable": 150,
+      "longest": 150,
+      "reason": "timeout",
+      "valid_episode": true,
+      "last_substep": 3000,
+      "reward": 130.5007760741989,
+      "drop_mm_from_pose": 0.6062515761591225
+    },
+    "after": {
+      "steps": 150,
+      "stable": 150,
+      "longest": 150,
+      "reason": "timeout",
+      "valid_episode": true,
+      "last_substep": 3000,
+      "reward": 130.79576132436353,
+      "drop_mm_from_pose": 0.5686234487735087
+    },
+    "reload_replay": true
+  },
+  "knee": {
+    "knee-0.25-hold": {
+      "ms": 0.25,
+      "reason": "running",
+      "max_residual": 7.66053886991358e-14,
+      "stop_ms": 380.0,
+      "right_deg": 11.63553392
+    },
+    "knee-0.25-only": {
+      "ms": 0.25,
+      "reason": "running",
+      "max_residual": 3.4372504842394846e-13,
+      "stop_ms": 380.0,
+      "right_deg": 2.54681662
+    },
+    "knee-0.25-remove": {
+      "ms": 0.25,
+      "reason": "running",
+      "max_residual": 1.5765166949677223e-13,
+      "stop_ms": 380.0,
+      "right_deg": 7.96956022
+    },
+    "knee-0.25-remove_ext": {
+      "ms": 0.25,
+      "reason": "running",
+      "max_residual": 1.7924550732573152e-13,
+      "stop_ms": 380.0,
+      "right_deg": 8.43236441
+    },
+    "knee-0.25-sample": {
+      "ms": 0.25,
+      "reason": "joint_range knee_angle_translation2_r knee_angle_translation1_r knee_angle_r knee_angle_rotation3_r knee_angle_beta_translation2_r knee_angle_beta_translation1_r",
+      "max_residual": 4.261035968511351e-13,
+      "stop_ms": 375.25,
+      "right_deg": -0.00779317
+    },
+    "knee-0.5-hold": {
+      "ms": 0.5,
+      "reason": "running",
+      "max_residual": 4.599098879509711e-14,
+      "stop_ms": 380.0,
+      "right_deg": 11.63464125
+    },
+    "knee-0.5-only": {
+      "ms": 0.5,
+      "reason": "running",
+      "max_residual": 1.8030021919912542e-13,
+      "stop_ms": 380.0,
+      "right_deg": 2.48227616
+    },
+    "knee-0.5-remove": {
+      "ms": 0.5,
+      "reason": "running",
+      "max_residual": 8.837375276016246e-14,
+      "stop_ms": 380.0,
+      "right_deg": 7.94363048
+    },
+    "knee-0.5-remove_ext": {
+      "ms": 0.5,
+      "reason": "running",
+      "max_residual": 7.704947790898586e-14,
+      "stop_ms": 380.0,
+      "right_deg": 8.4092812
+    },
+    "knee-0.5-sample": {
+      "ms": 0.5,
+      "reason": "joint_range knee_angle_translation2_r knee_angle_translation1_r knee_angle_r knee_angle_rotation3_r knee_angle_beta_translation2_r knee_angle_beta_translation1_r",
+      "max_residual": 2.007283228522283e-13,
+      "stop_ms": 374.5,
+      "right_deg": -0.02848486
+    }
+  },
+  "contact": {
+    "dip-0.25-discrete": {
+      "ms": 0.25,
+      "valid": 150,
+      "reason": "timeout",
+      "peak_positive_side_J": 3.048593433609714e-11,
+      "actual_balance_J": -0.0021986064702975566,
+      "gap_J": -0.05775556763708714,
+      "delta_potential_J": 0.05555695531661643,
+      "geometry_error_J": 5.850173399067511e-09,
+      "peak_drop_mm": 58.104441412357374,
+      "success": false,
+      "last_lock": 0
+    },
+    "dip-0.5-discrete": {
+      "ms": 0.5,
+      "valid": 150,
+      "reason": "timeout",
+      "peak_positive_side_J": 4.2213328745900874e-13,
+      "actual_balance_J": -0.0036486058910900018,
+      "gap_J": -0.06181459610813872,
+      "delta_potential_J": 0.05816598929318534,
+      "geometry_error_J": 9.238631212266356e-10,
+      "peak_drop_mm": 58.07226824065803,
+      "success": false,
+      "last_lock": 0
+    },
+    "feedback-0.25-discrete": {
+      "ms": 0.25,
+      "valid": 150,
+      "reason": "timeout",
+      "peak_positive_side_J": 2.729243589152369e-11,
+      "actual_balance_J": -0.002210284838323458,
+      "gap_J": -0.12002384939738447,
+      "delta_potential_J": 0.11781357148872754,
+      "geometry_error_J": -6.929666948126041e-09,
+      "stable": 146,
+      "solver_max": [
+        8.728306966077071e-11,
+        8.728306966077071e-11,
+        1.0125233984581428e-13
+      ],
+      "slip_mm": 0.39983010655484863
+    },
+    "feedback-0.5-discrete": {
+      "ms": 0.5,
+      "valid": 150,
+      "reason": "timeout",
+      "peak_positive_side_J": 2.7175562990404712e-11,
+      "actual_balance_J": -0.001681022070004692,
+      "gap_J": -0.04045148931126989,
+      "delta_potential_J": 0.03877046690638353,
+      "geometry_error_J": 3.348813673467819e-10,
+      "stable": 150,
+      "solver_max": [
+        3.035438567167148e-11,
+        3.035438567167148e-11,
+        3.391731340229853e-14
+      ],
+      "slip_mm": 0.2055204675677142
+    }
+  }
+}

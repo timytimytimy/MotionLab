@@ -17,7 +17,7 @@ python3 model-training/scripts/local_check.py
 
 ## 优先运行徒手深蹲
 
-先看 [CPU 146 小幅蹲起与恢复失败](handbook/cpu-v146.md)。在 model-training 下运行 `python scripts/dip_review.py handbook/cpu-v146` 复核公开摘要。要跟踪起身后 0.88 s 起的重心后移，按该页重放私有 438 路指令和受力曲线。不要将实验接触、默认环境或二次映射的快照混用。
+当前主线看[全回合 PPO](handbook/standing-control.md)。按下方设置环境后运行本页的全回合命令。历史对照看 [CPU 146 小幅蹲起与恢复失败](handbook/cpu-v146.md)。在 model-training 下运行 `python scripts/dip_review.py handbook/cpu-v146` 复核公开摘要。要跟踪起身后 0.88 s 起的重心后移，按该页重放私有 438 路指令和受力曲线。不要将实验接触、默认环境或二次映射的快照混用。
 
 [CPU 143](handbook/cpu-v143.md) 提供两条独立复现命令链。无私有包可先在 model-training 下执行 `python scripts/stand_review.py handbook/cpu-v143`。已有成例可直接复用 analysis.npz 核对总质量效应。继续站立看 [CPU 144](handbook/cpu-v144.md)。先运行 `python scripts/stand_plot.py handbook/cpu-v144`。[本机对照](handbook/squat-demo.md#站立控制对照)保留原始反例。下列命令分别重放失败、对照无参考反馈、冻结短采样、复现独立长回合拒绝。
 
@@ -49,6 +49,41 @@ python scripts/stand_sample.py "$O/long-native" --poses girdle --action-map quad
 python scripts/stand_regulate.py "$O/contact" --ms 0.5
 python scripts/rib_work.py "$O/contact" --ms 0.5
 ```
+
+### 当前全回合开发实验
+
+使用上方已编译的环境和全新输出目录。膝对照需要前面被拒绝的 long 记录。不给接触试验混用其他分支的快照。每个新训练任务都会在首次更新前复核完整批次。把批数改为 0 并另指定目录可单独冻结复验。比较视频需要下方的 analysis.npz 提供肌路顺序。
+
+```bash
+python -m unittest test_rib_backward test_rib_native test_trc_reduced test_stand_balance
+P="$O/control"
+python scripts/stand_regulate.py "$P" --discrete
+python scripts/dip_feedback.py "$P" --discrete
+python scripts/dip_load.py "$P" --discrete
+for h in 0.5 0.25; do
+  python scripts/knee_explore.py "$O/long" "$P/knee-$h" --quadratic --ms "$h"
+done
+python scripts/squat_ppo.py "$P/stand-train" --residual-batches 4
+python scripts/squat_ppo.py "$P/dip-train" --task dip --residual-batches 2
+python - "$P/stand-train" <<'PYTHON'
+from pathlib import Path
+import sys
+from stable_baselines3 import PPO
+from stand_residual import ResidualStand
+from squat_ppo import episode
+p = Path(sys.argv[1])
+env = ResidualStand(ms=0.25)
+try:
+    for key in ("policy-4", "initial"):
+        print(key, episode(env, PPO.load(p/key, device="cpu"), p/(key+"-half.npz")))
+finally:
+    env.close()
+PYTHON
+```
+
+结果见各训练目录 result.json。先查 blocked、updates、first_replay、reload_replay 和实际任务成绩。当前权重必须搭配同一任务的 ResidualStand。生成真人分析后运行 `python scripts/squat_view.py "$O/analysis.npz" "$O" --control "$P"`。左侧为站立 PPO 更新后，右侧为独立的给定节拍对照。
+
+### 历史输入重放
 
 用已拒绝的原始输入复核步长和策略坐标。下列命令以两次拒绝均已复现为前提，五步输入重放到末尾仍显示 running 只表示五步有效。
 

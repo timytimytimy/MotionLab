@@ -1,4 +1,4 @@
-"""Bounded local development experiment. No teacher, posture target or motion input."""
+"""Bounded local development experiment. Direct excitation or explicit standing feedback. No motion input."""
 
 import argparse
 import json
@@ -198,6 +198,8 @@ def sample(model, path, posture, action_map="linear"):
             super().__init__()
             self.expected = []
             self.commands = []
+            self.metrics = []
+            self.successes = []
 
         def _on_step(self):
             self.commands.append(self.locals["clipped_actions"].copy())
@@ -217,8 +219,23 @@ def sample(model, path, posture, action_map="linear"):
                     raise RuntimeError(
                         f"step {len(self.commands)} substep {substep} {reason}"
                     )
+                if "policy_delta_rms" in item:
+                    self.metrics.append(
+                        [
+                            item["stable"],
+                            item["contact_balance_J"],
+                            item["policy_delta_rms"],
+                            item["com_z"],
+                            item["knee"],
+                            item["slip_m"],
+                            item["momentum_error_Ns"],
+                        ]
+                    )
                 if done:
                     info = self.locals["infos"][i]
+                    if info["success"] and not info["TimeLimit.truncated"]:
+                        self.successes.append(len(self.commands) - 1)
+                        continue
                     require(
                         info["TimeLimit.truncated"] and "terminal_observation" in info,
                         "timeout mask",
@@ -238,7 +255,12 @@ def sample(model, path, posture, action_map="linear"):
             return True
 
     before = [p.detach().clone() for p in model.policy.parameters()]
-    _, cb = model._setup_learn(model.n_steps, callback=Inspect())
+    # A replay may have moved the underlying environment. Start a clean episode
+    # without resetting the optimizer's cumulative step counter.
+    model._last_obs = None
+    _, cb = model._setup_learn(
+        model.n_steps, callback=Inspect(), reset_num_timesteps=False
+    )
     cb.on_training_start({}, {})
     clock = perf_counter()
     require(
@@ -248,7 +270,7 @@ def sample(model, path, posture, action_map="linear"):
     seconds = perf_counter() - clock
     cb.on_training_end()
     require(
-        cb.stops >= 1
+        (cb.stops >= 1 or bool(cb.successes))
         and all(torch.equal(p, q) for p, q in zip(before, model.policy.parameters())),
         "no update",
     )
@@ -266,14 +288,136 @@ def sample(model, path, posture, action_map="linear"):
         returns=b.returns,
         commands=np.stack(cb.commands),
         observations=b.observations,
+        metrics=cb.metrics,
+        successes=cb.successes,
         action_map=action_map,
         posture=posture,
     )
     return {
         "steps": model.n_steps,
         "timeouts": cb.stops,
+        "successes": len(cb.successes),
         "steps_s": model.n_steps / seconds,
     }
+
+
+def full_window(out, task, updates, seed=7):
+    """On-policy development runs only. Discard the entire batch on physical failure."""
+    import torch
+    from stable_baselines3 import PPO
+    from stand_residual import ResidualStand
+
+    out.mkdir(parents=True, exist_ok=False)
+    torch.set_num_threads(1)
+    env = ResidualStand(task=task)
+    log = {
+        "task": task,
+        "seed": seed,
+        "config": env.config,
+        "updates": 0,
+        "batches": [],
+    }
+
+    def save():
+        (out / "result.json").write_text(
+            json.dumps(log, allow_nan=False, indent=2) + "\n"
+        )
+        print(log, flush=True)
+
+    try:
+        model = PPO(
+            "MlpPolicy",
+            env,
+            n_steps=150,
+            batch_size=150,
+            n_epochs=1,
+            device="cpu",
+            seed=seed,
+            policy_kwargs={"net_arch": [64, 64], "log_std_init": -3},
+        )
+        model.save(out / "initial")
+        for iteration in range(max(1, updates)):
+            path = out / f"batch-{iteration}.npz"
+            try:
+                result = sample(model, path, "girdle", "stand-odds-v1")
+            except RuntimeError as exc:
+                if not path.with_suffix(".rejected.npz").exists():
+                    raise
+                log["blocked"] = str(exc)
+                save()
+                break
+            with np.load(path) as z:
+                stable, energy, rms, height, knee, slip, impulse = z["metrics"].T
+                result.update(
+                    stable=int(stable.sum()),
+                    balance_J=float(energy.sum()),
+                    rms=float(rms.mean()),
+                    min_knee_deg=float(np.degrees(min(knee))),
+                    peak_slip_mm=float(max(slip) * 1000),
+                    peak_impulse_Ns=float(max(abs(impulse))),
+                    drop_mm=float((env.z0 - min(height)) * 1000),
+                )
+                require(
+                    len(stable) == 150
+                    and result["timeouts"] + result["successes"] == 1
+                    and np.max(abs(impulse)) < 0.05,
+                    "full horizon",
+                )
+                log["batches"].append(result)
+                save()
+                if not iteration:
+                    obs = env.reset(seed=seed)[0]
+                    for i, a in enumerate(z["commands"]):
+                        np.testing.assert_array_equal(obs, z["observations"][i, 0])
+                        obs, _, done, limit, info = env.step(a[0])
+                        require(
+                            info["valid_transition"]
+                            and done == (i in z["successes"])
+                            and limit == (i == 149 and not done),
+                            "rollout mismatch",
+                        )
+                        require(
+                            info["contact_balance_J"] == energy[i], "contact replay"
+                        )
+                        if done and i != 149:
+                            obs = env.reset()[0]
+                    log["first_replay"] = True
+                    save()
+            if not updates:
+                break
+            before = [x.detach().clone() for x in model.policy.parameters()]
+            model.train()
+            params = list(model.policy.parameters())
+            require(
+                all(torch.isfinite(x).all() for x in params)
+                and any(
+                    not torch.equal(x, y) for x, y in zip(before, params, strict=True)
+                ),
+                "parameter update",
+            )
+            model.save(out / f"policy-{iteration + 1}")
+            log["updates"] += 1
+            save()
+        if log["updates"]:
+            trained = PPO.load(out / f"policy-{log['updates']}", device="cpu")
+            for label, policy in [
+                ("before", PPO.load(out / "initial", device="cpu")),
+                ("after", trained),
+            ]:
+                path = out / f"{label}.npz"
+                log[label] = episode(env, policy, path)
+                save()
+                if label == "after":
+                    obs = np.load(path)["obs"]
+                    np.testing.assert_array_equal(
+                        model.predict(obs, deterministic=True)[0],
+                        trained.predict(obs, deterministic=True)[0],
+                    )
+                    replay(env, path)
+                    log["reload_replay"] = True
+                    save()
+    finally:
+        env.close()
 
 
 def run(out, steps, task, posture="source", action_map="linear"):
@@ -443,7 +587,31 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument("--steps", type=int, default=0, choices=[0, 16, 64, 128, 256, 512])
     p.add_argument("--task", choices=["stand", "dip", "shallow"], default="stand")
-    p.add_argument("--posture", choices=["source", "girdle"], default="girdle")
-    p.add_argument("--action-map", choices=["linear", "quadratic"], default="quadratic")
+    p.add_argument("--posture", choices=["source", "girdle"])
+    p.add_argument("--action-map", choices=["linear", "quadratic"])
+    p.add_argument(
+        "--residual-batches",
+        type=int,
+        choices=range(5),
+        help="150-step standing feedback batches, 0 for frozen check",
+    )
     opts = p.parse_args()
-    run(opts.output, opts.steps, opts.task, opts.posture, opts.action_map)
+    if opts.residual_batches is not None:
+        if (
+            opts.steps
+            or opts.action_map
+            or opts.posture
+            or opts.task not in ("stand", "dip")
+        ):
+            p.error(
+                "residual mode fixes posture and action map. Use --task stand or dip without --steps"
+            )
+        full_window(opts.output, opts.task, opts.residual_batches)
+        raise SystemExit
+    run(
+        opts.output,
+        opts.steps,
+        opts.task,
+        opts.posture or "girdle",
+        opts.action_map or "quadratic",
+    )

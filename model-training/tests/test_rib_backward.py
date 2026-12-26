@@ -50,3 +50,31 @@ class BackwardEuler(unittest.TestCase):
         for bad in (p * 2, np.full_like(p, np.nan), p[:-1]):
             with self.assertRaises(ValueError):
                 odds(p, bad)
+
+
+class DiscreteEnergy(unittest.TestCase):
+    def test_discrete_chain(self):
+        from rib_backward import secant
+
+        normal = np.array([0.1, -0.2, 0.3])
+        delta = np.array([0.002, -0.004, -0.001])
+        actual = 0.00055
+        gradient = secant(normal, delta, actual)
+        self.assertAlmostEqual(gradient @ delta, actual, places=15)
+        np.testing.assert_array_equal(secant(normal, delta * 0, 0), normal)
+        with self.assertRaises(ValueError):
+            secant(normal, delta * 0, actual)
+
+    def test_each_side_checked_before_summing(self):
+        from rib_backward import K_N_M, Discrete
+
+        s = Discrete.__new__(Discrete)
+        s.margin = np.array([0.005, 0.005])
+        s.peak = 0.0
+        s.history = [(s.margin.copy(), np.array([0.001, 0.002]) * K_N_M)]
+        s.predicted = [np.array([-0.001, -0.002])]
+        self.assertAlmostEqual(s.audit([4, 3], 1), -0.05)
+        # Left injects energy even though total work plus storage is negative.
+        s.predicted = [np.array([-0.0001, -0.002])]
+        with self.assertRaises(ValueError):
+            s.audit([4, 3], 1)

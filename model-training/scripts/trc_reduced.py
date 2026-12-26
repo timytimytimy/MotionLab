@@ -123,6 +123,14 @@ class Knee:
             )
             sol = root(residual, W @ warm.x, tol=1e-10)
             sol.nfev += warm.nfev
+        refine = getattr(surface, "refine", None)
+        if refine is not None:
+            for _ in range(12):
+                if not refine(m, d, P, sol.x):
+                    break
+                sol = root(residual, sol.x, tol=1e-10)
+            else:
+                raise ValueError("contact geometry did not converge")
         self.last = sol.x
         err = max(abs(residual(sol.x)))
         d.qacc[:] = P @ sol.x + c

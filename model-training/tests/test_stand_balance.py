@@ -103,3 +103,27 @@ class TestStanding(unittest.TestCase):
                 e.close()
         for a, b in zip(*results, strict=True):
             np.testing.assert_array_equal(a, b)
+
+    def test_discrete_policy_resume(self):
+        from rib_backward import DiscreteTrial
+        from stand_residual import ResidualStand
+
+        env = ResidualStand()
+        try:
+            env.reset(seed=7)
+            a = np.zeros(438, dtype=np.float32)
+            for _ in range(20):
+                self.assertTrue(env.step(a)[-1]["valid_transition"])
+            save = env.checkpoint()
+            expected = env.step(a)
+            self.assertLessEqual(env.surface.peak, 1e-9)
+            env.reset(options={"checkpoint": save})
+            actual = env.step(a)
+            np.testing.assert_array_equal(expected[0], actual[0])
+            self.assertEqual(expected[1:], actual[1:])
+            other = DiscreteTrial(posture="girdle")
+            with self.assertRaises(ValueError):
+                other.reset(options={"checkpoint": save})
+            other.close()
+        finally:
+            env.close()

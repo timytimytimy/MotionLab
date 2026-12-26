@@ -8,13 +8,15 @@ from unittest.mock import patch
 import mujoco as mj
 import numpy as np
 from body_rollout import arms
-from rib_backward import BackwardTrial
+from rib_backward import BackwardTrial, DiscreteTrial
 
 
-def run(folder, ms):
-    e = BackwardTrial(posture="girdle", task="dip", ms=ms, horizon=150)
+def run(folder, ms, discrete=False):
+    variant = DiscreteTrial if discrete else BackwardTrial
+    key = f"{ms}-discrete" if discrete else str(ms)
+    e = variant(posture="girdle", task="dip", ms=ms, horizon=150)
     try:
-        with np.load(folder / f"dip-{ms}.npz") as file:
+        with np.load(folder / f"dip-{key}.npz") as file:
             saved = file["obs"]
             commands = file["commands"]
         o, _ = e.reset(seed=7)
@@ -88,7 +90,7 @@ def run(folder, ms):
         if len(info) != 150:
             raise ValueError("short")
         np.savez_compressed(
-            folder / f"body-{ms}.npz",
+            folder / f"body-{key}.npz",
             xyz=xyz,
             parents=m.body_parentid,
             names=[m.body(i).name for i in range(m.nbody)],
@@ -112,7 +114,7 @@ def run(folder, ms):
             "trace": np.round(info, 10).tolist(),
         }
         print(initial, info[58], info[-1], flush=True)
-        (folder / f"load-{ms}.json").write_text(
+        (folder / f"load-{key}.json").write_text(
             json.dumps(result, allow_nan=False) + "\n"
         )
     finally:
@@ -123,5 +125,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
     p.add_argument("--ms", type=float, default=0.5)
+    p.add_argument("--discrete", action="store_true")
     a = p.parse_args()
-    run(a.folder, a.ms)
+    run(a.folder, a.ms, a.discrete)

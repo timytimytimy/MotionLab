@@ -6,7 +6,7 @@ from pathlib import Path
 
 import mujoco as mj
 import numpy as np
-from rib_backward import BackwardTrial
+from rib_backward import BackwardTrial, DiscreteTrial
 from scipy.optimize import least_squares
 from stand_regulate import Controller
 
@@ -47,8 +47,9 @@ def target(e, c):
     return np.array([pose[k] for k in ex.names]), np.degrees(sol.x).tolist(), float(err)
 
 
-def run(dest, ms):
-    e = BackwardTrial(posture="girdle", task="dip", ms=ms, horizon=150)
+def run(dest, ms, discrete=False):
+    variant = DiscreteTrial if discrete else BackwardTrial
+    e = variant(posture="girdle", task="dip", ms=ms, horizon=150)
     try:
         o, _ = e.reset(seed=7)
         c = Controller(e)
@@ -96,6 +97,9 @@ def run(dest, ms):
             "peak_drop_mm": max(x[2] for x in data),
             "last_lock": e.lock,
         }
+        if discrete and r["valid_transition"]:
+            report.update(e.surface.work(e.session.clock.gaps))
+            report["peak_positive_side_J"] = e.surface.peak
         print(report, flush=True)
         report.update(
             columns=[
@@ -112,7 +116,7 @@ def run(dest, ms):
             ],
             trace=np.round(data, 8).tolist(),
         )
-        key = f"dip-{ms}"
+        key = f"dip-{ms}" + ("-discrete" if discrete else "")
         (dest / (key + ".json")).write_text(json.dumps(report, allow_nan=False) + "\n")
         np.savez_compressed(dest / (key + ".npz"), obs=obs, commands=commands)
     finally:
@@ -123,7 +127,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("dest", type=Path)
     p.add_argument("--ms", type=float, nargs="+", default=[0.5, 0.25])
+    p.add_argument("--discrete", action="store_true")
     a = p.parse_args()
     a.dest.mkdir(parents=True, exist_ok=True)
     for ms in a.ms:
-        run(a.dest, ms)
+        run(a.dest, ms, a.discrete)

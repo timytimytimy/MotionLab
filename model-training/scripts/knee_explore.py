@@ -28,6 +28,11 @@ def run(e, z, mode):
         raise ValueError("knee axes")
     names = [b.case.names[i] for i in ix]
     actions = z["commands"].copy()
+    if actions.ndim == 3 and actions.shape[1] == 1:
+        actions = actions[:, 0]
+    if actions.ndim != 2 or actions.shape[1] != 438:
+        raise ValueError("command layout")
+    realized = []
     if mode == "remove":
         actions[:, ix] = 0
     if mode == "only":
@@ -102,7 +107,7 @@ def run(e, z, mode):
             ]
         )
 
-    if mode == "sample":
+    if mode == "sample" and "obs" in z:
         np.testing.assert_array_equal(o, z["obs"][0])
     with (
         patch.object(b.case, "step", record_force),
@@ -110,8 +115,9 @@ def run(e, z, mode):
     ):
         for i, a in enumerate(actions):
             obs, _, t, l, info = e.step(a)
-            if mode == "sample":
+            if mode == "sample" and "obs" in z:
                 np.testing.assert_array_equal(obs, z["obs"][i + 1])
+            realized.append(e.last - e.bias)
             samples.append(
                 [
                     e.session.clock.steps * e.m.opt.timestep * 1000,
@@ -129,7 +135,7 @@ def run(e, z, mode):
     prefix = x[: 11 * n]
     if len(prefix) != 11 * n:
         raise ValueError("short prefix")
-    realized = np.clip(e.bias + actions[:11], 0, 1) - e.bias
+    realized = np.asarray(realized[:11])
     return {
         "mode": mode,
         "ms": m.opt.timestep * 1000,
@@ -172,13 +178,39 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("src", type=Path)
     p.add_argument("dest", type=Path)
+    p.add_argument(
+        "--quadratic",
+        action="store_true",
+        help="replay the rejected long standing batch",
+    )
+    p.add_argument("--ms", type=float, choices=(0.5, 0.25), default=0.5)
     a = p.parse_args()
     a.dest.mkdir(exist_ok=True, parents=True)
-    e = RibTrial(posture="girdle", horizon=150)
+    e = RibTrial(
+        posture="girdle",
+        horizon=150,
+        ms=a.ms,
+        action_map="quadratic" if a.quadratic else "linear",
+    )
+    name = "girdle.rejected.npz" if a.quadratic else "girdle-sample.npz"
     try:
-        with np.load(a.src / "girdle-sample.npz") as z:
+        with np.load(a.src / name) as z:
+            if a.quadratic and (
+                z["posture"] != "girdle" or z["action_map"] != "quadratic"
+            ):
+                raise ValueError("wrong input")
             for mode in ["sample", "hold", "only", "remove", "remove_ext"]:
                 r = run(e, z, mode)
+                if (
+                    a.quadratic
+                    and mode == "sample"
+                    and a.ms == 0.5
+                    and (
+                        r["reason"] != z["reason"]
+                        or e.session.clock.steps != z["substep"]
+                    )
+                ):
+                    raise ValueError("rejection not reproduced")
                 print(
                     mode, r["windows"][-1][:3], r["reason"], r["mean_110ms"], flush=True
                 )
