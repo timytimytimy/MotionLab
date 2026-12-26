@@ -47,8 +47,8 @@ class Skills(JointPolicy):
         ), self.net.predict_values(obs.detach()).flatten()
 
 
-def trial(root):
-    e, br, pi = open_body()
+def trial(root, *, stance=None):
+    e, br, pi = open_body(stance=stance)
     with (
         np.load(root / "stance5/165-0.npz") as c,
         np.load(root / "squat/analysis.npz") as a,
@@ -198,7 +198,8 @@ class Episode:
             if info["reason"] != "fall":
                 r = self.progress.reward(info, e.goal, d, e.vcom[2], e.bottom)
                 if self.t.motion is not None:
-                    r += imitation(
+                    weight = getattr(self.t, "reference_weight", None)
+                    r += (weight() if weight else 1.0) * imitation(
                         self.t.motion.measure(e.fk, self.phase + self.steps), True
                     )
             self.clip += int((raw != u).sum())

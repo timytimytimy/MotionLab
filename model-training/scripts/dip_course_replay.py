@@ -12,7 +12,7 @@ from dip_evaluate import TorsoPulse
 from stable_baselines3 import PPO
 
 
-def replay(decoder, checkpoint, depth, force, ms, output):
+def replay(decoder, checkpoint, depth, force, ms, output, hard_contact=False):
     torch.set_num_threads(1)
     model = PPO.load(checkpoint, device="cpu")
     with np.load(decoder) as d, np.load(checkpoint.parent / "interface.npz") as z:
@@ -21,6 +21,8 @@ def replay(decoder, checkpoint, depth, force, ms, output):
             {**dict(d), "basis": z["basis"]}, ms=ms, physics="newton", reward_mode="A"
         )
         w, b, scale = z["weight"], z["bias"], z["scale"]
+    if hard_contact:
+        env.body.enable_contact()
     obs, _ = env.reset(seed=7)
     body, h = env.body, env.h
     body.goal = depth * 0.001
@@ -30,6 +32,7 @@ def replay(decoder, checkpoint, depth, force, ms, output):
     states = [env.raw.copy()]
     states[0][-5] = body.goal
     commands = []
+    excitation = []
     for t in range(body.horizon):
         if t % HOLD == 0:
             q = (body.fk.qpos[h.position] - env.prior["q0"]) / h.span
@@ -53,6 +56,7 @@ def replay(decoder, checkpoint, depth, force, ms, output):
                     info["support_N"],
                 ]
             )
+            excitation.append(body.last.copy())
             states.append(env.raw)
             commands.append(a.clip(-1, 1))
         if end or cut:
@@ -74,6 +78,8 @@ def replay(decoder, checkpoint, depth, force, ms, output):
         obs=states,
         metrics=rows,
         actions=commands,
+        excitation=excitation,
+        hard_contact=hard_contact,
         reason=info["reason"],
         names=body.session.names,
         course=True,
@@ -90,4 +96,5 @@ if __name__ == "__main__":
     p.add_argument("--depth", type=int, default=40)
     p.add_argument("--force", type=int, default=0)
     p.add_argument("--ms", type=float, choices=[0.25, 0.5], default=0.5)
+    p.add_argument("--hard-contact", action="store_true")
     replay(**vars(p.parse_args()))

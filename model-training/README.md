@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+当前主线为[Web 动作参考到肌肉控制](handbook/web-training.md)。用原生 438 路物理逐条验证逆解与轨迹优化结果。只有成功复验的状态和兴奋指令可以训练 MuscleMimic 行为克隆与 PPO。40 / 60 mm 阶段分别统计独立生成、旧策略辅助、无参考与抗扰表现。
+
 [分阶段采样对照](handbook/sampling.md) 从完整回合和物理快照训练，按同预算局部反转数、站立起点和下降中接手两种关噪评估验收。 [上一轮探索](handbook/exploration.md)
 
 当前执行[全身肌肉策略计划](handbook/whole-body-policy-plan.md)。[肩胛接触和 PPO 课程](handbook/squat-contact-course.md)已接入单体原生环境。按接触有效性、制动反转、恢复、无参考自主控制分别验收。保留旧 60 mm 策略作为独立基线。

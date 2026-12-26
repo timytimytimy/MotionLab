@@ -17,14 +17,17 @@ COLUMNS = [
 ]
 
 
-def frames(scene, root, names, columns=COLUMNS, cases=None):
+def frames(scene, root, names, columns=COLUMNS, cases=None, target=40):
     for filename, title, stance in cases or [
         ("train-0-0", "01   加噪探索  /  首次采样", "28 cm   ·   15°"),
         ("eval-2", "02   关闭噪声  /  训练 200 次决策后", "16.5 cm   ·   0°"),
     ]:
         runs = []
         for arm, _, _ in columns:
-            with np.load(root / arm / (filename + ".npz")) as a:
+            file = (
+                root / arm / (filename + ".npz") if filename else root / (arm + ".npz")
+            )
+            with np.load(file) as a:
                 np.testing.assert_array_equal(a["names"], names)
                 runs.append(dict(a))
         last = max(len(a["depth"]) for a in runs)
@@ -72,7 +75,8 @@ def frames(scene, root, names, columns=COLUMNS, cases=None):
                     PINK if ended else GREY,
                     "ma",
                 )
-                d.line((x - 154, 752, x + 154, 752), fill=GREY, width=2)
+                line_y = 735 + target * 0.425
+                d.line((x - 154, line_y, x + 154, line_y), fill=GREY, width=2)
                 if i:
                     d.line(
                         [
@@ -86,7 +90,7 @@ def frames(scene, root, names, columns=COLUMNS, cases=None):
                 d,
                 45,
                 937,
-                "8 倍慢放    /    曲线向下表示重心下降，横线为 40 mm 目标    /    结束后定格旋转视角",
+                f"8 倍慢放    /    曲线向下表示重心下降，横线为 {target} mm 目标    /    结束后定格旋转视角",
                 23,
                 WHITE,
             )
