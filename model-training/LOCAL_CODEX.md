@@ -1,6 +1,6 @@
 # 在本机用 Codex 接手 MotionLab
 
-工作区选仓库根目录，开发范围为 `model-training/`。本页对应 CPU 139，继续使用原 CPU 135 私有包。第一次进入先看 [进度](PROGRESS.md) 顶部、[最新实验](handbook/cpu-v139.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
+工作区选仓库根目录，开发范围为 `model-training/`。本页对应 CPU 140，继续使用原 CPU 135 私有包。第一次进入先看 [进度](PROGRESS.md) 顶部、[当前优先级](handbook/squat-first.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
 
 ## 从 Git 开始
 
@@ -40,6 +40,10 @@ bash model-training/scripts/local_replay.sh
 完整回归还会同时用到 OpenSim、ezc3d 和 CasADi。本机 OpenSim 修改动态库搜索路径，直接混用会导致进程退出。读取 GroundLink 时单独启动解码器，传回点位、残差、采样信息和测力台数组。两份开发 C3D 分别以带力台和不带力台两种模式核对，106 个字段与单独解码一致。Linux 保留原生读取。
 
 私有包提供 CPU 135 输入，可以直接生成 CPU 136 的候选起点。完整 107 模块回归另需 W0 权重、获许可的动作、其他历史模型与归档，详见[总验收](handbook/pre-rl-review.md)。禁止把私有目录、缓存、模型、凭据或原始动作提交到 Git。
+
+## 历史和专项复验（按需）
+
+下列 CPU 136–140 是复现入口，无需按编号逐个运行才能开始徒手工作。直接跳到[本机任务](#可直接交给本机-codex-的任务)。
 
 ## CPU 136 本机复验
 
@@ -97,9 +101,18 @@ MUJOCO_GL=egl python model-training/scripts/lift_wrist_plot.py "$S" "$W" "$W/wri
 
 [复核记录](handbook/cpu-v139.md)中静力方程可解与前向承重失败同时成立。不得将静力反力施加给仿真器，也不能用所有指端都相切代替对握验收。
 
+## CPU 140 归档复算
+
+在仓库根目录运行，无需私有包。用 Node.js 24 验证过。[配对仿真](handbook/cpu-v140.md)留到卧推专项。
+
+~~~bash
+node model-training/tests/test_transfer_audit.cjs
+node model-training/scripts/transfer_audit.cjs
+~~~
+
 ## 可直接交给本机 Codex 的任务
 
-> 核对本地改动和远端版本。读 model-training/PROGRESS.md 顶部、LOCAL_CODEX.md 与 handbook/pre-rl-review.md。只改 model-training。先检查 git status，在独立分支运行 python3 model-training/scripts/lift_wrist_review.py。具备私有包和对应环境时按本页运行 local_stations.sh、local_transfer.sh 和 local_wrist.sh。优先核对独立握力与被动张手、卧推食指初始反力的实际建立过程、硬拉肩带和胸廓联合传力，再复核手部与上背接触标定、同一人体的六模块和五变体分阶段验收。将策略纠偏与物理可行性分开。禁止把 CPU 136 的诊断指令写入重置或策略，禁止用调摩擦、关节限位或隐藏约束换通过。更新进度和证据，不租云资源，不启动正式训练。
+> 核对 git status 和远端版本，在独立分支工作。读 model-training/handbook/squat-first.md、PROGRESS.md 顶部和 handbook/pre-rl-review.md。只改 model-training。先从有同步测力的徒手深蹲开发样本做可复核的 3D 回放、关节净力矩和肌肉募集估计，报告残差和缺失数据。并行核对同一版人体站立与浅蹲的重置、动作、物理步、奖励、终止、重放，暂不更新参数。若缺测力数据就先做后者，不要重复跑过去的手指和支架实验。每次提交说明目标、实际结果和首个阻塞。禁止调物理参数掩盖问题，保留正式验收条件，不租云资源，不启动正式训练。
 
 ## 交接边界
 
