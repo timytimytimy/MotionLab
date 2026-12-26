@@ -83,11 +83,16 @@ def evaluate(rig, x, target, neutral, obs):
         # Both acromia participate in the centered trunk cluster only.
         if rig.torso_cluster is None:
             raise ValueError("missing trunk")
+        center = (error[15:18] + error[33:36]) / 2
+        jac_center = (J[5] + J[11]) / 2
         mask = np.ones(len(error), dtype=bool)
         mask[15:18] = False
         mask[33:36] = False
         error = error[mask]
         J = [v for i, v in enumerate(J) if i not in (5, 11)]
+        if getattr(rig, "shoulder_midpoint", False):
+            error = np.r_[error[:30], center, error[30:]]
+            J.append(jac_center)
     for pt in pos:
         jac = np.zeros((3, len(x)))
         jac[:, 3:6] = -cross(pt) @ U

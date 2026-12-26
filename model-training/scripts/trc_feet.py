@@ -51,6 +51,15 @@ def fit(rig, x, target, neutral, obs, offset, local, goal, axis, verify):
             [(call(x + v)[2] - call(x - v)[2]) / (2 * h) for v in h * np.eye(len(x))],
             axis=1,
         )
+        if getattr(rig, "segment_only", False):
+            jac = np.stack(
+                [
+                    (call(x + v)[0] - call(x - v)[0]) / (2 * h)
+                    for v in h * np.eye(len(x))
+                ],
+                axis=1,
+            )
+            np.testing.assert_allclose(jac, call(x)[1], atol=1e-6, rtol=0)
         np.testing.assert_allclose(numeric, call(x)[3], atol=1e-6, rtol=0)
 
     def objective(y):
@@ -77,14 +86,42 @@ def fit(rig, x, target, neutral, obs, offset, local, goal, axis, verify):
     return res.x
 
 
-def compare(folder, archive, src, out):
+def compare(
+    folder,
+    archive,
+    src,
+    out,
+    *,
+    thorax=None,
+    midpoint=False,
+    spine_probe=False,
+    abdomen_domain=False,
+):
     t, p, raw, sha = read(archive)
     pelvis = raw[:, :, :2].reshape(-1, 4, 3).copy()
     pelvis -= pelvis.mean(axis=1, keepdims=True)
     neutral = pelvis[:50].mean(0)
     rig = Source(folder)
     install_image(rig.m, folder)
+    if abdomen_domain:
+        from trc_domain import constrain
+
+        constrain(rig)
     c = centers(raw, landmarks(folder))
+    if thorax is not None:
+        rig.segment_only = True
+        rig.shoulder_midpoint = midpoint
+        template = thorax[:50].mean(0) @ rig.basis
+    if spine_probe:
+        if thorax is None:
+            raise ValueError("thorax markers required")
+        for suffix in ("FE", "LB", "AR"):
+            n = "T12_L1_" + suffix
+            j = rig.m.joint(n)
+            rig.names.append(n)
+            rig.index.append(j.qposadr[0])
+            rig.bounds = np.column_stack([rig.bounds, j.range])
+            rig.x0 = np.r_[rig.x0, 0.0]
     rig.stance(c)
     base = Rotation.from_quat(rig.m.qpos0[[4, 5, 6, 3]])
     heel = p[:, :, 3]
@@ -100,6 +137,10 @@ def compare(folder, archive, src, out):
             np.testing.assert_array_equal(d["frames"], ids + 1)
             if d["sha"] != sha:
                 raise ValueError("identity")
+        if spine_probe:
+            old = old[[k - a]]
+            goal = goal[[k - a]]
+            ids = np.array([k])
         q = []
         errors = []
         for frame, state, target in zip(ids, old, goal, strict=True):
@@ -111,6 +152,8 @@ def compare(folder, archive, src, out):
                 ]
             )
             x = np.clip(np.r_[state[:3], rv, angles], *rig.bounds)
+            if thorax is not None:
+                rig.torso_cluster = template, thorax[frame]
             y = fit(
                 rig,
                 x,
