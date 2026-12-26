@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+[438 路探索实测](handbook/exploration.md) 已确认原尺度更新受 KL 回溯和浮点精度影响。12 组中 8 组完成 200 决策对照，关噪后均在 920 ms 摔倒，回升 0 mm。保留 40 mm 课程。扩大训练前先复现接触求解失败，核对采样与更新的对数概率，再检查制动与回升样本覆盖。
+
 当前执行[全身肌肉策略计划](handbook/whole-body-policy-plan.md)。[肩胛接触和 PPO 课程](handbook/squat-contact-course.md)已接入单体原生环境。按接触有效性、制动反转、恢复、无参考自主控制分别验收。保留旧 60 mm 策略作为独立基线。
 
 工作区选仓库根目录，开发范围为 `model-training/`。优先运行徒手开发实验。沿用 CPU 135 私有包的人体资源。第一次进入先看 [进度](PROGRESS.md) 顶部、[当前优先级](handbook/squat-first.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。

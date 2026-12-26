@@ -1,0 +1,7 @@
+arm,decisions,depth700,rise,ms,status
+prior,0,147.413,0.0,920,fall
+prior,200,147.722,0.0,920,fall
+prior,400,147.62,0.0,920,fall
+i01,0,147.413,0.0,920,fall
+i01,200,148.912,0.0,920,fall
+i01,400,149.85,0.0,920,fall

@@ -1,5 +1,7 @@
 # MotionLab 开发路线图
 
+[438 路探索实测](handbook/exploration.md) 已确认原尺度更新受 KL 回溯和浮点精度影响。12 组中 8 组完成 200 决策对照，关噪后均在 920 ms 摔倒，回升 0 mm。保留 40 mm 课程。扩大训练前先复现接触求解失败，核对采样与更新的对数概率，再检查制动与回升样本覆盖。
+
 当前执行[全身肌肉策略计划](handbook/whole-body-policy-plan.md)。[肩胛接触和 PPO 课程](handbook/squat-contact-course.md)已接入单体原生环境。按接触有效性、制动反转、恢复、无参考自主控制分别验收。保留旧 60 mm 策略作为独立基线。
 
 [进度](PROGRESS.md) · [本机复跑](LOCAL_CODEX.md) · [验收](handbook/pre-rl-review.md) · [徒手成例](handbook/squat-demo.md)

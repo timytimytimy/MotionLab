@@ -159,8 +159,15 @@ def sample(policy, trial, motion, upper, noise, budget, device, record=None):
     poses = [e.fk.qpos.copy()]
     activations = [e.bias.copy()]
     contacts = []
+
+    def features(index):
+        state = torch.cat([row(trial, index), init], 1).to(device)
+        if hasattr(policy, "condition"):
+            state = policy.condition(state, index, noise is not None)
+        return state
+
     for t in range(e.horizon):
-        state = torch.cat([row(trial, t), init], 1).to(device)
+        state = features(t)
         dist, value = policy(state)
         if t == budget:
             tail = value.item()
@@ -216,7 +223,7 @@ def sample(policy, trial, motion, upper, noise, budget, device, record=None):
         if end:
             break
         if truncated:
-            tail = policy(torch.cat([row(trial, t + 1), init], 1).to(device))[1].item()
+            tail = policy(features(t + 1))[1].item()
             break
     reason = info["reason"] if end or cut else "budget"
     if not batch:

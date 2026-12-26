@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import mujoco as mj
@@ -177,6 +178,12 @@ def main():
         np.testing.assert_array_equal(a["names"], names)
         if len(a["qpos"]) != len(a["depth"]) + 1:
             raise ValueError("invalid timeline")
+    with renderer(names) as scene:
+        video(args.output, frames(scene, runs, args.step, args.mode))
+
+
+@contextmanager
+def renderer(names):
     with tempfile.TemporaryDirectory() as tmp:
         lib = Path(tmp) / "render.so"
         subprocess.run(
@@ -196,7 +203,7 @@ def main():
             Source(Path(os.environ["TSM_DIR"])), ct.CDLL(str(lib)), names[:416]
         )
         physical_frames(scene.m)
-        video(args.output, frames(scene, runs, args.step, args.mode))
+        yield scene
 
 
 if __name__ == "__main__":
