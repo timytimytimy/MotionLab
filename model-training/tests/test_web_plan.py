@@ -53,3 +53,50 @@ class WebPlan(unittest.TestCase):
         torch.testing.assert_close(
             p(swapped)[0].mean, targets.flip(0), rtol=0, atol=1e-10
         )
+        restored = Interpolant(Encoder(), p.centers, embedded=True)
+        restored.load_state_dict(p.state_dict())
+        torch.testing.assert_close(
+            restored(rows)[0].mean, p(rows)[0].mean, atol=0, rtol=0
+        )
+
+    def test_widths_reject_duplicate_start_and_incomplete_rep(self):
+        import tempfile
+        from pathlib import Path
+
+        from web_widths import corpus
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            for lock in (49, 50):
+                np.savez(
+                    d / "verified.npz",
+                    stance="400-15",
+                    goal_mm=240,
+                    reason="recovered",
+                    lock=lock,
+                    contact="mesh-normal-v2",
+                    x=np.zeros((2, 5842)),
+                    u=np.zeros((2, 438)),
+                    names=np.arange(438),
+                )
+                if lock == 49:
+                    with self.assertRaisesRegex(ValueError, "unverified"):
+                        corpus([d])
+                else:
+                    with self.assertRaisesRegex(ValueError, "conflicting"):
+                        corpus([d, d])
+
+    def test_embedding_interpolation_has_no_clock_or_width_input(self):
+        from web_widths import Shepard
+
+        gen = torch.Generator().manual_seed(11)
+        x = torch.randn(7, 5842, generator=gen)
+        y = torch.rand(7, 438, generator=gen, dtype=torch.float64)
+        model = Shepard(Encoder(), x)
+        self.assertEqual(model.fit(x, y), 0.0)
+        shuffled = x.flip(0)
+        shuffled[:, 2141:] = 0
+        torch.testing.assert_close(model(shuffled)[0].mean, y.flip(0), atol=0, rtol=0)
+        w = model.features((x[0:1] + x[1:2]) / 2)
+        self.assertTrue(torch.all(w > 0))
+        self.assertAlmostEqual(float(w.sum()), 1.0)

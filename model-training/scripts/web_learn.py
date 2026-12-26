@@ -2,12 +2,13 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import torch
-from squat_distill import Student, begin, evaluate, simulate
+from squat_distill import Student, begin, evaluate, simulate, stance_pose
 from squat_tracking import Tracker
 from squat_transfer import open_body
 from whole_body_ab import row
@@ -24,10 +25,10 @@ class Frozen(torch.nn.Module):
         return (SimpleNamespace(mean=features),)
 
 
-def setup(goal):
+def setup(goal, stance="native"):
     torch.set_num_threads(1)
     torch.manual_seed(7)
-    e, br, pi = open_body()
+    e, br, pi = open_body(stance=stance_pose(Path(os.environ["D"]), stance))
     neutral = pi.goal_norm.mean.detach().reshape(1, 277)
     t = SimpleNamespace(
         env=e,
@@ -35,7 +36,7 @@ def setup(goal):
         model=Tracker(pi, br.actor),
         goals=neutral,
         depth_mm=goal,
-        stance="native",
+        stance=stance,
         motion=None,
     )
     t.initial = torch.cat([row(t, 0), torch.Tensor(e.bias)[None]], 1)
@@ -58,7 +59,7 @@ class Interpolant(Student):
         return float((self.head(k) - target).square().mean().sqrt())
 
 
-def train(source, out, refit=False, ridge=False):
+def train(source, out, refit=False, ridge=False, verify_only=False):
     out.mkdir(parents=True, exist_ok=refit)
     with np.load(source) as a:
         goal = int(a["goal_mm"])
@@ -67,19 +68,21 @@ def train(source, out, refit=False, ridge=False):
         u = a["u"]
         expected = a["qpos"]
         names = a["names"]
-    t = setup(goal)
+        stance = str(a.get("stance", "native"))
+    t = setup(goal, stance)
     try:
         np.testing.assert_array_equal(names, t.env.session.names)
         path = out / "verified.npz"
         if not refit:
-            result = simulate(t, u, path)
+            result = simulate(t, u, out / "candidate.npz")
             print(json.dumps(result), flush=True)
             if result["reason"] != "recovered" or result["lock"] < 50:
                 raise ValueError("failed verification")
-        with np.load(path) as data:
+        with np.load(path if refit else out / "candidate.npz") as data:
             if (
                 data["reason"] != "recovered"
                 or data["lock"] < 50
+                or data["stance"] != stance
                 or data["goal_mm"] != goal
                 or data["contact"] != "mesh-normal-v2"
             ):
@@ -88,6 +91,10 @@ def train(source, out, refit=False, ridge=False):
             np.testing.assert_array_equal(data["qpos"], expected)
             rows = torch.from_numpy(data["x"])
             target = torch.from_numpy(data["u"]).double()
+        if not refit:
+            (out / "candidate.npz").replace(path)
+        if verify_only:
+            return
         policy = (Student if ridge else Interpolant)(Frozen(t), rows)
         err = policy.fit(rows, target)
         print("rmse", err, flush=True)
@@ -104,7 +111,8 @@ def challenge(out, force):
     with np.load(out / "verified.npz") as data:
         rows = torch.from_numpy(data["x"])
         goal = int(data["goal_mm"])
-    t = setup(goal)
+        stance = str(data["stance"])
+    t = setup(goal, stance)
     try:
         p = Interpolant(Frozen(t), rows)
         p.load_state_dict(torch.load(out / "bc.pt", weights_only=True))
@@ -130,6 +138,7 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--refit", action="store_true")
+    parser.add_argument("--verify-only", action="store_true")
     parser.add_argument("--ridge", action="store_true")
     parser.add_argument("--pulse", type=int, choices=[-3, 3])
     args = vars(parser.parse_args())

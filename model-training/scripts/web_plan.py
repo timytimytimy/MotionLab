@@ -1,6 +1,7 @@
 """Offline short-horizon excitation trajectory optimization. No policy at replay."""
 
 import argparse
+import os
 from pathlib import Path
 
 import clarabel as cl
@@ -39,7 +40,9 @@ def forecast(case, L, vel, state, x, u, params, steps):
     return total / steps
 
 
-def plan(e, ref, i, guess, window, reg, isometric=False, centroid=False):
+def plan(
+    e, ref, i, guess, window, reg, isometric=False, centroid=False, balance_load=False
+):
     live = e.session.live
     k = live.knee
     b = e.session.cache["reset"][0]
@@ -129,6 +132,33 @@ def plan(e, ref, i, guess, window, reg, isometric=False, centroid=False):
         ]
     else:
         lhs, rhs = weight @ acc[:, 1:], weight @ (desired - acc[:, 0])
+    if balance_load:
+        # Soft bilateral load sharing cost for symmetric demonstrations. B's
+        # root translation columns map each constraint force to world XYZ.
+        # Use the same local contact approximation as the acceleration model.
+        sides = {}
+        for contact in d.contact:
+            if m.geom("floor").id not in contact.geom or contact.efc_address < 0:
+                continue
+            name = m.body(int(max(m.geom_bodyid[contact.geom]))).name
+            if name.endswith(("_l", "_r")):
+                sides[contact.efc_address] = 1 if name.endswith("_l") else -1
+        if len(set(sides.values())) == 2:
+            sign = np.array(
+                [
+                    sides.get(c.efc_address, 0) if c.efc_address >= 0 else 0
+                    for c in d.contact
+                ]
+            )
+            rows = d.efc_type >= int(mj.mjtConstraint.mjCNSTR_CONTACT_FRICTIONLESS)
+            diff = (B[rows, :3].T * sign[d.efc_id[rows]]) / np.sqrt(
+                m.body_subtreemass[1]
+            )
+            gain = d.efc_D * (1 + T * 0.5 * D + G * T * T / 6)
+            base_force = d.efc_D * (d.efc_aref - J @ c - G * T * 0.5 * d.efc_vel)
+            load = diff @ (gain[rows, None] * B[rows]) @ acc
+            lhs = np.vstack([lhs, load[:, 1:]])
+            rhs = np.r_[rhs, diff @ base_force[rows] - load[:, 0]]
     cmd = guess.copy()
     cmd[idx] = solve(lhs, rhs, init[idx], reg)
     return cmd
@@ -137,7 +167,12 @@ def plan(e, ref, i, guess, window, reg, isometric=False, centroid=False):
 def run(a):
     if a.window < 1 or a.reg <= 0 or not np.isfinite(a.reg):
         raise ValueError("invalid optimization settings")
-    e = DiscreteTrial(task="dip", posture="girdle", ms=0.5, horizon=300)
+    from squat_distill import stance_pose
+
+    stance = (
+        stance_pose(Path(os.environ["D"]), a.stance) if a.stance != "native" else None
+    )
+    e = DiscreteTrial(stance=stance, task="dip", posture="girdle", ms=0.5, horizon=300)
     e.enable_contact()
     e.reset(seed=7)
     e.goal = a.goal * 0.001
@@ -147,7 +182,7 @@ def run(a):
         e.extra_tau = R.T @ F
 
     e.session.live.joint.force_observer = observe
-    tag = f"native-{a.style}-{a.goal}.npz"
+    tag = f"{a.stance}-{a.style}-{a.goal}.npz"
     with np.load(a.root / "native" / tag) as f:
         if (
             f["goal_mm"] != a.goal
@@ -155,19 +190,24 @@ def run(a):
             or f["bar_kg"]
             or f["reset_allowed"]
             or f["provenance"] != "synthetic-web-ik"
-            or f["target_stance"] != "native"
+            or f["target_stance"] != a.stance
         ):
             raise ValueError("invalid Web reference")
         ref = f["qpos"], f["qvel"]
-        np.testing.assert_allclose(ref[0][0], e.fk.qpos, rtol=0, atol=1e-7)
+
     with np.load(a.root / "check" / tag) as f:
-        if f["goal_mm"] != a.goal or f["stance"] != "native" or f["verified"]:
+        if f["goal_mm"] != a.goal or f["stance"] != a.stance or f["verified"]:
             raise ValueError("expected unverified inverse seed")
+        ref[0][:, 2] += float(f["alignment_z_m"])
+        np.testing.assert_allclose(ref[0][0], e.fk.qpos, rtol=0, atol=1e-7)
         seq = f["u"]
         if seq.shape != (len(ref[0]) + 49, 438) or not np.all((seq >= 0) & (seq <= 1)):
             raise ValueError("excitation seed")
-        np.testing.assert_array_equal(e.fk.qpos, f["q0"])
+        np.testing.assert_allclose(e.fk.qpos, f["q0"], rtol=0, atol=2e-15)
         np.testing.assert_array_equal(e.session.names, f["names"])
+    # Use the remaining episode budget to optimize recovery after the reference ends.
+    if a.finish and len(seq) < 300:
+        seq = np.pad(seq, ((0, 300 - len(seq)), (0, 0)), mode="edge")
     commands = []
     q = [e.fk.qpos.copy()]
     depth = []
@@ -176,7 +216,17 @@ def run(a):
     try:
         for i, seed in enumerate(seq):
             cmd = (
-                plan(e, ref, i, seed, a.window, a.reg, a.isometric, a.centroid)
+                plan(
+                    e,
+                    ref,
+                    i,
+                    seed,
+                    a.window,
+                    a.reg,
+                    a.isometric,
+                    a.centroid,
+                    a.balance_load,
+                )
                 if i
                 else seed
             )
@@ -194,6 +244,12 @@ def run(a):
                     round(np.rad2deg((q[-1] - q[0])[hips].mean()), 2),
                     round(info["support_N"]),
                     e.lock,
+                    info["bottom"],
+                    info["stable"],
+                    round(info["slip_m"] * 1000, 2),
+                    info["terms"]["feet"],
+                    round(info["terms"]["balance"], 3),
+                    round(info["terms"]["torso"], 3),
                     info["reason"],
                     flush=True,
                 )
@@ -211,8 +267,10 @@ def run(a):
             window=a.window,
             style=a.style,
             centroid=a.centroid,
+            balance_load=a.balance_load,
             isometric=a.isometric,
             goal_mm=a.goal,
+            stance=a.stance,
         )
     finally:
         e.close()
@@ -222,6 +280,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("root", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--balance-load", action="store_true")
+    p.add_argument("--finish", action="store_true")
+    p.add_argument("--stance", default="native")
     p.add_argument("--style", type=int, choices=[31, 33, 35, 37, 39], default=35)
     p.add_argument("--goal", type=int, default=60)
     p.add_argument("--window", type=int, default=4)

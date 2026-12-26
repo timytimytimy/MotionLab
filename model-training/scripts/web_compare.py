@@ -12,29 +12,59 @@ from web_technique import measure
 from whole_body_replay import renderer
 
 
-def frames(scene, runs, goal, out):
+def frames(scene, runs, goal, out, *, labels=None):
     m = scene.m
     cols = [m.joint("hip_flexion_" + s).qposadr[0] for s in "rl"]
     end = max(len(a["qpos"]) for a in runs) - 1
-    labels = ["Web 参考  ·  仅运动学", "438 路兴奋独立重放", "BC  ·  无动作参考"]
+    widths = labels is not None
+    labels = labels or [
+        "Web 参考  ·  仅运动学",
+        "438 路兴奋独立重放",
+        "BC  ·  无动作参考",
+    ]
     peak = int(runs[0]["depth"].argmax())
+    pause = 4 * round(peak / 4)
+    timeline = []
     for t in [*range(0, end, 4), end, *range(end + 1, end + 36)]:
+        timeline.append((t, None))
+        if widths and t == pause:
+            # Inspect the same physical state from the side and front.
+            timeline.extend(
+                (t, angle)
+                for angle in [*range(30, -1, -3), *range(0, 91, 3), *range(90, 32, -3)]
+            )
+    for t, angle in timeline:
         frame = Image.new("RGB", (1600, 1000), BG)
         draw = ImageDraw.Draw(frame)
-        text(draw, 48, 38, f"MotionLab    /    徒手蹲起    ·    {goal} mm", 35)
+        text(
+            draw,
+            48,
+            38,
+            "MotionLab    /    同一 BC 模型    ·    无动作参考"
+            if widths
+            else f"MotionLab    /    徒手蹲起    ·    {goal} mm",
+            35,
+        )
         text(
             draw,
             1548,
             46,
-            f"{min(t, end) * 0.01:.2f} s    /    3 倍慢放",
+            f"{min(t, end) * 0.01:.2f} s    /    "
+            + (
+                "底部定格"
+                if angle is not None
+                else "3 倍慢放"
+                if t <= end
+                else "结束定格"
+            ),
             24,
             GREY,
             "ra",
         )
         for j, (a, label, color) in enumerate(
-            zip(runs, labels, [BLUE, GOLD, TEAL], strict=True)
+            zip(runs, labels, [BLUE, GOLD, TEAL][: len(runs)], strict=True)
         ):
-            x = 275 + 525 * j
+            x = 275 + 525 * j if len(runs) == 3 else 430 + 740 * j
             i = min(t, len(a["qpos"]) - 1)
             q = a["qpos"][i]
             scene.d.qpos[:] = q
@@ -42,10 +72,12 @@ def frames(scene, runs, goal, out):
             mj.mj_comPos(m, scene.d)
             pic = scene.render(
                 q,
-                a["act"][i, :416] if j else np.zeros(416),
+                a["act"][i, :416] if j or widths else np.zeros(416),
                 scene.d.subtree_com[1].copy(),
                 [],
-                5 + max(t - end, 0) * 2,
+                angle
+                if angle is not None
+                else (32 if widths else 5) + max(t - end, 0) * (1.6 if widths else 2),
             )
             frame.paste(
                 pic.resize((480, 544), Image.Resampling.LANCZOS), (x - 240, 165)
@@ -67,7 +99,7 @@ def frames(scene, runs, goal, out):
             ]
             if len(line) > 1:
                 draw.line(line, color, width=4)
-            if i == len(a["qpos"]) - 1 and j:
+            if i == len(a["qpos"]) - 1 and (j or widths):
                 ok = str(a["reason"]) == "recovered"
                 text(
                     draw,
@@ -86,9 +118,11 @@ def frames(scene, runs, goal, out):
             22,
             WHITE,
         )
-        if t == 4 * round(peak / 4):
+        if t == pause and angle is None:
             frame.save(out / "bottom.png")
-        for _ in range(3 if t <= end else 1):
+        if angle in (0, 90):
+            frame.save(out / ("side.png" if angle == 0 else "front.png"))
+        for _ in range(3 if t <= end and angle is None else 1):
             yield frame
 
 

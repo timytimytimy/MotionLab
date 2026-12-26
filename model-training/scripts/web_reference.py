@@ -114,7 +114,42 @@ def repair(s, xs, drop, base, heel, rot):
     return np.stack(poses)
 
 
-def build(root, src, out, *, main=False, native=False, depths=None):
+def upright_return(s, curve, drop, base, heel, rot):
+    """Refit the ascent towards native upright standing at the same foot transforms."""
+    limits = np.vstack(
+        [np.tile([-np.inf, np.inf], (6, 1)), [j.range for j in s.legs]]
+    ).T
+
+    def fit_node(prior):
+        def loss(x):
+            com, p, r = s.fk(s.pose(x))
+            return np.r_[
+                com[:2] - base[:2],
+                (p - heel).ravel(),
+                0.15 * (r - rot).ravel(),
+                0.003 * (x - prior),
+            ]
+
+        return least_squares(
+            loss, np.clip(prior, *limits), bounds=limits, gtol=1e-10, max_nfev=40
+        ).x
+
+    standing = fit_node(np.r_[np.zeros(6), s.q0[s.pos]])
+    xs = curve(drop)
+    i = len(drop) - 1 - int(drop[::-1].argmax())
+    z = np.linspace(0, 1, 33)
+    nodes = [
+        fit_node(curve(drop[i] * u) + (1 - u) ** 2 * (standing - curve(0))) for u in z
+    ]
+    xs[i:] = CubicSpline(z, nodes)(drop[i:] / drop[i])
+    expected = drop.copy()
+    expected[i:] = base[2] - CubicSpline(z, [s.fk(s.pose(x))[0][2] for x in nodes])(
+        drop[i:] / drop[i]
+    )
+    return repair(s, xs, expected, base, heel, rot), expected
+
+
+def build(root, src, out, *, main=False, native=False, depths=None, upright=False):
     if native:
         main = True
     spec = json.loads(src.read_text())
@@ -162,9 +197,11 @@ def build(root, src, out, *, main=False, native=False, depths=None):
                     q = np.stack([s.pose(x) for x in curve(drop)])
                     # Repair a spline excursion in the full IK problem. A
                     # single-coordinate interpolation would move both soles.
-                    if any(list(violations(s.m, a)) for a in q):
+                    if not upright and any(list(violations(s.m, a)) for a in q):
                         q = repair(s, curve(drop), drop, base, heel, rot)
                         print(key, "refit", flush=True)
+                    if upright:
+                        q, drop = upright_return(s, curve, drop, base, heel, rot)
                     com, p, r = map(
                         np.array, zip(*(s.fk(row) for row in q), strict=True)
                     )
@@ -211,6 +248,9 @@ if __name__ == "__main__":
         action="store_true",
         help="Refit five sagittal templates to the 165-0 training reference",
     )
+    parser.add_argument("--upright", action="store_true")
     parser.add_argument("--native", action="store_true")
-    parser.add_argument("--depths", nargs="+", type=int, choices=DEPTHS)
+    parser.add_argument(
+        "--depths", nargs="+", type=int, choices=(*DEPTHS, 200, 240, 270, 300)
+    )
     build(**vars(parser.parse_args()))

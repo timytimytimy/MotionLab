@@ -158,11 +158,11 @@ def search(t, a, log):
 class Student(torch.nn.Module):
     """RBF regression on frozen policy features. No trajectory index as input."""
 
-    def __init__(self, encoder, rows, per_center=False):
+    def __init__(self, encoder, rows, per_center=False, *, embedded=False):
         super().__init__()
         self.per_center = per_center
         self.encoder = encoder.requires_grad_(False)
-        emb = self.embed(rows)
+        emb = rows if embedded else self.embed(rows)
         self.register_buffer("centers", emb)
         distance = torch.cdist(emb, emb, compute_mode="donot_use_mm_for_euclid_dist")
         width = distance.fill_diagonal_(torch.inf).amin(1)
