@@ -158,11 +158,14 @@ class Discrete(Backward):
 
     def prepare_step(self, m, d, P, A):
         h = m.opt.timestep
-        D = P.T @ (m.dof_damping[:, None] * P)
-        self.advance = P @ np.linalg.solve(A + h * D, A)
+        if getattr(self, "hard_contact", False):
+            self.advance = P
+        else:
+            D = P.T @ (m.dof_damping[:, None] * P)
+            self.advance = P @ np.linalg.solve(A + h * D, A)
         self.start = self.J.copy()
         for i, ids in enumerate(self.axes):
-            if np.max(abs(np.delete(self.J[i], ids))) > 1e-10:
+            if np.max(abs(np.delete(self.J[i], ids)), initial=0) > 1e-10:
                 raise ValueError("nonlocal gap derivative")
         self.linearize(m, d, P)
 
@@ -251,7 +254,7 @@ class DiscreteTrial(SquatEnv):
         """Select hard normals and hinge stops before opening a new episode."""
         self.enable_end_stops()
         if not self.hard_contact:
-            self.config += ("mesh-normal-v1",)
+            self.config += ("mesh-normal-v2",)
             self.hard_contact = True
 
     def reset(self, **kw):

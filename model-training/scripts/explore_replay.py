@@ -17,13 +17,13 @@ COLUMNS = [
 ]
 
 
-def frames(scene, root, names):
-    for filename, title, stance in [
+def frames(scene, root, names, columns=COLUMNS, cases=None):
+    for filename, title, stance in cases or [
         ("train-0-0", "01   加噪探索  /  首次采样", "28 cm   ·   15°"),
         ("eval-2", "02   关闭噪声  /  训练 200 次决策后", "16.5 cm   ·   0°"),
     ]:
         runs = []
-        for arm, _, _ in COLUMNS:
+        for arm, _, _ in columns:
             with np.load(root / arm / (filename + ".npz")) as a:
                 np.testing.assert_array_equal(a["names"], names)
                 runs.append(dict(a))
@@ -33,7 +33,7 @@ def frames(scene, root, names):
             d = ImageDraw.Draw(frame)
             text(d, 48, 36, "MotionLab     /     " + title, 34)
             text(d, 1545, 39, stance, 26, GREY, "ra")
-            for j, (a, (_, label, color)) in enumerate(zip(runs, COLUMNS, strict=True)):
+            for j, (a, (_, label, color)) in enumerate(zip(runs, columns, strict=True)):
                 x = j * 400 + 200
                 i = min(t, len(a["depth"]))
                 q = a["qpos"][i]
@@ -51,7 +51,7 @@ def frames(scene, root, names):
                     pic.resize((396, 449), Image.Resampling.LANCZOS), (x - 198, 176)
                 )
                 text(d, x, 117, label, 26, color, "ma")
-                depth = np.r_[0.0, a["depth"]]
+                depth = np.r_[a.get("start_depth", 0.0), a["depth"]]
                 text(d, x, 617, f"{depth[i]:.1f} mm", 30, color, "ma")
                 ended = i == len(depth) - 1
                 text(
@@ -62,6 +62,8 @@ def frames(scene, root, names):
                     + (
                         "摔倒"
                         if ended and str(a["reason"]) == "fall"
+                        else "成功恢复"
+                        if ended and str(a["reason"]) == "recovered"
                         else "采样结束"
                         if ended
                         else "运动中"

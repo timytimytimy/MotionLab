@@ -45,13 +45,14 @@ class Tracker(nn.Module):
         self.pi.enc[-1].requires_grad_(True)
         self.pi.dec[-1].requires_grad_(True)
 
-    def logits(self, x, g, h, s):
-        z = self.pi.enc(self.pi.goal_norm(g)).tanh()
+    def logits(self, x, g, h, s, latent=None):
+        z = self.pi.enc(self.pi.goal_norm(g))
+        z = (z if latent is None else z + latent).tanh()
         core = self.pi.dec(torch.cat([z, self.pi.obs_norm(x)], 1))
         return torch.cat([core, self.hand(h), self.shoulder(s)], 1)[:, self.order], z
 
-    def raw(self, x, g, h, s):
-        y, z = self.logits(x, g, h, s)
+    def raw(self, x, g, h, s, latent=None):
+        y, z = self.logits(x, g, h, s, latent)
         f = ((y - self.offset) / self.spread).tanh()
         return self.base + self.scale * (f + self.adapt(torch.cat([f, z], 1)))
 

@@ -118,8 +118,8 @@ class JointPolicy(nn.Module):
         ), self.net.predict_values(obs.detach()).flatten()
 
 
-def row(trial, t):
-    x, h, s = read(trial.env, trial.br)
+def row(trial, t, saved_touch=None):
+    x, h, s = read(trial.env, trial.br, saved_touch=saved_touch)
     g = trial.goals[min(t, len(trial.goals) - 1)][None]
     return torch.cat([x, g, h, s], 1)
 
@@ -285,11 +285,30 @@ def sample(policy, trial, motion, upper, noise, budget, device, record=None):
     return result, report
 
 
+def evaluate_rows(policy, x):
+    # Keep exactly the same matrix kernels as the single-body sampler. Summing
+    # 438 narrow Gaussian log densities amplifies differences between GEMM/GEMV.
+    pairs = [policy(state) for state in x.split(1)]
+    return Normal(
+        torch.cat([p.loc for p, _ in pairs]), torch.cat([p.scale for p, _ in pairs])
+    ), torch.cat([v for _, v in pairs])
+
+
 def update(policy, opt, batches):
     x, a, logs, mu, std, adv, returns = [
         torch.cat(v) for v in zip(*batches, strict=True)
     ]
     old = Normal(mu, std)
+    with torch.no_grad():
+        batched = policy(x)[0]
+        use_batch = torch.equal(batched.loc, mu) and torch.equal(batched.scale, std)
+
+    def evaluate():
+        return policy(x) if use_batch else evaluate_rows(policy, x)
+
+    def divergence():
+        return kl_divergence(old, evaluate()[0]).sum(1).mean().item()
+
     adv = (adv - adv.mean()) / (adv.std() + 1e-8)
     actor = {
         k: p
@@ -311,11 +330,11 @@ def update(policy, opt, batches):
         )
 
     for epoch in range(2):
-        dist, value = policy(x)
+        dist, value = evaluate()
         logdiff = dist.log_prob(a).sum(1) - logs
         if not epoch:
             mismatch = float(logdiff.detach().abs().max())
-            if mismatch > 0.1:
+            if not np.isfinite(mismatch) or mismatch > 1e-5:
                 raise ValueError(("old log-probability mismatch", mismatch))
         ratio = logdiff.exp()
         loss = (
@@ -332,20 +351,25 @@ def update(policy, opt, batches):
         nn.utils.clip_grad_norm_(policy.parameters(), 0.5, error_if_nonfinite=True)
         opt.step()
         with torch.no_grad():
-            if kl_divergence(old, policy(x)[0]).sum(1).mean().item() > 0.02:
+            if divergence() > 0.02:
                 break
     with torch.no_grad():
         delta = {k: p - start[k] for k, p in actor.items()}
+        # Estimate a step inside the joint trust region from the full
+        # proposal, then verify against actual nonlinear KL before acceptance.
+        fraction = 1.0
         for i in range(24):
-            fraction = 2.0 ** (-i)
             if i:
                 for k, p in actor.items():
                     p.copy_(start[k] + fraction * delta[k])
-            kl = kl_divergence(old, policy(x)[0]).sum(1).mean().item()
+            kl = divergence()
             if not i:
                 proposed = kl
             if 0 <= kl <= 0.02:
                 break
+            fraction *= (
+                min(0.95, (0.018 / kl) ** 0.5) if np.isfinite(kl) and kl > 0 else 0.5
+            )
         else:
             raise RuntimeError("KL backtracking failed")
         change = [

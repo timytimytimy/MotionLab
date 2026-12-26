@@ -36,7 +36,22 @@ def solve_geometry(surface, m, d, P, seed, refine, residual, checked):
         return surface.J[rows, cols] - normal
 
     guess = surface.J[rows, cols].copy()
-    outer = root(defect, guess, tol=1e-11)
+    # Keep trial normals local at a switch between closest features.
+    # A distant trial can make the inner unilateral problem singular.
+    if getattr(surface, "hard_contact", False):
+        guess = surface.start[rows, cols].copy()
+        weight = 0.6
+        previous = None
+        for it in range(250):
+            sol = update(guess)
+            if not refine(m, d, P, sol.x):
+                return sol, it + 1
+            diff = surface.J[rows, cols] - guess
+            if previous is not None and diff @ previous < 0:
+                weight = max(0.005, weight * 0.5)
+            previous = diff
+            guess += weight * diff
+    outer = root(defect, guess, tol=1e-11, options={"factor": 0.02, "eps": 1e-12})
     sol = update(outer.x)
     if refine(m, d, P, sol.x):
         raise ContactConvergenceError("contact geometry did not converge")
@@ -130,6 +145,13 @@ class Knee:
         prepare = getattr(surface, "prepare_step", None)
         if prepare is not None:
             prepare(m, d, P, A)
+
+        # If the stop Jacobian sees a damped velocity but MuJoCo contacts
+        # see an undamped acceleration, the normal response can be negative.
+        # Solve for the actual velocity increment per second in every row.
+        coupled = getattr(surface, "hard_contact", False)
+        if coupled:
+            A = A + h * (P.T @ (m.dof_damping[:, None] * P))
 
         def residual(a):
             mj.mj_constraintUpdate(m, d, B @ a + offset, None, 0)
@@ -271,6 +293,10 @@ class Knee:
         d.qacc[:] = P @ sol.x + c
         if prepare is not None:
             surface.apply(d, sol.x)
+        if coupled:
+            # Native passive force already includes damping at v_n. Account
+            # for the remaining implicit increment once in the inverse audit.
+            d.qfrc_applied[:] -= h * m.dof_damping * (P @ sol.x)
         # Independently re-evaluate native inverse, including all velocity terms.
         forces = d.efc_force.copy()
         if active:
@@ -313,7 +339,7 @@ class Knee:
         # Advance only independent velocities and coordinates; expand for kinematics.
         u = d.qvel[self.keep].copy()
         damping = P.T @ (m.dof_damping[:, None] * P)
-        du = np.linalg.solve(A + h * damping, A @ sol.x)
+        du = sol.x if coupled else np.linalg.solve(A + h * damping, A @ sol.x)
         u += h * du
         v = np.zeros(m.nv)
         v[self.keep] = u

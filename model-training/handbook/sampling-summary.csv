@@ -1,0 +1,5 @@
+arm,seconds,brakes,reversals,reversals40,successes,falls,standing_ms,standing_rise,resumed_ms,resumed_rise
+A,483.91,2,1,0,0,6,1440,0.0,1270,33.89
+B,651.27,5,4,2,0,7,1470,0.0,1280,33.09
+C,746.9,4,4,2,0,7,1440,0.0,1260,33.0
+D,775.87,2,2,1,0,6,1440,0.0,1250,32.64

@@ -73,7 +73,7 @@ def open_body(ms=0.5, *, stance=None):
     return env, br, pi.eval()
 
 
-def read(env, br):
+def read(env, br, *, saved_touch=None):
     s = env.session
     d = s.live.boundary[1]
     live = {
@@ -81,7 +81,7 @@ def read(env, br):
         "qvel": d.qvel.copy(),
         "activation": s.live.drive.history[-1].copy(),
     }
-    projected, _, local = br.read(s, live, env.last)
+    projected, _, local = br.read(s, live, env.last, saved_touch=saved_touch)
     return torch.cat(projected, -1), *local
 
 
