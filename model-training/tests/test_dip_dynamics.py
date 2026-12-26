@@ -57,3 +57,26 @@ class Dynamics(unittest.TestCase):
                 np.testing.assert_allclose(
                     job.result(), direct(*fixture(i)), atol=1e-11
                 )
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "requires torch")
+    def test_stick_slide_separate(self):
+        import torch
+        from dip_dynamics import projected_step
+
+        # Identity mass, one unit cone and unit weight. The force on a sliding
+        # point is the projection of the negated free acceleration divided by 2.
+        t = torch.zeros((3, HEIGHT, WIDTH), dtype=torch.double)
+        t[:, :N, :N] = torch.eye(N)
+        t[:, N + 45 : N + 48, :3] = torch.eye(3)
+        t[:, -6, 45:48] = 1
+        t[:, :3, N] = torch.tensor([[-3.0, 1.0, 0.0], [0.0, 3.0, 4.0], [3.0, 1.0, 0.0]])
+        v = torch.zeros((3, N), dtype=torch.double)
+        a, next_v, r, status = projected_step(
+            t, torch.zeros_like(t[:, :N, :N]), v, 0.0005
+        )
+        np.testing.assert_allclose(
+            a[:, :3], [[-1.5, 0.5, 0.0], [1.25, 2.25, 3.0], [3.0, 1.0, 0.0]], atol=1e-11
+        )
+        np.testing.assert_allclose(next_v, a * 0.0005)
+        self.assertTrue(float(r.abs().max()) < 1e-11)
+        self.assertFalse(status.any())

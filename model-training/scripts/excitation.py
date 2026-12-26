@@ -80,6 +80,17 @@ class Excitation:
         cmd = row[self.indices]
 
         def rate(values):
+            if (
+                getattr(self, "vectorized", False)
+                and not self.params[:, 2].any()
+                and (self.params[:, :2] > 0).all()
+            ):
+                scale = 0.5 + 1.5 * values
+                delta = cmd - values
+                tau = np.where(
+                    delta > 0, self.params[:, 0] * scale, self.params[:, 1] / scale
+                )
+                return delta / tau
             return np.array(
                 [
                     mj.mju_muscleDynamics(u, a, p)

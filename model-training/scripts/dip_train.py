@@ -50,12 +50,14 @@ def setup(path, ms, reward="A", physics="reference", channels=None):
     global env
     with np.load(path) as prior:
         env = Dip(dict(prior), ms, reward_mode=reward)
-    if physics == "direct":
+    if physics in ("direct", "newton"):
         from dip_dynamics import direct
 
         env.solver = direct
-    elif physics == "cuda":
+        env.native_newton = physics == "newton"
+    elif physics in ("cuda", "cones", "hybrid"):
         env.solver = channels.attach()
+        env.solver.selective = physics == "hybrid"
 
 
 def actor_weights(model):
@@ -81,7 +83,12 @@ def collect(args, *, pulse_factory=TorsoPulse):
     push = pulse_factory(*condition)
     knee = env.body.session.live.knee
     knee.test_push = push
+    knee.native_newton = getattr(env, "native_newton", False)
     knee.acceleration_solver = getattr(env, "solver", None)
+    if getattr(getattr(knee.acceleration_solver, "channels", None), "h", None):
+        env.body.session.cache["reset"][0].case.step = knee.acceleration_solver.fibers
+    if knee.acceleration_solver is not None:
+        env.body.session.live.drive.base.vectorized = True
     states, actions, rewards, metrics = [obs], [], [], []
     raw = [env.raw]
     while True:
@@ -270,7 +277,9 @@ def run(a):
     from stable_baselines3.common.logger import configure
 
     torch.set_num_threads(1)
-    if "cuda" in (a.device, a.physics) and not torch.cuda.is_available():
+    if (
+        a.device == "cuda" or a.physics in ("cuda", "cones", "hybrid")
+    ) and not torch.cuda.is_available():
         raise RuntimeError("CUDA unavailable")
     out = a.folder
     out.mkdir(parents=True, exist_ok=False)
@@ -308,11 +317,23 @@ def run(a):
     from dip_dynamics import Channels
 
     ctx = (
-        mp.get_context("spawn") if "cuda" in (a.physics, a.device) else mp.get_context()
+        mp.get_context("spawn")
+        if a.device == "cuda" or a.physics in ("cuda", "cones", "hybrid")
+        else mp.get_context()
     )
-    channels = Channels(ctx, a.workers) if a.physics == "cuda" else None
+    channels = (
+        Channels(ctx, a.workers, cones=a.physics in ("cones", "hybrid"))
+        if a.physics in ("cuda", "cones", "hybrid")
+        else None
+    )
     start = time.monotonic()
     total = 0
+    fibers = None
+    if a.fiber_cuda:
+        from dip_resident import OnlineFibers
+
+        channels.h = a.ms * 0.001
+        fibers = OnlineFibers(a.fiber_cuda, channels.h, a.workers)
     model.save(out / "initial")
     with ProcessPoolExecutor(
         a.workers,
@@ -342,7 +363,7 @@ def run(a):
                 batch = list(pool.map(collect, args))
             else:
                 futures = [pool.submit(collect, arg) for arg in args]
-                calls, lanes = channels.serve(futures)
+                calls, lanes = channels.serve(futures, fibers=fibers)
                 batch = [f.result() for f in futures]
             t1 = time.monotonic()
             n = update(model, batch)
@@ -360,6 +381,7 @@ def run(a):
                 "physics": a.physics,
                 "solve_requests": sum(r["solver_calls"] for r in rows),
                 "fallbacks": sum(r["solver_fallbacks"] for r in rows),
+                "gpu_fiber_steps": getattr(channels, "fiber_calls", 0),
                 "gpu_batches": calls,
                 "gpu_systems": lanes,
                 "replicas": a.replicas,
@@ -405,7 +427,7 @@ if __name__ == "__main__":
     )
     p.add_argument(
         "--physics",
-        choices=["reference", "direct", "cuda"],
+        choices=["reference", "direct", "newton", "cuda", "cones", "hybrid"],
         default="reference",
         help="reduced dynamics, independently of PPO device",
     )
@@ -435,7 +457,10 @@ if __name__ == "__main__":
         action="store_true",
         help="match pulse times in each +/- pair with independent episode noise",
     )
+    p.add_argument("--fiber-cuda", type=Path, help="compiled dip_muscle CUDA library")
     args = p.parse_args()
+    if args.fiber_cuda and args.physics not in ("cuda", "cones", "hybrid"):
+        p.error("fiber CUDA requires a GPU physics worker")
     if args.replicas < 1 or (args.replicas != 1 and (args.evaluate or args.verify)):
         p.error("positive replicas apply only to training")
     if (args.device != "cpu" or args.physics != "reference") and (

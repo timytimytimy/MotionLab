@@ -140,7 +140,27 @@ class Knee:
                 from types import SimpleNamespace
 
                 self.solver_calls = getattr(self, "solver_calls", 0) + 1
+                if getattr(solver, "selective", False):
+                    from dip_dynamics import direct
+
+                    x = direct(A, b, B, offset, d, surface, warm)
+                    if (
+                        x is not None
+                        and np.isfinite(x).all()
+                        and np.max(np.abs(residual(x))) < 1e-9
+                    ):
+                        return SimpleNamespace(
+                            x=x, nfev=1, message="direct residual checked"
+                        )
                 x = solver(A, b, B, offset, d, surface, warm)
+                if (
+                    getattr(self, "native_newton", False)
+                    and x is not None
+                    and np.max(np.abs(residual(x))) >= 1e-9
+                ):
+                    from dip_dynamics import native_correct
+
+                    x = native_correct(m, d, A, b, B, offset, surface, x)
                 if (
                     x is not None
                     and np.isfinite(x).all()

@@ -53,3 +53,21 @@ class TestDrive(unittest.TestCase):
             cmd.advance(1, u[0])
         with self.assertRaises(ValueError):
             cmd.advance(0, u[0] + 0.1)
+
+    def test_vectorized_rate(self):
+        rng = np.random.default_rng(76)
+        commands = rng.random((5, 416))
+        initial = rng.random(416)
+
+        def trajectory(fast):
+            drive = Excitation(self.names, commands, 0.01)
+            drive.bind(self.m, self.ids, self.names, initial, self.h, 100)
+            drive.vectorized = fast
+            act = initial
+            for k in range(100):
+                act = drive.advance(k, act)
+            return drive.history
+
+        np.testing.assert_allclose(
+            trajectory(True), trajectory(False), rtol=0, atol=1e-14
+        )
