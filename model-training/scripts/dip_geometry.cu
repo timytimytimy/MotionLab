@@ -179,10 +179,21 @@ FN double wrap(V p, V q, V center, V z, V side, double r, bool cylinder,
   b = center + b + z * (k - R * slope);
   return arc * sqrt(1 + slope * slope);
 }
+// The two ends of a straight segment exert opposite collinear forces.
+// Shared upstream twists cancel, including the two halves of a wrap.
+FN int common(const double *model, int a, int b) {
+  while (a != b) {
+    if (a > b)
+      a = int(model[a * 16 + 12]);
+    else
+      b = int(model[b * 16 + 12]);
+  }
+  return a;
+}
 FN void moment(const double *model, const V *axis, int body, V point, V dir,
-               double *row) {
+               double *row, int stop) {
   V torque = cross(point, dir);
-  while (body > 1) {
+  while (body > 1 && body != stop) {
     const double *b = model + body * 16;
     for (int j = int(b[13]); j < int(b[14]); ++j) {
       int i = int(model[102 * 16 + 8 * j + 6]) - 1;
@@ -237,13 +248,15 @@ FN void path(const double *model, const double *routes, const double *q,
       }
       V u = unit(a - last), v = unit(next - b);
       total += norm(a - last);
+      int left = common(model, parent, arc >= 0 ? owner : body);
+      int right = arc >= 0 ? common(model, body, owner) : left;
       if (arc >= 0) {
         total += arc + norm(next - b);
-        moment(model, axis, owner, a, u * (-1), row);
-        moment(model, axis, owner, b, v, row);
+        moment(model, axis, owner, a, u * (-1), row, left);
+        moment(model, axis, owner, b, v, row, right);
       }
-      moment(model, axis, parent, last, u, row);
-      moment(model, axis, body, next, v * (-1), row);
+      moment(model, axis, parent, last, u, row, left);
+      moment(model, axis, body, next, v * (-1), row, right);
       if (coord >= 0)
         row[coord - 1] += dot(deriv, u);
       if (index >= 0)
@@ -264,8 +277,9 @@ __global__ void geometry(int phase, int n, const double *m, const double *r,
   int count = phase == 2 ? 438 : 102;
   if (id >= n * count)
     return;
-  // Neighboring threads follow the same anatomical path across independent worlds.
-  // Only the work assignment changes. Preserve the per-route reduction order.
+  // Neighboring threads follow the same anatomical path across independent
+  // worlds. Only the work assignment changes. Preserve the per-route reduction
+  // order.
   int w = id % n;
   int route = id / n;
   q += 136 * w;
@@ -457,7 +471,8 @@ __global__ void queries(int n, const double *tree, const Tri *faces,
                         const Hit *best, const Hit *old, bool refresh) {
   int idx = blockIdx.x * blockDim.x + threadIdx.x;
   if (idx < n * 3100)
-    query(tree, faces, p, out, (idx % n) * 3100 + idx / n, ref, best, old, refresh);
+    query(tree, faces, p, out, (idx % n) * 3100 + idx / n, ref, best, old,
+          refresh);
 }
 #endif
 static int launch_blades(bool refresh, void *stream, int n, const double *tree,
@@ -564,6 +579,414 @@ extern "C" int solve_contact(cudaStream_t stream, int batch, const double *a,
                              const double *b, double *result, int *info) {
   tile_solve<34, 35>
       <<<batch, 256, 34 * 36 * sizeof(double), stream>>>(a, b, result, info);
+  return cudaGetLastError();
+}
+#endif
+
+#ifdef __CUDACC__
+// Upper triangle stores the live Schur complement. Lower triangle stores
+// off-diagonal entries of the elimination matrix E in transposed order.
+// E A E^T = D, hence A^-1 = R^T R with R = D^-1/2 E.
+__global__ void sparse_factor(int n, int count, const int *index,
+                              const int2 *offset, const short4 *ops,
+                              const double *matrix, double *root, int *info) {
+  extern __shared__ double z[];
+  int w = blockIdx.x, t = threadIdx.x;
+  matrix += w * n * n;
+  root += w * n * n;
+  for (int a = t; a < count; a += blockDim.x) {
+    int r = index[a];
+    z[a] = r / n <= r % n ? matrix[r] : 0.;
+  }
+  __syncthreads();
+  for (int step = 0; step < n; ++step) {
+    int2 entry = offset[step];
+    double pivot = z[entry.x], inv = 1. / pivot;
+    if (t == 0) {
+      if (!(pivot > 0.) || !isfinite(pivot))
+        info[w] = step + 1;
+      root[(n - 1 - step) * (n + 1)] = 1. / sqrt(pivot);
+    }
+    for (int a = entry.y + t; a < offset[step + 1].y; a += blockDim.x) {
+      short4 op = ops[a];
+      z[op.x] -= (z[op.y] * inv) * (op.z < 0 ? 1. : z[op.z]);
+    }
+    __syncthreads();
+  }
+  for (int a = t; a < count; a += blockDim.x) {
+    int r = index[a], j = r / n, i = r % n;
+    if (i < j)
+      root[i * n + j] = z[a] * root[i * (n + 1)];
+  }
+}
+extern "C" int factor_tree_packed(cudaStream_t stream, int batch, int n,
+                                  int count, const int *index,
+                                  const int2 *offset, const short4 *ops,
+                                  const double *matrix, double *root,
+                                  int *info) {
+  sparse_factor<<<batch, 512, count * sizeof(double), stream>>>(
+      n, count, index, offset, ops, matrix, root, info);
+  return cudaGetLastError();
+}
+#endif
+#ifdef __CUDACC__
+extern "C" int enable_sparse() {
+  return cudaFuncSetAttribute(
+      sparse_factor, cudaFuncAttributeMaxDynamicSharedMemorySize, 64000);
+}
+namespace ml {
+// Emit a symmetric mass matrix directly from composite spatial momenta.
+// Only ancestor/descendant pairs can have a nonzero product.
+__global__ void mass_terms(int n, const V *axis, const V *angular,
+                           const V *momentum, const double *related,
+                           const double *arm, double *mass) {
+  int w = blockIdx.y, k = blockDim.x * blockIdx.x + threadIdx.x;
+  if (k >= n * n)
+    return;
+  int i = k / n, j = k % n;
+  if (i > j)
+    return;
+  double x = arm[k];
+  if (related[k]) {
+    int a = 2 * (w * n + i), b = w * n + j;
+    x += dot(axis[a], angular[b]) + dot(axis[a + 1], momentum[b]);
+  }
+  mass[w * n * n + k] = x;
+  if (i != j)
+    mass[w * n * n + j * n + i] = x;
+}
+// Every row in this coordinate chart depends on one independent axis.
+// CSR lists the nonzero rows of each column of P, including its own axis.
+__global__ void project_terms(int n, int d, const int *offset, const int *ids,
+                              const double *p, const double *mass,
+                              const double *damping, double h, double *a,
+                              double *system) {
+  int w = blockIdx.y, k = blockDim.x * blockIdx.x + threadIdx.x;
+  if (k >= d * d)
+    return;
+  int i = k / d, j = k % d;
+  if (i > j)
+    return;
+  p += w * n * d;
+  mass += w * n * n;
+  double x = 0., y = 0.;
+  for (int t = offset[i]; t < offset[i + 1]; ++t) {
+    int r = ids[t];
+    double left = p[r * d + i];
+    if (i == j)
+      y += left * damping[r] * left;
+    for (int u = offset[j]; u < offset[j + 1]; ++u) {
+      int c = ids[u];
+      x += left * mass[r * n + c] * p[c * d + j];
+    }
+  }
+  a[w * d * d + k] = x;
+  system[w * d * d + k] = x + h * y;
+  if (i != j) {
+    a[w * d * d + j * d + i] = x;
+    system[w * d * d + j * d + i] = x;
+  }
+}
+} // namespace ml
+extern "C" int project_mass(cudaStream_t stream, int batch, int n, int d,
+                            double h, const int *offset, const int *ids,
+                            const ml::V *axis, const ml::V *angular,
+                            const ml::V *momentum, const double *related,
+                            const double *arm, const double *p,
+                            const double *damping, double *mass, double *a,
+                            double *system) {
+  ml::mass_terms<<<dim3((n * n + 255) / 256, batch), 256, 0, stream>>>(
+      n, axis, angular, momentum, related, arm, mass);
+  ml::project_terms<<<dim3((d * d + 255) / 256, batch), 256, 0, stream>>>(
+      n, d, offset, ids, p, mass, damping, h, a, system);
+  return cudaGetLastError();
+}
+#endif
+#ifdef __CUDACC__
+namespace ml {
+// Relative displacement is affine on each blade. Its norm is convex, so
+// the largest displacement of the eight box vertices bounds every triangle.
+__global__ void sweep_bounds(int n, const double *tree, const V *box,
+                             const Pose *p, const Pose *ref, const Hit *best,
+                             double2 *limits) {
+  int i = blockIdx.x * blockDim.x + threadIdx.x;
+  if (i >= n * 2)
+    return;
+  int side = i % 2, w = i / 2;
+  const double *m = tree + 8 * side;
+  Pose rib = p[102 * w + int(m[0])], blade = p[102 * w + int(m[1])];
+  Pose r = ref[102 * w + int(m[0])], b = ref[102 * w + int(m[1])];
+  double motion = 0;
+  for (int j = 0; j < 8; j++) {
+    V x = box[side * 8 + j];
+    motion = fmax(
+        motion, norm(inverse(rib, apply(blade, x)) - inverse(r, apply(b, x))));
+  }
+  V now = inverse(rib, apply(blade, inverse(b, apply(r, best[i].blade))));
+  limits[i] = make_double2(motion + 1e-12, norm(now - best[i].rib) + 1e-12);
+}
+__global__ void screen(int n, const double *tree, const Tri *faces,
+                       const Pose *p, const double2 *limits, const double *old,
+                       Hit *hits, double *key, double *bounds) {
+  int i = blockIdx.x * blockDim.x + threadIdx.x;
+  if (i >= 3100 * n)
+    return;
+  int w = i % n, j = i / n, id = w * 3100 + j;
+  if (old) {
+    double2 lim = limits[2 * w + j / 1550];
+    double lower = old[i] - lim.x;
+    if (lower > lim.y) {
+      key[i] = 1e20;
+      bounds[i] = lower;
+      return;
+    }
+  }
+  query(tree, faces, p, hits, id, nullptr, nullptr, nullptr, false);
+  Hit a = hits[id];
+  key[i] = a.d;
+  bounds[i] = sqrt(a.d >= 1e20 ? a.rib.x : a.d);
+}
+} // namespace ml
+extern "C" int blade_screen(cudaStream_t stream, int n, const double *tree,
+                            const ml::Tri *faces, const ml::Pose *p,
+                            ml::Hit *out, const ml::Pose *ref,
+                            const ml::Hit *best, const double *old,
+                            const ml::V *box, double2 *limits, double *key,
+                            double *bounds) {
+  if (ref)
+    ml::sweep_bounds<<<(2 * n + 63) / 64, 64, 0, stream>>>(n, tree, box, p, ref,
+                                                           best, limits);
+  ml::screen<<<(3100 * n + 127) / 128, 128, 0, stream>>>(
+      n, tree, faces, p, limits, old, out, key, bounds);
+  return cudaGetLastError();
+}
+#endif
+#ifdef __CUDACC__
+namespace ml {
+__global__ void point_jac(int n, int m, const V *axis, const V *point,
+                          const double *mask, double *out) {
+  int w = blockIdx.y, i = blockDim.x * blockIdx.x + threadIdx.x;
+  if (i >= m * n)
+    return;
+  int site = i / n, dof = i % n;
+  int a = 2 * (w * n + dof);
+  V v = {};
+  if (mask[i] != 0.)
+    v = (axis[a + 1] + cross(axis[a], point[w * m + site])) * mask[i];
+  double *row = out + 3 * n * (w * m + site) + dof;
+  row[0] = v.x;
+  row[n] = v.y;
+  row[2 * n] = v.z;
+}
+} // namespace ml
+extern "C" int point_terms(cudaStream_t stream, int batch, int n, int m,
+                           const ml::V *axis, const ml::V *points,
+                           const double *mask, double *out) {
+  ml::point_jac<<<dim3((m * n + 255) / 256, batch), 256, 0, stream>>>(
+      n, m, axis, points, mask, out);
+  return cudaGetLastError();
+}
+#endif
+
+#ifdef __CUDACC__
+namespace ml {
+struct Tensor {
+  V a, b, c;
+};
+FN V mat(Tensor t, V x) { return {dot(t.a, x), dot(t.b, x), dot(t.c, x)}; }
+FN V unrot(Pose t, V x) { return {dot(t.a, x), dot(t.b, x), dot(t.c, x)}; }
+FN V iterm(Pose t, Tensor inertia, V v) {
+  return rot(t, mat(inertia, unrot(t, v)));
+}
+// One world per block. Adjacency lists are sorted by the model's own
+// DOF/body order, independent of state, phase or muscle excitation.
+__global__ void spatial(int n, int nb, const int *rows, const int *cols,
+                        const Pose *p, const V *axis, const double *v,
+                        const double *mass, const V *ip, const Tensor *inertia,
+                        const V *gravity, const double *submass, V *centers,
+                        V *angular, V *momentum, double *bias) {
+  constexpr int cap = 160;
+  __shared__ V w[cap], l[cap], dw[cap], dl[cap], force[cap], torque[cap],
+      mx[cap];
+  __shared__ Tensor origin[cap];
+  int world = blockIdx.x, i = threadIdx.x;
+  axis += world * 2 * n;
+  v += world * n;
+  p += world * nb;
+  V omega = {}, linear = {};
+  if (i < n) {
+    omega = axis[2 * i];
+    linear = axis[2 * i + 1];
+    w[i] = omega * v[i];
+    l[i] = linear * v[i];
+  }
+  __syncthreads();
+  if (i < n) {
+    V W = {}, U = {};
+    for (int j = rows[i]; j < rows[i + 1]; j++) {
+      int k = cols[j];
+      W = W + w[k];
+      U = U + l[k];
+    }
+    if (i >= 3 && i < 6) {
+      dw[i] = {};
+      dl[i] = cross(l[0] + l[1] + l[2], w[i]);
+    } else {
+      dw[i] = cross(W, w[i]);
+      dl[i] = cross(W, l[i]) + cross(U, w[i]);
+    }
+  }
+  __syncthreads();
+  if (i < nb) {
+    Pose body = p[i];
+    V x = apply(body, ip[i]);
+    centers[world * nb + i] = x;
+    V W = {}, U = {}, alpha = {}, acc = {};
+    for (int j = rows[n + i]; j < rows[n + i + 1]; j++) {
+      int k = cols[j];
+      W = W + w[k];
+      U = U + l[k];
+      alpha = alpha + dw[k];
+      acc = acc + dl[k];
+    }
+    V velocity = U + cross(W, x);
+    V f = (acc + cross(alpha, x) + cross(W, velocity) - gravity[0]) * mass[i];
+    Tensor ic = inertia[i];
+    V t = iterm(body, ic, alpha) + cross(W, iterm(body, ic, W));
+    torque[i] = t + cross(x, f);
+    force[i] = f;
+    V m = x * mass[i];
+    mx[i] = m;
+    V a = {1, 0, 0}, b = {0, 1, 0}, c = {0, 0, 1};
+    origin[i] = {iterm(body, ic, a) - cross(x, cross(m, a)),
+                 iterm(body, ic, b) - cross(x, cross(m, b)),
+                 iterm(body, ic, c) - cross(x, cross(m, c))};
+  }
+  __syncthreads();
+  if (i < n) {
+    V f = {}, t = {}, m = {};
+    Tensor sum = {};
+    int row = n + nb + i;
+    for (int j = rows[row]; j < rows[row + 1]; j++) {
+      int k = cols[j];
+      f = f + force[k];
+      t = t + torque[k];
+      m = m + mx[k];
+      sum.a = sum.a + origin[k].a;
+      sum.b = sum.b + origin[k].b;
+      sum.c = sum.c + origin[k].c;
+    }
+    angular[world * n + i] = mat(sum, omega) + cross(m, linear);
+    momentum[world * n + i] = linear * submass[i] - cross(m, omega);
+    bias[world * n + i] = dot(omega, t) + dot(linear, f);
+  }
+}
+} // namespace ml
+extern "C" int spatial_terms(cudaStream_t stream, int batch, int n, int nb,
+                             const int *rows, const int *cols,
+                             const ml::Pose *p, const ml::V *axis,
+                             const double *v, const double *mass,
+                             const ml::V *ip, const ml::Tensor *inertia,
+                             const ml::V *gravity, const double *submass,
+                             ml::V *centers, ml::V *angular, ml::V *momentum,
+                             double *bias) {
+  if (n > 160 || nb > 160 || n < 6)
+    return -1;
+  ml::spatial<<<batch, 160, 0, stream>>>(n, nb, rows, cols, p, axis, v, mass,
+                                         ip, inertia, gravity, submass, centers,
+                                         angular, momentum, bias);
+  return cudaGetLastError();
+}
+#endif
+
+#ifdef __CUDACC__
+// Assemble a Newton correction in the condensed basis. Each cone contributes
+// its projected force and its exact branch derivative. A separate full-space
+// residual check is mandatory before committing any candidate.
+__global__ void cone_terms(const double *data, const double *weights,
+                           int stride, const double *a, double stiffness,
+                           double *h, double *r) {
+  constexpr int n = 34, pitch = n + 1, c = 48;
+  __shared__ double j[c][pitch], dj[c][pitch], coeff[c], g[c], gap[2];
+  int w = blockIdx.x, t = threadIdx.x;
+  data += w * (n + c + 6) * pitch;
+  weights += w * stride;
+  a += w * n;
+  auto foot = data + n * pitch;
+  auto direction = foot + (c + 1) * pitch;
+  auto tissue = direction + 2 * pitch;
+  for (int i = t; i < c * pitch; i += blockDim.x)
+    j[i / pitch][i % pitch] = foot[i];
+  __syncthreads();
+  if (t < c + 2) {
+    const double *row = t < c ? j[t] : tissue + (t - c) * pitch;
+    double x = 0.;
+    for (int i = 0; i < n; ++i)
+      x += row[i] * a[i];
+    if (t < c)
+      g[t] = x - row[n];
+    else
+      gap[t - c] = fmax(0., row[n] - x) * stiffness;
+  }
+  __syncthreads();
+  for (int i = t; i < 16 * pitch; i += blockDim.x) {
+    int k = 3 * (i / pitch), u = i % pitch;
+    double z = g[k], x = g[k + 1], y = g[k + 2], s = sqrt(x * x + y * y);
+    double weight = weights[k], v0 = j[k][u], v1 = j[k + 1][u],
+           v2 = j[k + 2][u];
+    if (z >= s)
+      weight = 0.;
+    else if (fabs(z) < s) {
+      double norm = fmax(s, 1.e-30), scale = (s - z) * 0.5;
+      x /= norm;
+      y /= norm;
+      double radial = 0.5 * (x * v1 + y * v2 - v0),
+             side = (scale / norm) * (x * v2 - y * v1);
+      v0 = -radial;
+      v1 = x * radial - y * side;
+      v2 = y * radial + x * side;
+      z = -scale;
+      x *= scale;
+      y *= scale;
+    }
+    dj[k][u] = weight * v0;
+    dj[k + 1][u] = weight * v1;
+    dj[k + 2][u] = weight * v2;
+    if (!u) {
+      coeff[k] = weight * z;
+      coeff[k + 1] = weight * x;
+      coeff[k + 2] = weight * y;
+    }
+  }
+  __syncthreads();
+  if (t < n) {
+    double x = 0.;
+    for (int i = 0; i < n; ++i)
+      x += data[t * pitch + i] * a[i];
+    x -= data[t * pitch + n];
+    for (int i = 0; i < c; ++i)
+      x += j[i][t] * coeff[i];
+    for (int i = 0; i < 2; ++i)
+      x -= direction[i * pitch + t] * gap[i];
+    r[w * n + t] = x;
+  }
+  for (int id = t; id < n * n; id += blockDim.x) {
+    int i = id / n, k = id % n;
+    double x = data[i * pitch + k];
+#pragma unroll 8
+    for (int b = 0; b < c; ++b)
+      x += j[b][i] * dj[b][k];
+    for (int b = 0; b < 2; ++b)
+      if (gap[b] > 0.)
+        x += direction[b * pitch + i] * stiffness * tissue[b * pitch + k];
+    h[w * n * n + id] = x;
+  }
+}
+extern "C" int newton_terms(cudaStream_t stream, int batch, const double *data,
+                            const double *weights, int stride, const double *a,
+                            double stiffness, double *h, double *r) {
+  cone_terms<<<batch, 256, 0, stream>>>(data, weights, stride, a, stiffness, h,
+                                        r);
   return cudaGetLastError();
 }
 #endif

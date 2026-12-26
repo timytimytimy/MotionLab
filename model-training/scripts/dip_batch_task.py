@@ -159,10 +159,14 @@ class VectorDip:
         # Dual Newton for the exact box-constrained recruitment objective.
         x = self.mult
         scales = 0.5 ** torch.arange(12, device=x.device, dtype=x.dtype)
-        for _ in range(12):
+        for iteration in range(12):
             raw = x @ self.A + self.bias
             free = ((raw > 0) & (raw < 1)).double()
             g = 0.01 * x + (raw.clamp(0, 1) - self.bias) @ self.A.T - y
+            # End only when every world already satisfies stationarity
+            # well inside the independent final recruitment check.
+            if iteration >= 2 and (g.abs().amax() < 1e-13).item():
+                break
             H = (self.A * free[:, None]) @ self.A.T + self.eye
             step, status = b.solve(H, g)
             # Backtrack across changes of active set using the exact change

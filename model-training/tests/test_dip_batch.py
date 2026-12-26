@@ -10,6 +10,57 @@ from muscle_qp import allocate
 
 
 class BatchTest(unittest.TestCase):
+    def test_sparse_elimination_with_fill(self):
+        from dip_sparse import plan
+
+        rng = np.random.default_rng(44)
+        for size in [1, 9, 37]:
+            edges = np.triu(rng.random((size, size)) < 0.22, 1)
+            pattern = edges | edges.T | np.eye(size, dtype=bool)
+            R = rng.normal(size=(size, size)) * edges
+            matrix = R + R.T + np.eye(size) * size
+            ids, offset, ops = plan(pattern)
+            z = np.where(ids // size <= ids % size, matrix.ravel()[ids], 0.0)
+            root = np.zeros_like(matrix)
+            for k in range(size):
+                diag, start = offset[k]
+                i = size - 1 - k
+                root[i, i] = 1 / np.sqrt(z[diag])
+                dst, a, b, _ = ops[start : offset[k + 1, 1]].T
+                self.assertEqual(len(dst), len(set(dst)))
+                self.assertFalse(set(dst) & (set(a) | set(b)))
+                z[dst] -= z[a] / z[diag] * np.where(b < 0, 1.0, z[b])
+            for pos, x in zip(ids, z, strict=True):
+                j, i = divmod(pos, size)
+                if j > i:
+                    root[i, j] = x * root[i, i]
+            np.testing.assert_allclose(root @ matrix @ root.T, np.eye(size), atol=1e-12)
+
+    def test_bulk_gae(self):
+        from dip_train import finish_episodes
+
+        lengths = np.array([1, 5, 7, 3, 5])
+        rng = np.random.default_rng(3)
+        buf = SimpleNamespace(
+            gamma=0.97,
+            gae_lambda=0.91,
+            rewards=rng.standard_normal((lengths.sum(), 1), dtype=np.float32),
+            values=rng.standard_normal((lengths.sum(), 1), dtype=np.float32),
+            advantages=np.zeros((lengths.sum(), 1), np.float32),
+        )
+        finish_episodes(buf, lengths)
+        expected = np.zeros_like(buf.advantages)
+        for start, end in zip(
+            lengths.cumsum() - lengths, lengths.cumsum(), strict=True
+        ):
+            last = 0
+            for i in reversed(range(start, end)):
+                future = buf.values[i + 1] if i + 1 < end else np.zeros(1, np.float32)
+                delta = buf.rewards[i] + buf.gamma * future - buf.values[i]
+                last = delta + buf.gamma * buf.gae_lambda * last
+                expected[i] = last
+        np.testing.assert_array_equal(buf.returns, expected + buf.values)
+
     def test_dispatch(self):
         self.assertEqual(resolve(None), "reference")
         self.assertEqual(resolve("cuda"), "cones")
@@ -142,6 +193,7 @@ class BatchTest(unittest.TestCase):
             return x, torch.tensor([0, 0, 0, 1], dtype=torch.int32)
 
         a = torch.eye(3, dtype=torch.double).repeat(4, 1, 1)
+        solve.sparse = {}
         _, status = Lu.positive(solve, a, a)
         self.assertEqual(status.tolist(), [0, 1, 1, 1])
 

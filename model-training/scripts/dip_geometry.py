@@ -204,6 +204,18 @@ class Blades:
             for x in build_tree(env.body.m, live.boundary[1])
         ]
         module = library(lib, device)
+        self.screen = getattr(module, "blade_screen", None)
+        if self.screen:
+            self.screen.argtypes = [ct.c_void_p, ct.c_int] + [ct.c_void_p] * 11
+            self.screen.restype = ct.c_int
+            corners = torch.tensor(
+                np.indices((2, 2, 2)).reshape(3, -1).T, device=device, dtype=torch.bool
+            )
+            self.box = torch.where(
+                corners,
+                self.faces.amax((1, 2))[:, None],
+                self.faces.amin((1, 2))[:, None],
+            ).contiguous()
         self.fn = module.blade_contact
         self.refresh = getattr(module, "blade_refresh", None)
         self.fn.argtypes = [ct.c_void_p, ct.c_int] + [ct.c_void_p] * 7
@@ -225,15 +237,27 @@ class Blades:
         stream = torch.cuda.current_stream().cuda_stream if poses.is_cuda else None
         ref = [t.data_ptr() for t in reference] if reference else [None] * 3
         fn = self.refresh if save and self.refresh else self.fn
+        extra = []
+        if self.screen:
+            fn = self.screen
+            key = poses.new_empty(2, 1550, len(poses))
+            bounds = torch.empty_like(key)
+            limits = poses.new_empty(len(poses), 2, 2)
+            extra = [self.box, limits, key, bounds]
         rc = fn(
             stream,
             len(poses),
             *(x.data_ptr() for x in (self.tree, self.faces, poses, hits)),
             *ref,
+            *(t.data_ptr() for t in extra),
         )
         if rc:
             raise RuntimeError(rc)
-        i = hits[:, :, :, 0].argmin(2)
+        i = (key.permute(2, 0, 1) if self.screen else hits[:, :, :, 0]).argmin(2)
         best = hits.gather(2, i[:, :, None, None].expand(-1, -1, 1, 7)).squeeze(2)
         result = best[:, :, 0].sqrt(), best[:, :, 1:4], best[:, :, 4:]
-        return (*result, (poses, best, hits)) if save else result
+        return (
+            (*result, (poses, best, bounds if self.screen else hits))
+            if save
+            else result
+        )

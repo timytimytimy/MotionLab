@@ -128,7 +128,25 @@ def collect(args, *, pulse_factory=TorsoPulse):
     return row, data
 
 
-def build_buffer(model, episodes):
+def finish_episodes(buf, lengths):
+    """Vectorize GAE across episodes while keeping SB3's time order per episode."""
+    starts = np.cumsum(lengths) - lengths
+    last = np.zeros(len(starts), dtype=np.float32)
+    terminal = starts + lengths - 1
+    for t in range(max(lengths)):
+        active = lengths > t
+        ix = terminal[active] - t
+        target = buf.rewards[ix, 0]
+        if t:
+            target = target + buf.gamma * buf.values[ix + 1, 0]
+        delta = target - buf.values[ix, 0]
+        last[active] = delta + (buf.gamma * buf.gae_lambda) * last[active]
+        buf.advantages[ix, 0] = last[active]
+    buf.returns = buf.advantages + buf.values
+    buf.full = True
+
+
+def build_buffer(model, episodes, *, bulk=False):
     """Assemble complete valid trajectories without taking an optimization step."""
     import torch
     from stable_baselines3.common.buffers import RolloutBuffer
@@ -157,6 +175,19 @@ def build_buffer(model, episodes):
                 rewards[-1] += (
                     model.gamma * model.policy.predict_values(obs[-1:]).item()
                 )
+            if bulk:
+                # Preserve policy evaluation shape, episode boundaries and the
+                # order seen by the SB3 minibatch permutation.
+                start = buf.pos
+                buf.pos += len(rewards)
+                ids = slice(start, buf.pos)
+                buf.observations[ids, 0] = data["states"][:-1]
+                buf.actions[ids, 0] = data["actions"]
+                buf.episode_starts[start, 0] = 1.0
+                buf.rewards[ids, 0] = rewards
+                buf.values[ids, 0] = values.numpy().ravel()
+                buf.log_probs[ids, 0] = logs.numpy().ravel()
+                continue
             for i, reward in enumerate(rewards):
                 buf.add(
                     data["states"][i],
@@ -167,14 +198,19 @@ def build_buffer(model, episodes):
                     logs[i : i + 1],
                 )
     # Each timeout already includes gamma * V(final). Reset GAE at every boundary.
-    buf.compute_returns_and_advantage(torch.zeros(1), np.ones(1))
+    if bulk:
+        if buf.pos != n:
+            raise ValueError("episode lengths disagree with buffer size")
+        finish_episodes(buf, np.array([r["steps"] for r, _ in keep]))
+    else:
+        buf.compute_returns_and_advantage(torch.zeros(1), np.ones(1))
     return buf
 
 
-def update(model, episodes):
+def update(model, episodes, *, bulk=False):
     import torch
 
-    buf = build_buffer(model, episodes)
+    buf = build_buffer(model, episodes, bulk=bulk)
     n = buf.buffer_size
     model.rollout_buffer = buf
     model.num_timesteps += n

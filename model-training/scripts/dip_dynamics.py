@@ -268,6 +268,15 @@ def projected_step(
     else:
         a = initial
         status = data.new_zeros(len(data), dtype=torch.int32)
+    if (
+        cone_weights is not None
+        and n == 34
+        and B.size(1) == 48
+        and getattr(solve, "cones", None)
+        and torch.cuda.is_current_stream_capturing()
+    ):
+        a, status = solve.correct(data, weights, a, corrections, status)
+        return a, None, None, status
     a = a.unsqueeze(-1)
     for iteration in range(corrections + 1):
         jar = B @ a - rows[:, :, n:]

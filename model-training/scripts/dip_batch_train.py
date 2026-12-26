@@ -15,6 +15,8 @@ from dip_train import TEST, actor_weights, conditions, update
 
 
 def run(a):
+    from concurrent.futures import ThreadPoolExecutor
+
     from stable_baselines3 import PPO
     from stable_baselines3.common.logger import configure
 
@@ -24,9 +26,13 @@ def run(a):
     out.mkdir(parents=True, exist_ok=False)
     shutil.copy(a.source / "decoder.npz", out / "decoder.npz")
     shutil.copy(a.evaluate or a.source / "initial.zip", out / "initial.zip")
-    env = make_env(out / "decoder.npz", backend="cpu", reward_mode=a.reward)
-    env.reset(seed=a.seed)
-    model = PPO.load(out / "initial.zip", device=a.device)
+    # Deserialize the policy while the independent native model is built.
+    # Join before graph capture. Sampling RNGs are seeded after both loads.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        policy = pool.submit(PPO.load, out / "initial.zip", device=a.device)
+        env = make_env(out / "decoder.npz", backend="cpu", reward_mode=a.reward)
+        env.reset(seed=a.seed)
+        model = policy.result()
     model.set_logger(configure(folder=str(out), format_strings=[]))
     b = Batch(
         env,
@@ -185,7 +191,7 @@ def run(a):
             )
             break
         update_start = time.monotonic()
-        n = update(model, episodes)
+        n = update(model, episodes, bulk=True)
         if model.device.type == "cuda":
             torch.cuda.synchronize()
         save_start = time.monotonic()

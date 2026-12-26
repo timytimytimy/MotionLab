@@ -49,6 +49,35 @@ def run(folder, lib, device):
     obs = np.concatenate([obs, probes])
     q, v = torch.tensor(obs, device=device).split([136, 135], dim=1)
     rows = [t.cpu().numpy() for t in all_terms(q, v)]
+    # Compare fused spatial and projected terms to the dense FP64 path,
+    # which is independently compared to native MuJoCo below.
+    if device == "cuda":
+        from dip_batch import Lu
+        from dip_curves import Chart
+        from dip_sparse import Project
+
+        lu = Lu(lib)
+        if lu.project_fn and lu.spatial:
+            chart = Chart(s.live.knee, device)
+            mask = chart.base.cpu().numpy() != 0
+            mask[chart.i.cpu().numpy(), chart.cols.cpu().numpy()] = True
+            project = Project(lu.project_fn, mask, device)
+            rig.enable_spatial(lu.spatial)
+            pose, axis, _, _ = geo(q)
+            v = v.contiguous()
+            terms, bias, x, _ = rig.dynamics(pose, axis, v, spatial=True)
+            M, f, center, _ = rig.dynamics(pose, axis, v)
+            P, _, _ = chart.project(q, v)
+            h = m.opt.timestep
+            mass, A, H = project(rig, terms, P, h)
+            for actual, expected in [
+                (bias, f),
+                (x, center),
+                (mass, M),
+                (A, P.mT @ M @ P),
+                (H, P.mT @ (M + h * torch.diag(rig.damping)) @ P),
+            ]:
+                torch.testing.assert_close(actual, expected, rtol=0, atol=1e-10)
     # Compare conservative reuse with an independent full search. Adjacent
     # poses are separated by 100 physical steps, a larger motion than in use.
     poses = geo(q, only_pose=True)

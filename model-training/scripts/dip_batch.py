@@ -19,7 +19,9 @@ class ContactBlock:
         # Fold only equality forces into the mass and RHS. Foot contact and
         # shoulder normals have no direct support on the eliminated axes.
         eq = data[:, N : N + 45]
-        system = data[:, :N] + (eq[:, :, :N].mT * data[:, None, -6, :45]) @ eq
+        system = torch.baddbmm(
+            data[:, :N], eq[:, :, :N].mT * data[:, None, -6, :45], eq
+        )
         block = system[:, drop]
         rhs = torch.cat([-block[:, :, keep], block[:, :, N:]], 2)
         # Principal block of mass plus positive equality stiffness.
@@ -36,7 +38,9 @@ class ContactBlock:
         small[:, k:-6, :k] = feet[:, :, keep]
         small[:, k:-6, k] = feet[:, :, N]
         self.weights = data[:, -6, 45:93, None]
-        self.base = prod + (small[:, k:-6, :k].mT * self.weights.mT) @ small[:, k:-6]
+        self.base = torch.baddbmm(
+            prod, small[:, k:-6, :k].mT * self.weights.mT, small[:, k:-6]
+        )
         self.small = small
         self.solve = solve
         self.unsupported = (feet[:, :, drop] != 0).any((1, 2))
@@ -88,6 +92,8 @@ class Batch:
         self.solve = Lu(geometry) if device == "cuda" else torch.linalg.solve_ex
         self.blades = Blades(env, geometry, device)
         self.rig = Rigid(m, device)
+        self.rig.enable_spatial(getattr(self.solve, "spatial", None))
+        self.rig.enable_points(getattr(self.solve, "points", None))
         self.constraints = Constraints(m, self.rig, device, s.cache["reset"][1])
         self.chart = Chart(live.knee, device)
         self.extra = Shoulder(live.drive.parts, device)
@@ -125,6 +131,10 @@ class Batch:
         reduced = active[self.chart.keep]
         self.keep = torch.where(reduced)[0]
         self.drop = torch.where(~reduced)[0]
+        if getattr(self.solve, "factor", None):
+            from dip_sparse import prepare
+
+            self.solve.sparse = prepare(self.solve.factor, self)
         self.condense = 0 < len(self.keep) < N
         self.margin = self.put(live.knee.surface.margin)
         _, d, f = live.boundary
@@ -189,7 +199,8 @@ class Batch:
     def tick(self, u, corrections=4, refinements=12, static=False):
         h, q, v = self.h, self.q, self.v
         p, axis, l, r = self.geo(q)
-        mass, bias, com, _ = self.rig.dynamics(p, axis, v)
+        project = getattr(self.solve, "project", None) if static else None
+        mass, bias, com, _ = self.rig.dynamics(p, axis, v, spatial=bool(project))
         J, D, ref, bad, points = self.constraints(q, v, p, axis)
         tau, invalid, fiber_err = self.forces(u, l, r)
         t = self.support.torso
@@ -198,12 +209,15 @@ class Batch:
             * self.push[:, None]
         )
         P, c, outside = self.chart.project(q, v)
-        A = P.mT @ mass @ P
-        damping = P.mT @ (self.rig.damping[:, None] * P)
+        if project:
+            mass, A, system = project(self.rig, mass, P, h)
+        else:
+            A = P.mT @ mass @ P
+            system = A + h * (P.mT @ (self.rig.damping[:, None] * P))
         transition_solver = (
             getattr(self.solve, "positive", self.solve) if static else self.solve
         )
-        transition, status = transition_solver(A + h * damping, A)
+        transition, status = transition_solver(system, A)
         advance = P @ transition
         data = q.new_zeros(self.n, HEIGHT, WIDTH)
         data[:, :N, :N] = A
@@ -358,6 +372,26 @@ class Lu:
         import ctypes as ct
 
         lib = ct.CDLL(str(library))
+        self.cones = getattr(lib, "newton_terms", None)
+        if self.cones:
+            self.cones.argtypes = [
+                ct.c_void_p,
+                ct.c_int,
+                ct.c_void_p,
+                ct.c_void_p,
+                ct.c_int,
+                ct.c_void_p,
+                ct.c_double,
+                ct.c_void_p,
+                ct.c_void_p,
+            ]
+            self.cones.restype = ct.c_int
+        self.spatial = getattr(lib, "spatial_terms", None)
+        self.points = getattr(lib, "point_terms", None)
+        self.factor = getattr(lib, "factor_tree_packed", None)
+        self.project_fn = getattr(lib, "project_mass", None)
+        self.capacity = 8000 if self.factor and lib.enable_sparse() == 0 else 6000
+        self.sparse = {}
         self.tile = lib.solve_tile if lib.enable_tile() == 0 else None
         if self.tile:
             self.tile.argtypes = [ct.c_void_p, ct.c_int] + [ct.c_void_p] * 4
@@ -370,10 +404,35 @@ class Lu:
         self.solve.argtypes = [ct.c_void_p] * 2 + [ct.c_int] * 3 + [ct.c_void_p] * 5
         self.solve.restype = ct.c_int
 
+    def correct(self, data, weights, a, steps, status):
+        assert data.is_contiguous() and weights.stride(1) == 1
+        for _ in range(steps):
+            h = a.new_empty(len(a), 34, 34)
+            r = a.new_empty(a.shape)
+            a = a.contiguous()
+            rc = self.cones(
+                torch.cuda.current_stream().cuda_stream,
+                len(a),
+                data.data_ptr(),
+                weights.data_ptr(),
+                weights.stride(0),
+                a.data_ptr(),
+                K_N_M,
+                h.data_ptr(),
+                r.data_ptr(),
+            )
+            if rc:
+                raise RuntimeError(("cone correction", rc))
+            dx, info = self(h, r)
+            a = a - dx
+            status = status | info
+        return a, status
+
     def positive(self, A, B):
         """Only for SPD mass systems. Failed candidates retry with pivots."""
-        x, info = self(A, B, pivot=False)
-        residual = (A @ x - B).abs().amax((1, 2))
+        kernel = self.sparse.get(A.shape[1])
+        x, info = kernel(A, B) if kernel else self(A, B, pivot=False)
+        residual = torch.baddbmm(B, A, x, beta=-1).abs().amax((1, 2))
         return x, info | (~(residual < 1e-9)).int()
 
     def __call__(self, A, B, *, pivot=True):

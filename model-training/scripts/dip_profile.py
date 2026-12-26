@@ -11,6 +11,7 @@ from dip_batch import Batch, Lu
 from dip_curves import Chart
 from dip_geometry import Blades, Geometry
 from dip_rigid import Constraints, Rigid
+from dip_sparse import Project, Sparse
 
 
 class GraphTrace:
@@ -55,6 +56,10 @@ class GraphTrace:
                 (Blades, "__call__", "scapula"),
                 (dip_batch, "projected_step", "contact_projection"),
                 (Lu, "__call__", "linear_solve"),
+                (Sparse, "__call__", "linear_solve"),
+                (Project, "__call__", "rigid"),
+                (dip_batch.ContactBlock, "__init__", "contact_setup"),
+                (dip_batch.ContactBlock, "advance", "contact_projection"),
             ]:
                 stack.enter_context(
                     patch.object(owner, name, self.timed(getattr(owner, name), label))

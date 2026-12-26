@@ -37,11 +37,92 @@ class Rigid:
         self.gravity = put(m.opt.gravity)
         self.damping = put(m.dof_damping)
 
+    def enable_spatial(self, fn):
+        import ctypes as ct
+
+        if not fn or max(self.anc.shape) > 160:
+            return
+        fn.argtypes = [ct.c_void_p] + [ct.c_int] * 3 + [ct.c_void_p] * 14
+        fn.restype = ct.c_int
+        self.spatial = fn
+        lists = [
+            np.flatnonzero(row)
+            for matrix in (self.before, self.anc, self.anc.T)
+            for row in matrix.cpu().numpy()
+        ]
+        self.csr = [
+            torch.tensor(x, device=self.anc.device, dtype=torch.int32)
+            for x in (
+                np.r_[0, np.cumsum([len(t) for t in lists])],
+                np.concatenate(lists),
+            )
+        ]
+
+    def fused(self, poses, axis, v):
+        batch = len(v)
+        nb, n = self.anc.shape
+        x = v.new_empty(batch, nb, 3)
+        a = v.new_empty(batch, n, 3)
+        m = torch.empty_like(a)
+        bias = torch.empty_like(v)
+        data = [
+            *self.csr,
+            poses,
+            axis,
+            v,
+            self.mass,
+            self.ip,
+            self.inertia,
+            self.gravity,
+            self.submass,
+            x,
+            a,
+            m,
+            bias,
+        ]
+        assert all(t.is_contiguous() for t in data)
+        rc = self.spatial(
+            torch.cuda.current_stream().cuda_stream,
+            batch,
+            n,
+            nb,
+            *(t.data_ptr() for t in data),
+        )
+        if rc:
+            raise RuntimeError(("spatial dynamics", rc))
+        return (axis, a, m), bias, x, None
+
+    def enable_points(self, fn):
+        import ctypes as ct
+
+        if fn:
+            fn.argtypes = [ct.c_void_p] + [ct.c_int] * 3 + [ct.c_void_p] * 4
+            fn.restype = ct.c_int
+            self.points = fn
+
     def point(self, axis, pos, mask):
+        if hasattr(self, "points") and torch.cuda.is_current_stream_capturing():
+            batch, n = axis.shape[:2]
+            m = pos.shape[1]
+            assert mask.shape == (m, n) and axis.is_contiguous()
+            out = axis.new_empty(batch, m, 3, n)
+            data = [axis, pos.contiguous(), mask.contiguous(), out]
+            rc = self.points(
+                torch.cuda.current_stream().cuda_stream,
+                batch,
+                n,
+                m,
+                *(x.data_ptr() for x in data),
+            )
+            if rc:
+                raise RuntimeError(("point jacobian", rc))
+            return out
         w, u = axis.unbind(2)
         return (u.mT[:, None] - skew(pos) @ w.mT[:, None]) * mask[:, None, :]
 
-    def dynamics(self, poses, axis, v):
+    def dynamics(self, poses, axis, v, *, spatial=False):
+        if spatial and hasattr(self, "spatial"):
+            return self.fused(poses, axis, v)
         rotation = poses[:, :, 1:].mT
         x = poses[:, :, 0] + mv(rotation, self.ip)
         inertia = rotation @ self.inertia @ rotation.mT
@@ -55,8 +136,11 @@ class Rigid:
         subtree = (self.anc.T @ inertia_origin.flatten(2)).reshape(len(v), -1, 3, 3)
         angular = mv(subtree, omega) + torch.linalg.cross(first, linear)
         momentum = self.submass[:, None] * linear - torch.linalg.cross(first, omega)
-        upper = (omega @ angular.mT + linear @ momentum.mT) * self.related
-        M = upper + upper.mT.tril(-1) + self.arm
+        if spatial:
+            M = (axis, angular, momentum)
+        else:
+            upper = (omega @ angular.mT + linear @ momentum.mT) * self.related
+            M = upper + upper.mT.tril(-1) + self.arm
         # Lie bracket of ancestor and local twists gives Jdot*v at fixed qvel.
         w = omega * v[:, :, None]
         l = linear * v[:, :, None]
@@ -121,14 +205,16 @@ class Constraints:
         )
         selected = g[feet & (m.geom_type[g] == 3)]
         self.support = ids(selected)
-        self.ignore = ids(np.setdiff1d(g, selected))
-        self.gbody = ids(m.geom_bodyid)
-        self.gpos = put(m.geom_pos)
-        self.rot = put(rotation(m.geom_quat))
+        # Discard only geometry excluded by the very same collision mask.
+        self.local_support = ids(np.searchsorted(g, selected))
+        self.ignore = ids(np.flatnonzero(~np.isin(g, selected)))
+        self.gbody = ids(m.geom_bodyid[g])
+        self.gpos = put(m.geom_pos[g])
+        self.rot = put(rotation(m.geom_quat[g]))
         self.z = self.rot[:, :, 2]
-        self.size = put(m.geom_size)
-        self.margin = put(m.geom_margin)
-        self.kind = ids(m.geom_type)
+        self.size = put(m.geom_size[g])
+        self.margin = put(m.geom_margin[g])
+        self.kind = ids(m.geom_type[g])
         self.rig = rig
         bodies = m.geom_bodyid[selected]
         self.mask = rig.anc[ids(bodies)].repeat_interleave(2, 0)
@@ -184,7 +270,7 @@ class Constraints:
             self.limited
             & ((q[:, 7:] < self.range[:, 0]) | (q[:, 7:] > self.range[:, 1]))
         ).any(1)
-        g = self.support
+        g = self.local_support
         bottom = (
             center[:, g, None, :]
             + (direction[:, g] * l[g, None])[:, :, None, :] * self.sign[:, None]
