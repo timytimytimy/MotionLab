@@ -11,9 +11,11 @@ from body_rollout import arms
 from rib_backward import BackwardTrial, DiscreteTrial
 
 
-def run(folder, ms, discrete=False):
+def run(folder, ms, discrete=False, balance=False):
     variant = DiscreteTrial if discrete else BackwardTrial
     key = f"{ms}-discrete" if discrete else str(ms)
+    if balance:
+        key = "damped_motion-" + key
     e = variant(posture="girdle", task="dip", ms=ms, horizon=150)
     try:
         with np.load(folder / f"dip-{key}.npz") as file:
@@ -87,7 +89,25 @@ def run(folder, ms, discrete=False):
                 )
                 if stop or trunc:
                     break
-        if len(info) != 150:
+        if balance:
+            ref = json.loads((folder / f"dip-{key}.json").read_text())
+            if (
+                len(info) != len(commands)
+                or len(info) != ref["valid"]
+                or not (stop or trunc)
+                or r["success"] != ref["success"]
+                or e.lock != ref["lock"]
+            ):
+                raise ValueError("balance replay")
+            np.testing.assert_allclose(
+                np.array(info)[:, [1, 3]],
+                np.array(ref["trace"])[:, [16, 14]],
+                rtol=0,
+                atol=1e-7,
+            )
+            if discrete and e.surface.peak != ref["peak_positive_side_J"]:
+                raise ValueError("peak work")
+        elif len(info) != 150:
             raise ValueError("short")
         np.savez_compressed(
             folder / f"body-{key}.npz",
@@ -126,5 +146,6 @@ if __name__ == "__main__":
     p.add_argument("folder", type=Path)
     p.add_argument("--ms", type=float, default=0.5)
     p.add_argument("--discrete", action="store_true")
+    p.add_argument("--balance", action="store_true")
     a = p.parse_args()
-    run(a.folder, a.ms, a.discrete)
+    run(a.folder, a.ms, a.discrete, a.balance)

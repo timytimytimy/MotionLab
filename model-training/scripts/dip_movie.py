@@ -22,18 +22,34 @@ def font(n):
     )
 
 
-def movie(root, out):
-    with np.load(root / "body-0.5.npz") as f:
+def movie(root, out, balance=False):
+    suffix = "damped_motion-0.5-discrete" if balance else "0.5"
+    with np.load(root / f"body-{suffix}.npz") as f:
         xyz = f["xyz"]
         ids = list(f["names"])
 
     def read(s):
-        return np.array(json.loads((root / (s + "-0.5.json")).read_text())["trace"])
+        return np.array(
+            json.loads((root / (s + "-" + suffix + ".json")).read_text())["trace"]
+        )
 
     L = read("load")
     D = read("dip")
+    success = False
+    if balance:
+        r = json.loads((root / f"dip-{suffix}.json").read_text())
+        if not r["success"] or r["lock"] != 50:
+            raise ValueError("no recovery")
+        success = True
+        actual = D
+        D = np.zeros((len(actual), 10))
+        D[:, [0, 2, 3, 5, 8, 9]] = actual[:, [0, 1, 22, 9, 20, 21]]
+    n = len(D)
     if not (
-        len(xyz) == 151 and len(L) == len(D) == 150 and np.array_equal(L[:, 0], D[:, 0])
+        len(xyz) == n + 1
+        and len(L) == n
+        and 1 < n <= 150
+        and np.array_equal(L[:, 0], D[:, 0])
     ):
         raise ValueError("time")
     white = "#f0f6ff"
@@ -61,8 +77,22 @@ def movie(root, out):
 
         t, hip, knee, ankle, force, part, act, dx, _, _, _ = L[i]
         _t2, _, drop, right, _, support, *_ = D[i]
-        text(38, 42, "徒手小幅蹲起   /   起身后向后失衡", 32)
-        text(1240, 44, f"0.25 倍速      {t / 1000:.2f}  /  1.50 s", 23, slate, "rm")
+        text(
+            38,
+            42,
+            "徒手小幅蹲起   /   恢复站立"
+            if success
+            else "徒手小幅蹲起   /   起身后向后失衡",
+            32,
+        )
+        text(
+            1240,
+            44,
+            f"0.25 倍速      {t / 1000:.2f}  /  {n / 100:.2f} s",
+            23,
+            slate,
+            "rm",
+        )
         panel(32, 90, 492, 724)
         panel(514, 90, 1248, 342)
         panel(514, 360, 1248, 724)
@@ -122,7 +152,7 @@ def movie(root, out):
         text(
             1222,
             124,
-            f"右膝屈曲  {right:.1f}°      地面支撑  {support:.0f} N",
+            f"{'双膝平均' if balance else '右膝屈曲'}  {right:.1f}°      地面支撑  {support:.0f} N",
             20,
             white,
             "rm",
@@ -134,7 +164,7 @@ def movie(root, out):
             def yy(v):
                 return y + h * (hi - v) / (hi - lo)
 
-            pts = [(x0 + (x1 - x0) * k / 149, yy(v)) for k, v in enumerate(a)]
+            pts = [(x0 + (x1 - x0) * k / (n - 1), yy(v)) for k, v in enumerate(a)]
             if goal is not None:
                 for x in range(x0, x1 - 6, 14):
                     line([(x, yy(goal)), (x + 7, yy(goal))], amber, 1)
@@ -145,18 +175,26 @@ def movie(root, out):
             line([(x, y), (x, y + h)], slate, 1)
             dot(x, v, 6, c)
 
-        graph(D[:, 2], 159, 118, 0, 65, mint, 40)
+        graph(D[:, 2], 159, 118, -3, 65, mint, 40)
         text(542, 307, "目标下降 40 mm", 18, amber)
         text(
             1222,
             307,
             "尚未达到目标"
-            if t < 430
-            else "已下降到目标，尚未恢复站稳"
-            if t < 1500
-            else "到时结束，恢复失败",
+            if not D[i, 8]
+            else "恢复站立  ·  已连续稳定 0.50 s"
+            if success and i == n - 1
+            else "连续稳定 %.2f s" % ((i - (n - 50) + 1) / 100)
+            if success and i >= n - 50
+            else "到时结束，恢复失败"
+            if i == n - 1
+            else "已达到下降目标，尚未恢复站稳",
             20,
-            red if t >= 880 else white,
+            mint
+            if success and i >= n - 50
+            else red
+            if not success and t >= 880
+            else white,
             "rm",
         )
         text(541, 394, "右股外侧肌", 23)
@@ -168,8 +206,12 @@ def movie(root, out):
             amber,
             "rm",
         )
-        graph(L[:, 4], 429, 104, 250, 1400, amber)
-        for pos, tag in [(546, "0.01 s"), (881, "0.75 s"), (1216, "1.50 s")]:
+        graph(L[:, 4], 429, 104, 0, max(1400, 1.06 * max(L[:, 4])), amber)
+        for pos, tag in [
+            (546, "0.01 s"),
+            (881, f"{(n + 1) / 200:.2f} s"),
+            (1216, f"{n / 100:.2f} s"),
+        ]:
             text(pos, 559, tag, 16, slate, "mm")
         text(541, 607, "右侧各轴肌肉合力矩   /   N·m", 20, slate)
         for j, (key, value) in enumerate(
@@ -223,7 +265,7 @@ def movie(root, out):
         ],
         stdin=subprocess.PIPE,
     ) as proc:
-        for i in range(150):
+        for i in range(n):
             proc.stdin.write(frame(i).tobytes())
     if proc.returncode:
         raise RuntimeError("render")
@@ -233,5 +275,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
     p.add_argument("out", type=Path)
+    p.add_argument("--balance", action="store_true")
     a = p.parse_args()
-    movie(a.folder, a.out)
+    movie(a.folder, a.out, a.balance)

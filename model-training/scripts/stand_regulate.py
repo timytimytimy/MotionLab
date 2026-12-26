@@ -42,6 +42,8 @@ class Controller:
         self.goal = ref.qpos[self.position].copy()
         self.A = moments / np.where(capacity > 0, capacity, 1)[:, None]
         self.span = span
+        self.capacity = capacity
+        self.mapping = B.copy()
         self.base = base
 
     def action(self, d):
