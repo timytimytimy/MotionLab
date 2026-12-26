@@ -30,3 +30,22 @@ python scripts/dip_course_report.py "$OUT" handbook/ppo-course
 python scripts/dip_course_replay.py "$LOCAL_BASE/decoder.npz" "$OUT/initial.zip" "$NATIVE" --depth 40
 python scripts/dip_course_replay.py "$LOCAL_BASE/decoder.npz" "$CHECKPOINT" "$NATIVE" --depth 120
 ```
+
+## A800 第一轮停训记录
+
+保留 p0036 作为续训点。36 批用时 4,889 秒，共 6,218,743 个有效控制窗，636,471 次策略决策，2,721 次优化器更新。按用户要求提前停止。评估在每批更新前执行，最后一组对应 p0035。
+
+|有效控制窗|固定条件通过数|无推力时完成的最深目标|
+|---:|---:|---:|
+|0|12/45|43 mm|
+|1,140,935|20/45|45 mm|
+|3,813,580|25/45|50 mm|
+|4,816,714 至 6,111,653，连续九轮|30/45|60 mm|
+
+![固定评估与课程进展](ppo-course.png)
+
+[逐批数据](ppo-course.csv)
+
+独立 CPU 复核 p0032 的 60 mm 目标，0.5 ms 与 0.25 ms 步长分别下降 64.22 和 64.52 mm，1.43 和 1.42 秒恢复。120 mm 试验下降约 65 mm 时双踝越界。首次 70 mm 课程训练 482 次均失败，其中 454 次标为 solver，28 次标为 range。前一类包含混合拒绝，不能直接归因为数值错误。70 mm 未列入固定评估。
+
+本轮只有一个训练种子，基于冻结的搜索策略学习残差。结果支持浅蹲恢复能力改善，不能外推到任意扰动或完整深蹲。下轮优先对照制动、转向和恢复时间是否足够，保持物理边界不变。
