@@ -1,0 +1,39 @@
+{
+  "training_authorized": false,
+  "minimum_cells": 4500,
+  "regression": {
+    "modules": 97,
+    "passed": 327
+  },
+  "body": "missing",
+  "archive": {
+    "record": "18399031",
+    "assets": {
+      "01_participant_metadata.zip": {
+        "md5": "394dda1748369c139bd9d2d5b86b8268",
+        "sha256": "45fb6dff951b2a16e12157ee6b906a09b1e58d5f9d6b96c383eb02c8cb4907a4",
+        "files": 1,
+        "c3d": 0,
+        "trc": 0,
+        "squat_trc": 0
+      },
+      "02_marker_based_data.zip": {
+        "md5": "b86d930761d3cd85105376559f6e1880",
+        "sha256": "cd352ee37e1547419909a69bdb9064c58a800d7efe70a241abe37637b39982d2",
+        "files": 99,
+        "c3d": 0,
+        "trc": 99,
+        "squat_trc": 19
+      }
+    },
+    "approved_for_training": false
+  },
+  "failed_modules": [],
+  "mode": "fresh",
+  "cpu111": {
+    "poses": 40,
+    "bilateral": 12,
+    "trials": 24,
+    "min_residual_Nm": 0.680480938
+  }
+}
