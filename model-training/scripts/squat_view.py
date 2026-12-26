@@ -526,6 +526,7 @@ def learned_frames(scene, path, muscles, shallow=False):
         obs, rows = z["obs"], z["metrics"]
         np.testing.assert_array_equal(muscles, z["names"][:416])
         reason = str(z["reason"])
+        transferred = bool(z.get("transfer", False))
         goal = 120 if shallow else 40
         if len(rows) + 1 != len(obs) or not np.isclose(obs[0, -5] * 1000, goal):
             raise ValueError("task or trace mismatch")
@@ -606,7 +607,13 @@ def learned_frames(scene, path, muscles, shallow=False):
             g,
             50,
             951,
-            ("冻结候选策略" if shallow else "策略搜索初始化 + PPO 微调")
+            (
+                "预训练迁移 + 示范学习"
+                if transferred
+                else "冻结候选策略"
+                if shallow
+                else "策略搜索初始化 + PPO 微调"
+            )
             + "    /    438 路肌肉兴奋    /    曲线为仿真值    /    开发验证，非完整深蹲",
             20,
             GREY,
