@@ -1,6 +1,6 @@
 # MotionLab 模型训练开发手册
 
-当前按[全身肌肉策略计划](handbook/whole-body-policy-plan.md)和[首轮对照结果](handbook/whole-body-ab.md)开发。已验证全身模仿误差与主干梯度。下一步对齐教师输入和运动目标，分开验收带参考的完整蹲起与无参考自主动作。保留 60 mm 成例、KIT 权重和原物理标准。
+当前执行[全身肌肉策略计划](handbook/whole-body-policy-plan.md)。[肩胛接触和 PPO 课程](handbook/squat-contact-course.md)已接入单体原生环境。按接触有效性、制动反转、恢复、无参考自主控制分别验收。保留旧 60 mm 策略作为独立基线。
 
 [本机运行](LOCAL_CODEX.md) · [路线图](ROADMAP.md) · [进度](PROGRESS.md) · [开发、专项与产品验收](handbook/pre-rl-review.md)
 

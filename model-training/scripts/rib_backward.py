@@ -182,7 +182,28 @@ class Discrete(Backward):
         if not np.isfinite(end).all():
             raise ValueError("nonfinite predicted shoulder gap")
         if min(end) <= 0:
-            raise PredictedIntersection(self.gaps, end)
+            if not getattr(self, "hard_contact", False):
+                raise PredictedIntersection(self.gaps, end)
+            # A changing closest triangle can invalidate the tangent plane.
+            # Estimate its secant on the separated side and repeat the solve.
+            for i in np.flatnonzero(end <= 0):
+                lo, hi = 0.0, 1.0
+                for _ in range(24):
+                    mid = (lo + hi) / 2
+                    probe = d.qpos.copy()
+                    mj.mj_integratePos(m, probe, delta, mid)
+                    if self.probe(probe)[i] > 0:
+                        lo = mid
+                    else:
+                        hi = mid
+                if lo <= 0:
+                    raise PredictedIntersection(self.gaps, end)
+                ids = self.axes[i]
+                self.J[i, ids] = secant(
+                    self.start[i, ids], delta[ids] * lo, -self.gaps[i]
+                )
+            self.linearize(m, d, P)
+            return True
         f = self.force(a)
         actual = end - self.gaps
         error = self.J @ delta - actual
@@ -224,19 +245,35 @@ class DiscreteTrial(SquatEnv):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.config = (*self.config, "rib-discrete-v1")
+        self.hard_contact = False
+
+    def enable_contact(self):
+        """Select hard normals and hinge stops before opening a new episode."""
+        self.enable_end_stops()
+        if not self.hard_contact:
+            self.config += ("mesh-normal-v1",)
+            self.hard_contact = True
 
     def reset(self, **kw):
         obs = super().reset(**kw)
         self.boundary_obs = obs[0].copy()
         self.surface = Discrete(self.session.clock.rib_gap)
-        self.session.live.knee.surface = self.surface
+        knee = self.session.live.knee
+        knee.surface = self.surface
+        if self.hard_contact:
+            from joint_stops import ContactStops
+
+            self.surface.hard_contact = True
+            knee.stops = ContactStops(self.m, knee.keep, self.surface)
         return obs
 
     def step(self, action):
+        from trc_reduced import ContactConvergenceError
+
         begin = len(self.surface.history)
         try:
             result = super().step(action)
-        except PredictedIntersection as exc:
+        except (PredictedIntersection, ContactConvergenceError) as exc:
             # The session has stopped before the proposed step. No end-of-window
             # state exists. Return only the previous boundary, marked unusable.
             self.close()
@@ -246,8 +283,10 @@ class DiscreteTrial(SquatEnv):
                 self.surface.audit(clock.gaps, count)
             failure = {
                 "reason": str(exc),
-                "last_gap_mm": exc.start_mm,
-                "candidate_gap_mm": exc.end_mm,
+                "last_gap_mm": exc.start_mm
+                if isinstance(exc, PredictedIntersection)
+                else list(clock.gaps),
+                "candidate_gap_mm": getattr(exc, "end_mm", None),
                 "rejected_step": clock.steps + 1,
             }
             return (

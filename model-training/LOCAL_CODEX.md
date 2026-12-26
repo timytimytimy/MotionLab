@@ -1,12 +1,12 @@
 # 在本机用 Codex 接手 MotionLab
 
-当前按[全身肌肉策略计划](handbook/whole-body-policy-plan.md)和[首轮对照结果](handbook/whole-body-ab.md)开发。已验证全身模仿误差与主干梯度。下一步对齐教师输入和运动目标，分开验收带参考的完整蹲起与无参考自主动作。保留 60 mm 成例、KIT 权重和原物理标准。
+当前执行[全身肌肉策略计划](handbook/whole-body-policy-plan.md)。[肩胛接触和 PPO 课程](handbook/squat-contact-course.md)已接入单体原生环境。按接触有效性、制动反转、恢复、无参考自主控制分别验收。保留旧 60 mm 策略作为独立基线。
 
 工作区选仓库根目录，开发范围为 `model-training/`。优先运行徒手开发实验。沿用 CPU 135 私有包的人体资源。第一次进入先看 [进度](PROGRESS.md) 顶部、[当前优先级](handbook/squat-first.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
 
 ## 当前交接任务
 
-先看[全身对照和复跑命令](handbook/whole-body-ab.md)。保持 438 路输出、原关节范围、接触与 0.5 ms 积分。下一轮只改变输入给教师的上身运动参考，检查目标时间轴和上身误差，禁止写回姿态。若有效时长、制动和恢复无改善，转向独立探索对照。以下旧任务仅作复验索引。
+先按[课程复跑命令](handbook/squat-contact-course.md)核对 B 组存档及接触结果。跟踪参考只进入观测与误差，不写回人体。先看两站姿能否制动并起身，出现几何截断须单列，不当成任务失败更新。以下旧任务仅作复验索引。
 
 ## 历史任务和复验入口
 

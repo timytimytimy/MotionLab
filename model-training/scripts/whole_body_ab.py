@@ -139,6 +139,13 @@ def sample(policy, trial, motion, upper, noise, budget, device, record=None):
     e = trial.env
     e.reset(seed=7)
     e.goal = trial.depth
+    from squat_course_reward import Progress
+
+    shaping = Progress()
+    progressive = getattr(trial, "progressive", False)
+    max_lock = 0
+    min_gap = []
+    normal_load = []
     k = e.session.live.knee
     k.native_newton = True
     k.acceleration_solver = direct
@@ -179,12 +186,22 @@ def sample(policy, trial, motion, upper, noise, budget, device, record=None):
         clipped += int((u != raw).sum())
         if info["valid_transition"]:
             errors.append(motion.measure(e.fk, t + 1))
-            r += imitation(errors[-1], upper)
+            max_lock = max(max_lock, e.lock)
+            if progressive and info["reason"] != "fall":
+                r = shaping.reward(info, e.goal, e.z0 - e.com[2], e.vcom[2], e.bottom)
+            if info["reason"] != "fall":
+                r += imitation(errors[-1], upper)
             depth.append((e.z0 - e.com[2]) * 1000)
             if record:
                 poses.append(e.fk.qpos.copy())
                 activations.append(e.session.live.drive.history[-1].copy())
                 contacts.append(info["support_N"])
+                min_gap.append(info["rib_gap_mm"])
+                normal_load.append(
+                    k.stops.normal.copy()
+                    if hasattr(getattr(k, "stops", None), "normal")
+                    else np.zeros(2)
+                )
         batch.append(
             (
                 state,
@@ -218,10 +235,16 @@ def sample(policy, trial, motion, upper, noise, budget, device, record=None):
         "reason": reason,
         "peak": max([0.0] + depth),
         "lock": int(e.lock),
+        "max_lock": int(max_lock),
+        "standing": bool(max_lock >= 50 and not e.goal and info["reason"] != "fall"),
+        "certified": bool(info["valid_transition"]),
+        "return_sum": float(sum(r)),
+        "rise": float(max(depth) - depth[-1]) if depth else 0.0,
+        "goal_mm": round(e.goal * 1000),
         "bottom": bool(e.bottom),
         "success": bool(info["success"]),
         "clip": clipped / (438 * len(batch)),
-        "steps": int(info.get("substep", 20 * len(batch))),
+        "steps": int(info.get("substep", e.session.live.repeat * len(batch))),
         "degrees": np.degrees(np.mean(errors, axis=0)).tolist() if errors else None,
     }
     if hasattr(k, "stops"):
@@ -232,6 +255,13 @@ def sample(policy, trial, motion, upper, noise, budget, device, record=None):
         report["max_inverse_residual"] = float(np.max(np.abs(np.asarray(k.rows)[:, 1])))
         report["stop_rows"] = len(k.stops.events)
         report["stop_work_J"] = sum(r[3] for r in k.stops.events)
+    if hasattr(getattr(k, "stops", None), "contacts"):
+        events = k.stops.contacts
+        report["contact_steps"] = len(events)
+        report["first_contact_ms"] = 1000 * events[0][0] if events else None
+        report["min_gap_mm"] = float(min(e.session.clock.rib_gap.minimum))
+        report["normal_work_J"] = float(sum(r[3] + r[4] for r in events))
+        report["max_contact_defect"] = float(k.surface.peak)
     if record:
         np.savez(
             record,
@@ -240,6 +270,8 @@ def sample(policy, trial, motion, upper, noise, budget, device, record=None):
             depth=depth,
             errors=errors,
             support=contacts,
+            gap_mm=min_gap,
+            normal_N=normal_load,
             names=e.session.names,
             reason=reason,
         )
@@ -339,10 +371,13 @@ def run(args):
 
     def load(name):
         with np.load(args.bank / (name + ".npz")) as clip, np.load(args.data) as data:
-            t = Trial(args.tracker, clip)
-            if args.end_stops:
+            t = Trial(args.tracker, clip, ms=args.ms)
+            if args.end_stops or args.contact:
                 t.env.close()
-                t.env.enable_end_stops()
+                if args.contact:
+                    t.env.enable_contact()
+                else:
+                    t.env.enable_end_stops()
             return t, Motion(t.env.m, clip, data)
 
     train = ["280-15", "400-30"]
@@ -364,7 +399,9 @@ def run(args):
     log(
         arm=args.arm,
         device=dev,
-        end_stops=args.end_stops,
+        end_stops=args.end_stops or args.contact,
+        contact=args.contact,
+        ms=args.ms,
         teacher_grad=[k for k, v in p.teacher.named_parameters() if v.requires_grad],
     )
     if args.replay:
@@ -439,7 +476,9 @@ if __name__ == "__main__":
     parser.add_argument("--arm", choices=["L", "A", "B"], required=True)
     parser.add_argument("--budget", type=int, default=2000)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--ms", type=float, choices=(0.25, 0.5), default=0.5)
     parser.add_argument("--replay")
+    parser.add_argument("--contact", action="store_true")
     parser.add_argument("--end-stops", action="store_true")
     parser.add_argument("--seed", type=int, default=7)
     run(parser.parse_args())

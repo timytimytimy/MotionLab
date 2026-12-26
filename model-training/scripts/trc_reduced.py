@@ -13,6 +13,10 @@ from trc_dynamic import Spine, run
 from trc_rig import FRAMES, Rig
 
 
+class ContactConvergenceError(ValueError):
+    """The next geometric state has not passed the normal consistency check."""
+
+
 def solve_geometry(surface, m, d, P, seed, refine, residual, checked):
     # Fixed-point iteration can oscillate at a closest-feature switch.
     # Solve the same discrete-gradient equation jointly on the two
@@ -35,7 +39,7 @@ def solve_geometry(surface, m, d, P, seed, refine, residual, checked):
     outer = root(defect, guess, tol=1e-11)
     sol = update(outer.x)
     if refine(m, d, P, sol.x):
-        raise ValueError("contact geometry did not converge")
+        raise ContactConvergenceError("contact geometry did not converge")
     return sol, int(outer.nfev)
 
 
@@ -218,6 +222,28 @@ class Knee:
             return candidate
 
         stops = getattr(self, "stops", None)
+
+        if getattr(stops, "surface", None) is not None:
+            from rib_elastic import K_N_M
+
+            def tangent(x):
+                mj.mj_constraintUpdate(m, d, B @ x + offset, None, 1)
+                quadratic = d.efc_state == mj.mjtConstraintState.mjCNSTRSTATE_QUADRATIC
+                H = A + (B.T * (d.efc_D * quadratic)) @ B
+                for contact in d.contact:
+                    start = contact.efc_address
+                    if (
+                        start >= 0
+                        and d.efc_state[start]
+                        == mj.mjtConstraintState.mjCNSTRSTATE_CONE
+                    ):
+                        dim = contact.dim
+                        block = B[start : start + dim]
+                        H += block.T @ contact.H[: dim * dim].reshape(dim, dim) @ block
+                active = surface.y > surface.L @ x
+                return H + K_N_M * surface.G[active].T @ surface.L[active]
+
+            stops.tangent = tangent
 
         def constrained(candidate):
             candidate = checked(candidate)

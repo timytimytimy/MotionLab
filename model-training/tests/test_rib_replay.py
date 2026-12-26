@@ -71,6 +71,28 @@ class Rejection(unittest.TestCase):
             (reward, end, cut, info["valid_transition"]), (0.0, False, True, False)
         )
 
+    def test_unresolved_geometry_is_censored(self):
+        from trc_reduced import ContactConvergenceError
+
+        e = DiscreteTrial()
+        e.enable_contact()
+        e.done = False
+        e.elapsed = 3
+        e.boundary_obs = np.zeros(10)
+        e.session.clock = SimpleNamespace(steps=60, gaps=[0.02, 0.5])
+        e.surface = SimpleNamespace(history=[])
+        with patch.object(
+            SquatEnv,
+            "step",
+            side_effect=ContactConvergenceError("contact geometry did not converge"),
+        ):
+            _, reward, end, cut, info = e.step(None)
+        self.assertEqual(
+            (reward, end, cut, info["valid_transition"]), (0.0, False, True, False)
+        )
+        self.assertIsNone(info["failure"]["candidate_gap_mm"])
+        self.assertEqual(info["failure"]["last_gap_mm"], [0.02, 0.5])
+
     def test_no_other_exceptions_swallowed(self):
         e = DiscreteTrial()
         e.surface = SimpleNamespace(history=[])

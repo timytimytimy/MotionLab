@@ -46,3 +46,37 @@ class TestStops(unittest.TestCase):
         self.advance([2, -3])
         np.testing.assert_allclose(self.stops.force, [-2, 3])
         np.testing.assert_allclose(self.d.qpos, [1, -1])
+
+    def test_hard_surface_slide_and_release(self):
+        from joint_stops import ContactStops
+
+        m, d = self.m, self.d
+        m.dof_damping[:] = 0
+        surface = SimpleNamespace(
+            J=np.eye(2), gaps=np.array([0.001, 0.5]), advance=np.eye(2)
+        )
+        stops = ContactStops(m, np.arange(2), surface)
+        d.qvel[:] = [-1, 0.5]
+        sol = stops.solve(
+            m,
+            d,
+            np.eye(2),
+            np.eye(2),
+            SimpleNamespace(x=np.zeros(2)),
+            lambda x: x.copy(),
+        )
+        v = d.qvel + m.opt.timestep * sol.x
+        self.assertAlmostEqual(surface.gaps[0] + m.opt.timestep * v[0], stops.clearance)
+        self.assertAlmostEqual(v[1], 0.5)
+        stops.audit(m, d, v)
+        self.assertLess(stops.contacts[0][3], 0)
+        d.qvel[0] = 1.0
+        stops.solve(
+            m,
+            d,
+            np.eye(2),
+            np.eye(2),
+            SimpleNamespace(x=np.zeros(2)),
+            lambda x: x.copy(),
+        )
+        np.testing.assert_array_equal(stops.force, 0)

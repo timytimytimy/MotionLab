@@ -23,8 +23,8 @@ def outcome(info, cut):
 
 
 class Trial:
-    def __init__(self, checkpoint, clip):
-        self.env, self.br, pi = open_body(stance=clip["qpos"][0])
+    def __init__(self, checkpoint, clip, ms=0.5):
+        self.env, self.br, pi = open_body(stance=clip["qpos"][0], ms=ms)
         self.model = Tracker(pi, self.br.actor)
         self.model.load_state_dict(
             torch.load(checkpoint, map_location="cpu", weights_only=True)

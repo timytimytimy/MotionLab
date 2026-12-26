@@ -82,3 +82,123 @@ class EndStops:
             self.events.append(
                 (d.time, m.joint(j).name, float(self.force[i]), float(work))
             )
+
+
+class ContactStops(EndStops):
+    """Simultaneous Signorini solve for independent hinge and mesh normal rows."""
+
+    clearance = 1e-6  # 1 micron positive numerical separation for unsigned distance
+
+    def __init__(self, m, keep, surface):
+        super().__init__(m, keep)
+        self.surface = surface
+        self.contacts = []
+        self.normal = np.zeros(2)
+        self.joint_force = self.force.copy()
+        self.basis = np.eye(m.nv)[keep[self.ids]]
+
+    def solve(self, m, d, A, P, sol, residual):
+        h = m.opt.timestep
+        s = self.surface
+        q = d.qpos[self.q]
+        g = np.r_[
+            # Stay one numerical guard inside the bound. A roundoff crossing
+            # would activate a second (soft) MuJoCo row for the same hard stop.
+            np.maximum(q - self.bounds[:, 0] - 1e-10, 0),
+            np.maximum(self.bounds[:, 1] - q - 1e-10, 0),
+            np.maximum(s.gaps - self.clearance, 0),
+        ]
+        J = np.vstack([self.basis, -self.basis, s.J])
+        rhs = -(g + h * (J @ d.qvel)) / (h * h)
+        self.force.fill(0)
+        self.normal.fill(0)
+        self.joint_force.fill(0)
+        active = []
+        lam = np.empty(0)
+        x = sol.x
+        for iteration in range(40):
+            violation = rhs - J @ (s.advance @ x)
+            i = int(violation.argmax())
+            if violation[i] * h * h <= 1e-12:
+                if active:
+                    self.force[:] = J[active].T @ lam
+                    z = np.zeros(len(g))
+                    z[active] = lam
+                    self.normal[:] = z[-2:]
+                    self.joint_force[:] = J[:-2].T @ z[:-2]
+                sol.x = x
+                return sol
+            if i in active:
+                raise ValueError("infeasible normal velocity")
+            # Most finger/shoulder stops persist together. Seed the first
+            # active set with all crossing rows, then pivot one row at a time.
+            if not active and iteration == 0:
+                active = np.flatnonzero(violation * h * h > 1e-12).tolist()
+            else:
+                active.append(i)
+            while active:
+                C = J[active] @ s.advance
+                G = J[active] @ P
+                b = rhs[active]
+                n = len(A)
+
+                def system(y, C=C, G=G, b=b, n=n):
+                    return np.r_[residual(y[:n]) - G.T @ y[n:], C @ y[:n] - b]
+
+                y = np.r_[x, np.zeros(len(active))]
+                # Differentiate the actual friction cone and the tissue law.
+                if hasattr(self, "tangent"):
+                    for _it in range(12):
+                        err = system(y)
+                        if max(abs(err)) < 1e-9:
+                            break
+                        K = np.block(
+                            [
+                                [self.tangent(y[:n]), -G.T],
+                                [C, np.zeros((len(b), len(b)))],
+                            ]
+                        )
+                        step = np.linalg.solve(K, -err)
+                        for j in range(9):
+                            candidate = y + step * 2.0 ** (-j)
+                            if np.linalg.norm(system(candidate)) < np.linalg.norm(err):
+                                break
+                        y = candidate
+                if max(abs(system(y))) > 1e-7:
+                    scale = 1 / np.sqrt(
+                        np.r_[A.diagonal(), np.sum(C * C / A.diagonal(), axis=1)]
+                    )
+
+                    def scaled(z, scale=scale, system=system):
+                        return scale * system(scale * z)
+
+                    y = scale * root(scaled, y / scale, tol=1e-11).x
+                if not np.isfinite(y).all() or max(abs(system(y))) > 1e-6:
+                    raise ValueError(
+                        (
+                            "normal reaction residual",
+                            d.time,
+                            active,
+                            max(abs(system(y))),
+                            s.gaps,
+                        )
+                    )
+                x, lam = y[:n], y[n:]
+                if min(lam) >= -1e-10:
+                    break
+                active.pop(int(lam.argmin()))
+            if not active:
+                x = sol.x
+        raise ValueError("normal active set failed")
+
+    def audit(self, m, d, v):
+        self.force, self.joint_force = self.joint_force, self.force
+        try:
+            super().audit(m, d, v)
+        finally:
+            self.force, self.joint_force = self.joint_force, self.force
+        work = m.opt.timestep * self.normal * (self.surface.J @ v)
+        if not np.isfinite(work).all() or max(work) > 1e-9:
+            raise ValueError("positive normal work")
+        if max(self.normal) > 0:
+            self.contacts.append((d.time, *self.normal, *work))
