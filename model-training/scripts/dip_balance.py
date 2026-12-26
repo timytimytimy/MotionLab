@@ -192,9 +192,16 @@ class Balance:
         self.initial = e.fk.body("torso").xmat.reshape(3, 3).copy()
 
     def action(self):
+        c = self.c
+        d = self.e.fk
+        delta = (c.goal - d.qpos[c.position] - 0.04 * d.qvel[c.speed]) / c.span
+        return self.allocate(delta)
+
+    def allocate(self, delta):
+        """Add the same balance feedback to a caller's normalized moment request."""
         e, m, c = self.e, self.m, self.c
         d = e.fk
-        delta = (c.goal - d.qpos[c.position] - 0.04 * d.qvel[c.speed]) / c.span
+        delta = delta.copy()
         xi = capture(e.com[0], e.vcom[0], e.com[2], m.gravity)
         desired = 2 * xi - m.x0
         if self.mode in (
@@ -216,6 +223,7 @@ class Balance:
                 m.last_force.sum(),
                 m.x0,
             )
+        self.pivot_error = desired - m.last_cop
         if self.mode == "capture":
             delta[self.j] = -m.last_force * (desired - m.x0) / c.capacity[self.j]
         elif self.mode == "pressure":
@@ -241,6 +249,8 @@ class Balance:
                 mj.mj_jacBody(e.m, d, None, J, e.m.body("torso").id)
                 R = d.body("torso").xmat.reshape(3, 3) @ self.initial.T
                 pitch = np.arctan2(R[0, 2], R[2, 2])
+                self.current_pitch = pitch
+                self.current_rate = J[1] @ d.qvel
                 correction = (pitch - self.pitch_goal) + self.pitch_lead * (
                     J[1] @ d.qvel - self.pitch_rate
                 )
@@ -253,6 +263,7 @@ class Balance:
                     delta[self.spine] -= y * correction / (y @ y)
         else:
             raise ValueError(self.mode)
+        self.last_delta = delta
         if self.mode == "elastic":
             from body_rollout import arms
             from fiber_fixedpoint import stationary
