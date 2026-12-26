@@ -46,6 +46,8 @@ class Bank:
         s = self.state
         for idx, ((_, a, j), x) in enumerate(zip(self.parts, length, strict=True)):
             j.updCoordinate().setValue(s, float(x), False)
+            # Static inversion can follow a rollout on the same slider model.
+            j.updCoordinate().setSpeedValue(s, 0.0)
             a.setActivation(
                 s, float(level) if np.isscalar(level) else float(level[idx])
             )

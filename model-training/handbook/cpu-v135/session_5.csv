@@ -1,0 +1,6 @@
+frame,kg,replay_20ms,duration_ms,bar_100_mm,end_bar_mm,min_rear_N,max_foot_move_mm,together_ms,end_together,max_overlap_mm,remote_mm,stop,truncated,reason
+240,5,True,250,-1.92040708,-5.71745997,300.539669,7.39046415,249.5,True,2.32924302,0,False,True,
+654,5,True,250,-2.20491474,-6.86812495,204.571283,5.03478733,249.5,True,2.66839539,0,False,True,
+1080,5,True,250,-2.15033112,-6.2941488,299.29948,7.61274058,249.5,True,2.62049501,0,False,True,
+1496,5,True,250,-2.27370749,-6.75688836,305.454036,7.48432655,249.5,True,2.751343,0,False,True,
+1911,5,True,250,-2.32654994,-7.25383962,207.693024,4.92336353,249.5,True,2.83186328,0,False,True,

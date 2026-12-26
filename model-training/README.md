@@ -1,6 +1,8 @@
 # MotionLab 模型训练开发手册
 
-**[训练前总验收](handbook/pre-rl-review.md) · 不放行**　[复验入口](scripts/pre_rl_review.py)统一执行 CPU 回归、归档及人体证据结构检查。342 项回归通过。[带载与恢复](handbook/cpu-v133.md)已测自由杆和双手共同接触，尚无合格的负重动作证据。物理与数据缺口见总表。
+**[本机 Codex 接手](LOCAL_CODEX.md)** · [CPU 135 全身自由杆回放](handbook/cpu-v135.md) · [逐步受力图](handbook/cpu-v135/forces.svg)
+
+**[训练前总验收](handbook/pre-rl-review.md) · 不放行**　[复验入口](scripts/pre_rl_review.py)统一执行 CPU 回归、归档及人体证据结构检查。355 项回归通过。[带载与恢复](handbook/cpu-v133.md)已测自由杆和双手共同接触，尚无合格的负重动作证据。物理与数据缺口见总表。
 
 [旧权重反馈与台架动量](handbook/cpu-v117.md)已分项复核。旧解码器只用于兼容对照。保留真实物理反馈与随机直连基线。
 
@@ -111,7 +113,7 @@ PYTHONPATH=model-training/scripts python -m unittest discover -s model-training/
 
 ## 开发路线图
 
-[持杆初始募集对照](handbook/cpu-v134.md)已排除腕部是唯一瓶颈。下一步用实测接触约束检查肩带和手指是否有可行的初态，并保留撤载对照。
+[持杆初始募集对照](handbook/cpu-v134.md)已排除腕部是唯一瓶颈。现已找到十个短时可复现起点，下一步对照小指外展越界前的接触力矩。
 
 先用同一杆位、关节域和独立接触标定复核手与上背承重，接着做五变体和带载裁判正例。CPU 并行补齐 KIT 清单，齐套后再开 GPU 做 W0，保留原版和 428 路迁移的独立结果。
 

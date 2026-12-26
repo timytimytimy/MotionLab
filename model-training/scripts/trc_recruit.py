@@ -58,7 +58,19 @@ def redistribute(r, act, initial):
     fraction = (initial[ids] - r.low[ids]) / (r.high[ids] - r.low[ids])
     if min(fraction) < -1e-6 or max(fraction) > 1 + 1e-6:
         raise ValueError("baseline")
-    x, val, w = solve(M, rhs, fraction.clip(0.0, 1.0))
+    mode = getattr(r, "recruitment", None)
+    support = np.zeros(len(rows))
+    if mode == "loaded":
+        expected, x, support, val = r.static_solution
+        if not np.array_equal(ids, expected) or support.shape != rhs.shape:
+            raise ValueError("static projection")
+        w = None
+    elif mode:
+        from trc_priorities import allocate
+
+        x, val, w = allocate(M, rhs, fraction.clip(0.0, 1.0), mode)
+    else:
+        x, val, w = solve(M, rhs, fraction.clip(0.0, 1.0))
 
     def forces(u):
         v = act.copy()
@@ -71,8 +83,8 @@ def redistribute(r, act, initial):
         forces, r.start[ids], r.end[ids], target, r.low[ids], r.high[ids]
     )
     actual = r.force(updated, lambda _: initial[380:420])
-    before = C @ initial - r.rhs[rows]
-    after = C @ actual - r.rhs[rows]
+    before = C @ initial + support - r.rhs[rows]
+    after = C @ actual + support - r.rhs[rows]
     if abs(max(abs(after)) - val) > 1e-6:
         raise ValueError("recruitment")
     wrist = [names.index("flexion_" + s) for s in "lr"]
@@ -85,7 +97,16 @@ def redistribute(r, act, initial):
         "wrist_after_Nm": max(abs(after[wrist])),
         "dual_Nm": val,
         "witness": " ".join(
-            r.names[rows[i] - 6] for i in np.flatnonzero(abs(w) > 1e-7)
+            r.names[rows[i] - 6]
+            for i in (np.flatnonzero(abs(w) > 1e-7) if w is not None else [])
         ),
     }
+    if mode:
+        del audit["dual_Nm"], audit["witness"]
+        audit.update(
+            method=mode,
+            digit_Nm=max(abs(after[24:])),
+            distal_Nm=max(abs(after[np.r_[10:12, 22:64]])),
+            sum_Nm=sum(abs(after)),
+        )
     return updated, actual, audit

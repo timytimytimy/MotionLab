@@ -1,0 +1,44 @@
+# 在本机用 Codex 接手 MotionLab
+
+工作区选仓库根目录，开发范围为 `model-training/`。本页对应 CPU 135。第一次进入先看 [进度](PROGRESS.md) 顶部、[最新实验](handbook/cpu-v135.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
+
+## 从 Git 开始
+
+新目录执行以下命令。已有工作副本先查 `git status -sb` 和 `git remote -v`。确认工作区干净、当前为 main 且远端正确时才用 `git pull --ff-only origin main`。保留本机未提交的工作。无需把聊天记录、密码或云环境复制到仓库。
+
+```bash
+git clone https://github.com/timytimytimy/MotionLab.git
+cd MotionLab
+git log -1 --oneline
+python3 model-training/scripts/local_check.py
+```
+
+最后一条只用 Python 标准库，在仓库内按原顺序用左右手和背部竖直力复算两种负重共 2,000 步的杆高，再与两组 100 ms 记录核对。预期分别显示 5/5 和 1/5 达到 250 ms。此项检查不运行仿真，不能签收人体模型。
+
+## 本机复跑仿真
+
+已在 Linux x86-64、Python 3.12、C++17、CPU 验证。Windows 优先在 WSL2 的 Linux 文件系统中工作。macOS 若缺少对应架构的 OpenSim 或 FCL 轮子，可用 Linux x86-64 环境。未在其他系统验证。当前实验无需 CUDA、图形桌面或模型权重。
+
+1. 将私有交接包 `MotionLab-CPU135-Private.zip` 放在 Git 工作区外，解压一次。下面假定解压后目录位于用户主目录，目录下直接有 `donors`、`core`、`upper`、`sol`、`private_5`、`private_20`。仓库内 [清单](local-assets.json) 只记录 36 项输入的相对路径和 SHA-256。私有包保留原始许可及说明，限本项目个人研究使用。
+2. 在仓库根目录创建独立环境。使用全新路径，已有同名环境先检查。安装依赖需要网络。首次回放后无需联网。
+
+```bash
+export MOTIONLAB_PRIVATE="$HOME/MotionLab-CPU135-Private"
+python3.12 -m venv "$MOTIONLAB_PRIVATE/venv"
+source "$MOTIONLAB_PRIVATE/venv/bin/activate"
+python -m pip install -r model-training/requirements-replay.txt
+python model-training/scripts/local_check.py --physics
+bash model-training/scripts/local_replay.sh
+```
+
+`--physics` 校验输入及直接依赖版本。最后的脚本在私有目录中新建回放目录，编译本机探针，执行 13 项专项测试，在独立进程内按顺序启动两种负重，恢复 20 ms 断点，并核对十次轨迹的终止原因、时刻、支持力和杆高。若源数据或版本不一致会停止，保留差异。复现实验请先固定本版代码。后续修改改变了结果，应保留原基线，另建对照目录解释差异。
+
+这里仅带 CPU 135 的输入。完整 103 模块回归另需 W0 权重、获许可的动作、其他历史模型与归档，详见[总验收](handbook/pre-rl-review.md)。禁止把私有目录、缓存、模型、凭据或原始动作提交到 Git。
+
+## 可直接交给本机 Codex 的任务
+
+> 先检查 Git 分支和本地改动。读 model-training/LOCAL_CODEX.md、PROGRESS.md 顶部和最新实验，复跑 local_check.py 及 local_replay.sh。只改 model-training。优先定位 20 kg 下第 654、1080、1496、1911 帧小指掌指关节外展越界。以第 240 帧和 5 kg 为对照，比较源坐标、接触作用点、摩擦方向、肌腱力臂和净力矩，区分初始几何、物理错误与固定兴奋缺少反馈。不要扩大关节范围、增加隐藏约束或调摩擦来换通过。修复后复跑，更新 PROGRESS 和验收证据。无需为训练前验收手写完整举起动作。未经明确授权不启动正式训练、不租云资源。
+
+## 交接边界
+
+Git 负责代码与可公开的派生统计。私有包只用于复现当前实验。聊天上下文、进程、登录状态和本机环境不随 Git 迁移。多人或多个 Codex 会话同时工作时，各用不同工作分支，推送前复核远端，不强推 main。
