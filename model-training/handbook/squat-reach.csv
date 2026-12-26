@@ -1,0 +1,21 @@
+depth_mm,push_N,onset_window,substep,joints,old,new,peak_mm,window
+70,0,31,1098,ankle_angle_r ankle_angle_l,solver,range,66.961,55
+70,4,31,1097,ankle_angle_r ankle_angle_l,solver,range,66.913,55
+70,-4,31,1099,ankle_angle_r,solver,range,67.009,55
+70,8,31,1095,ankle_angle_r,solver,range,66.865,55
+70,-8,31,1101,ankle_angle_r ankle_angle_l,solver,range,67.78,56
+80,0,31,1082,ankle_angle_r,solver,range,67.417,55
+80,4,31,1081,ankle_angle_r ankle_angle_l,solver,range,67.37,55
+80,-4,31,1083,ankle_angle_r,solver,range,67.464,55
+80,8,31,1080,ankle_angle_r ankle_angle_l,range,range,66.485,54
+80,-8,31,1085,ankle_angle_r ankle_angle_l,solver,range,67.511,55
+120,0,31,1058,ankle_angle_r ankle_angle_l,solver,range,65.492,53
+120,4,31,1057,ankle_angle_r ankle_angle_l,solver,range,65.454,53
+120,-4,31,1059,ankle_angle_r ankle_angle_l,solver,range,65.531,53
+120,8,31,1056,ankle_angle_r ankle_angle_l,solver,range,65.421,53
+120,-8,31,1060,ankle_angle_r ankle_angle_l,range,range,65.571,53
+321,0,31,1145,ankle_angle_r,solver,range,60.47,58
+321,4,31,1144,ankle_angle_r,solver,range,60.429,58
+321,-4,31,1146,ankle_angle_r,solver,range,60.514,58
+321,8,31,1142,ankle_angle_r,solver,range,60.385,58
+321,-8,31,1148,ankle_angle_r,solver,range,60.557,58

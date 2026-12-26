@@ -10,6 +10,16 @@ from dip_rigid import Constraints, Rigid, mv
 from rib_elastic import K_N_M
 
 
+def first_exit(previous, q, limits, errors, bounds):
+    # errors is cumulative, including this tick. Numerical and mixed
+    # failures take precedence over a simultaneous range crossing.
+    x = q[:, 7:]
+    outside = (
+        limits.limited & ((x < limits.range[:, 0]) | (x > limits.range[:, 1]))
+    ).any(1)
+    return previous | (outside & (errors < bounds).all(1) & torch.isfinite(q).all(1))
+
+
 class ContactBlock:
     """Schur complement of the linear, non-contact coordinates for one step."""
 
@@ -154,6 +164,7 @@ class Batch:
             for name, initial in zip(self.state[:6], self.init, strict=True):
                 getattr(self, name).copy_(initial)
             self.errors.zero_()
+            self.range_first.zero_()
             self.push.zero_()
             self.window.zero_()
             return
@@ -162,6 +173,7 @@ class Batch:
         ]
         self.push = self.q.new_zeros(self.n)
         self.errors = self.q.new_zeros(self.n, 6)
+        self.range_first = self.q.new_zeros(self.n, dtype=torch.bool)
 
     def forces(self, u, l, r):
         h = self.h
@@ -311,8 +323,29 @@ class Batch:
             1,
         )
         self.errors = self.errors.maximum(metrics)
+        if hasattr(self, "event_bounds"):
+            # A later tick may start outside the supported domain. Preserve
+            # the first certified exit before that tick taints the window.
+            self.range_first = first_exit(
+                self.range_first,
+                new_q,
+                self.constraints,
+                self.errors,
+                self.event_bounds,
+            )
 
-    state = ("q", "v", "act", "fiber", "warm", "shoulder", "errors", "window", "push")
+    state = (
+        "q",
+        "v",
+        "act",
+        "fiber",
+        "warm",
+        "shoulder",
+        "errors",
+        "window",
+        "push",
+        "range_first",
+    )
 
     def capture(self, command, corrections=3):
         """Capture common case, commit only after checking both contact residuals."""

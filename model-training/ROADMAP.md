@@ -1,6 +1,6 @@
 # MotionLab 开发路线图
 
-当前主线为[438 路肌肉自主探索和连续 PPO](handbook/ppo-course.md)。完整教师迁移未证明独立增益。以既有搜索能力为起点，保留有效失败经验，通过深度课程训练和固定无噪声评测判断进展。暂停四维线性策略调参。120 mm 和完整深蹲必须分别通过原物理验收。
+当前主线为[验证关节可达性并恢复完整教师迁移](handbook/squat-reach.md)。暂停扩大 12 维残差 PPO，保留 p0035 作为对照。用真人整段轨迹训练 438 路闭环跟踪，分开检验教师增益和无参考自主蹲起。保持全部物理边界。
 
 [进度](PROGRESS.md) · [本机复跑](LOCAL_CODEX.md) · [验收](handbook/pre-rl-review.md) · [徒手成例](handbook/squat-demo.md)
 

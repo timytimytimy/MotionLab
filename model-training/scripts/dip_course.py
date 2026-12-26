@@ -132,17 +132,8 @@ def collect(w, model, prior, jobs, train, generator):
         cost = 0.005 * b.act.square().mean(1) + 0.01 * (w.last - last).square().mean(1)
         r = new - score + 3 * win - 2 * w.fall - cost
         score = new
-        # Only classify as a task boundary if all other checks passed.
-        trustworthy = (
-            (b.errors < w.bounds).all(1)
-            & (w.qp_error < 1e-8)
-            & torch.isfinite(obs).all(1)
-        )
-        c = b.constraints
-        limit = (
-            c.limited & ((b.q[:, 7:] < c.range[:, 0]) | (b.q[:, 7:] > c.range[:, 1]))
-        ).any(1)
-        boundary = w.invalid & trustworthy & limit
+        # The vectorized tail after first exit has no physical meaning.
+        boundary = w.range_terminal
         r = torch.where(w.invalid, torch.where(boundary, -2.0, 0.0), r)
         rewards[-1] += torch.where(alive, r.float(), 0.0) * GAMMA ** (t % HOLD)
         log.append(

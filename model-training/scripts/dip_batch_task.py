@@ -103,6 +103,7 @@ class VectorDip:
         self.vel = torch.tensor(env.h.speed, device=b.device, dtype=torch.long)
         self.graph = graph
         self.bounds = b.put([1.0, 1e-6, 1e-6, 1e-12, 1e-9, 1e-6])
+        b.event_bounds = self.bounds
         if graph:
             b.capture(self.bias.repeat(b.n, 1))
 
@@ -197,11 +198,14 @@ class VectorDip:
         b.window.zero_()
         previous_filter = self.filtered.clone()
         u = self.command(action.double().clamp(-1, 1))
+        command_ok = ~self.invalid
         for _ in range(20):
             if self.graph:
                 b.replay(u)
             else:
                 b.tick(u, 4, 12)
+        self.range_terminal = command_ok & b.range_first
+        self.invalid |= b.range_first
         self.time += 1
         self.invalid |= ~(b.errors < self.bounds).all(1)
         # A failed partial window cannot earn a lock frame or set a new peak.

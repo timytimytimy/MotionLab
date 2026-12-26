@@ -6,6 +6,29 @@ from dip_course import advance, potential, schedule, segment
 
 
 class Course(unittest.TestCase):
+    def test_first_exit_is_certified_before_masked_tail(self):
+        from types import SimpleNamespace
+
+        from dip_batch import first_exit
+
+        c = SimpleNamespace(
+            limited=torch.tensor([True, False]),
+            range=torch.tensor([[-1.0, 1.0], [0.0, 0.0]]),
+        )
+        q = torch.zeros(6, 9)
+        q[:, 7] = torch.tensor([1.1, -1.2, 1.0, 2.0, 2.0, float("nan")])
+        q[:, 8] = 5
+        errors = torch.zeros(6, 2)
+        errors[3, 0] = 1
+        errors[4, 1] = float("nan")
+        bounds = torch.ones(2)
+        event = first_exit(torch.zeros(6, dtype=torch.bool), q, c, errors, bounds)
+        self.assertEqual(event.tolist(), [True, True, False, False, False, False])
+        # Later rejected computations cannot turn an earlier clean exit
+        # into solver failure or certify an earlier numerical failure.
+        tail = first_exit(event, q.zero_(), c, errors.fill_(1), bounds)
+        self.assertTrue(torch.equal(tail, event))
+
     def test_solver_discards_only_unverified_decision(self):
         s = np.array([[1.0], [2.0], [np.nan]])
         z = np.array([[0.1], [0.2]])
