@@ -1,0 +1,15 @@
+{
+  "posture": "source",
+  "mode": "sample",
+  "steps": 12,
+  "stable": 9,
+  "longest_ms": 90,
+  "time_ms": 113.0,
+  "valid_end": false,
+  "reason": "joint_range knee_angle_translation2_r knee_angle_translation1_r knee_angle_r knee_angle_rotation3_r knee_angle_beta_translation2_r knee_angle_beta_translation1_r",
+  "min_mm": [
+    2.8658489841486823,
+    2.4116733012984275
+  ],
+  "peak_N": 76.08884929972642
+}

@@ -1,0 +1,15 @@
+{
+  "posture": "girdle",
+  "mode": "sample",
+  "steps": 12,
+  "stable": 8,
+  "longest_ms": 80,
+  "time_ms": 113.0,
+  "valid_end": false,
+  "reason": "joint_range knee_angle_translation2_r knee_angle_translation1_r knee_angle_r knee_angle_rotation3_r knee_angle_beta_translation2_r knee_angle_beta_translation1_r",
+  "min_mm": [
+    2.0289853154670783,
+    1.9150710611805357
+  ],
+  "peak_N": 71.89483000364258
+}

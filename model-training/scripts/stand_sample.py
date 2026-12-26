@@ -12,8 +12,8 @@ from stable_baselines3.common.env_checker import check_env
 from stand_verify import witness
 
 
-def run(folder, name):
-    env = SquatEnv(horizon=8, task="stand", posture=name)
+def run(folder, name, env_type=SquatEnv):
+    env = env_type(horizon=8, task="stand", posture=name)
     path = folder / (name + ".npz")
     rejected = path.with_suffix(".rejected.npz")
     if path.exists() or rejected.exists():
@@ -84,8 +84,20 @@ def run(folder, name):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("folder", type=Path)
+    interface = p.add_mutually_exclusive_group()
+    interface.add_argument("--native-rib", action="store_true")
+    interface.add_argument("--elastic", action="store_true")
     opts = p.parse_args()
+    env_type = SquatEnv
+    if opts.native_rib:
+        from rib_native import RibTrial
+
+        env_type = RibTrial
+    if opts.elastic:
+        from rib_elastic import ElasticTrial
+
+        env_type = ElasticTrial
     opts.folder.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(1)
     for name in ("source", "girdle"):
-        run(opts.folder, name)
+        run(opts.folder, name, env_type)

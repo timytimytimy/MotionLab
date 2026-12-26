@@ -17,7 +17,7 @@ python3 model-training/scripts/local_check.py
 
 ## 优先运行徒手深蹲
 
-[CPU 143](handbook/cpu-v143.md) 提供两条独立复现命令链。无私有包可先在 model-training 下执行 `python scripts/stand_review.py handbook/cpu-v143`。已有成例可直接复用 analysis.npz 核对总质量效应。继续站立看 [CPU 144](handbook/cpu-v144.md)。先运行 `python scripts/stand_plot.py handbook/cpu-v144`。固定指令稳定 740 ms 未达到持续站立，冻结随机采样还会出现肩胛穿越。
+[CPU 143](handbook/cpu-v143.md) 提供两条独立复现命令链。无私有包可先在 model-training 下执行 `python scripts/stand_review.py handbook/cpu-v143`。已有成例可直接复用 analysis.npz 核对总质量效应。继续站立看 [CPU 145](handbook/cpu-v145.md)。无私有资源可直接运行 `python scripts/rib_review.py handbook/cpu-v145`。复跑时严格区分默认、原生肩胸接触和弹性对照。原生接触具有正净功。控制器连续站稳与冻结策略短窗通过分开记录。
 
 [成例和误差](handbook/squat-demo.md) · [路线图](ROADMAP.md) · [三层验收](handbook/pre-rl-review.md)
 
@@ -37,6 +37,7 @@ export DN_PROBE="$O/dn_probe.so"
 python -m unittest test_squat_dev test_squat_batch test_squat_replay
 python -m unittest test_stand_balance
 python scripts/stand_sample.py "$O/frozen"
+python scripts/stand_sample.py "$O/frozen-native" --native-rib
 ```
 
 冻结站立检查会分别报告两种起点的拒绝或完整重放。进程成功退出也可能表示成功复现拒绝。当前禁止以旧批次继续更新。SB3 子进程需要本机共享内存，OpenMP 启动失败应先检查运行环境，不能把中断当成通过。以下命令独立生成本机受力分析。请在同一终端运行。

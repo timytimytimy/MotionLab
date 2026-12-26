@@ -1,0 +1,15 @@
+{
+  "posture": "source",
+  "mode": "mean",
+  "steps": 22,
+  "stable": 21,
+  "longest_ms": 210,
+  "time_ms": 219.0,
+  "valid_end": false,
+  "reason": "joint_range acromioclavicular_r2_l",
+  "min_mm": [
+    3.753299376770077,
+    3.719340393132479
+  ],
+  "peak_N": 44.83725095367921
+}
