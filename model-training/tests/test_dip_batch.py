@@ -68,3 +68,65 @@ class BatchTest(unittest.TestCase):
             np.testing.assert_allclose(
                 cost(u), cost(torch.tensor(other)), rtol=1e-7, atol=1e-8
             )
+
+    def test_subtree_inertia_matches_dense_jacobian(self):
+        from dip_rigid import Rigid
+
+        # Free base, two siblings, and two coordinates on the same body.
+        m = SimpleNamespace(
+            nbody=4,
+            nv=9,
+            body_parentid=[0, 0, 1, 1],
+            body_dofadr=[-1, 0, 6, 8],
+            body_dofnum=[0, 6, 2, 1],
+            dof_bodyid=np.array([1] * 6 + [2, 2, 3]),
+            body_mass=np.array([0.0, 3.0, 2.0, 1.0]),
+            body_ipos=np.zeros((4, 3)),
+            body_iquat=np.tile([1.0, 0.0, 0.0, 0.0], (4, 1)),
+            body_inertia=np.arange(12.0).reshape(4, 3),
+            dof_armature=np.arange(9.0) * 0.1,
+            dof_damping=np.zeros(9),
+            opt=SimpleNamespace(gravity=[0.0, 0.0, -9.81]),
+        )
+        rig = Rigid(m, "cpu")
+        gen = torch.Generator().manual_seed(24)
+        poses = torch.randn(3, 4, 4, 3, dtype=torch.double, generator=gen)
+        poses[:, :, 1:] = torch.eye(3)
+        axes = torch.randn(3, 9, 2, 3, dtype=torch.double, generator=gen)
+        mass, bias, x, _ = rig.dynamics(
+            poses, axes, torch.zeros(3, 9, dtype=torch.double)
+        )
+        jt = rig.point(axes, x, rig.anc)
+        jr = rig.anc[:, None, :] * axes[:, :, 0].mT[:, None]
+        weighted = jt * rig.mass[:, None, None]
+        expected = (jr.mT @ rig.inertia @ jr + jt.mT @ weighted).sum(1) + rig.arm
+        torch.testing.assert_close(mass, expected, rtol=1e-12, atol=1e-12)
+        torch.testing.assert_close(bias, -weighted.sum(1).mT @ rig.gravity)
+
+    def test_profile_counts_nested_solver_once(self):
+        from dip_profile import GraphTrace
+
+        class Event:
+            def __init__(self, time):
+                self.time = time
+
+            def elapsed_time(self, other):
+                return other.time - self.time
+
+            def synchronize(self):
+                pass
+
+        trace = GraphTrace()
+        trace.events = [
+            (label, Event(t))
+            for t, label in [
+                (0, "physics"),
+                (1, "contact"),
+                (2, "solve"),
+                (5, None),
+                (8, None),
+                (10, None),
+            ]
+        ]
+        trace.sample()
+        self.assertEqual(trace.report(), {"physics": 3, "contact": 4, "solve": 3})

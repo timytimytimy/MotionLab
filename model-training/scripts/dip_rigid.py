@@ -27,6 +27,8 @@ class Rigid:
             anc[body, start : start + m.body_dofnum[body]] = 1
         self.anc = put(anc)
         self.before = put(np.tril(anc[m.dof_bodyid], -1))
+        self.submass = self.anc.T @ put(m.body_mass)
+        self.related = put(np.triu(anc[m.dof_bodyid].T))
         self.mass = put(m.body_mass)
         self.ip = put(m.body_ipos)
         Q = rotation(m.body_iquat)
@@ -44,12 +46,17 @@ class Rigid:
         x = poses[:, :, 0] + mv(rotation, self.ip)
         inertia = rotation @ self.inertia @ rotation.mT
         omega, linear = axis.unbind(2)
-        jr = self.anc[:, None, :] * omega.mT[:, None]
-        jt = self.point(axis, x, self.anc)
-        p = jt * self.mass[:, None, None]
-        I = inertia @ jr
-        f = lambda t: t.flatten(1, 2)
-        M = f(jr).mT @ f(I) + f(jt).mT @ f(p) + self.arm
+        # Composite rigid body algorithm in world coordinates. Each column
+        # needs the total inertia of its descendants only. Among those bodies
+        # the column interacts with itself and its ancestors in the upper half.
+        mx = x * self.mass[:, None]
+        first = self.anc.T @ mx
+        inertia_origin = inertia - skew(x) @ skew(mx)
+        subtree = (self.anc.T @ inertia_origin.flatten(2)).reshape(len(v), -1, 3, 3)
+        angular = mv(subtree, omega) + torch.linalg.cross(first, linear)
+        momentum = self.submass[:, None] * linear - torch.linalg.cross(first, omega)
+        upper = (omega @ angular.mT + linear @ momentum.mT) * self.related
+        M = upper + upper.mT.tril(-1) + self.arm
         # Lie bracket of ancestor and local twists gives Jdot*v at fixed qvel.
         w = omega * v[:, :, None]
         l = linear * v[:, :, None]
@@ -71,7 +78,9 @@ class Rigid:
             - self.gravity
         )
         tau = mv(inertia, alpha) + torch.linalg.cross(wb, mv(inertia, wb))
-        bias = mv(f(jr).mT, tau.flatten(1)) + mv(f(p).mT, acc.flatten(1))
+        force = acc * self.mass[:, None]
+        torque = tau + torch.linalg.cross(x, force)
+        bias = (omega * (self.anc.T @ torque) + linear * (self.anc.T @ force)).sum(2)
         return M, bias, x, vel
 
 

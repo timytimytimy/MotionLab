@@ -55,16 +55,23 @@ def pack(slot, A, b, B, offset, d, surface, warm):
     return True
 
 
-def batch_solve(data, stiffness, solve=None):
+def sticking_system(data):
+    """Shared coefficient and RHS block, valid only within one substep."""
+    rows = data[:, N : N + ROWS]
+    term = rows[:, :, :N].mT * data[:, None, -6, :ROWS]
+    return data[:, :N] + term @ rows
+
+
+def batch_solve(data, stiffness, solve=None, sticking=None):
     """Batched projected equations, including backward shoulder compression."""
     import torch
 
-    rows = data[:, N : N + ROWS]
-    term = rows[:, :, :N].mT * data[:, None, -6, :ROWS]
+    if sticking is None:
+        sticking = sticking_system(data)
     tissue = data[:, -3:-1]
     active = tissue[:, :, N:] > tissue[:, :, :N] @ data[:, -1:, :N].mT
     G = data[:, -5:-3, :N] * active * stiffness
-    system = data[:, :N] + term @ rows + G.mT @ tissue
+    system = sticking + G.mT @ tissue
     if solve is not None:
         return solve(system[:, :, :N], system[:, :, N])
     return torch.linalg.solve_ex(system[:, :, :N], system[:, :, N], check_errors=False)
@@ -217,7 +224,9 @@ class Channels:
         return calls, lanes
 
 
-def projected_step(data, damping, velocity, h, corrections=4, solve=None, initial=None):
+def projected_step(
+    data, damping, velocity, h, corrections=4, solve=None, initial=None, sticking=None
+):
     """FP64 reduced step for 45 equalities and isotropic unit 3D cones.
 
     Geometry, including the final discrete shoulder normal, is supplied by
@@ -231,7 +240,9 @@ def projected_step(data, damping, velocity, h, corrections=4, solve=None, initia
     rows = data[:, N : N + ROWS]
     B = rows[:, :, :N]
     weights = data[:, -6, :ROWS, None]
-    base = mass + (B.mT * weights.mT) @ B
+    if sticking is None:
+        sticking = sticking_system(data)
+    base = sticking[:, :, :N]
     contacts = B[:, 45:].reshape(len(data), -1, 3, N)
     normal = contacts[:, :, 0]
     tangents = contacts[:, :, 1:]
@@ -239,7 +250,7 @@ def projected_step(data, damping, velocity, h, corrections=4, solve=None, initia
     tissue = data[:, -3:-1]
     L = tissue[:, :, :N]
     if initial is None:
-        a, status = batch_solve(data, K_N_M, solve)
+        a, status = batch_solve(data, K_N_M, solve, sticking)
     else:
         a = initial
         status = data.new_zeros(len(data), dtype=torch.int32)

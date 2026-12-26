@@ -3,7 +3,7 @@
 import numpy as np
 import torch
 from dip_curves import Chart, Shoulder
-from dip_dynamics import HEIGHT, WIDTH, N, projected_step
+from dip_dynamics import HEIGHT, WIDTH, N, projected_step, sticking_system
 from dip_geometry import Blades, Geometry
 from dip_resident import MuscleBatch
 from dip_rigid import Constraints, Rigid, mv
@@ -147,6 +147,7 @@ class Batch:
         unit = mv(rot, y - x) / gap[:, :, None]
         point = p[:, self.rib, None, 0] + mv(rot, y)
         start = mv(self.rig.point(axis, point, self.mask).mT, unit)
+        sticking = sticking_system(data)
         normal = start
         bad = bad | invalid | outside | (gap <= 0).any(1)
         for i in range(refinements + 1):
@@ -158,7 +159,7 @@ class Batch:
             warm = self.warm if static and i else None
             rounds = 1 if warm is not None else corrections
             a, _, res, info = projected_step(
-                data, None, None, None, rounds, self.solve, warm
+                data, None, None, None, rounds, self.solve, warm, sticking
             )
             status = status | info
             self.warm = a

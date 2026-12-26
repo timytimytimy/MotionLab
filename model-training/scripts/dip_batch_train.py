@@ -31,11 +31,21 @@ def run(a):
     b = Batch(
         env, len(TEST) if a.evaluate else a.worlds, a.geometry, a.muscle, a.backend
     )
-    w = VectorDip(b, env, a.backend == "cuda")
+    trace = None
+    if a.profile:
+        from dip_profile import GraphTrace
+
+        trace = GraphTrace()
+        with trace.capture():
+            w = VectorDip(b, env, True)
+    else:
+        w = VectorDip(b, env, a.backend == "cuda")
     rng = np.random.default_rng(a.seed)
     torch.manual_seed(a.seed)
     np.random.seed(a.seed)
     for index in range(a.rounds):
+        if trace:
+            trace.samples.clear()
         obs = w.reset()
         b.retry_count = 0
         jobs = TEST if a.evaluate else conditions(rng, index) * (b.n // 6)
@@ -70,10 +80,19 @@ def run(a):
         actions = []
         rewards = []
         reports = []
+        policy_s = 0.0
         with torch.no_grad():
             for t in range(w.horizon):
+                if trace:
+                    torch.cuda.synchronize()
+                    before = time.monotonic()
                 action = obs @ weight.T + bias + sigma * noise[t]
+                if trace:
+                    torch.cuda.synchronize()
+                    policy_s += time.monotonic() - before
                 obs, r, end, cut, success = w.step(action, loads[t])
+                if trace:
+                    trace.sample()
                 states.append(obs)
                 actions.append(action)
                 rewards.append(r.float())
@@ -160,8 +179,15 @@ def run(a):
                 ]
             )
             break
+        update_start = time.monotonic()
         n = update(model, episodes)
+        if model.device.type == "cuda":
+            torch.cuda.synchronize()
+        save_start = time.monotonic()
         model.save(out / f"policy-{index + 1}")
+        if b.cuda:
+            torch.cuda.synchronize()
+        now = time.monotonic()
         log = {
             "round": index + 1,
             "optimizer_seed": a.seed,
@@ -174,13 +200,23 @@ def run(a):
             "accepted": n,
             "trained": model.num_timesteps,
             "sample_s": sample,
+            "archive_s": update_start - t0 - sample,
+            "update_s": save_start - update_start,
+            "save_s": now - save_start,
+            "profiled": bool(trace),
             "fps": n / sample,
-            "round_s": time.monotonic() - t0,
-            "total_s": time.monotonic() - start,
+            "round_s": now - t0,
+            "round_fps": n / (now - t0),
+            "total_s": now - start,
+            "total_fps": model.num_timesteps / (now - start),
             "results": [
                 [r[k] for k in ("force_N", "start_ms", "reason", "lock")] for r in rows
             ],
         }
+        if trace:
+            log["graph_ms"] = trace.report()
+            log["policy_sync_s"] = policy_s
+            print(log["graph_ms"], flush=True)
         with (out / "updates.jsonl").open("a") as f:
             print(json.dumps(log), file=f)
         print(json.dumps(log), flush=True)
@@ -197,6 +233,11 @@ if __name__ == "__main__":
     )
     p.add_argument("--backend", choices=["cpu", "cuda"], default="cuda")
     p.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
+    p.add_argument(
+        "--profile",
+        action="store_true",
+        help="record CUDA Graph stage times separately from benchmark runs",
+    )
     p.add_argument("--worlds", type=int, default=18)
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--rounds", type=int, default=1)
@@ -206,4 +247,6 @@ if __name__ == "__main__":
         p.error("complete groups of six and positive rounds required")
     if a.backend == "cuda" and not a.muscle:
         p.error("CUDA requires --muscle")
+    if a.profile and (a.backend != "cuda" or a.evaluate):
+        p.error("profiling requires CUDA training")
     run(a)
