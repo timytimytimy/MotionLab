@@ -1,0 +1,22 @@
+{
+  "clips": 1080,
+  "train_subject_dirs": 21,
+  "test_subject_dirs": 21,
+  "shared_subject_dirs": 21,
+  "revision": "d629c12fa18fafaa53cce051408e44c922f56bd7",
+  "dataset_rev": "c3327a8013bf5213d0afe736f68b6393da10d84a",
+  "tree_sha256": "1d6d4f6d0bfd1d21e5a9c813593ff4f1d1c28dfcad137a5ba8638411df6458d2",
+  "tree_matches": true,
+  "present": 1080,
+  "frames": 605686,
+  "missing": {
+    "train": 0,
+    "test": 0
+  },
+  "layouts": 1,
+  "identical_qpos": 0,
+  "cross_split_qpos": 0,
+  "weight_digest_ok": true,
+  "inventory_complete": true,
+  "training_authorized": false
+}

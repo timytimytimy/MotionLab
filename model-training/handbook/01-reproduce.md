@@ -1,6 +1,6 @@
 # W0 · 复现预训练模型
 
-[CPU 133](cpu-v133.md) 在原版工作树运行 scripts/w0_intake.py（使用本项目脚本的绝对路径），核对清单、关节布局、动作重复和检查点。现有 5/1080 条，禁止先租 GPU 等数据。按原版留出复现与跨人评估分别报告。
+[本机复验](w0-local.md) 已校验全部 1,080 条、605,686 帧和预训练档。原版 972/108 划分按动作留出，受试者目录全部重叠。GPU 复现和 600 轮短跑仍单独验收。
 
 **[CPU 20 闭环](cpu-v20.md)**　五条授权训练动作的原生 CPU 与世界模型一秒闭环可运行。固定 1.0.6，旧缓存不作为从属关节真值。目录核对、留出评估和短跑须分别验收。
 
@@ -52,6 +52,7 @@
 
 ~~~bash
 set -euo pipefail
+umask 077
 export ROOT="$PWD"
 export CHECK="$ROOT/MotionLab/model-training/scripts/w0_check.py"
 test -f "$CHECK"
@@ -69,15 +70,17 @@ export REL=myofullbody/kit_n4096_euler_sgc100/model_016000.pt
 uvx --from huggingface_hub hf download Beanpow/muscle-supermimic --revision d3fdd54eedea09411f5c9750ff59a61996febc9f "$REL" --local-dir weights
 mkdir -p data/myofullbody
 cp data/musclemimic/MyoFullBody/gmr/KIT/314/walking_medium08_poses.npz data/myofullbody/walk.npz
-export RUN="$ROOT/runs/w0-$(date -u +%Y%m%dT%H%M%SZ)"
-mkdir -p "$RUN"
+mkdir -p "$ROOT/runs"
+export RUN
+RUN="$(mktemp -d "$ROOT/runs/w0.XXXXXXXX")"
 uv run --frozen python "$CHECK" assets | tee "$RUN/assets.json"
 git submodule status > "$RUN/submodules.txt"
 sha256sum uv.lock data/musclemimic/kit_kinesis_*.txt > "$RUN/inputs.sha256"
-uv run --frozen pytest -q -rs 2>&1 | tee "$RUN/tests.log"
+uv run --frozen pytest -q -rs --junitxml="$RUN/tests.xml" 2>&1 | tee "$RUN/tests.log"
+uv run --frozen python "$CHECK" tests "$RUN/tests.xml" | tee "$RUN/tests.json"
 ~~~
 
-**过关。** 确认 tests/test_env.py 中 MyoFullBody 的解析与模拟器一致性、训练保存及重载测试真正执行。缺少 MS-Human-700 的可选样例可跳过，记录跳过清单。仅看到 pytest 返回 0 不足以证明两种身体均通过。lists 读取上游两个清单，核对 972/108、无重复无交叉。assets 进一步检查 1080 个本地 NPZ、必要字段、qpos 有限值和权重文件，输出本地指纹。指纹仅用于复现，不证明下载源可信。仅加载可信来源文件，因上游会反序列化完整检查点。记录 HF 下载修订号并在后续使用 hf download 的 --revision 固定。若 403，先检查同一账号是否获批。若权重不可用，另行计划从头训练跟踪器，不更换为来源不明的文件。
+**过关。** 确认 tests/test_env.py 中 MyoFullBody 的解析与模拟器一致性、训练保存及重载测试真正执行。缺少 MS-Human-700 的可选样例可跳过，记录跳过清单。仅看到 pytest 返回 0 不足以证明两种身体均通过。lists 读取上游两个清单，核对 972/108、无重复无交叉。assets 进一步检查上游代码、测试、子模块、两份拆分、权重 SHA-256、动作布局、帧率、四元数及全部 NPZ 的相对路径与文件指纹。tests 要求目标身体十项环境测试均运行并通过。指纹仅用于复现，不证明下载源可信。仅加载可信来源文件，因上游会反序列化完整检查点。记录 HF 下载修订号并在后续使用 hf download 的 --revision 固定。若 403，先检查同一账号是否获批。若权重不可用，另行计划从头训练跟踪器，不更换为来源不明的文件。
 
 **避免误诊。** [数据格式说明](https://github.com/kaibohex/muscle-supermimic/blob/d629c12fa18fafaa53cce051408e44c922f56bd7/docs/motion_data.md)指出历史缓存的左膝耦合旋转符号与 1.0.6 不同。导入独立关节后由当前模型重建耦合关节，不能逐列回写所有旧 qpos。避免把这个差异解释为真实左右失衡。
 
@@ -101,7 +104,7 @@ export TASK=Mjlab-SuperMimic-Flat-MyoFullBody
 uv run --frozen ms-eval --task "$TASK" --device cuda:0 \
   --checkpoint "weights/$REL" --motion-file data/musclemimic/kit_kinesis_test.txt \
   --action-noise 0 --record "$RUN/kit.npz" 2>&1 | tee "$RUN/eval.log"
-uv run --frozen python "$CHECK" eval "$RUN/eval.log" "$RUN/kit.npz"
+uv run --frozen python "$CHECK" eval "$RUN/eval.log" "$RUN/kit.npz" | tee "$RUN/eval.json"
 ~~~
 
 **回放核查。** eval 校验测试名称及次序、活跃掩码、失败清单和汇总一致性。上游评测会重置已完成的环境。只统计 alive 为真的帧，不能把重置后记录的片段接到前一次动作。kit.npz 仅用于检查回放，不含完整兴奋指令和物理子步接触，不能拿来直接监督世界模型。
@@ -115,23 +118,29 @@ uv run --frozen python "$CHECK" eval "$RUN/eval.log" "$RUN/kit.npz"
 只在评估通过且剩余租期允许时执行。此处从随机初始化开始短跑，验证反传、保存和重新加载。不会微调上一步权重。默认 100 Hz，世界模型独训 500 轮，再更新策略 100 轮。减少并行度节约显存。可选 GNU timeout 限制进程，最长 45 分钟。新会话保证 RUN 唯一。
 
 ~~~bash
+# Same GPU session and RUN as 1.2. Never reuse another run's logs.
+uv run --frozen python "$CHECK" eval "$RUN/eval.log" "$RUN/kit.npz"
+test ! -e "$RUN/logs"
 export NAME="w0_$(date -u +%Y%m%dT%H%M%SZ)"
-timeout 45m uv run --frozen train "$TASK" \
+timeout 45m uv run --frozen train "$TASK" --log-root "$RUN/logs" \
   --env.commands.motion.motion-file data/musclemimic/kit_kinesis_train.txt \
   --env.scene.num-envs 1024 --agent.buffer-steps 500 --agent.pi-batch 2048 \
   --agent.seed 42 --agent.run-name "$NAME" --agent.max-iterations 600 \
   --agent.save-interval 300 --agent.log-interval 50 2>&1 | tee "$RUN/train.log"
-mapfile -t FILES < <(find logs/rsl_rl -path "*$NAME*/train_log.csv")
+mapfile -t FILES < <(find "$RUN/logs" -type f -path "*$NAME*/train_log.csv")
 test "${#FILES[@]}" -eq 1
 export OUT="$(dirname "${FILES[0]}")"
-uv run --frozen python "$CHECK" smoke "$OUT/train_log.csv"
+uv run --frozen python "$CHECK" smoke "$OUT/train_log.csv" | tee "$RUN/smoke.json"
 test -s "$OUT/model_000600.pt"
+sha256sum "$OUT/model_000600.pt" > "$RUN/checkpoint.sha256"
 uv run --frozen ms-eval --task "$TASK" --device cuda:0 \
   --checkpoint "$OUT/model_000600.pt" --motion-file data/musclemimic/kit_kinesis_test.txt \
-  2>&1 | tee "$RUN/reload.log"
+  --action-noise 0 --record "$RUN/reload.npz" 2>&1 | tee "$RUN/reload.log"
+sha256sum --check "$RUN/checkpoint.sha256"
+uv run --frozen python "$CHECK" reload "$RUN/reload.log" "$RUN/reload.npz" | tee "$RUN/reload.json"
 ~~~
 
-**通过标准。** 600 轮完整结束、预热后有非零有限 Actor 梯度、无 nonfinite、物理与想象回报有限、最终档能重载部署策略。预热期每个日志点也检查 WM 损失有限，策略梯度只在预热结束后检查。短跑新模型不要求达到预训练档分数。若超时，检查最后 iteration、设备和编译日志。若显存不足先降 pi-batch 至 1024、并行环境 512，再减 wm-batch 并记为新配置。若脚本找不到唯一目录，以 train.log 打印的真实路径核实，不能取其他实验的最后一档。检查持久盘已有 RUN、训练目录和权重指纹，关停计费资源。
+**通过标准。** 600 轮完整结束、预热后有非零有限 Actor 梯度、无 nonfinite、物理与想象回报有限、最终档能重载部署策略。预热期每个日志点也检查 WM 损失有限，策略梯度只在预热结束后检查。reload 复核同一测试清单、时间轴、激活、失败清单和有限值。短跑新模型不要求达到预训练档分数。若超时，检查最后 iteration、设备和编译日志。若显存不足先降 pi-batch 至 1024、并行环境 512，再减 wm-batch 并记为新配置。若脚本找不到唯一目录，以 train.log 打印的真实路径核实，不能取其他实验的最后一档。检查持久盘已有 RUN、训练目录和权重指纹，关停计费资源。
 
 ## 关机与恢复
 

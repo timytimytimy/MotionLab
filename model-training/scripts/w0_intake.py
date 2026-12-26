@@ -3,13 +3,34 @@
 import argparse
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 import numpy as np
-from w0_check import BASE, CKPT, check, indices, manifest_report
+from w0_check import BASE, CKPT, REV, check, indices, manifest_report
 
 SHA = "b231d9bc15d4ca047465a8b66ac30755b9e6a2715652cd4c9ef2c9dcb5922c02"
+
+
+# One aggregate of the pinned upstream paths and their Hub LFS digests.
+# No per-clip manifest, subject names, motion arrays or private paths published.
+DATASET = "c3327a8013bf5213d0afe736f68b6393da10d84a"
+KIT_TREE = "1d6d4f6d0bfd1d21e5a9c813593ff4f1d1c28dfcad137a5ba8638411df6458d2"
+LISTS = {
+    "train": "78aea17034391ca193b7034f22fefed5f20b6ebcbff1ea881817412b32d44e89",
+    "test": "22d8dc0550d7be7c28a10f5b4bcebf10d8e7aba76cd73a3954a62c875957fa56",
+}
+
+
+def inventory_digest(files):
+    h = hashlib.sha256()
+    root = BASE.resolve()
+    for p in sorted(files, key=lambda path: path.relative_to(root).as_posix()):
+        with p.open("rb") as fp:
+            digest = hashlib.file_digest(fp, "sha256").hexdigest()
+        h.update(f"{p.relative_to(root).as_posix()}\0{digest}\n".encode())
+    return h.hexdigest()
 
 
 def inspect_clip(path):
@@ -19,14 +40,16 @@ def inspect_clip(path):
         names = raw["joint_names"].tolist()
         types = raw["jnt_type"].tolist()
         check(
-            len(names) == len(set(names)) == len(types) == 83
+            all(isinstance(n, str) and n.strip() for n in names)
+            and raw["jnt_type"].dtype.kind in "iu"
+            and len(names) == len(set(names)) == len(types) == 83
             and types[0] == 0
             and set(types[1:]) <= {2, 3},
             "joint schema",
         )
         check(
-            np.isfinite(hz)
-            and hz > 0
+            hz == 100
+            and q.dtype.kind == "f"
             and q.ndim == 2
             and len(q) >= 2
             and q.shape[1] == 89
@@ -42,6 +65,27 @@ def inspect_clip(path):
 
 
 def audit(weights):
+    rev = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    check(rev == REV, "wrong W0 checkout")
+    scoped = ("src", "tests", "pyproject.toml", "uv.lock", "third_party")
+    status = subprocess.check_output(
+        ["git", "status", "--porcelain", "--untracked-files=all", "--", *scoped],
+        text=True,
+    )
+    check(not status, "modified upstream source, tests, submodule or dependencies")
+    sub = subprocess.check_output(["git", "submodule", "status"], text=True)
+    check(
+        sub.startswith(
+            " 2d686957aefd5739cf4d2859a6acfd94c8f84400 third_party/MS-Human-700"
+        ),
+        "wrong or absent MS-Human-700 submodule",
+    )
+    for split, expected in LISTS.items():
+        path = BASE / f"kit_kinesis_{split}.txt"
+        check(
+            hashlib.sha256(path.read_bytes()).hexdigest() == expected,
+            "modified KIT split",
+        )
     result = manifest_report()
     files = indices()
     users = {}
@@ -73,8 +117,13 @@ def audit(weights):
     with weights.open("rb") as fp:
         check(hashlib.file_digest(fp, "sha256").hexdigest() == SHA, "weights")
     missing = {k: len(v - seen) for k, v in users.items()}
-    ready = not any(missing.values()) and not cross and len(layouts) == 1
+    tree = inventory_digest(seen) if not any(missing.values()) else None
+    ready = tree == KIT_TREE and not cross and len(layouts) == 1
     return result | {
+        "revision": rev,
+        "dataset_rev": DATASET,
+        "tree_sha256": tree,
+        "tree_matches": tree == KIT_TREE,
         "present": len(seen),
         "frames": frames,
         "missing": missing,

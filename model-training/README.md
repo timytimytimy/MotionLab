@@ -115,7 +115,7 @@ PYTHONPATH=model-training/scripts python -m unittest discover -s model-training/
 
 [持杆初始募集对照](handbook/cpu-v134.md)已排除腕部是唯一瓶颈。[十个起点和小指接触力矩](handbook/cpu-v136.md)已分解，持续纠偏留给策略。
 
-先用同一杆位、关节域和独立接触标定复核手与上背承重，接着做五变体和带载裁判正例。CPU 并行补齐 KIT 清单，齐套后再开 GPU 做 W0，保留原版和 428 路迁移的独立结果。
+先用同一杆位、关节域和独立接触标定复核手与上背承重，接着做五变体和带载裁判正例。[W0 输入与 CPU 留出复验](handbook/w0-local.md)已完成，接着单独核验 GPU 跟踪、短跑与重载，保留原版和 428 路迁移的独立结果。
 
 先完成[同版人体、D0、W0 与环境复验](handbook/pre-rl-review.md)。独立复核通过后进入对应训练阶段。握法与持续控制留给 RL。
 

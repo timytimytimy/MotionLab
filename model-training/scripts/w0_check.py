@@ -1,17 +1,18 @@
 """MotionLab W0 checks. Run inside the pinned muscle-supermimic checkout."""
 import argparse
 import csv
-import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
 REV = "d629c12fa18fafaa53cce051408e44c922f56bd7"
 BASE = Path("data/musclemimic")
 CKPT = Path("weights/myofullbody/kit_n4096_euler_sgc100/model_016000.pt")
+TASK = "Mjlab-SuperMimic-Flat-MyoFullBody"
 
 
 def check(ok, message):
@@ -54,23 +55,28 @@ def expected_names():
 
 
 def assets():
-    import numpy as np
-    rev = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    check(rev == REV, f"upstream commit differs: {rev}")
-    files = indices()
-    missing = [p for p in files if not p.is_file()]
-    check(not missing, f"{len(missing)} missing, first: {missing[:1]}")
-    for path in files:
-        with np.load(path, allow_pickle=False) as data:
-            check({"qpos", "joint_names", "frequency"} <= set(data.files), str(path))
-            q = data["qpos"]
-            rate = float(np.asarray(data["frequency"]).item())
-            check(math.isfinite(rate) and rate > 0 and q.ndim == 2 and q.shape[0] >= 2
-                  and q.shape[1] >= 7 and np.isfinite(q).all(), f"bad trajectory {path}")
-    check(CKPT.stat().st_size > 1_000_000, "missing weights or LFS pointer")
-    with CKPT.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    return dict(revision=rev, files=len(files), local_checkpoint_sha256=digest)
+    from w0_intake import SHA, audit
+
+    receipt = audit(CKPT)
+    check(receipt["inventory_complete"], "KIT missing or differs from pinned release")
+    return dict(revision=receipt["revision"], files=receipt["present"],
+                tree_sha256=receipt["tree_sha256"], local_checkpoint_sha256=SHA)
+
+
+def upstream_tests(report):
+    """A green pytest exit can include an entirely skipped MyoFullBody suite."""
+    cases = list(ET.parse(report).iter("testcase"))
+    check(all(c.find("failure") is None and c.find("error") is None for c in cases),
+          "upstream test failures")
+    suffix = f"[{TASK}]"
+    target = [c for c in cases if c.get("classname", "").split(".")[-1] == "test_env"
+              and c.get("name", "").endswith(suffix)]
+    names = {c.get("name").removesuffix(suffix) for c in target}
+    check(len(names) == len(target) == 10 and all(c.find("skipped") is None for c in target)
+          and {"test_sim_matches_analytic_heads", "test_runner_learns_and_round_trips"} <= names,
+          "missing or skipped pinned MyoFullBody tests")
+    skipped = sum(c.find("skipped") is not None for c in cases)
+    return dict(passed=len(cases) - skipped, skipped=skipped, myofullbody=len(target))
 
 
 def check_timeline(data, names, failed, alive):
@@ -81,7 +87,7 @@ def check_timeline(data, names, failed, alive):
           and start.shape == length.shape == (len(names),) and frames.shape == alive.shape,
           "invalid clip index arrays")
     ref = data["ref_qpos"]
-    check(ref.ndim == 2 and ref.shape[1] >= 7 and np.isfinite(ref).all()
+    check(ref.ndim == 2 and ref.shape[1] == 89 and np.isfinite(ref).all()
           and (length >= 2).all() and (length <= len(ref)).all()
           and np.array_equal(start, np.cumsum(length, dtype=np.int64) - length)
           and length.sum() == len(ref), "bad reference layout")
@@ -96,7 +102,7 @@ def check_timeline(data, names, failed, alive):
               f"wrong reference frames for {name}")
 
 
-def evaluate(log, rollout):
+def evaluate(log, rollout, *, pretrained=True):
     import numpy as np
     raw = log.read_text(errors="replace")
     matches = []
@@ -123,16 +129,25 @@ def evaluate(log, rollout):
         alive = data["alive"]
         check(len(act) > 0 and alive.shape == act.shape[:2] and alive.dtype.kind == "b"
               and alive[0].all() and not (alive[1:] & ~alive[:-1]).any(), "bad episode masks")
-        check(q.ndim == 3 and q.shape[-1] >= 7 and q.shape[:2] == act.shape[:2] and np.isfinite(q).all()
-              and np.isfinite(act).all(), "invalid rollout")
+        check(q.ndim == 3 and q.shape[-1] == 89
+              and q.shape[:2] == act.shape[:2] and np.isfinite(q).all()
+              and np.isfinite(act).all() and act.min() >= 0 and act.max() <= 1,
+              "invalid rollout")
         check_timeline(data, names, set(res["failed"]), alive)
     score, failures = float(res["norm_return"]), res["n_failed"]
     check(len(res["failed"]) == len(set(res["failed"])) == failures
           and set(res["failed"]) <= set(names), "failure list mismatch")
-    check(type(failures) is int and 0 <= failures <= 2
-          and math.isfinite(score) and abs(score - 0.903) <= 0.02,
-          f"outside provisional regression band: return={score}, failed={failures}")
-    return dict(norm_return=score, n_failed=failures, clips=108, fps=100)
+    check(type(failures) is int and math.isfinite(score), "invalid evaluation summary")
+    if pretrained:
+        check(0 <= failures <= 2 and abs(score - 0.903) <= 0.02,
+              f"outside provisional regression band: return={score}, failed={failures}")
+    return dict(norm_return=score, n_failed=failures, clips=108, fps=100,
+                steps=int(alive.sum()), qpos=89, activations=354)
+
+
+def reload_policy(log, rollout):
+    """Require the same complete recording for the new 600-iteration actor."""
+    return evaluate(log, rollout, pretrained=False)
 
 
 def smoke(log):
@@ -153,15 +168,18 @@ def smoke(log):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("stage", choices=("lists", "assets", "eval", "smoke"))
+    stages = {"lists": manifest_report, "assets": assets, "tests": upstream_tests,
+              "eval": evaluate, "smoke": smoke, "reload": reload_policy}
+    p.add_argument("stage", choices=stages)
     p.add_argument("paths", nargs="*", type=Path)
     args = p.parse_args()
-    if len(args.paths) != {"lists": 0, "assets": 0, "eval": 2, "smoke": 1}[args.stage]:
-        p.error("lists/assets: no arguments, eval: LOG NPZ, smoke: TRAIN_CSV")
+    if len(args.paths) != {"lists": 0, "assets": 0, "tests": 1, "eval": 2,
+                           "smoke": 1, "reload": 2}[args.stage]:
+        p.error("lists/assets: no arguments, tests: XML, eval/reload: LOG NPZ, smoke: TRAIN_CSV")
     try:
-        result = {"lists": manifest_report, "assets": assets,
-                  "eval": evaluate, "smoke": smoke}[args.stage](*args.paths)
+        result = stages[args.stage](*args.paths)
         print(json.dumps({"stage": args.stage, "pass": True, **result}))
-    except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, KeyError, TypeError, IndexError, ET.ParseError,
+            subprocess.CalledProcessError) as error:
         print(f"STOP: {error}", file=sys.stderr)
         sys.exit(1)
