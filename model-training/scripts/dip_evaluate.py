@@ -12,8 +12,10 @@ from stand_residual import ResidualStand
 class TorsoPulse:
     """Horizontal torso COM load for 50 ms. Never passed as a policy input."""
 
+    latest_ms = 500
+
     def __init__(self, force, start_ms):
-        if not abs(force) <= 20 or not 0 <= start_ms <= 500 or start_ms % 10:
+        if not abs(force) <= 20 or not 0 <= start_ms <= self.latest_ms or start_ms % 10:
             raise ValueError("invalid pulse")
         self.start_ms = start_ms
         self.force = force
@@ -47,6 +49,12 @@ class TorsoPulse:
             "peak_side_J": float(knee.surface.peak),
             "solver_retries": knee.rescues,
         }
+
+
+class RecoveryPulse(TorsoPulse):
+    """Leave at least 600 ms after removal in the 1.5 s dip experiment."""
+
+    latest_ms = 850
 
 
 class Push(TorsoPulse):

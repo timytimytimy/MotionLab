@@ -25,6 +25,17 @@ def conditions(rng, index):
     ]
 
 
+def paired_onsets(jobs, seed, index):
+    """Balance direction at fixed strength. Keep the original RNG stream for noise."""
+    block, position = divmod(index, 4)
+    rng = np.random.default_rng([seed, block, 153])
+    order = rng.permutation([140, 260, 340, 450])
+    weak, strong = int(order[position]), int(order[(position + 2) % 4])
+    return jobs[:2] + [
+        (f, t) for (f, _), t in zip(jobs[2:], (weak, weak, strong, strong), strict=True)
+    ]
+
+
 def timeout_actor(prior):
     """First valid timeout in the original search, before the successful warm start."""
     book = Path(__file__).resolve().parents[1] / "handbook/dip-policy.json"
@@ -57,11 +68,11 @@ def request(weights, obs, rng=None):
     return mean + sigma * rng.standard_normal(len(b), dtype=np.float32)
 
 
-def collect(args):
+def collect(args, *, pulse_factory=TorsoPulse):
     condition, seed, weights, path, stochastic = args
     rng = np.random.default_rng(seed) if stochastic else None
     obs, _ = env.reset(seed=seed)
-    push = TorsoPulse(*condition)
+    push = pulse_factory(*condition)
     knee = env.body.session.live.knee
     knee.test_push = push
     states, actions, rewards, metrics = [obs], [], [], []
@@ -108,7 +119,8 @@ def collect(args):
     return row, data
 
 
-def update(model, episodes):
+def build_buffer(model, episodes):
+    """Assemble complete valid trajectories without taking an optimization step."""
     import torch
     from stable_baselines3.common.buffers import RolloutBuffer
 
@@ -145,6 +157,14 @@ def update(model, episodes):
                 )
     # Each timeout already includes gamma * V(final). Reset GAE at every boundary.
     buf.compute_returns_and_advantage(torch.zeros(1), np.ones(1))
+    return buf
+
+
+def update(model, episodes):
+    import torch
+
+    buf = build_buffer(model, episodes)
+    n = buf.buffer_size
     model.rollout_buffer = buf
     model.num_timesteps += n
     model.train()
@@ -275,6 +295,8 @@ def run(a):
     ) as pool:
         for index in range(a.rounds):
             jobs = [(0, 200)] * 2 if a.from_timeout else conditions(rng, index)
+            if a.paired_onsets:
+                jobs = paired_onsets(jobs, a.seed, index)
             weights = actor_weights(model)
             args = [
                 (
@@ -294,6 +316,7 @@ def run(a):
             total += sum(r["steps"] for r in rows)
             log = {
                 "round": index + 1,
+                "paired_onsets": a.paired_onsets,
                 "accepted": n,
                 "trained": model.num_timesteps,
                 "sampled": total,
@@ -333,7 +356,14 @@ if __name__ == "__main__":
     p.add_argument(
         "--clean-only", action="store_true", help="evaluate the unforced task only"
     )
+    p.add_argument(
+        "--paired-onsets",
+        action="store_true",
+        help="match pulse times in each +/- pair with independent episode noise",
+    )
     args = p.parse_args()
+    if args.paired_onsets and (args.evaluate or args.verify or args.from_timeout):
+        p.error("--paired-onsets is only for perturbation training")
     if args.verify and (
         args.folder or args.evaluate or args.clean_only or args.from_timeout
     ):
