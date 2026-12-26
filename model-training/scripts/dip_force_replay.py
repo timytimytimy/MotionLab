@@ -1,6 +1,7 @@
 """Private 40 mm replay. Instrument one unforced search rollout, never train."""
 
 import argparse
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -33,7 +34,7 @@ AXES = (
 class WindowForces(RightLeg):
     """Muscle contributions on simulator axes, not inverse-dynamics net moments."""
 
-    def __init__(self, body):
+    def __init__(self, body, *, joint_loads=False):
         super().__init__(body)
         live = body.session.live
         self.names = tuple(body.session.names)
@@ -46,6 +47,11 @@ class WindowForces(RightLeg):
         self.records = []
         if hasattr(live.joint, "force_observer"):
             raise ValueError("an observer is already attached")
+        self.joints = None
+        if joint_loads:
+            from dip_joint_loads import JointLoads
+
+            self.joints = JointLoads(self)
         live.joint.force_observer = self.observe_extra
 
     def observe_extra(self, joint, force, matrix):
@@ -66,6 +72,8 @@ class WindowForces(RightLeg):
         if force.shape != (438,) or not np.isfinite(force).all():
             raise ValueError("invalid fiber sample")
         np.testing.assert_allclose(matrix.T @ force, applied, atol=1e-7, rtol=0)
+        if self.joints is not None:
+            self.joints.before(m, d, force)
         # Runs the real solver exactly once. P now holds this substep's knee chart.
         super().measure(m, d)
         projection = self.knee.P[:, self.cols]
@@ -73,18 +81,22 @@ class WindowForces(RightLeg):
         error = np.max(np.abs(tau.sum(0) - projection.T @ applied))
         if not np.isfinite(error) or error > 1e-7:
             raise ValueError("unbalanced muscle moment")
+        if self.joints is not None:
+            self.joints.after(m, d, self.knee.P, applied, projection)
         self.window.append((force, tau, error))
 
     def finish(self, obs):
         if len(self.window) != self.b.session.live.repeat:
             raise ValueError("incomplete force window")
+        if self.joints is not None:
+            self.joints.finish(self.b.session.live.repeat)
         super().finish(obs)
         forces, moments, errors = zip(*self.window, strict=True)
         self.records.append((np.mean(forces, 0), np.mean(moments, 0), max(errors)))
         self.window.clear()
 
 
-def capture(source, original, out, ms):
+def capture(source, original, out, ms, *, joint_loads=False):
     key = f"dip-original-{ms}-0"
     out.mkdir(parents=True, exist_ok=False)
     # The reference is read only for verification. It is never passed to Dip.
@@ -93,7 +105,7 @@ def capture(source, original, out, ms):
     captured = []
 
     def attach(body):
-        probe = WindowForces(body)
+        probe = WindowForces(body, joint_loads=joint_loads)
         captured.append(probe)
         return probe
 
@@ -143,6 +155,7 @@ def capture(source, original, out, ms):
             rtol=0,
             atol=1e-7,
         )
+    joint_data = probe.joints.export(support, moments) if joint_loads else {}
     np.savez_compressed(
         out / "verified.npz",
         names=probe.names,
@@ -156,7 +169,39 @@ def capture(source, original, out, ms):
         muscle_Nm=moments,
         error_Nm=errors,
         support=support,
+        **joint_data,
     )
+    if joint_loads:
+        # Export a small local display file only after all whole-episode checks.
+        parts = [
+            moments.sum(1),
+            joint_data["passive_Nm"],
+            joint_data["internal_constraint_Nm"],
+            joint_data["surface_Nm"],
+            joint_data["armature_Nm"],
+            joint_data["net_Nm"],
+        ]
+        summary = {
+            "format": "motionlab-dip-155",
+            "ms": ms,
+            "axes": AXES,
+            "cuts": joint_data["cuts"],
+            "windows": [
+                {
+                    "ms": int(x[0]),
+                    "drop": x[1],
+                    "hold": int(x[25]) * 10,
+                    "right": x[10] + x[12],
+                    "left": x[11] + x[13],
+                    "moments": np.column_stack([part[i] for part in parts]).tolist(),
+                    "reaction": joint_data["reaction_estimate_N"][i].tolist(),
+                    "groups": selected[i, 4:16].reshape(4, 3).tolist(),
+                    "error": joint_data["closure_peak"][i],
+                }
+                for i, x in enumerate(support)
+            ],
+        }
+        (out / "joint_windows.json").write_text(json.dumps(summary, allow_nan=False))
 
 
 def frames(folder, scene, muscles, indices=None):
@@ -167,6 +212,11 @@ def frames(folder, scene, muscles, indices=None):
         support, tension, tau = z["support"], z["tension_N"], z["muscle_Nm"]
         err = z["error_Nm"]
         names = z["names"].tolist()
+        net = z["net_Nm"] if "net_Nm" in z else None
+        if net is not None:
+            knee_id = z["cuts"].tolist().index("tibia_r")
+            reaction = z["reaction_estimate_N"][:, knee_id]
+            closure = z["closure_peak"]
     groups = [
         ("glmax2_r", "臀大肌第 2 束", 2),
         ("vaslat_r", "股外侧肌", 3),
@@ -195,11 +245,14 @@ def frames(folder, scene, muscles, indices=None):
         label(620, 128, f"下降  {r[1]:.2f} mm     躯干相对初始角  {p[i, 4]:.2f}°")
         label(620, 176, f"右膝  {p[i, 9]:.2f}°     连续稳定  {r[25] * 10:.0f} / 500 ms")
         label(620, 224, f"竖直反力    左足  {r[11]+r[13]:.1f} N     右足  {r[10]+r[12]:.1f} N")
-        label(620, 305, "关节轴上的肌肉合力矩    /    N·m", 27, TEAL)
+        caption = "肌肉合力矩" if net is None else "肌肉合力矩   /   刚体净矩"
+        label(620, 305, f"{caption}    ·    N·m", 27, TEAL)
         for j, title in enumerate(("T12/L1", "腰椎坐标", "右髋", "右膝", "右踝")):
             x = 620 + j * 185
             label(x, 362, title, 22, GREY)
             label(x, 409, f"{tau[i, :, j].sum():+.2f}", 30)
+            if net is not None:
+                label(x, 448, f"{net[i, j]:+.2f}", 24, TEAL)
         label(620, 492, "右侧肌束               激活              张力              轴贡献", 25, TEAL)
         for j, (key, title, axis) in enumerate(groups):
             ix = names.index(key)
@@ -210,7 +263,12 @@ def frames(folder, scene, muscles, indices=None):
             joint = ("髋", "膝", "踝")[axis - 2]
             label(1230, y, f"{joint}  {tau[i, ix, axis]:+.2f} N·m")
         label(620, 804, f"力矩核对误差  {err[i]:.2e} N·m    竖直动量残差  {r[19]:+.5f} N·s", 20, GREY)
-        label(620, 857, "未独立计算完整关节净矩、关节反力及腰椎剪切力", 21, GREY)
+        if net is None:
+            label(620, 857, "未独立计算完整关节净矩、关节反力及腰椎剪切力", 21, GREY)
+        else:
+            estimate = np.linalg.norm(reaction[i])
+            label(620, 849, f"右膝切面反力估计  {estimate:.1f} N    ·    平衡残差峰值  {closure[i]:.2e}", 21, TEAL)
+            label(620, 886, "窗均反力向量的模，含未分离组织，不能解释为骨面接触力", 19, GREY)
         label(42, 937, "仿真估计    ·    激活取窗末，力与力矩取 10 ms 均值    ·    着色显示 416 路，力矩汇总 438 路", 22, GREY)
         yield frame
 
@@ -221,7 +279,12 @@ if __name__ == "__main__":
     parser.add_argument("original", type=Path, help="CPU 149 warm-dip archives")
     parser.add_argument("out", type=Path, help="new private folder")
     parser.add_argument("--ms", type=float, choices=(0.25, 0.5), default=0.5)
+    parser.add_argument(
+        "--joint-loads", action="store_true", help="also cross-check rigid body loads"
+    )
     args = parser.parse_args()
-    capture(args.source, args.original, args.out, args.ms)
+    capture(
+        args.source, args.original, args.out, args.ms, joint_loads=args.joint_loads
+    )
     render(args.out, args.out / "lowest.png", 47, frames)
     render(args.out, args.out / "squat.mp4", None, frames)
