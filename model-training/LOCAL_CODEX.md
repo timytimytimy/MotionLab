@@ -1,6 +1,6 @@
 # 在本机用 Codex 接手 MotionLab
 
-工作区选仓库根目录，开发范围为 `model-training/`。本页对应 CPU 135。第一次进入先看 [进度](PROGRESS.md) 顶部、[最新实验](handbook/cpu-v135.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
+工作区选仓库根目录，开发范围为 `model-training/`。本页对应 CPU 136，继续使用原 CPU 135 私有包。第一次进入先看 [进度](PROGRESS.md) 顶部、[最新实验](handbook/cpu-v136.md) 和 [正式验收](handbook/pre-rl-review.md)。以后以最新提交为准，不需要先读完历史实验。
 
 ## 从 Git 开始
 
@@ -33,11 +33,22 @@ bash model-training/scripts/local_replay.sh
 
 `--physics` 校验输入及直接依赖版本。最后的脚本在私有目录中新建回放目录，编译本机探针，执行 13 项专项测试，在独立进程内按顺序启动两种负重，恢复 20 ms 断点，并核对十次轨迹的终止原因、时刻、支持力和杆高。若源数据或版本不一致会停止，保留差异。复现实验请先固定本版代码。后续修改改变了结果，应保留原基线，另建对照目录解释差异。
 
-这里仅带 CPU 135 的输入。完整 103 模块回归另需 W0 权重、获许可的动作、其他历史模型与归档，详见[总验收](handbook/pre-rl-review.md)。禁止把私有目录、缓存、模型、凭据或原始动作提交到 Git。
+私有包提供 CPU 135 输入，可以直接生成 CPU 136 的候选起点。完整 104 模块回归另需 W0 权重、获许可的动作、其他历史模型与归档，详见[总验收](handbook/pre-rl-review.md)。禁止把私有目录、缓存、模型、凭据或原始动作提交到 Git。
+
+## CPU 136 本机复验
+
+下面第一条只用标准库读已提交结果。第二条在已激活环境中用原私有包重新生成起点、编译探针并跑仿真，耗时较长，输出目录每次独立。详细的失败复现和视频生成见[实验说明](handbook/cpu-v136.md)。
+
+```bash
+python3 model-training/scripts/trc_hand_review.py
+bash model-training/scripts/local_hands.sh
+```
+
+预计 5 kg 固定兴奋跑满五个窗口，20 kg 跑满四个。双侧 RI5 指令第一窗设为 1 的诊断组，在 20 kg 跑满五个窗口。两档步长应有相同的失败帧。若不同，保留文件并查明差异。上面的 `local_replay.sh` 保留 CPU 135 原始基线。
 
 ## 可直接交给本机 Codex 的任务
 
-> 先检查 Git 分支和本地改动。读 model-training/LOCAL_CODEX.md、PROGRESS.md 顶部和最新实验，复跑 local_check.py 及 local_replay.sh。只改 model-training。优先定位 20 kg 下第 654、1080、1496、1911 帧小指掌指关节外展越界。以第 240 帧和 5 kg 为对照，比较源坐标、接触作用点、摩擦方向、肌腱力臂和净力矩，区分初始几何、物理错误与固定兴奋缺少反馈。不要扩大关节范围、增加隐藏约束或调摩擦来换通过。修复后复跑，更新 PROGRESS 和验收证据。无需为训练前验收手写完整举起动作。未经明确授权不启动正式训练、不租云资源。
+> 核对本地改动和远端版本。读 model-training/PROGRESS.md 顶部、LOCAL_CODEX.md 与 handbook/pre-rl-review.md。只改 model-training。先跑 trc_hand_review.py，再按需运行 local_hands.sh。继续处理手部与上背接触标定、同一人体的六模块和五变体验收。将策略纠偏与物理可行性分开。禁止把 CPU 136 的诊断指令写入重置或策略，禁止用调摩擦、关节限位或隐藏约束换通过。更新进度和证据，不租云资源，不启动正式训练。
 
 ## 交接边界
 

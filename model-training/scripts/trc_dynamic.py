@@ -151,6 +151,8 @@ def run(
         d.qfrc_applied[:] += H.T @ thumbs
         tau, force, speed_error, power_error = spine.step(d, h)
         d.qfrc_applied[spine.idx] += tau
+        if getattr(r, "observe_host", None) is not None:
+            r.observe_host(host[r.keep].copy())
         if k == 0:
             np.testing.assert_allclose(force, expected[380:420], rtol=0, atol=1e-6)
         if drive is not None:

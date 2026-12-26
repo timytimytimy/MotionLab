@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="990" height="515" viewBox="0 0 990 515" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif">
+<rect width="100%" height="100%" fill="#f6f9fc"/>
+<text x="28" y="42" font-size="25" fill="#153048" font-weight="700">20 kg 自由杆  /  每个起始姿势能维持多久？</text>
+<text x="28" y="72" font-size="16" fill="#4e6374" font-weight="400">同一开发对象的五次深蹲底部   ·   时限 250 ms   ·   每个圆点代表一次回放</text>
+<text x="28" y="115" font-size="16" fill="#153048" font-weight="700">初态和指令</text>
+<text x="834" y="115" font-size="16" fill="#153048" font-weight="700">跑满时限</text>
+<text x="28" y="159" font-size="16" fill="#153048" font-weight="400">原始指位</text>
+<rect x="256" y="129" width="530" height="51" rx="7" fill="#e6eef4"/>
+<path d="M261.0,129v51" stroke="#c0d0dc"/>
+<text x="253.0" y="115" font-size="14" fill="#46647b" font-weight="400">0</text>
+<path d="M365.0,129v51" stroke="#c0d0dc"/>
+<text x="357.0" y="115" font-size="14" fill="#46647b" font-weight="400">50</text>
+<path d="M469.0,129v51" stroke="#c0d0dc"/>
+<text x="461.0" y="115" font-size="14" fill="#46647b" font-weight="400">100</text>
+<path d="M573.0,129v51" stroke="#c0d0dc"/>
+<text x="565.0" y="115" font-size="14" fill="#46647b" font-weight="400">150</text>
+<path d="M677.0,129v51" stroke="#c0d0dc"/>
+<text x="669.0" y="115" font-size="14" fill="#46647b" font-weight="400">200</text>
+<path d="M781.0,129v51" stroke="#c0d0dc"/>
+<text x="773.0" y="115" font-size="14" fill="#46647b" font-weight="400">250 ms</text>
+<circle cx="781.0" cy="135.0" r="4" fill="#037d70"><title>240 · 250 ms · 时限</title></circle>
+<circle cx="693.64" cy="144.5" r="4" fill="#ba4a12"><title>654 · 208 ms · mcp5_abduction_l</title></circle>
+<circle cx="698.84" cy="154.0" r="4" fill="#ba4a12"><title>1080 · 210.5 ms · mcp5_abduction_r</title></circle>
+<circle cx="667.64" cy="163.5" r="4" fill="#ba4a12"><title>1496 · 195.5 ms · mcp5_abduction_r</title></circle>
+<circle cx="654.12" cy="173.0" r="4" fill="#ba4a12"><title>1911 · 189 ms · mcp5_abduction_l</title></circle>
+<text x="853" y="161" font-size="20" fill="#153048" font-weight="700">1 / 5</text>
+<text x="28" y="224" font-size="16" fill="#153048" font-weight="400">四指排序</text>
+<rect x="256" y="194" width="530" height="51" rx="7" fill="#e6eef4"/>
+<path d="M261.0,194v51" stroke="#c0d0dc"/>
+<path d="M365.0,194v51" stroke="#c0d0dc"/>
+<path d="M469.0,194v51" stroke="#c0d0dc"/>
+<path d="M573.0,194v51" stroke="#c0d0dc"/>
+<path d="M677.0,194v51" stroke="#c0d0dc"/>
+<path d="M781.0,194v51" stroke="#c0d0dc"/>
+<circle cx="333.8" cy="200.0" r="4" fill="#ba4a12"><title>240 · 35 ms · mcp5_abduction_l</title></circle>
+<circle cx="331.72" cy="209.5" r="4" fill="#ba4a12"><title>654 · 34 ms · mcp5_abduction_l</title></circle>
+<circle cx="331.72" cy="219.0" r="4" fill="#ba4a12"><title>1080 · 34 ms · mcp5_abduction_l</title></circle>
+<circle cx="331.72" cy="228.5" r="4" fill="#ba4a12"><title>1496 · 34 ms · mcp5_abduction_l</title></circle>
+<circle cx="330.68" cy="238.0" r="4" fill="#ba4a12"><title>1911 · 33.5 ms · mcp5_abduction_l</title></circle>
+<text x="853" y="226" font-size="20" fill="#153048" font-weight="700">0 / 5</text>
+<text x="28" y="289" font-size="16" fill="#153048" font-weight="400">排序后最小握力</text>
+<rect x="256" y="259" width="530" height="51" rx="7" fill="#e6eef4"/>
+<path d="M261.0,259v51" stroke="#c0d0dc"/>
+<path d="M365.0,259v51" stroke="#c0d0dc"/>
+<path d="M469.0,259v51" stroke="#c0d0dc"/>
+<path d="M573.0,259v51" stroke="#c0d0dc"/>
+<path d="M677.0,259v51" stroke="#c0d0dc"/>
+<path d="M781.0,259v51" stroke="#c0d0dc"/>
+<circle cx="642.6800000000001" cy="265.0" r="4" fill="#ba4a12"><title>240 · 183.5 ms · wrist_hand_r3_l</title></circle>
+<circle cx="675.96" cy="274.5" r="4" fill="#ba4a12"><title>654 · 199.5 ms · wrist_hand_r3_l</title></circle>
+<circle cx="665.56" cy="284.0" r="4" fill="#ba4a12"><title>1080 · 194.5 ms · wrist_hand_r3_l</title></circle>
+<circle cx="697.8" cy="293.5" r="4" fill="#ba4a12"><title>1496 · 210 ms · cmc_flexion_r</title></circle>
+<circle cx="679.08" cy="303.0" r="4" fill="#ba4a12"><title>1911 · 201 ms · cmc_flexion_r</title></circle>
+<text x="853" y="291" font-size="20" fill="#153048" font-weight="700">0 / 5</text>
+<text x="28" y="354" font-size="16" fill="#153048" font-weight="700">兼顾角度与接触余量</text>
+<rect x="256" y="324" width="530" height="51" rx="7" fill="#e6eef4"/>
+<path d="M261.0,324v51" stroke="#c0d0dc"/>
+<path d="M365.0,324v51" stroke="#c0d0dc"/>
+<path d="M469.0,324v51" stroke="#c0d0dc"/>
+<path d="M573.0,324v51" stroke="#c0d0dc"/>
+<path d="M677.0,324v51" stroke="#c0d0dc"/>
+<path d="M781.0,324v51" stroke="#c0d0dc"/>
+<circle cx="762.28" cy="330.0" r="4" fill="#ba4a12"><title>240 · 241 ms · mcp5_abduction_l</title></circle>
+<circle cx="781.0" cy="339.5" r="4" fill="#037d70"><title>654 · 250 ms · 时限</title></circle>
+<circle cx="781.0" cy="349.0" r="4" fill="#037d70"><title>1080 · 250 ms · 时限</title></circle>
+<circle cx="781.0" cy="358.5" r="4" fill="#037d70"><title>1496 · 250 ms · 时限</title></circle>
+<circle cx="781.0" cy="368.0" r="4" fill="#037d70"><title>1911 · 250 ms · 时限</title></circle>
+<text x="853" y="356" font-size="20" fill="#153048" font-weight="700">4 / 5</text>
+<text x="28" y="419" font-size="16" fill="#153048" font-weight="700">同上，首个 10 ms 脉冲</text>
+<rect x="256" y="389" width="530" height="51" rx="7" fill="#e6eef4"/>
+<path d="M261.0,389v51" stroke="#c0d0dc"/>
+<path d="M365.0,389v51" stroke="#c0d0dc"/>
+<path d="M469.0,389v51" stroke="#c0d0dc"/>
+<path d="M573.0,389v51" stroke="#c0d0dc"/>
+<path d="M677.0,389v51" stroke="#c0d0dc"/>
+<path d="M781.0,389v51" stroke="#c0d0dc"/>
+<circle cx="781.0" cy="395.0" r="4" fill="#037d70"><title>240 · 250 ms · 时限</title></circle>
+<circle cx="781.0" cy="404.5" r="4" fill="#037d70"><title>654 · 250 ms · 时限</title></circle>
+<circle cx="781.0" cy="414.0" r="4" fill="#037d70"><title>1080 · 250 ms · 时限</title></circle>
+<circle cx="781.0" cy="423.5" r="4" fill="#037d70"><title>1496 · 250 ms · 时限</title></circle>
+<circle cx="781.0" cy="433.0" r="4" fill="#037d70"><title>1911 · 250 ms · 时限</title></circle>
+<text x="853" y="421" font-size="20" fill="#153048" font-weight="700">5 / 5</text>
+<text x="28" y="481" font-size="16" fill="#ba4a12" font-weight="400">● 关节越界</text>
+<text x="151" y="481" font-size="16" fill="#037d70" font-weight="400">● 到达时限</text>
+<text x="296" y="481" font-size="15" fill="#4e6374" font-weight="400">每组从上到下为 240、654、1080、1496、1911 帧。短时接触不代表完成深蹲。</text>
+</svg>
