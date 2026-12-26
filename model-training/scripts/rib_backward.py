@@ -252,9 +252,9 @@ class DiscreteTrial(SquatEnv):
             }
             return (
                 self.boundary_obs.copy(),
-                -5.0,
-                True,
-                False,
+                0.0 if self.end_stops else -5.0,
+                not self.end_stops,
+                self.end_stops,
                 {
                     "success": False,
                     "valid_transition": False,

@@ -55,6 +55,22 @@ class Rejection(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             e.step(None)
 
+    def test_physics_rejection_is_not_a_fall(self):
+        e = DiscreteTrial()
+        e.enable_end_stops()
+        e.done = False
+        e.elapsed = 0
+        e.boundary_obs = np.zeros(10)
+        e.session.clock = SimpleNamespace(steps=0)
+        e.surface = SimpleNamespace(history=[])
+        with patch.object(
+            SquatEnv, "step", side_effect=PredictedIntersection([0.001], [-0.001])
+        ):
+            _, reward, end, cut, info = e.step(None)
+        self.assertEqual(
+            (reward, end, cut, info["valid_transition"]), (0.0, False, True, False)
+        )
+
     def test_no_other_exceptions_swallowed(self):
         e = DiscreteTrial()
         e.surface = SimpleNamespace(history=[])

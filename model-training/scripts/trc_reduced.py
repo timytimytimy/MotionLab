@@ -217,20 +217,31 @@ class Knee:
                 return alternate
             return candidate
 
-        sol = checked(sol)
+        stops = getattr(self, "stops", None)
+
+        def constrained(candidate):
+            candidate = checked(candidate)
+            return (
+                candidate
+                if stops is None
+                else stops.solve(m, d, A, P, candidate, residual)
+            )
+
+        sol = constrained(sol)
         refine = getattr(surface, "refine", None)
         if refine is not None:
             for _ in range(12):
                 if not refine(m, d, P, sol.x):
                     break
-                sol = checked(solve(sol.x))
+                sol = constrained(solve(sol.x))
             else:
                 sol, count = solve_geometry(
-                    surface, m, d, P, sol.x, refine, residual, checked
+                    surface, m, d, P, sol.x, refine, residual, constrained
                 )
                 self.geometry_retries.append((len(self.rows), count))
         self.last = sol.x
-        err = max(abs(residual(sol.x)))
+        stop_force = 0 if stops is None else stops.force
+        err = max(abs(residual(sol.x) - (0 if stops is None else P.T @ stop_force)))
         d.qacc[:] = P @ sol.x + c
         if prepare is not None:
             surface.apply(d, sol.x)
@@ -246,7 +257,7 @@ class Knee:
             surface.measure(m, d, active)
         else:
             mj.mj_inverse(m, d)
-        reaction = d.qfrc_inverse - d.qfrc_applied
+        reaction = d.qfrc_inverse - d.qfrc_applied - stop_force
         projected = max(abs(P.T @ reaction))
         power = abs(d.qvel @ reaction)
         if (
@@ -280,6 +291,8 @@ class Knee:
         u += h * du
         v = np.zeros(m.nv)
         v[self.keep] = u
+        if stops is not None:
+            stops.audit(m, d, v)
         if prepare is not None:
             surface.check_step(m, v)
         mj.mj_integratePos(m, d.qpos, v, h)

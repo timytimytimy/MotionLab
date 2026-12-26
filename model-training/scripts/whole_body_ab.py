@@ -167,6 +167,12 @@ def sample(policy, trial, motion, upper, noise, budget, device, record=None):
         u = raw.clamp(0, 1)
         _, r, end, cut, info = e.step(u[0].cpu().double().numpy() - e.bias)
         usable, truncated = outcome(info, cut)
+        if hasattr(k, "stops") and not info["valid_transition"]:
+            if noise is not None:
+                raise RuntimeError(("uncertified physics", info["reason"]))
+            tail = value.item()
+            usable = True
+            break
         if not usable:
             tail = value.item()
             break
@@ -218,6 +224,14 @@ def sample(policy, trial, motion, upper, noise, budget, device, record=None):
         "steps": int(info.get("substep", 20 * len(batch))),
         "degrees": np.degrees(np.mean(errors, axis=0)).tolist() if errors else None,
     }
+    if hasattr(k, "stops"):
+        report["first_stop_ms"] = (
+            1000 * k.stops.events[0][0] if k.stops.events else None
+        )
+        report["max_stop_work_J"] = max((r[3] for r in k.stops.events), default=0.0)
+        report["max_inverse_residual"] = float(np.max(np.abs(np.asarray(k.rows)[:, 1])))
+        report["stop_rows"] = len(k.stops.events)
+        report["stop_work_J"] = sum(r[3] for r in k.stops.events)
     if record:
         np.savez(
             record,
@@ -326,6 +340,9 @@ def run(args):
     def load(name):
         with np.load(args.bank / (name + ".npz")) as clip, np.load(args.data) as data:
             t = Trial(args.tracker, clip)
+            if args.end_stops:
+                t.env.close()
+                t.env.enable_end_stops()
             return t, Motion(t.env.m, clip, data)
 
     train = ["280-15", "400-30"]
@@ -347,8 +364,18 @@ def run(args):
     log(
         arm=args.arm,
         device=dev,
+        end_stops=args.end_stops,
         teacher_grad=[k for k, v in p.teacher.named_parameters() if v.requires_grad],
     )
+    if args.replay:
+        checkpoint = torch.load(args.replay, map_location=dev, weights_only=True)
+        if checkpoint["config"]["arm"] != args.arm:
+            raise ValueError("arm mismatch")
+        p.load_state_dict(checkpoint["policy"])
+        evaluate(int(Path(args.replay).stem))
+        for t, _ in trials.values():
+            t.env.close()
+        return
     evaluate(0)
     total = 0
     while total < args.budget:
@@ -412,5 +439,7 @@ if __name__ == "__main__":
     parser.add_argument("--arm", choices=["L", "A", "B"], required=True)
     parser.add_argument("--budget", type=int, default=2000)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--replay")
+    parser.add_argument("--end-stops", action="store_true")
     parser.add_argument("--seed", type=int, default=7)
     run(parser.parse_args())

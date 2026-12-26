@@ -82,6 +82,7 @@ class SquatEnv(gym.Env):
             raise ValueError("unknown excitation mapping")
         self.action_map = action_map
         self.config = (task, start, ms, horizon, posture, "rib-v1", action_map)
+        self.end_stops = False
         self.task = task
         self.start = start
         self.horizon = horizon
@@ -143,6 +144,13 @@ class SquatEnv(gym.Env):
             ]
         ).astype(np.float32)
 
+    def enable_end_stops(self):
+        if not self.done:
+            raise RuntimeError("configure stops before reset")
+        if not self.end_stops:
+            self.config += ("unilateral-v1",)
+            self.end_stops = True
+
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
         saved = (options or {}).get("checkpoint")
@@ -154,6 +162,11 @@ class SquatEnv(gym.Env):
         state = saved["state"] if saved else {}
         o = self.session.reset(snapshot=state.get("body"))
         self.m = self.session.live.boundary[1].model
+        if self.end_stops:
+            from joint_stops import EndStops
+
+            knee = self.session.live.knee
+            knee.stops = EndStops(self.m, knee.keep)
         from stand_balance import Gap
 
         try:
@@ -226,9 +239,9 @@ class SquatEnv(gym.Env):
             self.done = True
             return (
                 obs,
-                -5.0,
-                True,
-                False,
+                0.0 if self.end_stops else -5.0,
+                not self.end_stops,
+                self.end_stops,
                 {
                     "reason": raw["invalid_reason"],
                     "success": False,

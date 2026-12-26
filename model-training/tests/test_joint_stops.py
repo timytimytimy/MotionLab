@@ -1,0 +1,48 @@
+import unittest
+from types import SimpleNamespace
+
+import mujoco as mj
+import numpy as np
+from joint_stops import EndStops
+
+
+class TestStops(unittest.TestCase):
+    def setUp(self):
+        self.m = mj.MjModel.from_xml_string("""<mujoco><compiler angle="radian"/>
+        <worldbody><body><joint name="a" range="-1 1" damping="1"/>
+        <joint name="b" axis="1 0 0" range="-1 1"/>
+        <geom type="sphere" size=".1"/></body></worldbody></mujoco>""")
+        self.d = mj.MjData(self.m)
+        self.stops = EndStops(self.m, np.arange(2))
+
+    def advance(self, force):
+        m, d = self.m, self.d
+        h = m.opt.timestep
+        A = np.array([[2.0, 0.3], [0.3, 1.0]])
+        sol = SimpleNamespace(x=np.linalg.solve(A, force))
+        new = self.stops.solve(m, d, A, np.eye(2), sol, lambda a: A @ a - force)
+        np.testing.assert_allclose(A @ new.x - force, self.stops.force, atol=1e-9)
+        d.qvel[:] += h * np.linalg.solve(A + h * np.diag(m.dof_damping), A @ new.x)
+        self.stops.audit(m, d, d.qvel)
+        mj.mj_integratePos(m, d.qpos, d.qvel, h)
+
+    def test_impact_motion_and_release(self):
+        for sign in (-1, 1):
+            self.d.qpos[:] = [sign * 0.999, 0]
+            self.d.qvel[:] = [sign, 1]
+            self.advance([0, 0])
+            self.assertAlmostEqual(self.d.qpos[0], sign)
+            self.assertGreater(self.d.qpos[1], 0)
+            self.assertLess(sign * self.stops.force[0], 0)
+            self.assertLess(self.stops.events[-1][-1], 0)
+            self.advance([sign, 0])
+            self.assertAlmostEqual(self.d.qpos[0], sign)
+            self.advance([-10 * sign, 0])
+            self.assertLess(abs(self.d.qpos[0]), 1)
+            np.testing.assert_array_equal(self.stops.force, 0)
+
+    def test_both_limits(self):
+        self.d.qpos[:] = [1, -1]
+        self.advance([2, -3])
+        np.testing.assert_allclose(self.stops.force, [-2, 3])
+        np.testing.assert_allclose(self.d.qpos, [1, -1])
