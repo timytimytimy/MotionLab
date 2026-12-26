@@ -114,7 +114,7 @@ def repair(s, xs, drop, base, heel, rot):
     return np.stack(poses)
 
 
-def build(root, src, out, *, main=False, native=False):
+def build(root, src, out, *, main=False, native=False, depths=None):
     if native:
         main = True
     spec = json.loads(src.read_text())
@@ -154,7 +154,7 @@ def build(root, src, out, *, main=False, native=False):
                 curve, base, heel, rot = fit(s, seed, profile(c), native=native)
                 if native:
                     target_stance = "native"
-                for goal in (40, 60) if main else DEPTHS:
+                for goal in depths or ((40, 60) if main else DEPTHS):
                     key = f"{target_stance}-{c['style']}-{goal}"
                     if c.get("variant"):
                         key += "-" + c["variant"]
@@ -212,4 +212,5 @@ if __name__ == "__main__":
         help="Refit five sagittal templates to the 165-0 training reference",
     )
     parser.add_argument("--native", action="store_true")
+    parser.add_argument("--depths", nargs="+", type=int, choices=DEPTHS)
     build(**vars(parser.parse_args()))

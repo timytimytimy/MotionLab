@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+优先使用[独立生成和验证入口](handbook/web-independent.md)。载入私有环境后运行 `bash scripts/web_independent.sh "$D/whole/independent-repeat"`。下方旧策略辅助入口只用于历史对照。
+
 先读[Web 训练实验](handbook/web-training.md)和[独立基线](handbook/distill.md)。从 model-training 在 Bash 载入私有 env.sh，运行 `bash scripts/web_experiment.sh "$D/whole/web-repeat-01"`，输出目录需未使用。当前只用 CPU 原生接触。不要将旧 165-0 IK 站姿当作原生重置。脚本分别生成纯 Web 与旧示范辅助结果，未通过物理复验的分支跳过 BC。
 
 [分阶段采样对照](handbook/sampling.md) 按复现命令运行 squat_sampling.py。使用 mesh-normal-v2 重新生成快照。旧 100 步重置入口只作历史复现。 [上一轮探索](handbook/exploration.md)

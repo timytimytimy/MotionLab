@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+当前从[独立 Web 示范与 BC](handbook/web-independent.md)接手。40、60、120 mm 已通过固定起点复验，未通过抗扰和完整深蹲。旧策略不再作为训练数据或初始化来源。
+
 当前主线为[Web 动作参考到肌肉控制](handbook/web-training.md)。用原生 438 路物理逐条验证逆解与轨迹优化结果。只有成功复验的状态和兴奋指令可以训练 MuscleMimic 行为克隆与 PPO。40 / 60 mm 阶段分别统计独立生成、旧策略辅助、无参考与抗扰表现。
 
 [分阶段采样对照](handbook/sampling.md) 从完整回合和物理快照训练，按同预算局部反转数、站立起点和下降中接手两种关噪评估验收。 [上一轮探索](handbook/exploration.md)
