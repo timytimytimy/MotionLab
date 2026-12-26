@@ -262,20 +262,23 @@ __global__ void geometry(int phase, int n, const double *m, const double *r,
                          const double *q, Pose *p, V *a, double *y) {
   int id = blockIdx.x * blockDim.x + threadIdx.x;
   int count = phase == 2 ? 438 : 102;
-  int w = id / count;
-  if (w >= n)
+  if (id >= n * count)
     return;
+  // Neighboring threads follow the same anatomical path across independent worlds.
+  // Only the work assignment changes. Preserve the per-route reduction order.
+  int w = id % n;
+  int route = id / n;
   q += 136 * w;
   p += 102 * w;
   a += 270 * w;
   if (r)
     y += 438 * 136 * w;
   if (phase == 0)
-    fk(m, q, p, id % count);
+    fk(m, q, p, route);
   if (phase == 1)
-    twist(m, q, p, a, id % count);
+    twist(m, q, p, a, route);
   if (phase == 2)
-    path(m, r, q, p, a, y, id % count);
+    path(m, r, q, p, a, y, route);
 }
 #endif
 extern "C" int evaluate_paths(void *stream, int n, const double *m,
@@ -454,7 +457,7 @@ __global__ void queries(int n, const double *tree, const Tri *faces,
                         const Hit *best, const Hit *old, bool refresh) {
   int idx = blockIdx.x * blockDim.x + threadIdx.x;
   if (idx < n * 3100)
-    query(tree, faces, p, out, idx, ref, best, old, refresh);
+    query(tree, faces, p, out, (idx % n) * 3100 + idx / n, ref, best, old, refresh);
 }
 #endif
 static int launch_blades(bool refresh, void *stream, int n, const double *tree,

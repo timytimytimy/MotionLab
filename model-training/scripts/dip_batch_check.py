@@ -9,13 +9,14 @@ import numpy as np
 import torch
 from dip_backend import make_env
 from dip_batch import Batch
+from dip_batch_task import Support
 
 
 def run(a):
     torch.set_num_threads(1)
     env = make_env(a.folder / "decoder.npz", backend="cpu")
     env.reset(seed=7)
-    b = Batch(env, a.worlds, a.geometry, a.muscle, a.device)
+    b = Batch(env, a.worlds, a.geometry, a.muscle, a.device, support_factory=Support)
     live = env.body.session.live
     old = live.knee.step
     records = []

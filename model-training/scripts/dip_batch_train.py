@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from dip_backend import make_env
 from dip_batch import Batch
-from dip_batch_task import VectorDip
+from dip_batch_task import Support, VectorDip
 from dip_train import TEST, actor_weights, conditions, update
 
 
@@ -29,7 +29,12 @@ def run(a):
     model = PPO.load(out / "initial.zip", device=a.device)
     model.set_logger(configure(folder=str(out), format_strings=[]))
     b = Batch(
-        env, len(TEST) if a.evaluate else a.worlds, a.geometry, a.muscle, a.backend
+        env,
+        len(TEST) if a.evaluate else a.worlds,
+        a.geometry,
+        a.muscle,
+        a.backend,
+        support_factory=Support,
     )
     trace = None
     if a.profile:

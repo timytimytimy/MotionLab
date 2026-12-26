@@ -131,6 +131,20 @@ class BatchTest(unittest.TestCase):
         trace.sample()
         self.assertEqual(trace.report(), {"physics": 3, "contact": 4, "solve": 3})
 
+    def test_mass_candidate_requires_finite_small_residual(self):
+        from dip_batch import Lu
+
+        def solve(A, B, *, pivot):
+            self.assertFalse(pivot)
+            x = B.clone()
+            x[1, 0, 0] += 1e-7
+            x[2, 0, 0] = float("nan")
+            return x, torch.tensor([0, 0, 0, 1], dtype=torch.int32)
+
+        a = torch.eye(3, dtype=torch.double).repeat(4, 1, 1)
+        _, status = Lu.positive(solve, a, a)
+        self.assertEqual(status.tolist(), [0, 1, 1, 1])
+
     def test_condensed_contact_recovers_full_equations(self):
         from dip_batch import ContactBlock
         from dip_dynamics import HEIGHT, WIDTH, N, projected_step
@@ -163,5 +177,20 @@ class BatchTest(unittest.TestCase):
         self.assertLess(check.abs().max(), 1.0e-10)
         self.assertLess(res.abs().max(), 1.0e-10)
         torch.testing.assert_close(x, a, atol=1.0e-10, rtol=0)
+        # A different structural support (including nonconsecutive axes)
+        # must use the same equations without the 34-wide CUDA tile.
+        extra = torch.tensor([80, 59, 47])
+        wider = torch.cat([extra, keep])
+        rest = drop[~torch.isin(drop, extra)]
+        data[:, -5, 80] = 0.1
+        data[:, N + 45, 59] = 0.02
+        other = ContactBlock(data, wider, rest, torch.linalg.solve_ex)
+        y, status = other.advance(data, None, 6)
+        self.assertFalse(status.any())
+        ref, _, _, _ = projected_step(data, None, None, None, 6)
+        torch.testing.assert_close(y, ref, atol=1e-10, rtol=0)
+        self.assertTrue(
+            ContactBlock(data, keep, drop, torch.linalg.solve_ex).unsupported.all()
+        )
         data[:, -5, 40] = 1.0
         self.assertTrue(block.advance(data, x, 1)[1].bool().all())

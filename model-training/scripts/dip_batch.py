@@ -22,7 +22,10 @@ class ContactBlock:
         system = data[:, :N] + (eq[:, :, :N].mT * data[:, None, -6, :45]) @ eq
         block = system[:, drop]
         rhs = torch.cat([-block[:, :, keep], block[:, :, N:]], 2)
-        self.map, self.status = solve(block[:, :, drop], rhs)
+        # Principal block of mass plus positive equality stiffness.
+        self.map, self.status = getattr(solve, "positive", solve)(
+            block[:, :, drop], rhs
+        )
         top = system[:, keep]
         prod = top[:, :, drop] @ self.map
         prod[:, :, :k] += top[:, :, keep]
@@ -67,7 +70,9 @@ class ContactBlock:
 
 
 class Batch:
-    def __init__(self, env, n, geometry, muscle=None, device="cuda"):
+    def __init__(
+        self, env, n, geometry, muscle=None, device="cuda", *, support_factory
+    ):
         if n < 1 or device not in ("cpu", "cuda") or (device == "cuda" and not muscle):
             raise ValueError(
                 "expected positive batch size, CPU or CUDA with muscle library"
@@ -120,16 +125,15 @@ class Batch:
         reduced = active[self.chart.keep]
         self.keep = torch.where(reduced)[0]
         self.drop = torch.where(~reduced)[0]
-        self.condense = len(self.keep) == 34
+        self.condense = 0 < len(self.keep) < N
         self.margin = self.put(live.knee.surface.margin)
         _, d, f = live.boundary
         self.init = [
             self.put(x) for x in (d.qpos, d.qvel, drive.history[-1], f, live.knee.last)
         ] + [self.extra.initial]
         self.reset()
-        from dip_batch_task import Support
-
-        self.support = Support(self, env)
+        self.support = support_factory(self, env)
+        self.window = self.q.new_zeros(self.n, self.support.width)
 
     def put(self, x):
         return torch.tensor(np.asarray(x), device=self.device, dtype=torch.double)
@@ -146,7 +150,6 @@ class Batch:
         self.q, self.v, self.act, self.fiber, self.warm, self.shoulder = [
             x.repeat(self.n, 1) for x in self.init
         ]
-        self.window = self.q.new_zeros(self.n, 5)
         self.push = self.q.new_zeros(self.n)
         self.errors = self.q.new_zeros(self.n, 6)
 
@@ -197,7 +200,10 @@ class Batch:
         P, c, outside = self.chart.project(q, v)
         A = P.mT @ mass @ P
         damping = P.mT @ (self.rig.damping[:, None] * P)
-        transition, status = self.solve(A + h * damping, A)
+        transition_solver = (
+            getattr(self.solve, "positive", self.solve) if static else self.solve
+        )
+        transition, status = transition_solver(A + h * damping, A)
         advance = P @ transition
         data = q.new_zeros(self.n, HEIGHT, WIDTH)
         data[:, :N, :N] = A
@@ -299,7 +305,9 @@ class Batch:
         import copy
 
         self.command = command.clone()
-        self.limits = self.put([1.0, 1e-6, 1e-6, 1e-12, 1e-9, 1e-6])
+        # Use a tighter residual gate for the speculative path than for
+        # final acceptance, so marginal cases get a full pivoted solve.
+        self.limits = self.put([1.0, 1e-9, 1e-9, 1e-12, 1e-9, 1e-6])
         self.retry_count = 0
         self.graph = torch.cuda.CUDAGraph()
         if self.blades.refresh:
@@ -311,7 +319,9 @@ class Batch:
         def step():
             for name in self.state:
                 setattr(work, name, getattr(self, name).clone())
-            work.tick(self.command, corrections, 3, static=True)
+            # Speculative pass. replay() restores and solves unconverged
+            # worlds from the original state with the full iteration budget.
+            work.tick(self.command, corrections, 1, static=True)
             return (work.errors < self.limits).all(1)
 
         stream = torch.cuda.Stream()
@@ -360,7 +370,13 @@ class Lu:
         self.solve.argtypes = [ct.c_void_p] * 2 + [ct.c_int] * 3 + [ct.c_void_p] * 5
         self.solve.restype = ct.c_int
 
-    def __call__(self, A, B):
+    def positive(self, A, B):
+        """Only for SPD mass systems. Failed candidates retry with pivots."""
+        x, info = self(A, B, pivot=False)
+        residual = (A @ x - B).abs().amax((1, 2))
+        return x, info | (~(residual < 1e-9)).int()
+
+    def __call__(self, A, B, *, pivot=True):
         count, n, _ = A.shape
         tile = self.small if n == 34 else self.tile
         if (
@@ -381,10 +397,10 @@ class Lu:
             if rc:
                 raise RuntimeError(("tile solve", rc))
             return out, info
-        matrix = A.mT.contiguous().clone()
-        b = B.reshape(count, n, -1).mT.contiguous().clone()
+        matrix = A.mT.clone(memory_format=torch.contiguous_format)
+        b = B.reshape(count, n, -1).mT.clone(memory_format=torch.contiguous_format)
         pool = A.new_empty(count * 2, dtype=torch.long)
-        piv = A.new_empty((count, n), dtype=torch.int32)
+        piv = A.new_empty((count, n), dtype=torch.int32) if pivot else None
         info = A.new_empty(count, dtype=torch.int32)
         rc = self.solve(
             torch.cuda.current_stream().cuda_stream,
@@ -392,7 +408,11 @@ class Lu:
             n,
             b.shape[1],
             count,
-            *(t.data_ptr() for t in [matrix, b, pool, piv, info]),
+            matrix.data_ptr(),
+            b.data_ptr(),
+            pool.data_ptr(),
+            piv.data_ptr() if pivot else None,
+            info.data_ptr(),
         )
         if rc:
             raise RuntimeError(("cuBLAS LU", rc))

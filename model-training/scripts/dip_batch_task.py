@@ -5,6 +5,8 @@ from dip_rigid import mv
 
 
 class Support:
+    width = 5
+
     def __init__(self, b, env):
         m = env.body.m
 

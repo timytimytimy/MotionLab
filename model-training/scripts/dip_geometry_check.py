@@ -35,6 +35,18 @@ def run(folder, lib, device):
     with np.load(folder / "r00-0.npz") as z:
         obs = z["obs"][::5, :271].astype(float)
     obs[:, 3:7] /= np.linalg.norm(obs[:, 3:7], axis=1, keepdims=True)
+    # Exercise paths and Jacobians outside the recorded trajectory. These
+    # are independent kinematic probes, never replayed as policy samples.
+    probes = np.repeat(obs[:1], 17, axis=0)
+    for index, yaw in enumerate(np.linspace(-np.pi, np.pi, len(probes))):
+        root = np.array([np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)])
+        mj.mju_mulQuat(probes[index, 3:7], root, obs[0, 3:7])
+        probes[index, :2] = [0.3 * np.sin(yaw), 0.2 * np.cos(yaw)]
+        for sign, side in [(1, "l"), (-1, "r")]:
+            elbow = m.joint("elbow_flex_" + side)
+            probes[index, elbow.qposadr[0]] = 0.9 + sign * 0.65 * np.sin(yaw)
+            probes[index, 136 + elbow.dofadr[0]] = sign * np.cos(yaw)
+    obs = np.concatenate([obs, probes])
     q, v = torch.tensor(obs, device=device).split([136, 135], dim=1)
     rows = [t.cpu().numpy() for t in all_terms(q, v)]
     # Compare conservative reuse with an independent full search. Adjacent
