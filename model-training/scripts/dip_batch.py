@@ -10,6 +10,62 @@ from dip_rigid import Constraints, Rigid, mv
 from rib_elastic import K_N_M
 
 
+class ContactBlock:
+    """Schur complement of the linear, non-contact coordinates for one step."""
+
+    def __init__(self, data, keep, drop, solve):
+        self.keep, self.drop = keep, drop
+        k = len(keep)
+        # Fold only equality forces into the mass and RHS. Foot contact and
+        # shoulder normals have no direct support on the eliminated axes.
+        eq = data[:, N : N + 45]
+        system = data[:, :N] + (eq[:, :, :N].mT * data[:, None, -6, :45]) @ eq
+        block = system[:, drop]
+        rhs = torch.cat([-block[:, :, keep], block[:, :, N:]], 2)
+        self.map, self.status = solve(block[:, :, drop], rhs)
+        top = system[:, keep]
+        prod = top[:, :, drop] @ self.map
+        prod[:, :, :k] += top[:, :, keep]
+        prod[:, :, k:] = top[:, :, N:] - prod[:, :, k:]
+        small = data.new_zeros(len(data), k + 48 + 6, k + 1)
+        small[:, :k] = prod
+        feet = data[:, N + 45 : N + 93]
+        small[:, k:-6, :k] = feet[:, :, keep]
+        small[:, k:-6, k] = feet[:, :, N]
+        self.weights = data[:, -6, 45:93, None]
+        self.base = prod + (small[:, k:-6, :k].mT * self.weights.mT) @ small[:, k:-6]
+        self.small = small
+        self.solve = solve
+        self.unsupported = (feet[:, :, drop] != 0).any((1, 2))
+
+    def advance(self, data, warm, rounds):
+        k = len(self.keep)
+        s = self.small
+        s[:, -1, :k] = data[:, -1, self.keep]
+        s[:, -5:-3, :k] = data[:, -5:-3, self.keep]
+        self.unsupported |= (data[:, -5:-3, self.drop] != 0).any((1, 2))
+        # Implicit damping couples all accelerations into the end gap.
+        L = data[:, -3:-1]
+        term = L[:, :, self.drop] @ self.map
+        s[:, -3:-1, :k] = L[:, :, self.keep] + term[:, :, :k]
+        s[:, -3:-1, k] = L[:, :, N] - term[:, :, k]
+        x, _, _, status = projected_step(
+            s,
+            None,
+            None,
+            None,
+            rounds,
+            self.solve,
+            None if warm is None else warm[:, self.keep],
+            self.base,
+            self.weights,
+        )
+        full = x.new_empty(len(x), N)
+        full[:, self.keep] = x
+        full[:, self.drop] = mv(self.map[:, :, :k], x) + self.map[:, :, k]
+        return full, status | self.status | self.unsupported.int()
+
+
 class Batch:
     def __init__(self, env, n, geometry, muscle=None, device="cuda"):
         if n < 1 or device not in ("cpu", "cuda") or (device == "cuda" and not muscle):
@@ -58,6 +114,13 @@ class Batch:
             self.rig.anc[[int(m.geom("scapula_" + i).bodyid[0]) for i in "lr"]]
             - self.rig.anc[self.rib]
         )
+        # Derive structural support from the tree, including knee dependencies.
+        active = torch.cat([self.mask, self.constraints.mask]).bool().any(0)
+        active[self.chart.j[active[self.chart.i]].unique()] = True
+        reduced = active[self.chart.keep]
+        self.keep = torch.where(reduced)[0]
+        self.drop = torch.where(~reduced)[0]
+        self.condense = len(self.keep) == 34
         self.margin = self.put(live.knee.surface.margin)
         _, d, f = live.boundary
         self.init = [
@@ -142,12 +205,21 @@ class Batch:
         data[:, N : N + 93, :N] = J @ P
         data[:, N : N + 93, N] = ref - mv(J, c)
         data[:, -6, :93] = D
-        gap, x, y, reference = self.blades(p, save=True)
+        history = getattr(self, "blade_cache", None) if static else None
+        gap, x, y, reference = self.blades(p, history, save=True)
+        if history:
+            for prev, current in zip(history, reference, strict=True):
+                prev.copy_(current)
         rot = p[:, self.rib, None, 1:].mT
         unit = mv(rot, y - x) / gap[:, :, None]
         point = p[:, self.rib, None, 0] + mv(rot, y)
         start = mv(self.rig.point(axis, point, self.mask).mT, unit)
-        sticking = sticking_system(data)
+        block = (
+            ContactBlock(data, self.keep, self.drop, self.solve)
+            if static and self.condense
+            else None
+        )
+        sticking = sticking_system(data) if block is None else None
         normal = start
         bad = bad | invalid | outside | (gap <= 0).any(1)
         for i in range(refinements + 1):
@@ -158,9 +230,12 @@ class Batch:
             # After a secant update the preceding solution is already close.
             warm = self.warm if static and i else None
             rounds = 1 if warm is not None else corrections
-            a, _, res, info = projected_step(
-                data, None, None, None, rounds, self.solve, warm, sticking
-            )
+            if block is None:
+                a, _, res, info = projected_step(
+                    data, None, None, None, rounds, self.solve, warm, sticking
+                )
+            else:
+                a, info = block.advance(data, warm, rounds)
             status = status | info
             self.warm = a
             vel = v + h * mv(advance, a)
@@ -181,6 +256,12 @@ class Batch:
             )
             normal = torch.where(
                 (err >= 1e-12)[:, :, None], start + scale[:, :, None] * rel, normal
+            )
+        if block is not None:
+            # Test the original equations after reconstruction. A failed
+            # candidate is retried from the original state without reduction.
+            _, _, res, _ = projected_step(
+                data, None, None, None, corrections=0, initial=a
             )
         jar = mv(data[:, N : N + 93, :N], a) - data[:, N : N + 93, N]
         self.window = self.window.maximum(
@@ -221,6 +302,10 @@ class Batch:
         self.limits = self.put([1.0, 1e-6, 1e-6, 1e-12, 1e-9, 1e-6])
         self.retry_count = 0
         self.graph = torch.cuda.CUDAGraph()
+        if self.blades.refresh:
+            self.blade_cache = self.blades(self.geo(self.q, only_pose=True), save=True)[
+                -1
+            ]
         work = copy.copy(self)
 
         def step():
@@ -267,15 +352,20 @@ class Lu:
         if self.tile:
             self.tile.argtypes = [ct.c_void_p, ct.c_int] + [ct.c_void_p] * 4
             self.tile.restype = ct.c_int
+        self.small = getattr(lib, "solve_contact", None)
+        if self.small:
+            self.small.argtypes = [ct.c_void_p, ct.c_int] + [ct.c_void_p] * 4
+            self.small.restype = ct.c_int
         self.solve = lib.solve_lu
         self.solve.argtypes = [ct.c_void_p] * 2 + [ct.c_int] * 3 + [ct.c_void_p] * 5
         self.solve.restype = ct.c_int
 
     def __call__(self, A, B):
         count, n, _ = A.shape
+        tile = self.small if n == 34 else self.tile
         if (
-            self.tile
-            and n == N
+            tile
+            and n in (N, 34)
             and B.numel() == count * n
             and torch.cuda.is_current_stream_capturing()
         ):
@@ -283,7 +373,7 @@ class Lu:
             rhs = B.contiguous()
             out = torch.empty_like(rhs)
             info = A.new_empty(count, dtype=torch.int32)
-            rc = self.tile(
+            rc = tile(
                 torch.cuda.current_stream().cuda_stream,
                 count,
                 *(t.data_ptr() for t in (matrix, rhs, out, info)),

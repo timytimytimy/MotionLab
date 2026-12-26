@@ -68,13 +68,14 @@ def batch_solve(data, stiffness, solve=None, sticking=None):
 
     if sticking is None:
         sticking = sticking_system(data)
+    n = sticking.shape[1]
     tissue = data[:, -3:-1]
-    active = tissue[:, :, N:] > tissue[:, :, :N] @ data[:, -1:, :N].mT
-    G = data[:, -5:-3, :N] * active * stiffness
+    active = tissue[:, :, n:] > tissue[:, :, :n] @ data[:, -1:, :n].mT
+    G = data[:, -5:-3, :n] * active * stiffness
     system = sticking + G.mT @ tissue
     if solve is not None:
-        return solve(system[:, :, :N], system[:, :, N])
-    return torch.linalg.solve_ex(system[:, :, :N], system[:, :, N], check_errors=False)
+        return solve(system[:, :, :n], system[:, :, n])
+    return torch.linalg.solve_ex(system[:, :, :n], system[:, :, n], check_errors=False)
 
 
 class DeviceRequest:
@@ -225,7 +226,15 @@ class Channels:
 
 
 def projected_step(
-    data, damping, velocity, h, corrections=4, solve=None, initial=None, sticking=None
+    data,
+    damping,
+    velocity,
+    h,
+    corrections=4,
+    solve=None,
+    initial=None,
+    sticking=None,
+    cone_weights=None,
 ):
     """FP64 reduced step for 45 equalities and isotropic unit 3D cones.
 
@@ -235,20 +244,25 @@ def projected_step(
     import torch
     from rib_elastic import K_N_M
 
-    mass = data[:, :N, :N]
-    negative_bias = data[:, :N, N:]
-    rows = data[:, N : N + ROWS]
-    B = rows[:, :, :N]
-    weights = data[:, -6, :ROWS, None]
-    if sticking is None:
+    n = data.shape[2] - 1
+    eq = 45 if cone_weights is None else 0
+    mass = data[:, :n, :n]
+    negative_bias = data[:, :n, n:]
+    rows = data[:, n:-6]
+    B = rows[:, :, :n]
+    weights = data[:, -6, :ROWS, None] if cone_weights is None else cone_weights
+    # Checking a reconstructed candidate needs only the original residual.
+    if sticking is None and (initial is None or corrections):
+        if cone_weights is not None:
+            raise ValueError("condensed solve requires its sticking system")
         sticking = sticking_system(data)
-    base = sticking[:, :, :N]
-    contacts = B[:, 45:].reshape(len(data), -1, 3, N)
+    base = sticking[:, :, :n] if corrections else None
+    contacts = B[:, eq:].reshape(len(data), -1, 3, n)
     normal = contacts[:, :, 0]
     tangents = contacts[:, :, 1:]
-    direction = data[:, -5:-3, :N]
+    direction = data[:, -5:-3, :n]
     tissue = data[:, -3:-1]
-    L = tissue[:, :, :N]
+    L = tissue[:, :, :n]
     if initial is None:
         a, status = batch_solve(data, K_N_M, solve, sticking)
     else:
@@ -256,8 +270,8 @@ def projected_step(
         status = data.new_zeros(len(data), dtype=torch.int32)
     a = a.unsqueeze(-1)
     for iteration in range(corrections + 1):
-        jar = B @ a - rows[:, :, N:]
-        cone = jar[:, 45:].reshape(len(data), -1, 3)
+        jar = B @ a - rows[:, :, n:]
+        cone = jar[:, eq:].reshape(len(data), -1, 3)
         z = cone[:, :, :1]
         t = cone[:, :, 1:]
         norm = torch.linalg.vector_norm(t, dim=2, keepdim=True)
@@ -267,8 +281,8 @@ def projected_step(
         scale = (norm - z) * 0.5
         outward = torch.cat((-torch.ones_like(z), unit), dim=-1)
         proj = torch.where(free, 0.0, torch.where(sliding, scale * outward, cone))
-        coeff = torch.cat((jar[:, :45], proj.flatten(1).unsqueeze(-1)), dim=1) * weights
-        gap = tissue[:, :, N:] - L @ a
+        coeff = torch.cat((jar[:, :eq], proj.flatten(1).unsqueeze(-1)), dim=1) * weights
+        gap = tissue[:, :, n:] - L @ a
         r = (
             mass @ a
             - negative_bias
@@ -281,9 +295,9 @@ def projected_step(
         radial = (unit.unsqueeze(-2) @ tangents).squeeze(-2)
         q = radial - normal
         side = unit[:, :, 0:1] * tangents[:, :, 1] - unit[:, :, 1:] * tangents[:, :, 0]
-        w = weights[:, 45::3]
+        w = weights[:, eq::3]
         subtract = ((free | sliding) * w).expand(-1, -1, 3).reshape(len(data), -1, 1)
-        H = base - B[:, 45:].mT @ (subtract * B[:, 45:])
+        H = base - B[:, eq:].mT @ (subtract * B[:, eq:])
         H += q.mT @ ((0.5 * w * sliding) * q) + side.mT @ (
             (w * sliding * scale / norm.clamp_min(1e-30)) * side
         )

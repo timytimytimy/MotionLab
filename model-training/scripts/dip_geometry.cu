@@ -381,7 +381,8 @@ FN V upper(V a, V b) {
 // Packed preorder BVH. Skip to the next sibling whenever the distance
 // between the two bounding boxes already exceeds a known vertex pair.
 FN void query(const double *tree, const Tri *faces, const Pose *p, Hit *out,
-              int idx, const Pose *ref, const Hit *best, const Hit *old) {
+              int idx, const Pose *ref, const Hit *best, const Hit *old,
+              bool refresh) {
   int w = idx / 3100, j = idx % 3100, side = j / 1550;
   const double *meta = tree + side * 8;
   Pose rib = p[102 * w + int(meta[0])], blade = p[102 * w + int(meta[1])];
@@ -410,10 +411,15 @@ FN void query(const double *tree, const Tri *faces, const Pose *p, Hit *out,
     double bound = old[idx].d;
     if (bound >= 1e20)
       bound = old[idx].rib.x;
-    if (sqrt(bound) > upper + motion) {
-      out[idx] = {1e20, {}, {}};
+    // The next tick may reuse the lower bound only after subtracting
+    // this tick's displacement. When it expires, renew with extra slack.
+    double lower_bound = sqrt(bound) - motion - 1e-12;
+    if (lower_bound > upper) {
+      out[idx] = {1e20, {lower_bound * lower_bound, 0., 0.}, {}};
       return;
     }
+    if (refresh)
+      upper += 0.0005;
     hit.d = upper * upper;
   }
   V lo = lower(b.x[0], lower(b.x[1], b.x[2])),
@@ -445,24 +451,34 @@ FN void query(const double *tree, const Tri *faces, const Pose *p, Hit *out,
 #ifdef __CUDACC__
 __global__ void queries(int n, const double *tree, const Tri *faces,
                         const Pose *p, Hit *out, const Pose *ref,
-                        const Hit *best, const Hit *old) {
+                        const Hit *best, const Hit *old, bool refresh) {
   int idx = blockIdx.x * blockDim.x + threadIdx.x;
   if (idx < n * 3100)
-    query(tree, faces, p, out, idx, ref, best, old);
+    query(tree, faces, p, out, idx, ref, best, old, refresh);
 }
 #endif
-extern "C" int blade_contact(void *stream, int n, const double *tree,
-                             const Tri *faces, const Pose *p, Hit *out,
-                             const Pose *ref, const Hit *best, const Hit *old) {
+static int launch_blades(bool refresh, void *stream, int n, const double *tree,
+                         const Tri *faces, const Pose *p, Hit *out,
+                         const Pose *ref, const Hit *best, const Hit *old) {
 #ifdef __CUDACC__
   queries<<<(n * 3100 + 127) / 128, 128, 0, (cudaStream_t)stream>>>(
-      n, tree, faces, p, out, ref, best, old);
+      n, tree, faces, p, out, ref, best, old, refresh);
   return cudaGetLastError();
 #else
   for (int i = 0; i < n * 3100; i++)
-    query(tree, faces, p, out, i, ref, best, old);
+    query(tree, faces, p, out, i, ref, best, old, refresh);
   return 0;
 #endif
+}
+extern "C" int blade_contact(void *stream, int n, const double *tree,
+                             const Tri *faces, const Pose *p, Hit *out,
+                             const Pose *ref, const Hit *best, const Hit *old) {
+  return launch_blades(false, stream, n, tree, faces, p, out, ref, best, old);
+}
+extern "C" int blade_refresh(void *stream, int n, const double *tree,
+                             const Tri *faces, const Pose *p, Hit *out,
+                             const Pose *ref, const Hit *best, const Hit *old) {
+  return launch_blades(true, stream, n, tree, faces, p, out, ref, best, old);
 }
 } // namespace ml
 
@@ -497,6 +513,7 @@ extern "C" int solve_lu(cudaStream_t stream, cublasHandle_t handle, int n,
 // finish. The caller verifies the nonlinear residual before accepting.
 constexpr int nd = 121, pitch = 123;
 constexpr int tile_bytes = (nd * pitch + nd) * sizeof(double);
+template <int nd, int pitch>
 __global__ void tile_solve(const double *matrix, const double *rhs,
                            double *answer, int *info) {
   extern __shared__ double work[];
@@ -531,12 +548,19 @@ __global__ void tile_solve(const double *matrix, const double *rhs,
     answer[w * nd + t] = x[t] / work[t * pitch + t];
 }
 extern "C" int enable_tile() {
-  return cudaFuncSetAttribute(
-      tile_solve, cudaFuncAttributeMaxDynamicSharedMemorySize, tile_bytes);
+  return cudaFuncSetAttribute(tile_solve<nd, pitch>,
+                              cudaFuncAttributeMaxDynamicSharedMemorySize,
+                              tile_bytes);
 }
 extern "C" int solve_tile(cudaStream_t stream, int batch, const double *a,
                           const double *b, double *result, int *info) {
-  tile_solve<<<batch, 512, tile_bytes, stream>>>(a, b, result, info);
+  tile_solve<nd, pitch><<<batch, 512, tile_bytes, stream>>>(a, b, result, info);
+  return cudaGetLastError();
+}
+extern "C" int solve_contact(cudaStream_t stream, int batch, const double *a,
+                             const double *b, double *result, int *info) {
+  tile_solve<34, 35>
+      <<<batch, 256, 34 * 36 * sizeof(double), stream>>>(a, b, result, info);
   return cudaGetLastError();
 }
 #endif

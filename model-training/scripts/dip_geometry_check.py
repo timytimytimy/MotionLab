@@ -43,6 +43,17 @@ def run(folder, lib, device):
     reference = blades(poses.roll(1, 0), save=True)[-1]
     cached = blades(poses, reference)[0]
     np.testing.assert_allclose(cached.cpu().numpy(), rows[-1], rtol=0, atol=1e-12)
+    if blades.refresh:
+        # Exercise the recursive triangle bound through motion, a reversal
+        # and the reset discontinuity. Compare the closest points as well.
+        exact = blades(poses)
+        reference = None
+        for i in [*range(len(q)), *range(len(q) - 1, -1, -1), len(q) - 1, 0]:
+            gap, rib, blade, reference = blades(poses[i : i + 1], reference, save=True)
+            for current, target in zip((gap, rib, blade), exact, strict=True):
+                torch.testing.assert_close(
+                    current, target[i : i + 1], rtol=0, atol=1e-12
+                )
     d = mj.MjData(m)
     err = []
     for state, (p, l, r, mass, bias, J, D, ref, bad, gaps) in zip(

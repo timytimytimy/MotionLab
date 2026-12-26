@@ -203,9 +203,15 @@ class Blades:
             torch.tensor(x, device=device)
             for x in build_tree(env.body.m, live.boundary[1])
         ]
-        self.fn = library(lib, device).blade_contact
+        module = library(lib, device)
+        self.fn = module.blade_contact
+        self.refresh = getattr(module, "blade_refresh", None)
         self.fn.argtypes = [ct.c_void_p, ct.c_int] + [ct.c_void_p] * 7
         self.fn.restype = ct.c_int
+
+        if self.refresh:
+            self.refresh.argtypes = self.fn.argtypes
+            self.refresh.restype = ct.c_int
 
     def __call__(self, poses, reference=None, save=False):
         if (
@@ -218,7 +224,8 @@ class Blades:
         hits = poses.new_empty(len(poses), 2, 1550, 7)
         stream = torch.cuda.current_stream().cuda_stream if poses.is_cuda else None
         ref = [t.data_ptr() for t in reference] if reference else [None] * 3
-        rc = self.fn(
+        fn = self.refresh if save and self.refresh else self.fn
+        rc = fn(
             stream,
             len(poses),
             *(x.data_ptr() for x in (self.tree, self.faces, poses, hits)),

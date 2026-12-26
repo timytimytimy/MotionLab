@@ -130,3 +130,38 @@ class BatchTest(unittest.TestCase):
         ]
         trace.sample()
         self.assertEqual(trace.report(), {"physics": 3, "contact": 4, "solve": 3})
+
+    def test_condensed_contact_recovers_full_equations(self):
+        from dip_batch import ContactBlock
+        from dip_dynamics import HEIGHT, WIDTH, N, projected_step
+
+        generator = torch.Generator().manual_seed(131)
+
+        def rand(*shape):
+            return torch.randn(*shape, dtype=torch.double, generator=generator)
+
+        data = torch.zeros(3, HEIGHT, WIDTH, dtype=torch.double)
+        keep = torch.arange(34)
+        drop = torch.arange(34, N)
+        R = rand(3, N, N) * 0.04
+        data[:, :N, :N] = torch.eye(N) + R @ R.mT
+        data[:, :N, N] = rand(3, N)
+        data[:, N : N + 45] = rand(3, 45, WIDTH) * 0.1
+        data[:, N + 45 : N + 93, :34] = rand(3, 48, 34) * 0.04
+        data[:, N + 45 : N + 93, N] = rand(3, 48)
+        data[:, -6, :93] = 0.8
+        data[:, -5:-3, :34] = 0.03 * rand(3, 2, 34)
+        data[:, -3:-1, :N] = rand(3, 2, N) * 1.0e-5
+        data[:, -3:-1, N] = 0.0008
+        block = ContactBlock(data, keep, drop, torch.linalg.solve_ex)
+        x, status = block.advance(data, None, 6)
+        a, _, res, _ = projected_step(data, None, None, None, 6)
+        self.assertFalse(status.any())
+        _, _, check, _ = projected_step(
+            data, None, None, None, corrections=0, initial=x
+        )
+        self.assertLess(check.abs().max(), 1.0e-10)
+        self.assertLess(res.abs().max(), 1.0e-10)
+        torch.testing.assert_close(x, a, atol=1.0e-10, rtol=0)
+        data[:, -5, 40] = 1.0
+        self.assertTrue(block.advance(data, x, 1)[1].bool().all())
