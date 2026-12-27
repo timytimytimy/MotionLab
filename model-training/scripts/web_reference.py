@@ -2,6 +2,7 @@
 
 import csv
 import json
+from collections import Counter
 from pathlib import Path
 
 import mujoco as mj
@@ -70,10 +71,19 @@ class WebScreen(Screen):
             if name.endswith("_FE")
         )
 
-    def bounds(self):
+    def bounds(self, *, coupled_arms=False):
         from trc_domain import preimage
 
         limits = np.array([j.range for j in self.legs])
+        if coupled_arms:
+            # A legal master angle can still violate a dependent coordinate.
+            # Intersect all child domains during the offline whole-pose refit.
+            for child, parent, gain in getattr(self, "arm_links", ()):
+                (joint_id,) = np.flatnonzero(self.m.jnt_qposadr == child)
+                j = self.m.joint(int(joint_id))
+                if j.limited[0]:
+                    slot = self.pos.index(parent)
+                    limits[slot] = preimage(limits[slot], j.range, gain, 0.0)
         if hasattr(self, "spine"):
             for i, gain in zip(self.children, self.spine[1], strict=True):
                 j = self.m.joint(i)
@@ -101,6 +111,23 @@ def profile(c):
         lateral = np.radians([x["lateralDeg"] for x in f])
         marks = np.column_stack([marks, lateral])
     return CubicSpline(drop, marks - marks[0], extrapolate=False)
+
+
+def reference_options(c, goals):
+    """Separate IK continuation from requested output depths and hip guidance."""
+    required = max(321, max(goals))
+    horizon = c.get("fit_depth_mm", required)
+    if not isinstance(horizon, int) or horizon < required:
+        raise ValueError("fit_depth_mm must cover all requested depths and 321 mm")
+    prior = c.get("hip_prior")
+    mode = c.get("hip_guidance", "both" if prior is not None else "free")
+    if mode not in ("both", "free", "lateral", "rotation"):
+        raise ValueError("unknown hip guidance")
+    if mode in ("lateral", "rotation") and "subject" not in c:
+        raise ValueError("split hip guidance requires a personalized Web clip")
+    if mode in ("both", "rotation") and prior is None:
+        raise ValueError("missing hip_prior for rotation")
+    return horizon, mode
 
 
 def clock(c):
@@ -150,6 +177,11 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
         )
     pelvis = getattr(s, "pelvis", False)
     legacy = getattr(s, "legacy_hip_prior", False)
+    guidance = getattr(
+        s,
+        "hip_guidance",
+        "both" if getattr(s, "hip_prior", None) is not None else "free",
+    )
     if pelvis:
         femurs = [s.m.body("femur_" + side).id for side in "rl"]
         shins = [s.m.body("tibia_" + side).id for side in "rl"]
@@ -234,10 +266,10 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
                 excursion = (x[6:18] - x0[6:18]) / (limits[1, 6:18] - limits[0, 6:18])
                 # No preferential cost for using available hip flexion or yaw.
                 extra = 0.004 * excursion**3
-                if getattr(s, "hip_prior", None) is not None:
-                    # Soft, offline technique preference only. No change to joint limits.
-                    abd, rotation = np.radians(s.hip_prior)
-                    if len(target) == 4:
+                if guidance != "free":
+                    # The femur direction does not determine axial rotation.
+                    # A zero target still penalizes rotation away from standing.
+                    if len(target) == 4 and guidance != "rotation":
                         # Web measures the inclination of the actual femur, not a
                         # prescribed hip joint angle. Match its change in 3D.
                         vec = (
@@ -254,13 +286,15 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
                         extra = np.r_[
                             extra, 0.012 * (lateral - lateral_start - target[3])
                         ]
-                        abd = 0.0
-                    target_hip = np.tile([-abd, rotation], 2) * (z / maximum)
-                    idx = [7, 8, 13, 14]
-                    change = x[idx] - x0[idx] - target_hip
-                    extra = np.r_[
-                        extra, 0.012 * (change[1::2] if len(target) == 4 else change)
-                    ]
+                    if guidance != "lateral":
+                        abd, rotation = np.radians(s.hip_prior)
+                        target_hip = np.tile([-abd, rotation], 2) * (z / maximum)
+                        idx = [7, 8, 13, 14]
+                        change = x[idx] - x0[idx] - target_hip
+                        extra = np.r_[
+                            extra,
+                            0.012 * (change[1::2] if len(target) == 4 else change),
+                        ]
                 if not legacy:
                     extra[[0, 2, 6, 8]] = 0.0
                 if getattr(s, "aligned", False):
@@ -371,7 +405,9 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
 
 
 def repair(s, xs, drop, base, heel, rot):
-    limits = np.vstack([np.tile([-np.inf, np.inf], (6, 1)), s.bounds()]).T
+    limits = np.vstack(
+        [np.tile([-np.inf, np.inf], (6, 1)), s.bounds(coupled_arms=True)]
+    ).T
     poses = []
     for x, z in zip(xs, drop, strict=True):
         q = s.pose(x)
@@ -543,13 +579,14 @@ def build(
                     seed = a["qpos"]
                 goals = depths or ((40, 60) if main else DEPTHS)
                 s.personalized = "subject" in c
+                horizon, s.hip_guidance = reference_options(c, goals)
                 s.hip_prior = c.get("hip_prior")
                 curve, base, heel, rot = fit(
                     s,
                     seed,
                     profile(c),
                     native=native,
-                    maximum=max(321, max(goals)) / 1000,
+                    maximum=horizon / 1000,
                     smooth=smooth,
                 )
                 if native:
@@ -588,7 +625,11 @@ def build(
                         ).magnitude()
                     ).max()
                     dz = max(abs(base[2] - com[:, 2] - drop)) * 1000
-                    bad = sum(bool(list(violations(s.m, row))) for row in q)
+                    invalid = [list(violations(s.m, row)) for row in q]
+                    bad = sum(map(bool, invalid))
+                    if bad:
+                        counts = Counter(v[0] for frame in invalid for v in frame)
+                        print(key, "IK limit frames", dict(counts), flush=True)
                     ok = not bad and dx <= 1 and angle <= 0.5 and dz <= 1
                     if centered:
                         ok = ok and np.max(abs(com[:, 0] - base[0])) <= 0.001
@@ -604,6 +645,8 @@ def build(
                             qacc=acc,
                             com=com,
                             goal_mm=goal,
+                            fit_depth_mm=horizon,
+                            hip_guidance=s.hip_guidance,
                             trunk=trunk,
                             gravity=gravity,
                             centered=centered,

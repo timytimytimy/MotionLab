@@ -4,10 +4,49 @@ import unittest
 
 import numpy as np
 from web_policy import combine
-from web_reference import clock, profile
+from web_reference import WebScreen, clock, profile, reference_options
 
 
 class WebReferenceTest(unittest.TestCase):
+    def test_reference_options_preserve_legacy_and_separate_fit_from_goal(self):
+        self.assertEqual(reference_options({}, [140]), (321, "free"))
+        c = {"subject": {}, "hip_prior": [0, 0]}
+        self.assertEqual(reference_options(c, [400, 480]), (480, "both"))
+        c.update(fit_depth_mm=480)
+        self.assertEqual(reference_options(c, [400]), (480, "both"))
+        with self.assertRaisesRegex(ValueError, "cover"):
+            reference_options(c, [490])
+
+    def test_lateral_guidance_does_not_request_zero_rotation(self):
+        c = {"subject": {}, "hip_guidance": "lateral"}
+        self.assertEqual(reference_options(c, [400]), (400, "lateral"))
+        with self.assertRaisesRegex(ValueError, "missing hip_prior"):
+            reference_options(dict(c, hip_guidance="rotation"), [400])
+        with self.assertRaisesRegex(ValueError, "personalized"):
+            reference_options({"hip_guidance": "lateral"}, [400])
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            reference_options(dict(c, hip_guidance="typo"), [400])
+
+    def test_refit_intersects_all_coupled_arm_domains_without_editing_model(self):
+        import mujoco as mj
+
+        s = object.__new__(WebScreen)
+        s.m = mj.MjModel.from_xml_string("""
+            <mujoco><compiler angle="radian"/><worldbody>
+            <body><freejoint/><geom size=".1"/></body>
+            <body><joint name="master" range="-2 3"/>
+            <joint name="a" axis="0 1 0" range="-.5 1"/>
+            <joint name="b" axis="1 0 0" range="-.8 2"/>
+            <geom size=".1"/></body></worldbody></mujoco>""")
+        s.legs = [s.m.joint("master")]
+        s.pos = [s.legs[0].qposadr[0]]
+        s.arm_links = [
+            (s.m.joint(k).qposadr[0], s.pos[0], gain)
+            for k, gain in (("a", -0.5), ("b", 1))
+        ]
+        np.testing.assert_allclose(s.bounds(coupled_arms=True), [[-0.8, 1.0]])
+        np.testing.assert_allclose(s.bounds(), [[-2, 3]])
+
     def test_full_timing(self):
         s = clock({"down": 100, "hold": 12, "up": 97})
         self.assertEqual(len(s), 210)
