@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+[运动员活动度实验版](handbook/squat-athlete.md)新实验在高屈膝和臀肌绕行环境上启用 `MOTIONLAB_ATHLETE_ROM=1`。旧版复现需取消该变量。
+
 [ATG 髋屈估算与内旋修正](handbook/squat-rotation.md)旧实验复现使用 --legacy-hip-prior。离线角度外推禁止进入训练。
 
 [当前复现入口](handbook/squat-pelvis.md)使用 400 mm 站距的原始 BC 做对照。保留成功权重，不以超时回合的累计回报替换它。

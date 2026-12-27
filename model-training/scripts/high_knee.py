@@ -13,7 +13,24 @@ from scipy.spatial.transform import Rotation
 MONO = ("vasint", "vasmed", "vaslat", "bfsh")
 
 
+# Experimental athlete profile. See handbook/squat-athlete.md for measurement frames.
+ATHLETE_MAX_DEG = {"hip_flexion": 135, "ankle_angle": 33}
+
+
+def athlete_rom():
+    flag = os.getenv("MOTIONLAB_ATHLETE_ROM", "0")
+    if flag not in ("0", "1"):
+        raise ValueError("expected MOTIONLAB_ATHLETE_ROM=0 or 1")
+    if flag == "1" and not (
+        os.getenv("MOTIONLAB_GLUTE_WRAP") and os.getenv("MOTIONLAB_KNEE_2023")
+    ):
+        raise ValueError("athlete profile requires the wrapped high-knee model")
+    return flag == "1"
+
+
 def model_id():
+    if athlete_rom():
+        return "lai140-glmax2-athlete135-33-v2"
     if os.getenv("MOTIONLAB_GLUTE_WRAP"):
         if not os.getenv("MOTIONLAB_KNEE_2023"):
             raise ValueError("requires high knee")
@@ -73,9 +90,30 @@ def arc(points):
     )
 
 
+def athlete_limits(m, side):
+    # Keep both brim spheres. Asymmetric side sites select the long arc at
+    # high flexion on the right. Use MuJoCo's shortest exterior path instead.
+    tendon = m.tendon("iliacus_" + side + "_tendon").id
+    wrap = m.tendon_adr[tendon] + 2
+    if (
+        m.tendon_num[tendon] != 5
+        or m.wrap_type[wrap] != mj.mjtWrap.mjWRAP_SPHERE
+        or m.wrap_objid[wrap] != m.geom("IL_at_brim_" + side + "_wrap").id
+    ):
+        raise ValueError("unexpected iliacus path")
+    m.wrap_prm[wrap] = -1
+    for axis, upper in ATHLETE_MAX_DEG.items():
+        joint = m.joint(axis + "_" + side)
+        if not joint.limited[0]:
+            raise ValueError("expected limited athlete joint")
+        joint.range[1] = np.deg2rad(upper)
+
+
 def install(ex, path):
     m = ex.m
     for side, (grid, frames, base) in donor(Path(path)).items():
+        if athlete_rom():
+            athlete_limits(m, side)
         master = "knee_angle_" + side
         hinge = m.joint(master)
         hinge.range[:] = grid[[0, -1]]

@@ -92,7 +92,7 @@ def train(source, out, refit=False, ridge=False, verify_only=False):
                 raise ValueError("not verified")
             np.testing.assert_array_equal(data["u"], u)
             np.testing.assert_array_equal(data["qpos"], expected)
-            if model_id() == "lai140-glmax2-v1":
+            if model_id().startswith("lai140-glmax2-"):
                 import mujoco as mj
                 from web_calibration import validate_glute
 

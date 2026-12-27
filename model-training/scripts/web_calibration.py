@@ -51,7 +51,7 @@ def capacity(reference, out):
 
     import mujoco as mj
     from fiber_fixedpoint import stationary
-    from high_knee import check_model
+    from high_knee import athlete_rom, check_model
     from mechanics import arms
     from rib_backward import DiscreteTrial
 
@@ -84,7 +84,7 @@ def capacity(reference, out):
                     "side",
                     "axis",
                     "deg",
-                    "within_source",
+                    "within_profile" if athlete_rom() else "within_source",
                     "passive_Nm",
                     "min_Nm",
                     "max_Nm",
@@ -142,9 +142,12 @@ def capacity(reference, out):
 
 def validate_glute(m, d, qs):
     import mujoco as mj
+    from high_knee import athlete_rom
     from mechanics import arms
 
     ids = [m.actuator(f"glmax{j}_{side}").id for side in "rl" for j in (1, 2)]
+    if athlete_rom():
+        ids.extend(m.actuator("iliacus_" + side).id for side in "rl")
     joints = [
         m.joint(j + "_" + s)
         for s in "rl"

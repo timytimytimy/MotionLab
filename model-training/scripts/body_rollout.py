@@ -44,13 +44,18 @@ class Body:
         import os
 
         if os.getenv("MOTIONLAB_KNEE_2023"):
+            from high_knee import ATHLETE_MAX_DEG, athlete_rom
             from high_knee import install as install_knee
 
             install_knee(ex, os.environ["MOTIONLAB_KNEE_2023"])
+            axes = (
+                ("knee_angle", *ATHLETE_MAX_DEG) if athlete_rom() else ("knee_angle",)
+            )
             for side in "rl":
-                n = "knee_angle_" + side
-                ex.source_ranges[n] = m.joint(n).range.copy()
-                self.ranges[ex.names.index(n)] = ex.source_ranges[n]
+                for axis in axes:
+                    n = axis + "_" + side
+                    ex.source_ranges[n] = m.joint(n).range.copy()
+                    self.ranges[ex.names.index(n)] = ex.source_ranges[n]
         install(ex)
         self.routes = Routes(m, folder / "mob7.osim")
         if os.getenv("MOTIONLAB_KNEE_2023"):
@@ -114,11 +119,11 @@ class Body:
             jac=lambda x: 2 * x,
             bounds=[(0, None)] * len(blocks),
             constraints=[
-                dict(
-                    type="eq",
-                    fun=lambda x: support[rows] @ x - rhs[rows],
-                    jac=lambda x: support[rows],
-                )
+                {
+                    "type": "eq",
+                    "fun": lambda x: support[rows] @ x - rhs[rows],
+                    "jac": lambda x: support[rows],
+                }
             ],
         )
         if max(abs(support[:6] @ sol.x - rhs[:6])) > 1e-5:
@@ -159,12 +164,12 @@ class Body:
         act = (lower + u) / 2
         _, F = self.equilibrate(L, act)
         _, seed = self.equilibrate(L, self.activation)
-        return act, dict(
-            seed_error=np.linalg.norm(target - R.T @ seed),
-            new_error=np.linalg.norm(target - R.T @ F),
-            negative_gain=int(np.sum(high < low - 1e-6)),
-            root_error=max(abs(target[:6])),
-        )
+        return act, {
+            "seed_error": np.linalg.norm(target - R.T @ seed),
+            "new_error": np.linalg.norm(target - R.T @ F),
+            "negative_gain": int(np.sum(high < low - 1e-6)),
+            "root_error": max(abs(target[:6])),
+        }
 
     def policy(self, d, R, L):
         # Linearize actual elastic fiber equilibrium, reusing CPU standing controller gains.

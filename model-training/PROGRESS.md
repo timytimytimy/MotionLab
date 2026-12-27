@@ -1,5 +1,7 @@
 # 模型训练进度
 
+[运动员活动度实验版](handbook/squat-athlete.md)520 mm 站距下肌肉驱动下降 410.37 mm，起身站稳并独立重放成功。400 mm 站距更深目标起身滑倒。尚未达到 ATG。
+
 [ATG 髋屈估算与内旋修正](handbook/squat-rotation.md)三站距去除额外髋旋转与屈曲惩罚，重排节奏后 7/18 通过支撑筛查。未验证 ATG 起身。
 
 [插画 ATG 底姿直接拟合](handbook/squat-landmarks.md)显示 400 mm 站距下髋屈和背屈同时到限。仅靠弯腰匹配深度的候选未进入训练集。

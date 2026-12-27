@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[运动员活动度实验版](handbook/squat-athlete.md)髋屈 135°、踝背屈 33°，包含肌肉路径修正、双站距实测与复现命令。
+
 [ATG 髋屈估算与内旋修正](handbook/squat-rotation.md)区分二维折叠、髋关节角度与动态支撑。
 
 [髋膝深度和 PPO 对照](handbook/squat-pelvis.md)区分静态底姿、动态支撑与完整起身。

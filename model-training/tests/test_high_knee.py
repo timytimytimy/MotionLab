@@ -1,12 +1,57 @@
 import unittest
 from unittest.mock import patch
 
+import mujoco as mj
 import numpy as np
-from high_knee import ONSET, PEAK, arc, check_model, hertz, scale
+from high_knee import (
+    ONSET,
+    PEAK,
+    arc,
+    athlete_limits,
+    check_model,
+    hertz,
+    model_id,
+    scale,
+)
 from web_plan import solve
 
 
 class HighKneeTest(unittest.TestCase):
+    @patch.dict(
+        "os.environ",
+        {
+            "MOTIONLAB_KNEE_2023": "example",
+            "MOTIONLAB_GLUTE_WRAP": "1",
+            "MOTIONLAB_ATHLETE_ROM": "1",
+        },
+    )
+    def test_athlete_version(self):
+        self.assertIn("athlete", model_id())
+        with self.assertRaises(ValueError):
+            check_model({"knee_model": "lai140-glmax2-v1"})
+
+    def test_athlete_limits_keep_wrap(self):
+        m = mj.MjModel.from_xml_string("""
+        <mujoco><worldbody>
+        <geom name="IL_at_brim_r_wrap" type="sphere" size=".05"/>
+        <site name="a" pos="-.2 0 0"/><site name="b" pos="-.1 0 0"/>
+        <site name="side" pos="0 .1 0"/>
+        <body><geom size=".02"/>
+        <joint name="hip_flexion_r" range="-30 120"/>
+        <joint name="ankle_angle_r" axis="1 0 0" range="-40 30"/>
+        <site name="c" pos=".1 .01 0"/><site name="d" pos=".2 .01 0"/>
+        </body></worldbody>
+        <tendon><spatial name="iliacus_r_tendon"><site site="a"/><site site="b"/>
+        <geom geom="IL_at_brim_r_wrap" sidesite="side"/>
+        <site site="c"/><site site="d"/></spatial></tendon></mujoco>""")
+        athlete_limits(m, "r")
+        np.testing.assert_allclose(np.rad2deg(m.jnt_range), [[-30, 135], [-40, 33]])
+        self.assertEqual(m.wrap_prm[2], -1)
+        d = mj.MjData(m)
+        mj.mj_forward(m, d)
+        self.assertGreater(d.ten_length[0], 0.4 + 0.001)
+        self.assertEqual(d.ten_wrapnum[0], 6)
+
     def test_internal_potential(self):
         self.assertEqual(hertz(-0.01, 80), (0, 0))
         x = scale(ONSET) - scale(PEAK)
