@@ -16,7 +16,7 @@ from scipy.interpolate import CubicSpline
 from scipy.optimize import minimize
 
 from data import FEET
-from deep_reference import feasibility
+from deep_reference import feasibility, support_shift
 from demonstrations import stand_state
 from native_batch import NativeBatch
 from physics import arms, basis, gains, independent, mj, model, tangent
@@ -51,6 +51,19 @@ def reference(path, m, duration, hold):
 def mechanics(m, d):
     mat = arms(m, d, basis(m, d))[:, 6:] * gains(m, d)[:, None]
     return np.linalg.qr(mat)[0]
+
+
+def posture_targets(original, shape, offset):
+    """Offline pose loss in the support frame, with world COM goals unchanged."""
+    if original[0].shape != shape[0].shape or not np.allclose(
+        original[0][0], shape[0][0], atol=1e-7, rtol=0
+    ):
+        raise ValueError("Unmatched stance reference")
+    q = shape[0].copy()
+    if np.shape(offset) != (2,) or not np.isfinite(offset).all():
+        raise ValueError("Expected a horizontal foot offset")
+    q[:, :2] += offset
+    return q, shape[1], original[2], original[3]
 
 
 def initial(m, x):
@@ -115,7 +128,37 @@ def upper_shape(centres):
     )
 
 
-def tracking_bias(error, block, axes):
+def leg_offset(sample, target, *, relative):
+    """Separate leg geometry from whole-body translation on the ground plane.
+
+    Only hips and knees change reference frame. Heel positions, vertical
+    components, COM, contact and the independent audit remain world-relative.
+    """
+    delta = sample[..., :6, :] - target[:6]
+    if relative:
+        delta[..., :4, :2] -= delta[..., 4:6, :2].mean(axis=-2, keepdims=True)
+    return delta
+
+
+def bottom_error(depth, height, ceiling, drop, dz, dh, axes):
+    """Soft task residuals in mm if the current height errors persist.
+
+    Inputs are measured candidate errors in metres. No predicted posture
+    enters the simulation. A positive vertical COM error means less descent.
+    """
+    if axes not in ("depth", "hips", "both") or depth <= 0:
+        raise ValueError("Invalid bottom task")
+    errors = []
+    if axes in ("depth", "both"):
+        predicted = depth - 1000 * dz
+        # ceiling = goal + 4 mm, leaving a millimetre at either end.
+        errors.extend([predicted - ceiling, ceiling - 3.0 - predicted])
+    if axes in ("hips", "both"):
+        errors.extend((height + 1000 * dh + 1.0).T)
+    return np.column_stack(errors) * np.clip(drop / depth, 0.0, 1.0)
+
+
+def tracking_bias(error, block, axes, gain=(1.0, 1.0)):
     """Estimate systematic tracking error in metres, offline, over one decision."""
     from scipy.ndimage import gaussian_filter1d
 
@@ -132,8 +175,61 @@ def tracking_bias(error, block, axes):
     smooth = gaussian_filter1d(error.astype(float), block, axis=0, mode="nearest")
     legs = axes in ("hips", "both")
     mask = np.array([axes in ("depth", "both"), legs, legs])
-    bias = smooth * mask
+    bias = smooth * mask * [gain[0], gain[1], gain[1]]
     return bias, np.gradient(bias[:, 0], 0.01)
+
+
+def outcome_gain(values, goal):
+    """Learn one joint step in loss space from four real rollout outcomes."""
+    settings = np.array([[1.0, 0, 0], [1.0, 1, 0], [1.0, 0, 1], [1.0, 1, 1]])
+    if values.shape != (4, 2) or not np.isfinite(values).all():
+        raise ValueError("Require paired COM and worst hip height for each condition")
+    effect = np.linalg.lstsq(settings, values, rcond=None)[0]
+    if np.linalg.matrix_rank(effect[1:]) != 2:
+        raise ValueError("Independent effects were not identified")
+    # Both targets are 1 mm inside the upper limits; the evaluation is unchanged.
+    return np.linalg.solve(effect[1:].T, [goal + 4.0, -1.0] - effect[0])
+
+
+def response_from_trials(m, source, paths, digest, goal):
+    from deep_audit import cycles
+
+    samples = []
+    steps = 0
+    records = []
+    for axis, path in zip(
+        ("none", "depth", "hips", "both"), [source, *paths], strict=True
+    ):
+        cfg = json.loads((path / "config.json").read_text())
+        if cfg.get("correction", "none") != axis or "response_gain" in cfg:
+            raise ValueError("Need original, depth, hips and joint calibration trials")
+        with np.load(path / "serial.npz", allow_pickle=False) as f:
+            run = dict(f)
+        key = hashlib.sha256(run["u"].tobytes()).hexdigest()
+        if (key if axis == "none" else cfg["calibration_hash"]) != digest:
+            raise ValueError("Different calibration path")
+        records.append(key)
+        if axis == "none":
+            base = cfg
+            prefix = run["u"][: cfg["prefix_ticks"]]
+        elif any(
+            cfg[k] != v for k, v in base.items() if k != "threads"
+        ) or not np.array_equal(prefix, run["u"][: len(prefix)]):
+            raise ValueError("Unmatched settings or prefix")
+        audits = cycles(m, run, goal)
+        row = audits[-1]
+        if not all(r["pass"] for r in audits[:-1]) or row["uninterrupted_ticks"] != int(
+            run["period"]
+        ):
+            raise ValueError("Cannot fit a response from invalid physical samples")
+        samples.append(
+            [
+                row["physical_prefix_peak_mm"],
+                max(row[f"hip_minus_knee_{s}_mm"] for s in "RL"),
+            ]
+        )
+        steps += json.loads((path / "result.json").read_text())["steps"]
+    return outcome_gain(np.asarray(samples), goal), records, steps
 
 
 def measured_error(m, path, target, sent, x, goal):
@@ -199,14 +295,20 @@ class Search:
         band_scale=False,
         geometry=False,
         upper=False,
+        relative=False,
+        shape=None,
+        offset=None,
+        task="none",
     ):
         self.balance = balance
         self.bounded = bounded
         self.spatial = spatial
         self.geometry = geometry
         self.upper = upper
+        self.relative = relative
+        self.task = task
         self.bias = None
-        if (geometry or upper) and not spatial:
+        if (geometry or upper or relative) and not spatial:
             raise ValueError("Relative posture needs joint centre measurements")
         self.ceiling = ceiling
         if anticipate and ceiling is None:
@@ -216,6 +318,14 @@ class Search:
         # This is a cost on candidate muscle excitations only.
         self.tracking_scale = (0.007, 0.005, 0.0025 if band_scale else 0.008)
         self.m, self.d = m, initial(m, x)
+        if np.max(abs(ref[0][0] - self.d.qpos)) > 1e-6:
+            raise ValueError("Start from the same standing pose")
+        if shape is not None or offset is not None:
+            ref = posture_targets(
+                ref,
+                ref if shape is None else shape,
+                np.zeros(2) if offset is None else offset,
+            )
         self.ref = ref
         self.block = block
         self.windows = windows
@@ -233,14 +343,18 @@ class Search:
                 mj.mj_kinematics(m, scratch)
                 points.append(scratch.xpos[self.centres].copy())
             self.points = np.asarray(points)
+        if task != "none":
+            if not geometry or ceiling is None:
+                raise ValueError("Task scores require precision and leg geometry")
+            self.drops = 1000.0 * (ref[2][0, 2] - ref[2][:, 2])
+            i = int(self.drops.argmax())
+            self.bottom = (self.drops[i], 1000 * relative_height(self.points[i, :6]))
         self.foot0 = self.d.xpos[self.feet].copy()
         self.com0 = self.d.subtree_com[1].copy()
         self.ids = independent(m)
         self.qidx = m.jnt_qposadr[self.ids]
         self.vid, _ = tangent(m)
         self.lo, self.hi = m.jnt_range[self.ids].T
-        if np.max(abs(ref[0][0] - self.d.qpos)) > 1e-6:
-            raise ValueError("Start from the same standing pose")
         self.size = windows * len(self.ids)
         self.tries = np.array([0.0, 0.08, 0.25, 0.55, 0.8, 1.0, 1.25])
         self.pools = {
@@ -311,7 +425,8 @@ class Search:
                 eq.append((dst[:, :2] + time_scale * speed[:, :2]) / 0.004)
             if self.spatial:
                 pos = np.stack([d.xpos[self.centres] for d in pool.ds])
-                eq.append((pos[:, :6] - self.points[a, :6]).reshape(n, -1) / 0.01)
+                leg = leg_offset(pos, self.points[a], relative=self.relative)
+                eq.append(leg.reshape(n, -1) / 0.01)
                 if self.upper:
                     body = upper_shape(pos) - upper_shape(self.points[a])
                     eq.append(body.reshape(n, -1) / 0.01)
@@ -326,6 +441,17 @@ class Search:
                         height += self.bias[0][a, 1:]
                     predicted = height + self.windows * (height - previous)
                     eq.extend((height / 0.005, predicted / 0.005))
+                    if self.task != "none":
+                        iq.append(
+                            bottom_error(
+                                *self.bottom,
+                                self.ceiling,
+                                self.drops[a],
+                                dst[:, 2],
+                                height,
+                                self.task,
+                            )
+                        )
                     previous = height
             if self.ceiling is not None:
                 # Soft cost within the upper edge of the five-mm accuracy band.
@@ -453,6 +579,11 @@ def train(
     upper=False,
     calibration=None,
     correction="none",
+    responses=None,
+    relative=False,
+    stance_shape=None,
+    stance_origin=False,
+    task="none",
 ):
     torch_config()
     m = model()
@@ -485,7 +616,7 @@ def train(
         sent.extend(previous["u"])
     start = len(sent)
     if (
-        (correction != "none" and calibration is None)
+        ((correction != "none" or responses) and calibration is None)
         or (correction in ("hips", "both") and not geometry)
         or (calibration is not None and anticipate)
     ):
@@ -502,7 +633,6 @@ def train(
         ):
             raise ValueError("Unmatched calibration conditions")
         residual, digest = measured_error(m, calibration, r, sent, x, goal)
-        bias = tracking_bias(residual, block, correction)
         measured = {
             "calibration_hash": digest,
             "correction": correction,
@@ -510,6 +640,41 @@ def train(
                 "steps"
             ],
         }
+        gain = (1.0, 1.0)
+        if responses:
+            gain, records, total = response_from_trials(
+                m, calibration, responses, digest, goal
+            )
+            measured.update(
+                calibration_steps=total,
+                response_gain=gain.tolist(),
+                response_trials=records,
+            )
+        bias = tracking_bias(residual, block, correction, gain)
+    if task != "none" and (calibration or stance_shape or stance_origin or anticipate):
+        raise ValueError("Bottom score requires the original movement")
+    shape = offset = None
+    if stance_shape or stance_origin:
+        if not start or not spatial or calibration or relative:
+            raise ValueError("Support alignment needs an unmodified verified prefix")
+        shift = support_shift(m, previous["states"])
+        if stance_origin:
+            offset = shift
+            measured["stance_origin"] = shift.tolist()
+        if stance_shape:
+            with np.load(stance_shape, allow_pickle=False) as f:
+                if (
+                    str(f["prefix_hash"])
+                    != hashlib.sha256(previous["u"].tobytes()).hexdigest()
+                    or not np.allclose(f["support_shift"], shift, atol=1e-9, rtol=0)
+                    or float(f["goal"]) != goal
+                ):
+                    raise ValueError("Wrong support frame for this prefix")
+                measured["rearward_room_mm"] = float(f["rearward_room_mm"])
+            measured["stance_shape"] = hashlib.sha256(
+                stance_shape.read_bytes()
+            ).hexdigest()
+            shape = reference(stance_shape, m, duration, hold)
     solver = Search(
         m,
         x,
@@ -525,6 +690,10 @@ def train(
         band_scale,
         geometry,
         upper,
+        relative,
+        shape,
+        offset,
+        task,
     )
     solver.bias = bias
     out.mkdir(exist_ok=False, parents=True)
@@ -550,6 +719,8 @@ def train(
         "band_scale": band_scale,
         "geometry": geometry,
         "upper": upper,
+        **({"task": task} if task != "none" else {}),
+        **({"relative": True} if relative else {}),
         "prefix_ticks": start,
         "prefix_hash": hashlib.sha256(np.asarray(sent).tobytes()).hexdigest()
         if start
@@ -675,7 +846,12 @@ if __name__ == "__main__":
     p.add_argument("--band-scale", action="store_true")
     p.add_argument("--geometry", action="store_true")
     p.add_argument("--upper", action="store_true")
+    p.add_argument("--relative", action="store_true")
+    p.add_argument("--stance-shape", type=Path)
+    p.add_argument("--stance-origin", action="store_true")
+    p.add_argument("--task", choices=("none", "depth", "hips", "both"), default="none")
     p.add_argument("--calibration", type=Path)
+    p.add_argument("--responses", type=Path, nargs=3, metavar=("DEPTH", "HIPS", "BOTH"))
     p.add_argument(
         "--correction", choices=("none", "depth", "hips", "both"), default="none"
     )

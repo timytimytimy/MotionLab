@@ -5,6 +5,7 @@ mass distribution. The offline inverse also proposes muscle-search starting poin
 """
 
 import argparse
+import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +25,19 @@ from physics import (
     model,
     retarget,
 )
+
+
+def support_shift(m, states):
+    """Horizontal mean heel/toe translation in metres, using scratch data."""
+    feet = [m.body(f"{b}_{s}").id for b in ("calcn", "toes") for s in "rl"]
+    d = mj.MjData(m)
+
+    def point(q):
+        d.qpos[:] = q[: m.nq]
+        mj.mj_kinematics(m, d)
+        return d.xpos[feet, :2].mean(axis=0)
+
+    return point(states[-1]) - point(states[0])
 
 
 class Posture:
@@ -423,9 +437,31 @@ if __name__ == "__main__":
     p.add_argument("--reserve", type=float, default=19.0)
     p.add_argument("--smooth", action="store_true")
     p.add_argument("--source", type=Path)
+    p.add_argument("--after", type=Path)
     p.add_argument("--freq", type=int, default=5)
     a = p.parse_args()
     m = model()
+    context = {}
+    if a.after:
+        from deep_audit import cycles
+
+        if a.source or not a.smooth:
+            p.error("Re-fit a full Web reference with --smooth")
+        with np.load(a.after, allow_pickle=False) as f:
+            prior = dict(f)
+        reports = cycles(m, prior, a.goal)
+        if not reports or not all(row["pass"] for row in reports):
+            raise ValueError("The completed prefix must pass the original audit")
+        shift = support_shift(m, prior["states"])
+        # The Web path defines the rearward direction as negative x.
+        a.reserve += 1000 * shift[0]
+        if a.reserve <= 0:
+            raise ValueError("No room for the original rearward motion")
+        context = {
+            "prefix_hash": hashlib.sha256(prior["u"].tobytes()).hexdigest(),
+            "support_shift": shift,
+            "rearward_room_mm": a.reserve,
+        }
     with np.load(a.stand) as data:
         ref = make_reference(
             m,
@@ -440,4 +476,4 @@ if __name__ == "__main__":
         )
     print("reference only, no forward motion", flush=True)
     out = audit(m, ref, a.freq)
-    np.savez_compressed(a.output, **ref, **out)
+    np.savez_compressed(a.output, **ref, **out, **context)

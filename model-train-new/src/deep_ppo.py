@@ -18,10 +18,10 @@ import torch
 from torch import nn
 
 from command_ppo import clearance, value
-from deep_audit import check, write_csv
+from deep_audit import check, cycles, write_csv
 from deep_evaluate import motor_noise
 from deep_feedback import MotorNet, ResponsiveMotor, simulate
-from demonstrations import rollout, stand_state
+from demonstrations import judge, rollout, stand_state
 from physics import independent, mj, model
 from skill_policy import summary
 
@@ -54,23 +54,29 @@ class CorrectionPolicy(nn.Module):
     def warm_start(cls, weights, branches, modes, interval, sigma):
         body, meta = MotorNet.load(weights)
         cfg = json.loads((branches / "config.json").read_text())
-        if (
-            not isinstance(body, ResponsiveMotor)
-            or body.lagged
-            or meta.get("reps", 1) != 1
-        ):
-            raise ValueError("Expected one verified response policy")
+        if not isinstance(body, ResponsiveMotor) or body.lagged:
+            raise ValueError("Expected a verified response policy")
         if (
             cfg["actions"] != meta["actions"]
             or cfg["block"] != meta["block"]
             or cfg["initial"] != meta["initial"]
+            or cfg["period"] != meta["period"]
+            or cfg.get("reps", 1) != meta.get("reps", 1)
         ):
             raise ValueError("Wrong source for the learned readout")
         with np.load(branches / "impulses.npz", allow_pickle=False) as f:
             obs = torch.from_numpy(f["obs"])
             u = torch.from_numpy(f["action"])
         z = (obs[..., body.indices] - body.center) / body.scale
-        h = body.hidden(z)
+        if meta.get("residual_forecast", False):
+            # In joint fits only the first code is determined by sensors alone.
+            # Use exactly the same recurrence as deployment, across all reps.
+            hidden = []
+            for row in z:
+                hidden.append(body.hidden(row, hidden[-1] if hidden else None))
+            h = torch.stack(hidden)
+        else:
+            h = body.hidden(z)
         nominal = torch.linalg.pinv(h) @ u
         if (h @ nominal - u).abs().max() > 1.0e-7:
             raise ValueError("Cannot separate the learned nominal response")
@@ -187,11 +193,54 @@ def terminal_credit(m, run, goal, period):
     return s, score
 
 
+def repeated_credit(m, run, goal, period):
+    """One return for the uninterrupted episode, always using the first stance."""
+    total, lanes = run["metrics"].shape[:2]
+    if total % period or total < period:
+        raise ValueError("Incomplete batch")
+    if total == period:
+        return terminal_credit(m, run, goal, period)
+    standing = judge(run, 0.01, period=period)
+    origin = run["joints"][0, :, 1::3]
+    alive = np.ones(lanes, dtype=bool)
+    valid = np.zeros(lanes, dtype=int)
+    scores = np.zeros(lanes)
+    hits = np.ones(lanes, dtype=bool)
+    completed = np.zeros(lanes, dtype=int)
+    for i, start in enumerate(range(0, total, period)):
+        sub = {
+            key: run[key][start : start + period + int(key == "states")]
+            for key in ("states", "metrics", "loads", "joints")
+        }
+        s, _ = terminal_credit(m, sub, goal, period)
+        s["error"] = abs(sub["joints"][-50:, :, 1::3] - origin).max((0, 2))
+        s["stood"] = standing[:, i] & (s["valid"] == period)
+        s["hit"] = s["stood"] & (s["depth"] >= goal) & (s["depth"] <= goal + 5)
+        reward = value(s, goal, clearance(m, sub), period=period)
+        # Terminal tracking and joint errors after a physical violation are
+        # padding. Use only valid depth and time-to-failure for that partial rep.
+        partial = np.minimum(
+            -np.sqrt(1 + ((s["depth"] - goal - 2.5) / 2) ** 2),
+            -30 - 20 * (1 - s["valid"] / period),
+        )
+        valid += np.where(alive, s["valid"], 0)
+        scores += np.where(alive, np.where(s["valid"] == period, reward, partial), 0.0)
+        alive &= s["valid"] == period
+        hits &= s["hit"] & alive
+        completed += hits
+    return {
+        "valid": valid,
+        "hit": hits,
+        "completed": completed,
+    }, scores / standing.shape[1]
+
+
 @torch.no_grad()
 def sample(m, x, net, cfg, rng, agent_rng, pairs, threads, low, high, explore=True):
     period, block = cfg["period"], cfg["block"]
     levels = np.linspace(low, high, pairs)
-    impulses = rng.standard_normal((period, pairs, m.nu)) * levels[None, :, None]
+    total = period * cfg.get("reps", 1)
+    impulses = rng.standard_normal((total, pairs, m.nu)) * levels[None, :, None]
     noise = np.concatenate((impulses, impulses), axis=1)
     observations = []
     choices = []
@@ -199,12 +248,15 @@ def sample(m, x, net, cfg, rng, agent_rng, pairs, threads, low, high, explore=Tr
     action = None
     control = None
     encode = net.sensor_stream()
+    decisions = 0
 
     def act(state, load, t):
-        nonlocal action, control
-        if t % block == 0:
+        nonlocal action, control, decisions
+        # A period ends on a short decision. Only the muscle delivery clock
+        # starts a fresh block. Memory, held PPO action and body stay live.
+        if (t % period) % block == 0:
             signals = encode(torch.from_numpy(state))
-            if (t // block) % net.interval == 0:
+            if decisions % net.interval == 0:
                 z = signals[0]
                 mean = net.policy(z)
                 eps = torch.randn(pairs, net.modes, generator=agent_rng)
@@ -215,13 +267,14 @@ def sample(m, x, net, cfg, rng, agent_rng, pairs, threads, low, high, explore=Tr
                 choices.append(action)
                 times.append(t)
             control = net.decode(signals, action).double().numpy()
+            decisions += 1
         return control
 
     r = rollout(m, x, act, noise, threads, training_prefix=True)
-    metrics, scores = terminal_credit(m, r, cfg["goal"], period)
+    metrics, scores = repeated_credit(m, r, cfg["goal"], period)
     starts = np.asarray(times)[:, None]
     # The decision that caused failure receives its penalty, no padded decision does.
-    mask = torch.from_numpy(starts <= np.minimum(metrics["valid"], period - 1))
+    mask = torch.from_numpy(starts <= np.minimum(metrics["valid"], total - 1))
     obs = torch.stack(observations)[mask]
     taken = torch.stack(choices)[mask]
     ret = torch.from_numpy(scores).float().expand(len(times), -1)[mask] / 50.0
@@ -265,15 +318,18 @@ def update(net, opt, obs, actions, returns, epochs=4):
 
 
 def verify_initial(m, x, net, cfg):
-    old = simulate(m, x, net.body, cfg["block"], cfg["period"])
-    now = simulate(m, x, net.deterministic(), cfg["block"], cfg["period"])
+    reps = cfg.get("reps", 1)
+    old = simulate(m, x, net.body, cfg["block"], cfg["period"], reps=reps)
+    now = simulate(m, x, net.deterministic(), cfg["block"], cfg["period"], reps=reps)
+    rows = cycles(m, old, cfg["goal"])
     if (
-        not check(m, old, cfg["goal"])["pass"]
+        len(rows) != reps
+        or not all(r["pass"] for r in rows)
         or not np.array_equal(old["u"], now["u"])
         or not np.array_equal(old["states"], now["states"])
     ):
         raise ValueError("The zero update must preserve the full closed-loop movement")
-    return check(m, now, cfg["goal"])["physical_prefix_peak_mm"]
+    return rows[-1]["physical_prefix_peak_mm"]
 
 
 def train(
@@ -306,7 +362,7 @@ def train(
     if hashlib.sha256(x.tobytes()).hexdigest() != meta["initial"]:
         raise ValueError("Start state mismatch")
     if episode:
-        net.interval = math.ceil(meta["period"] / meta["block"])
+        net.interval = math.ceil(meta["period"] / meta["block"]) * meta.get("reps", 1)
     initial = verify_initial(m, x, net, meta)
     out.mkdir(parents=True, exist_ok=False)
     cfg = {
@@ -327,6 +383,7 @@ def train(
         "web": hashlib.sha256(web.read_bytes()).hexdigest(),
         "goal": meta["goal"],
         "period": meta["period"],
+        "reps": meta.get("reps", 1),
     }
     (out / "config.json").write_text(json.dumps(cfg, indent=2))
     opt = torch.optim.Adam(
@@ -346,7 +403,7 @@ def train(
             report = update(net, opt, obs, taken, ret)
             row = {
                 "update": i + 1,
-                "steps": (i + 1) * pairs * 2 * meta["period"],
+                "steps": (i + 1) * pairs * 2 * meta["period"] * cfg["reps"],
                 "returns": float(reward.mean()),
                 "successes": int(s["hit"].sum()),
                 "episodes": 2 * pairs,
@@ -382,10 +439,15 @@ def evaluate_models(m, x, models, out, levels, seeds, save, baseline):
             raise ValueError("Start state mismatch")
         for s in levels:
             for seed in seeds if s else [0]:
-                e = motor_noise(cfg["period"], m.nu, s, seed)
+                reps = cfg.get("reps", 1)
+                e = motor_noise(cfg["period"] * reps, m.nu, s, seed)
                 fn = net.body if baseline else net.deterministic()
-                r = simulate(m, x, fn, cfg["block"], cfg["period"], error=e)
-                audit = check(m, r, cfg["goal"])
+                r = simulate(m, x, fn, cfg["block"], cfg["period"], error=e, reps=reps)
+                audit = (
+                    check(m, r, cfg["goal"])
+                    if reps == 1
+                    else episode_audit(cycles(m, r, cfg["goal"]), reps)
+                )
                 reports.append(
                     {
                         "group": p.parent.name,
@@ -419,6 +481,26 @@ def evaluate_models(m, x, models, out, levels, seeds, save, baseline):
                 flush=True,
             )
         write_csv(out, reports)
+
+
+def episode_audit(rows, reps):
+    """Expose failures in earlier cycles even if the last one looks good."""
+    if not rows or len(rows) > reps:
+        raise ValueError("Inconsistent repeated trial")
+    done = sum(int(r["pass"]) for r in rows)
+    if any(int(r["pass"]) != int(i < done) for i, r in enumerate(rows)):
+        raise ValueError("Failed repetitions must not be skipped")
+    last = rows[min(done, len(rows) - 1)]
+    return {
+        **last,
+        "pass": int(done == reps),
+        "completed": done,
+        "requested": reps,
+        "full_depth": int(done == reps and all(r["hips_below_knees"] for r in rows)),
+        "uninterrupted_ticks": sum(r["uninterrupted_ticks"] for r in rows[: done + 1]),
+        "depths_mm": "|".join(str(r["physical_prefix_peak_mm"]) for r in rows),
+        "bilateral": "|".join(str(r["hips_below_knees"]) for r in rows),
+    }
 
 
 if __name__ == "__main__":

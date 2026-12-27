@@ -200,6 +200,12 @@ def replay(m, x, path, *, save=False, common=None):
         "band_scale": int(cfg.get("band_scale", False)),
         "geometry": int(cfg.get("geometry", False)),
         "upper": int(cfg.get("upper", False)),
+        "relative": int(cfg.get("relative", False)),
+        "task": cfg.get("task", "none"),
+        "stance_dx_mm": cfg.get("stance_origin", [0.0, 0.0])[0] * 1000,
+        "stance_dy_mm": cfg.get("stance_origin", [0.0, 0.0])[1] * 1000,
+        "stance_shape": cfg.get("stance_shape", ""),
+        "rearward_room_mm": cfg.get("rearward_room_mm", ""),
         "previous_hash": cfg.get("prefix_hash", ""),
         "refresh": int(cfg.get("refresh", False)),
         "balance": int(cfg.get("balance", False)),
@@ -218,6 +224,13 @@ def replay(m, x, path, *, save=False, common=None):
                 "calibration_hash": cfg["calibration_hash"],
                 "calibration_steps": cfg["calibration_steps"],
                 "cumulative_steps": cfg["calibration_steps"] + meta["steps"],
+                "depth_gain": cfg.get("response_gain", [1.0, 1.0])[0]
+                if cfg["correction"] in ("depth", "both")
+                else 0.0,
+                "leg_gain": cfg.get("response_gain", [1.0, 1.0])[1]
+                if cfg["correction"] in ("hips", "both")
+                else 0.0,
+                "response_trials": "|".join(cfg.get("response_trials", [])),
             }
             if "calibration_hash" in cfg
             else {}

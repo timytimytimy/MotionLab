@@ -2,6 +2,12 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
+**当前优先验证 400 mm 的动作质量。** 新单精度网络从站立连续下蹲、起身两次，下降 403.53 和 404.91 mm，两次最低点双髋中心均低于对应膝中心，回站侧倾偏差小于 0.1°。关闭实时身体反应后失败。肌肉兴奋加入标准差 0.0015 的独立执行误差时，三个初始化各用同样八条新序列验证。单蹲均通过 8/8，两蹲均通过 4/8。身体、站姿和节奏固定。原版软耦合偏差单列报告。尚不能证明任意身材或 ATG 的控制能力。
+
+[两蹲运动曲线](docs/results/deep-clean-two.png) · [单蹲误差复验](docs/results/deep-recovery-1.png) · [连续误差复验](docs/results/deep-recovery-2.png) · [复现与回放](#复现-400-mm-的动作质量和实时反馈)
+
+已验证的单精度权重位于 `runs/deep/chain2-full/signal7/robust/encoded/policy.pt`，同目录的 `float32.npz` 是独立复验，`movie/comparison.mp4` 对照早期与新网络的完整动作。网络接受实测仿真状态与自身记忆，输出 354 路肌肉兴奋。只在训练时读取物理示范。已有的深度口令、三次重心达标和新两次过膝使用不同权重。
+
 **连续三次 400 mm**　原版 354 路人体，13.83 秒全程不重置。重心下降 404.26、404.25、404.93 mm 后都能起身。第三蹲躯干前倾更多，髋中心高于膝 31–34 mm，回站上身也有后仰。未达到三次过平行或 ATG。双精度网络直接通过，单精度网络补充一次真实偏差采样后也通过。MuJoCo 物理始终双精度。先用物理搜索和真实分叉响应学会动作，再检验 PPO 能否增强抗误差能力。
 
 [三次连续曲线及几何差异](docs/results/deep-triple.png) · [逐蹲指标](docs/results/deep-triple.csv) · [重心分解](docs/results/deep-triple-geometry.csv) · [两蹲预测对照](docs/results/deep-forecast-held.csv) · [PPO 训练曲线](docs/results/deep-ppo.png) · [同一网络的 300 和 400 mm 口令](docs/results/deep-commands.csv)
@@ -642,3 +648,59 @@ done
 ```
 
 [曲线及复验结果](docs/results/deep-paired.png)将单蹲的 PPO 和三蹲的独立预测消融分开。复现三蹲消融时，沿用上面第三蹲的分叉、两轮纠错数据、宽度 512 和 `--joint-code`，分别在种子 7、19、42 下打开和关闭 `--predictive`。单精度的验收使用 `--levels 0 .001 --seeds 7919 8461 9847 11279 13591 16127`。每条序列只计一次，未完成第三蹲的回合计失败。用本机实验目录重新生成对照图的命令为 `python src/deep_compare.py runs/deep docs/results`。
+
+## 复现 400 mm 的动作质量和实时反馈
+
+复用实验 23 的环境、`d`、`w` 和已生成的 `smooth.npz`。以下在新目录生成前两蹲，每次计算都从同一原始站立状态出发，沿用上一蹲的真实发力和连续物理状态。
+
+```bash
+flags=(--inverse --shear --refresh --spatial --bounded --precision --balance --band-scale --geometry --upper --threads 4)
+prefix=()
+for run in body1-full chain2-full chain3-full; do
+  python src/deep_search.py "$w" "$d/smooth.npz" "$d/$run" "${flags[@]}" "${prefix[@]}"
+  python src/deep_audit.py "$w" "$d/results/$run.csv" "$d/$run" --save
+  prefix=(--prefix "$d/$run/serial.npz")
+done
+for run in body1-full chain2-full; do
+  python src/deep_recovery.py "$w" "$d/$run/serial.npz" "$d/$run/recovery" --threads 4
+done
+p="$d/chain2-full/recovery/signal7/robust/encoded"
+python src/deep_summary.py repeated "$p/float32.npz" "$d/results/two"
+python src/squat_replay.py "$p/float32.npz" "$p/movie" --goal 400 --source network
+```
+
+`deep_recovery.py` 要求每次都已独立通过 400–405 mm、回站与双髋过膝。它整合原有的双向响应采集、两轮偏差观测、三种拟合与三个初始化、单精度闭环和实时反馈消融。单次、两次和三次的宽度分别为 192、384、512。组间共享全部物理训练数据。每轮按整条误差序列留出。运行 `python src/deep_compare.py "$d/chain2-full/recovery" "$d/results" --recovery` 可仅重算报表。查看本机早先逐组执行的实验时，直接使用 `runs/deep/body1-full` 或 `runs/deep/chain2-full` 作输入。
+
+第三次属于精度失败对照。以下只用于复现搜索，没有通过独立验收的候选禁止进入反馈训练。
+
+```bash
+prefix=(--prefix "$d/chain2-full/serial.npz")
+original="$d/chain3-full"
+for axis in none depth hips both; do
+  dst="$d/refit-$axis"
+  python src/deep_search.py "$w" "$d/smooth.npz" "$dst" "${flags[@]}" "${prefix[@]}" --calibration "$original" --correction "$axis"
+  python src/deep_audit.py "$w" "$d/results/refit-$axis.csv" "$dst" --save
+done
+python src/deep_refine.py measure "$w" "$original" "$d/whole3"
+python src/deep_refine.py solve "$w" "$original" "$d/whole3" "$d/smooth.npz" "$d/optimized3"
+python src/deep_refine.py solve "$w" "$original" "$d/whole3" "$d/smooth.npz" "$d/anchored3" --stability
+for axis in none depth hips both; do
+  python src/deep_search.py "$w" "$d/smooth.npz" "$d/learn3-$axis" "${flags[@]}" "${prefix[@]}" --calibration "$original" --correction "$axis" --responses "$d"/refit-{depth,hips,both}
+done
+python src/deep_audit.py "$w" "$d/results/response.csv" "$d"/learn3-{none,depth,hips,both} --common 240 --save
+```
+
+实验 37 的两个开关是使用 `--previous-proposal` 取代 `--inverse --shear`，以及加上 `--relative`。实验 38 的参考由 `python src/deep_reference.py "$w" runs/web-source "$d/after2.npz" --smooth --freq 1 --after "$d/chain2-full/serial.npz"` 得到。保留原 `smooth.npz` 做逆动力学初值，分别增加 `--stance-origin` 与 `--stance-shape "$d/after2.npz"`。实验 39 恢复原始参考，增加 `--task depth`、`--task hips` 或 `--task both`。实验 37 至 39 的对照分别从原始参数开始，不继承前一项失败的外推。
+
+实验 40 复用两蹲网络，保留完整低层控制并用 PPO 学习对其反馈的调节。单次 / 连续的控制时钟和神经网络历史在采样与复验时都一致。验证两种精度时只改变神经网络精度，仿真始终使用双精度。
+
+```bash
+r="$d/chain2-full/recovery"
+for seed in 7 19 42; do
+  for arm in scalar vector; do
+    kind=()
+    if [[ "$arm" == scalar ]]; then kind=(--scalar); fi
+    python src/deep_ppo.py "$w" train "$r/signal7/robust/encoded/policy.pt" "$r/interior" "$d/recovery-ppo/$seed-$arm" --seed "$seed" --updates 8 --pairs 8 --threads 4 "${kind[@]}"
+  done
+done
+```

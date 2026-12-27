@@ -58,20 +58,61 @@ def schedule(period, block, reps):
 
 
 def collect(m, x, tape, block, history, probe, threads, out, goal=400, interior=False):
-    """Advance cohorts of physical replicas without splicing the main rollout."""
-    if history < 2 or probe <= 0 or block < 1 or threads < 1:
-        raise ValueError("Invalid branch configuration")
+    """Export supervised training measurements only for accepted movements."""
     if not all(r["pass"] for r in cycles(m, tape, goal)):
         raise ValueError("Require a verified movement for feedback training")
+    out.mkdir(exist_ok=False, parents=True)
+    data, cfg = measure_responses(
+        m, x, tape, block, history, probe, threads, goal, interior
+    )
+    np.savez(out / "impulses.npz", **data)
+    (out / "config.json").write_text(json.dumps(cfg, indent=2))
+    print(cfg, flush=True)
+
+
+def measure_responses(
+    m, x, tape, block, history, probe, threads, goal, interior, *, optimization=False
+):
+    """Measure branch derivatives after advancing the original physical prefix.
+
+    In optimization mode only the last period is probed. Neither actions nor
+    observation labels are returned. An optimizer must validate any revised
+    sequence independently before calling collect().
+    """
+    if history < 2 or probe <= 0 or block < 1 or threads < 1:
+        raise ValueError("Invalid branch configuration")
     k = len(tape["u"])
     period = int(tape["period"])
-    if k % period or not np.array_equal(tape["states"][0], x):
+    if not k or k % period or not np.array_equal(tape["states"][0], x):
         raise ValueError("Unverified initial condition")
+    checks = cycles(m, tape, goal)
+    if (
+        len(checks) != k // period
+        or not all(c["pass"] for c in checks[:-1])
+        or not checks[-1]["pass"]
+        and not (optimization and checks[-1]["uninterrupted_ticks"] == period)
+    ):
+        raise ValueError("Expected a safe physical movement")
     times, intervals = schedule(period, block, k // period)
     if not np.array_equal(np.repeat(tape["u"][times], intervals, axis=0), tape["u"]):
         raise ValueError("Decision interval does not match the learned muscle commands")
-    out.mkdir(exist_ok=False, parents=True)
+    start = time.monotonic()
     d = initial(m, x)
+    load = Sensors(m, x[: m.nq]).initial_contact(d)
+    skip = k - period if optimization else 0
+    if skip:
+        prefix = NativeBatch(m, [d], 1)
+        try:
+            for action in tape["u"][:skip]:
+                load = prefix.integrate(action[None])[0, :, :2].mean(0)
+        finally:
+            prefix.close()
+        if not np.allclose(
+            np.r_[d.qpos, d.qvel, d.act], tape["states"][skip], atol=1e-9, rtol=0
+        ):
+            raise ValueError("Mismatch after physical warm-up")
+        intervals = intervals[times >= skip]
+        times = times[times >= skip]
     nc = mechanics(m, d).shape[1]
     width = nc * 2
     lanes = 1 + history * width
@@ -79,7 +120,6 @@ def collect(m, x, tape, block, history, probe, threads, out, goal=400, interior=
     for fork in ds[1:]:
         mj.mj_copyData(fork, m, d)
     pool = NativeBatch(m, ds, threads)
-    start = time.monotonic()
     idx, sc = features(m)
 
     def measure():
@@ -109,8 +149,7 @@ def collect(m, x, tape, block, history, probe, threads, out, goal=400, interior=
             z = excitation_basis(z, tape["u"][min(tick, k - 1)], probe)
         return z
 
-    Z = working_basis(0)
-    load = Sensors(m, x[: m.nq]).initial_contact(d)
+    Z = working_basis(skip)
     try:
         for i, t in enumerate(times):
             u = tape["u"][t]
@@ -118,10 +157,11 @@ def collect(m, x, tape, block, history, probe, threads, out, goal=400, interior=
             for fork in ds[fresh]:
                 mj.mj_copyData(fork, m, d)
             state[fresh] = state[0]
-            obs.append(np.r_[state[0], load])
             positions = np.r_[1 : fresh.start, fresh.stop : lanes]
             X.append(project(state, Z)[positions])
-            raw.append((state[positions] - state[0]).astype(np.float32))
+            if not optimization:
+                obs.append(np.r_[state[0], load])
+                raw.append((state[positions] - state[0]).astype(np.float32))
             actions = np.tile(u, (lanes, 1))
             actions[fresh] += probe * np.vstack((Z.T, -Z.T))
             if interior and (
@@ -162,24 +202,15 @@ def collect(m, x, tape, block, history, probe, threads, out, goal=400, interior=
         "period": period,
         "reps": k // period,
         "mujoco": mj.__version__,
-        "steps": k * lanes,
+        "steps": skip + (k - skip) * lanes,
         "seconds": time.monotonic() - start,
         "initial": hashlib.sha256(x.tobytes()).hexdigest(),
         "actions": hashlib.sha256(tape["u"].tobytes()).hexdigest(),
     }
-    np.savez(
-        out / "impulses.npz",
-        X=X,
-        raw=raw,
-        Y=Y,
-        B=B,
-        Z=directions,
-        obs=obs,
-        ticks=ticks,
-        action=tape["u"][times],
-    )
-    (out / "config.json").write_text(json.dumps(cfg, indent=2))
-    print(cfg, flush=True)
+    data = {"X": X, "Y": Y, "B": B, "Z": directions, "ticks": ticks}
+    if not optimization:
+        data.update(raw=raw, obs=obs, action=tape["u"][times])
+    return {key: np.array(value) for key, value in data.items()}, cfg
 
 
 def estimate_transition(X, Y, ridge, locality):
@@ -382,11 +413,39 @@ def noise_filter(raw, idx, scale):
     return (basis * weight) @ basis.T
 
 
-def forecast_fit(code, targets):
+def forecast_fit(code, targets, *, measured=None):
     """Predict the next sensory code from the previous one, within one rollout."""
     if len(code) < 2 or code.shape != targets.shape:
         raise ValueError("Forecast training needs consecutive states and targets")
-    return np.linalg.pinv(code[:-1], rcond=1e-10) @ (targets[1:] * 11.0)
+    wanted = targets[1:] * 11.0
+    if measured is not None:
+        if measured.shape != targets.shape or not np.allclose(
+            measured[0], targets[0] * 11
+        ):
+            raise ValueError("The initial decision has no prior prediction")
+        # The deployed model averages sensory and predicted logits. Fit the
+        # part that the noise-regularized current observation cannot resolve.
+        wanted = 2 * wanted - measured[1:]
+    return np.linalg.pinv(code[:-1], rcond=1e-10) @ wanted
+
+
+def sensory_fit(sensors, desired, scatter, replicas, *, robust=False):
+    """Fit the observed component of a recurrent code, with a true cold start.
+
+    Minimize mean squared nominal logit errors plus their measured variance,
+    enforcing an exact first decision when the recurrent state is absent.
+    For one unit w, the maximum of (a' D w)^2 over ||a||<=1 equals
+    w' D' D w. Robust mode sums that bound over visits and hidden units.
+    """
+    if replicas < 1 or len(sensors) != len(desired):
+        raise ValueError("Expected observations with measured deviations")
+    return equality_fit(
+        sensors[:1],
+        desired[:1],
+        sensors.T @ sensors + (scatter if robust else scatter / replicas),
+        sensors.T @ desired,
+        1e-5,
+    )
 
 
 def fit_context(
@@ -402,6 +461,8 @@ def fit_context(
     whiten=False,
     lagged=False,
     paired_smoothing=False,
+    residual_forecast=False,
+    robust_forecast=False,
 ):
     """Learn a body-state code invariant to measured deviations within each visit."""
     projection = phase = None
@@ -456,6 +517,11 @@ def fit_context(
         nonlinear = np.cos(near @ projection + phase)
         differences = np.diff(nonlinear, axis=0).reshape(-1, inputs.shape[1])
         scatter[1:, 1:] += differences.T @ differences
+    if residual_forecast:
+        if paired_smoothing or not encoded:
+            raise ValueError("Need one complete sequence of encoded movements")
+        W = sensory_fit(sensors, targets * 11.0, scatter, count, robust=robust_forecast)
+        return np.tanh(targets * 11.0), W, projection, phase
     # A depth-independent encoder sees exactly the same initial observation
     # in both examples. Repeated equality constraints would be singular.
     _, unique, inverse = np.unique(z, axis=0, return_index=True, return_inverse=True)
@@ -482,6 +548,8 @@ def train_response(
     whiten=False,
     lagged=False,
     predictive=False,
+    residual_forecast=False,
+    robust_forecast=False,
 ):
     # Center and scale by physical units, not by elapsed time or trajectory ID.
     idx, sc = features(m)
@@ -519,7 +587,19 @@ def train_response(
         encoded,
         whiten=whiten,
         lagged=lagged,
+        residual_forecast=residual_forecast,
+        robust_forecast=robust_forecast,
     )
+    measured = None
+    if residual_forecast:
+        if not predictive:
+            raise ValueError("A residual forecast requires prediction")
+        states = (
+            np.column_stack((z, z[np.maximum(np.arange(len(z)) - 1, 0)]))
+            if lagged
+            else z
+        )
+        measured = np.cos(states @ projection + phase) @ W[1:] + W[0]
     inv = np.linalg.pinv(h, rcond=1.0e-10)
     if np.max(abs(h @ inv - np.eye(len(z)))) > 1.0e-5:
         raise ValueError("Insufficient hidden features for these movement states")
@@ -538,11 +618,18 @@ def train_response(
         inv @ K.reshape(len(K), -1),
         projection,
         phase,
-        forecast_fit(h, targets) if predictive else None,
+        forecast_fit(h, targets, measured=measured) if predictive else None,
     )
     observations = torch.from_numpy(data["obs"])
     preceding = torch.cat((observations[:1], observations[:-1])) if lagged else None
-    y = net(observations, preceding).detach().numpy()
+    if predictive:
+        with torch.no_grad():
+            forward = net.controller()
+            y = torch.stack([forward(s) for s in observations]).numpy()
+        if np.max(np.abs(y - U)) > 1e-6:
+            raise ValueError("Recurrent readout differs from the supervised action")
+    else:
+        y = net(observations, preceding).detach().numpy()
     print(
         "motor max training error",
         abs(y - U).max(),
@@ -674,6 +761,8 @@ def train(
     whiten=False,
     lagged=False,
     predictive=False,
+    residual_forecast=False,
+    robust_forecast=False,
 ):
     cfg = json.loads((folder / "config.json").read_text())
     if (
@@ -689,8 +778,14 @@ def train(
         "whiten": whiten,
         "lagged": lagged,
         "predictive": predictive,
+        "residual_forecast": residual_forecast,
+        "robust_forecast": robust_forecast,
         "visit_steps": 0,
     }
+    if robust_forecast and not residual_forecast:
+        raise ValueError("Robust mode requires --residual-forecast")
+    if residual_forecast and not predictive:
+        raise ValueError("A residual forecast requires --predictive")
     if (whiten or lagged or predictive) and set(modes) - {"encoded", "encoded_flat"}:
         raise ValueError("Sensor options only apply to encoded policies")
     if visits:
@@ -724,6 +819,8 @@ def train(
                 whiten,
                 lagged,
                 predictive,
+                residual_forecast,
+                robust_forecast,
             )
             if mode in ("gated", "responsive", "encoded", "encoded_flat")
             else fit_net(m, data, local, width, seed, mode, reg)
@@ -835,6 +932,8 @@ if __name__ == "__main__":
     learn.add_argument("--whiten", action="store_true")
     learn.add_argument("--lagged", action="store_true")
     learn.add_argument("--predictive", action="store_true")
+    learn.add_argument("--residual-forecast", action="store_true")
+    learn.add_argument("--robust-forecast", action="store_true")
     learn.add_argument("--visits", type=Path, nargs="+")
     learn.add_argument("--adapt-encoder", action="store_true")
     learn.add_argument("--adapt-transition", action="store_true")
