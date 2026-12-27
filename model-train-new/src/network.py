@@ -72,29 +72,34 @@ class Agent(nn.Module):
     def sigmas(self):
         return self.log_std.clamp(-2, 1).exp() * self.q.new_tensor([0.0025, 0.015])
 
-    def sample(self, mu, generator):
+    def projection(self, x, frame):
+        if frame is None:
+            q = x @ self.q
+            return q, q @ self.q.T
+        q = torch.bmm(x[:, None, :], frame)
+        return q[:, 0], torch.bmm(q, frame.transpose(1, 2))[:, 0]
+
+    def sample(self, mu, generator, frame=None):
         e = torch.randn(mu.shape, generator=generator)
-        proj = (e @ self.q) @ self.q.T
+        _, proj = self.projection(e, frame)
         a, b = self.sigmas()
         return mu + a * (e - proj) + b * proj
 
-    def energies(self, x):
-        q = x @ self.q
-        return torch.stack(
-            ((x - q @ self.q.T).square().sum(1), q.square().sum(1)), dim=-1
-        )
+    def energies(self, x, frame=None):
+        q, proj = self.projection(x, frame)
+        return torch.stack(((x - proj).square().sum(1), q.square().sum(1)), dim=-1)
 
-    def stats(self, cmd, old, old_std, mu):
+    def stats(self, cmd, old, old_std, mu, frame=None):
         # Exact joint ratio for a full-rank Gaussian in two orthogonal subspaces.
         # The sampled action is stored before environmental clipping to [0,1].
         std = self.sigmas()
         dims = mu.new_tensor([N - self.q.shape[1], self.q.shape[1]])
         log_ratio = (
-            self.energies(cmd - old) / old_std.square()
-            - self.energies(cmd - mu) / std.square()
+            self.energies(cmd - old, frame) / old_std.square()
+            - self.energies(cmd - mu, frame) / std.square()
         ) * 0.5 + dims * (old_std / std).log()
         kl = 0.5 * (
-            self.energies(mu - old) / std.square()
+            self.energies(mu - old, frame) / std.square()
             + dims * ((old_std / std).square() - 1 + 2 * (std / old_std).log())
         )
         entropy = (dims * (std.log() + 0.5 * math.log(2 * math.pi * math.e))).sum() / N

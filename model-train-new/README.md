@@ -2,7 +2,7 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　纯方向奖励改善了部分初期屈髋指标。底部伸膝和完整回站尚未成功。两例肌腱绕行异常在 MuJoCo 3.16.0 上复验通过。当前模型只供研究。详见[训练设计](docs/EXPERIMENT_PLAN.md)和[实验记录与下一步](docs/EXPERIMENT_TRACKER.md)。
+**当前结果**　实验 06 的九组无噪声复验中，108 次从站立出发有 31 次达到目标深度，但均未完成回站。从底部单独起步的 405 次测试也未在 200 ms 时伸双膝并上升。两例肌腱绕行异常在 MuJoCo 3.16.0 上复验通过。当前模型只供研究。详见[训练设计](docs/EXPERIMENT_PLAN.md)和[实验记录与下一步](docs/EXPERIMENT_TRACKER.md)。
 
 ## 工作范围
 
@@ -13,6 +13,7 @@
 | `src/physics.py`、`src/omit.txt`、`src/data.py` | 加载人体，离线 IK、几何检查、数据分组与初态 |
 | `src/network.py`、`src/learn.py` | 多时距预测、神经策略、采样和预训练 |
 | `src/environment.py`、`src/reward.py`、`src/ppo.py` | MuJoCo 闭环环境、分项奖励和在线训练 |
+| `src/coach.py`、`src/exploration.py`、`src/coach_eval.py` | 分阶段反馈、相关探索、关噪声复验与反向得分追踪 |
 | `src/validation.py`、`src/compare.py`、`src/intervention.py` | 无参考连续复验、同预算对照、同状态不同动作测试 |
 | `src/report.py`、`src/graphics.py`、`src/raster.c` | 从保存的物理状态绘制 3D 回放和训练曲线 |
 | `docs/results/` | 可公开的数值汇总 |
@@ -92,3 +93,21 @@ python src/compare_tracking.py runs/direction/eval runs/direction/{7,19,42} --si
 ```bash
 python src/intervention.py runs/direction/bottom-pulses.csv runs/direction/{7,19,42} --bottom-pulses
 ```
+
+
+## 实验 06 · 教练式反馈和探索对照
+
+沿用同一批已验证的 3.16.0 Web 数据、预测预训练权重和纯方向组。用上节的命令生成基线，或复用已有的 `sign` 子目录。每个新组独立从对应种子的 `warm.pt` 开始。新一轮请用空目录，防止覆盖已完成的训练。
+
+```bash
+set -e
+for seed in 7 19 42; do
+  for arm in B C D persist matched dynamic combined joint; do
+    python src/ppo.py "runs/direction/$seed" --seed "$seed" --trial "$arm"
+  done
+done
+python src/coach_eval.py runs/direction/coach runs/direction/{7,19,42} \
+  --arms sign B C D persist matched dynamic combined joint --replay sign D joint
+```
+
+`comparison.png` 显示各检查点的无噪声复验和最终结果。`braking.png` 对齐有效窗口内首次达到目标深度的时刻。`replay.mp4` 取首个种子、160 mm 口令下的三个真实闭环尝试，末帧停留仅供阅读。去掉 `--replay` 及后三个组名即可跳过视频生成。训练中的局部反向及 200 ms 后的结果另见 `turns.csv`。分组、量纲和判据见[实验 06 记录](docs/EXPERIMENT_TRACKER.md)。

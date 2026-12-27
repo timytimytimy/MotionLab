@@ -85,6 +85,7 @@ class PoseReference:
         self.clips = web["train_clips"]
         self.index = web["reset_ref"]
         pool = web["reset"]
+        self.phase = pool[:, 1].astype(int)
         if self.index.shape != (len(pool), 2):
             raise ValueError("Reset rows must match reference indices")
         clip, start = self.index.T
@@ -116,7 +117,9 @@ class Batch:
         *,
         tracking=False,
         initial_rows=None,
+        coach=None,
     ):
+        self.coach = coach
         self.sense = Sensors(m, web["stand"])
         self.m = m
         self.pool = web["reset"]
@@ -164,6 +167,8 @@ class Batch:
         self.hold[i] = self.age[i] = 0
         if self.motion is not None:
             self.motion.reset(i)
+        if self.coach is not None:
+            self.coach.reset(i)
         self.count[slot] += 1
         mj.mj_resetData(m, d)
         mj.mj_setState(m, d, np.r_[0.0, row[5:]], mj.mjtState.mjSTATE_FULLPHYSICS)
@@ -261,6 +266,20 @@ class Batch:
         )
         limit = self.age >= PERIOD
         done = fail | limit | completed
+        if self.coach is not None:
+            terms.update(
+                self.coach.step(
+                    self.current,
+                    cur,
+                    self.goal,
+                    self.age,
+                    self.rows,
+                    self.reference,
+                    fail,
+                    done,
+                    completed,
+                )
+            )
         outcome = self.sense.outcome(cur)
         support = loads[:, :, :2].min(1) > 0
         for i in np.flatnonzero(done):

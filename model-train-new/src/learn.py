@@ -41,14 +41,23 @@ def labels(start, after, contact, done):
 
 
 @torch.no_grad()
-def collect(agent, env, steps, rng):
+def collect(agent, env, steps, rng, exploration=None):
+    prev = None
+    rhos, frames = [], []
     batch = []
     terms = {}
     fails = success = 0
     for _ in range(steps):
         x = env.obs()
         mu, v, _ = agent(x)
-        raw = agent.sample(mu, rng)
+        if exploration is None:
+            raw = agent.sample(mu, rng)
+        else:
+            raw, rho, frame = exploration.sample(agent, env, mu, rng, prev)
+            prev = raw - mu
+            rhos.append(rho)
+            if frame is not None:
+                frames.append(frame)
         u = raw.clip(0, 1)
         start = env.sense.outcome(env.current)
         scores, done, after, contact, fail, ok = env.step(u.numpy())
@@ -82,6 +91,10 @@ def collect(agent, env, steps, rng):
         for k, t in zip(["x", "mu", "raw", "adv", "ret"], rows, strict=True)
     }
     data.update(y=y, mask=mask)
+    if rhos:
+        data.update(rho=torch.cat(rhos), width=len(env.ds))
+    if frames:
+        data["frames"] = torch.cat(frames)
     return data, {
         "reward": float(r.mean()),
         "terms": terms,

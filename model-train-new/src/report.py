@@ -125,7 +125,7 @@ def progress(r, i):
     )
 
 
-def frames(scene, runs, snapshot):
+def frames(scene, runs, snapshot, names=NAMES):
     total = max(r.n for r in runs)
     indices = [*range(0, total, 4), total]
     origins = cameras(scene, runs, indices)
@@ -168,7 +168,7 @@ def frames(scene, runs, snapshot):
             color = COLORS[k]
             if k:
                 g.line((left - 22, 104, left - 22, 925), fill=GRID)
-            text(g, left, 116, NAMES[k], 25, color, "lm")
+            text(g, left, 116, names[k], 25, color, "lm")
             label = (
                 f"{r.n / 100:.2f} s 末帧保持" if tick > r.n else f"目标 {r.goal:g} mm"
             )
@@ -250,7 +250,7 @@ def frames(scene, runs, snapshot):
         yield image
 
 
-def replay(runs, out):
+def replay(runs, out, names=NAMES):
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         lib = Path(tmp) / "raster.so"
         subprocess.run(
@@ -267,7 +267,7 @@ def replay(runs, out):
             check=True,
         )
         scene = Scene(model(), ct.CDLL(str(lib)))
-        video(out / "replay.mp4", frames(scene, runs, out / "replay.png"))
+        video(out / "replay.mp4", frames(scene, runs, out / "replay.png", names))
 
 
 def training(source, out, runs):

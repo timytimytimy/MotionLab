@@ -10,6 +10,7 @@ import torch
 from torch.nn import functional as F
 
 from environment import Batch
+from exploration import Exploration, matched_scale, policy_stats
 from learn import assess, collect, forecast_loss, save_log, tensor_web
 from network import Agent, synergy
 from physics import mj, model
@@ -23,7 +24,7 @@ def update(net, opt, d, web, aux, rng):
     records = []
     for _ in range(4):
         mu, value, z = net(d["x"])
-        ratio, kl, h = net.stats(d["raw"], d["mu"], old_std, mu)
+        ratio, kl, h = policy_stats(net, d, old_std, mu)
         actor = -torch.minimum(ratio * adv, ratio.clamp(0.8, 1.2) * adv).mean()
         critic = F.smooth_l1_loss(value, d["ret"])
         ix = torch.randint(len(web["train_x"]), (256,), generator=rng)
@@ -43,7 +44,7 @@ def update(net, opt, d, web, aux, rng):
             fraction = 1.0
             for _trial in range(20):
                 new = net(d["x"])[0]
-                ratios, kls, _ = net.stats(d["raw"], d["mu"], old_std, new)
+                ratios, kls, _ = policy_stats(net, d, old_std, new)
                 if kls.mean() <= 0.04:
                     break
                 # The prior accepted epoch already used part of the batch KL.
@@ -111,6 +112,7 @@ def train(
     warm_only,
     tracking=False,
     duration=None,
+    trial=None,
 ):
     start = time.monotonic()
     torch.manual_seed(seed)
@@ -120,6 +122,18 @@ def train(
         if tracking not in ("tracking", "broad", "direction", "sign"):
             raise ValueError("Unknown tracking profile")
         out = root / tracking
+    coach = exploration = None
+    mode = "independent"
+    if trial:
+        tracking = "sign"
+        out = root / trial
+        if trial in {"B", "C", "D", "joint"}:
+            from coach import Coach
+
+            coach = Coach("D" if trial == "joint" else trial, 20)
+        if trial in {"persist", "matched", "dynamic", "combined", "joint"}:
+            mode = "combined" if trial == "joint" else trial
+            exploration = Exploration(mode, seed + 107)
     out.mkdir(exist_ok=True)
     if (out / "final.pt").exists() or (
         (out / "train.jsonl").exists()
@@ -135,6 +149,10 @@ def train(
     net = Agent(synergy(m, raw["stand"]))
     initial = root / ("initial.pt" if control else "warm.pt")
     net.load_state_dict(torch.load(initial, map_location="cpu", weights_only=True))
+    if trial == "matched":
+        # Only the exploration scale changes, leaving the mean and critic intact.
+        with torch.no_grad():
+            net.log_std.add_(np.log(matched_scale()))
     head = [*net.action.parameters(), *net.coordination.parameters()]
     others = [p for p in net.parameters() if all(p is not v for v in head)]
     opt = torch.optim.Adam(
@@ -145,11 +163,19 @@ def train(
         reset_pool(raw, duration),
         seed + 10,
         tracking=tracking,
+        coach=coach,
     )
     rng = torch.Generator().manual_seed(seed + 13)
     history = []
     for j in range(1, updates + 1):
-        data, metrics = collect(net, env, 64, rng)
+        data, metrics = collect(net, env, 64, rng, exploration)
+        if coach is not None:
+            next_roles = coach.roles()
+            if next_roles is not None:
+                env.role[:] = next_roles
+            if coach.level != "B":
+                metrics["turn_audit"] = {k: v.tolist() for k, v in coach.audit.items()}
+            metrics["next_roles"] = np.bincount(env.role, minlength=5).tolist()
         stat = update(net, opt, data, web, not (control or warm_only), rng)
         elapsed = time.monotonic() - start
         save_log(
@@ -185,6 +211,8 @@ def train(
                 "profile": tracking or "base",
                 "mujoco": mj.__version__,
                 "duration": duration,
+                "trial": trial,
+                "exploration": mode,
                 "evals": history,
             },
             indent=2,
@@ -202,6 +230,10 @@ if __name__ == "__main__":
         "--duration", type=int, help="Select a reset clip duration in 10 ms steps"
     )
     group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--trial",
+        choices=["B", "C", "D", "persist", "matched", "dynamic", "combined", "joint"],
+    )
     group.add_argument("--control", action="store_true")
     group.add_argument("--warm-only", action="store_true")
     for flag, profile, help_text in [
