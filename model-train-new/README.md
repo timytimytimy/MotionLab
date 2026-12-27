@@ -614,3 +614,31 @@ python src/deep_summary.py ppo "$rl" "$d/results"
 ```
 
 本机三次连续回放在 `runs/deep/third-band/actor/encoded/movie/squat.mp4`，权重为上一级的 `policy.pt`。同路径下的 `serial.npz` 来自网络重载后的仿真。独立复验的两种精度分别保存在 `float64.npz` 和 `float32.npz`。初始单精度失败的情况与再次训练后的 `runs/deep/third-band/round1/encoded/float32.npz` 分开保存。只提交训练程序、公开统计和图表，私有模型、分叉数据、权重和视频保留在本机。
+
+### 复现实验 31 的预测网络和 PPO 对照
+
+先完成上面的两轮偏差采集和原始 PPO。校验时各组都读取最后一份权重。以下命令中的三个数组分别为初次、第二次和最后一次复核的肌肉指令误差种子。初次和第二次用实验 27 的原序列。
+
+```bash
+f="$d/rlforecast"
+initial=(1117 2251 3229 4657 5807 6337)
+extra=(17183 18181 18419 19213 20233 22307 23911 25391 27017 28057 29101 31013)
+held=(32359 33403 34487 35617 36901 37799 39019 41113 42227 43867 45083 46901)
+python src/deep_feedback.py "$w" train "$d/two-sided" "$f/actor" --width 192 --modes encoded \
+  --visits "$d/v1" "$d/v2" --adapt-encoder --adapt-transition --predictive
+python src/deep_evaluate.py "$w" "$f/original.csv" "$f/actor/encoded" --precisions float32 \
+  --levels 0 .001 .00125 .0015 --seeds "${initial[@]}" --save
+python src/deep_evaluate.py "$w" "$f/extended.csv" "$f/actor/encoded" --precisions float32 --levels .0015 --seeds "${extra[@]}"
+for s in 7 19 42; do
+  python src/deep_ppo.py "$w" train "$f/actor/encoded/policy.pt" "$d/two-sided" "$f/$s-window-scalar" \
+    --seed "$s" --threads 5 --updates 16 --pairs 8 --scalar
+done
+python src/deep_ppo.py "$w" verify "$f/matched.csv" "$f"/{7,19,42}-window-scalar/policy.pt --seeds "${initial[@]}"
+python src/deep_ppo.py "$w" verify "$f/extra.csv" "$f"/{7,19,42}-window-scalar/policy.pt --levels .0015 --seeds "${extra[@]}"
+for a in rl rlforecast; do
+  python src/deep_ppo.py "$w" verify "$f/$a-control.csv" "$d/$a/7-window-scalar/policy.pt" --baseline --levels .0015 --seeds "${held[@]}"
+  python src/deep_ppo.py "$w" verify "$f/$a-new.csv" "$d/$a"/{7,19,42}-window-scalar/policy.pt --levels .0015 --seeds "${held[@]}"
+done
+```
+
+[曲线及复验结果](docs/results/deep-paired.png)将单蹲的 PPO 和三蹲的独立预测消融分开。复现三蹲消融时，沿用上面第三蹲的分叉、两轮纠错数据、宽度 512 和 `--joint-code`，分别在种子 7、19、42 下打开和关闭 `--predictive`。单精度的验收使用 `--levels 0 .001 --seeds 7919 8461 9847 11279 13591 16127`。每条序列只计一次，未完成第三蹲的回合计失败。用本机实验目录重新生成对照图的命令为 `python src/deep_compare.py runs/deep docs/results`。

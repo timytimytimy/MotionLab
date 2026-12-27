@@ -198,7 +198,127 @@ def frames(scene, run, goal, out, *, source="network", noise=0.0):
             yield img
 
 
-def render(path, out, goal=120, source="network", noise=0.0):
+def paired_frames(scene, old, new, goal, out):
+    """Compare verified network recordings at the exact same simulation time."""
+    from deep_audit import cycles
+
+    m, d = scene.m, scene.d
+    n = len(new["u"])
+    period = int(new["period"])
+    if (
+        len(old["u"]) != n
+        or int(old["period"]) != period
+        or not np.array_equal(old["states"][0], new["states"][0])
+        or n % period
+    ):
+        raise ValueError("Need the same starting state, duration and repetition count")
+    for run in (old, new):
+        audits = cycles(m, run, goal)
+        if len(audits) != n // period or not all(r["pass"] for r in audits):
+            raise ValueError("Compare only uninterrupted successful network rollouts")
+    # The level orthographic camera keeps two points at one height on one row.
+    scene.elevation = 0
+    scene.size = (382, 604)
+    scene.scale = 295
+
+    def center(name):
+        return np.mean([d.body(name + "_" + s).xpos for s in "rl"], axis=0)
+
+    def axes():
+        hip = center("femur")
+        shoulder = center("humerus")
+        line = shoulder - hip
+        return hip, shoulder, np.degrees(np.arctan2(line[:2], line[2]))
+
+    d.qpos[:] = new["states"][0, : m.nq]
+    mj.mj_fwdPosition(m, d)
+    _, _, neutral = axes()
+
+    def draw_run(page, pen, run, tick, x, color, title):
+        state = run["states"][tick]
+        d.qpos[:] = state[: m.nq]
+        mj.mj_fwdPosition(m, d)
+        hip, shoulder, angles = axes()
+        h = (
+            np.array(
+                [
+                    d.body("femur_" + s).xpos[2] - d.body("tibia_" + s).xpos[2]
+                    for s in "rl"
+                ]
+            )
+            * 1000
+        )
+        text(pen, x + 16, 120, title, 28, color, "lm")
+        for j, (az, label) in enumerate(((0, "侧面"), (90, "正面"))):
+            scene.origin = np.array([182.0, 564.0, 0.0])
+            pic = scene.render(state[-m.nu :].clip(0, 1), d.subtree_com[1], az)
+            g = ImageDraw.Draw(pic)
+            a, b = scene.xy(hip), scene.xy(shoulder)
+            g.line((a, b), fill=color, width=3)
+            for p in [a, b]:
+                g.ellipse((p[0] - 4, p[1] - 4, p[0] + 4, p[1] + 4), fill=color)
+            if not j:
+                for part in ("femur_r", "tibia_r"):
+                    px, py = scene.xy(d.body(part).xpos)
+                    g.line((px - 24, py, px + 24, py), fill=WHITE, width=2)
+            page.paste(pic, (x + 382 * j, 148))
+            text(pen, x + 185 + 382 * j, 148, label, 19, GREY, "mm")
+        drop = run["metrics"][tick - 1, 2] if tick else 0.0
+        for j, (name, value) in enumerate(
+            (
+                ("重心下降", f"{drop:.1f} mm"),
+                ("髋相对膝高度  右 / 左", f"{h[0]:+.1f}  /  {h[1]:+.1f} mm"),
+                (
+                    "肩髋连线变化  前倾 / 侧倾",
+                    f"{angles[0] - neutral[0]:+.1f}°  /  {angles[1] - neutral[1]:+.1f}°",
+                ),
+            )
+        ):
+            y = 787 + j * 53
+            text(pen, x + 18, y, name, 23, GREY, "lm")
+            text(pen, x + 740, y, value, 26, color if j == 0 else WHITE, "rm")
+
+    bottom = int(np.argmax(new["metrics"][:, 2])) + 1
+    for tick in [*range(0, n, 4), n]:
+        img = Image.new("RGB", (1600, 1000), BG)
+        g = ImageDraw.Draw(img)
+        text(g, 40, 48, "MotionLab", 34, TEAL, "lm")
+        text(
+            g,
+            266,
+            48,
+            f"{goal:g} mm 深蹲对照    /    第 {max(0, tick - 1) // period + 1} 次，共 {n // period} 次",
+            29,
+            WHITE,
+            "lm",
+        )
+        text(
+            g, 1560, 48, f"1×     {tick / 100:.2f}  /  {n / 100:.2f} s", 24, WHITE, "rm"
+        )
+        g.line((40, 85, 1560, 85), fill=GRID, width=3)
+        g.line((40, 85, 40 + 1520 * tick / n, 85), fill=TEAL, width=3)
+        g.line((800, 110, 800, 910), fill=GRID, width=2)
+        draw_run(img, g, old, tick, 18, BLUE, "原网络")
+        draw_run(img, g, new, tick, 818, TEAL, "加入髋膝高度和上身姿态目标")
+        g.line((40, 931, 1560, 931), fill=GRID, width=2)
+        text(
+            g,
+            40,
+            966,
+            "两组均由神经网络驱动 354 路肌肉    /    金点为重心    /    高度差为负表示髋中心低于膝中心    /    倾角相对起步站姿",
+            21,
+            GREY,
+            "lm",
+        )
+        if tick == 4 * round(bottom / 4):
+            img.save(out / "comparison-bottom.png")
+        yield img
+    img.save(out / "comparison-return.png")
+    for _ in range(25):
+        yield img
+
+
+def render(path, out, goal=120, source="network", noise=0.0, compare=None):
     out.mkdir(exist_ok=True, parents=True)
     with np.load(path, allow_pickle=False) as data:
         run = dict(data)
@@ -218,6 +338,13 @@ def render(path, out, goal=120, source="network", noise=0.0):
             check=True,
         )
         scene = Scene(model(), ct.CDLL(str(lib)))
+        if compare is not None:
+            if source != "network" or noise:
+                raise ValueError("Compare nominal network recordings only")
+            with np.load(compare, allow_pickle=False) as f:
+                old = dict(f)
+            video(out / "comparison.mp4", paired_frames(scene, old, run, goal, out))
+            return
         video(
             out / "squat.mp4", frames(scene, run, goal, out, source=source, noise=noise)
         )
@@ -228,6 +355,9 @@ if __name__ == "__main__":
     parser.add_argument("path", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--goal", type=int, default=120)
+    parser.add_argument(
+        "--compare", type=Path, help="Earlier verified network recording"
+    )
     parser.add_argument("--source", choices=("network", "search"), default="network")
     parser.add_argument(
         "--noise",

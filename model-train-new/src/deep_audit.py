@@ -212,6 +212,16 @@ def replay(m, x, path, *, save=False, common=None):
         "iterations": cfg["iterations"],
         "initial": cfg["initial"],
         "motion": cfg["source"],
+        **(
+            {
+                "correction": cfg["correction"],
+                "calibration_hash": cfg["calibration_hash"],
+                "calibration_steps": cfg["calibration_steps"],
+                "cumulative_steps": cfg["calibration_steps"] + meta["steps"],
+            }
+            if "calibration_hash" in cfg
+            else {}
+        ),
         **paired,
         **report,
     }
@@ -248,6 +258,8 @@ if __name__ == "__main__":
                     r["duration"],
                     r["goal_mm"],
                     r["common_budget"],
+                    r.get("calibration_hash"),
+                    r.get("calibration_steps"),
                 )
                 for r in rows
             }

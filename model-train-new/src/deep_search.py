@@ -115,6 +115,73 @@ def upper_shape(centres):
     )
 
 
+def tracking_bias(error, block, axes):
+    """Estimate systematic tracking error in metres, offline, over one decision."""
+    from scipy.ndimage import gaussian_filter1d
+
+    if (
+        error.ndim != 2
+        or len(error) < 2
+        or error.shape[1] != 3
+        or not np.isfinite(error).all()
+        or block < 1
+    ):
+        raise ValueError("Expected finite COM and paired leg heights")
+    if axes not in ("none", "depth", "hips", "both"):
+        raise ValueError("Unknown correction axes")
+    smooth = gaussian_filter1d(error.astype(float), block, axis=0, mode="nearest")
+    legs = axes in ("hips", "both")
+    mask = np.array([axes in ("depth", "both"), legs, legs])
+    bias = smooth * mask
+    return bias, np.gradient(bias[:, 0], 0.01)
+
+
+def measured_error(m, path, target, sent, x, goal):
+    """Only an independently replayed, safe trace of the exact same attempt.
+
+    Missing the depth band is allowed for this diagnostic. The failed actions
+    never become labels, initial actions, or controls in the new search.
+    """
+    from deep_audit import cycles
+
+    with np.load(path / "serial.npz", allow_pickle=False) as f:
+        run = dict(f)
+    n = len(target[0]) - 1
+    start = len(sent)
+    if (
+        int(run["period"]) != n
+        or len(run["u"]) != start + n
+        or not np.array_equal(run["states"][0], x)
+        or (start and not np.array_equal(run["u"][:start], sent))
+    ):
+        raise ValueError("Different initial condition, prefix or cadence")
+    checks = cycles(m, run, goal)
+    if (
+        len(checks) * n != len(run["u"])
+        or not all(a["pass"] for a in checks[:-1])
+        or checks[-1]["uninterrupted_ticks"] != n
+    ):
+        raise ValueError("Cannot calibrate from an incomplete or unsafe rollout")
+    ids = [
+        m.body(f"{name}_{s}").id for name in ("femur", "tibia", "calcn") for s in "rl"
+    ]
+    d = mj.MjData(m)
+
+    def heights(q):
+        d.qpos[:] = q[: m.nq]
+        mj.mj_kinematics(m, d)
+        mj.mj_comPos(m, d)
+        return np.r_[d.subtree_com[1, 2], relative_height(d.xpos[ids])]
+
+    residual = np.array(
+        [
+            heights(y) - heights(q)
+            for y, q in zip(run["states"][start:], target[0], strict=True)
+        ]
+    )
+    return residual, hashlib.sha256(run["u"].tobytes()).hexdigest()
+
+
 class Search:
     def __init__(
         self,
@@ -138,6 +205,7 @@ class Search:
         self.spatial = spatial
         self.geometry = geometry
         self.upper = upper
+        self.bias = None
         if (geometry or upper) and not spatial:
             raise ValueError("Relative posture needs joint centre measurements")
         self.ceiling = ceiling
@@ -198,6 +266,8 @@ class Search:
             previous = relative_height(self.d.xpos[self.centres[:6]]) - relative_height(
                 self.points[t, :6]
             )
+            if self.bias is not None:
+                previous += self.bias[0][t, 1:]
         for w in range(self.windows):
             loads = []
             for _ in range(self.block):
@@ -214,6 +284,11 @@ class Search:
             foot = np.stack([d.xpos[self.feet] for d in pool.ds]) - self.foot0
             dst = c - self.ref[2][a]
             speed = vel - self.ref[3][a]
+            if self.bias is not None:
+                # More drop than requested means actual z minus target z < 0.
+                # Adding that residual makes a shallower candidate preferable.
+                dst[:, 2] += self.bias[0][a, 0]
+                speed[:, 2] += self.bias[1][a]
             joints = q[:, self.qidx]
             flags = np.maximum(self.lo - joints, joints - self.hi)
             # All measurements are losses. They do not change a body's motion.
@@ -247,6 +322,8 @@ class Search:
                     height = relative_height(pos[:, :6]) - relative_height(
                         self.points[a, :6]
                     )
+                    if self.bias is not None:
+                        height += self.bias[0][a, 1:]
                     predicted = height + self.windows * (height - previous)
                     eq.extend((height / 0.005, predicted / 0.005))
                     previous = height
@@ -374,6 +451,8 @@ def train(
     band_scale=False,
     geometry=False,
     upper=False,
+    calibration=None,
+    correction="none",
 ):
     torch_config()
     m = model()
@@ -405,6 +484,32 @@ def train(
             raise ValueError("Continuation needs a complete verified prefix")
         sent.extend(previous["u"])
     start = len(sent)
+    if (
+        (correction != "none" and calibration is None)
+        or (correction in ("hips", "both") and not geometry)
+        or (calibration is not None and anticipate)
+    ):
+        raise ValueError("Correction needs its original measurements and objectives")
+    bias = None
+    measured = {}
+    if calibration is not None:
+        original = json.loads((calibration / "config.json").read_text())
+        if (
+            original["source"] != hashlib.sha256(ref.read_bytes()).hexdigest()
+            or original["mujoco"] != mj.__version__
+            or original["block"] != block
+            or original.get("correction", "none") != "none"
+        ):
+            raise ValueError("Unmatched calibration conditions")
+        residual, digest = measured_error(m, calibration, r, sent, x, goal)
+        bias = tracking_bias(residual, block, correction)
+        measured = {
+            "calibration_hash": digest,
+            "correction": correction,
+            "calibration_steps": json.loads((calibration / "result.json").read_text())[
+                "steps"
+            ],
+        }
     solver = Search(
         m,
         x,
@@ -421,8 +526,10 @@ def train(
         geometry,
         upper,
     )
+    solver.bias = bias
     out.mkdir(exist_ok=False, parents=True)
     cfg = {
+        **measured,
         "duration": duration,
         "hold": hold,
         "block": block,
@@ -568,6 +675,10 @@ if __name__ == "__main__":
     p.add_argument("--band-scale", action="store_true")
     p.add_argument("--geometry", action="store_true")
     p.add_argument("--upper", action="store_true")
+    p.add_argument("--calibration", type=Path)
+    p.add_argument(
+        "--correction", choices=("none", "depth", "hips", "both"), default="none"
+    )
     for k, v in {
         "duration": 400,
         "hold": 61,

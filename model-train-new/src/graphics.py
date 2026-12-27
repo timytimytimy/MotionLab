@@ -48,6 +48,8 @@ def ptr(x):
 
 
 class Scene:
+    elevation = 0.17
+
     def __init__(self, m, lib):
         self.m = m
         self.d = mj.MjData(m)
@@ -87,7 +89,7 @@ class Scene:
 
     def camera(self, az):
         a = np.deg2rad(az)
-        e = 0.17
+        e = self.elevation
         c, s = np.cos(a), np.sin(a)
         self.R = self.scale * np.array(
             [

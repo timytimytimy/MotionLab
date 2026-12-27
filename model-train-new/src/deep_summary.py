@@ -69,7 +69,7 @@ def layout(title, subtitle, footnote, panels):
     return fig, axes.flat
 
 
-def posture(m, run, audits):
+def posture(m, run, audits, *, diagnose=False):
     """Decompose actual COM descent about the hip at each verified bottom.
 
     A signed mass-weighted contribution is a kinematic identity. It cannot
@@ -102,6 +102,7 @@ def posture(m, run, audits):
             "shoulder_z_mm": midpoint("humerus")[2] * 1000,
             "wrist_z_mm": midpoint("lunate")[2] * 1000,
             "trunk_lean_deg": np.degrees(np.arctan2(axis[0], axis[2])),
+            "trunk_lateral_deg": np.degrees(np.arctan2(axis[1], axis[2])),
             "flex_extension_deg": np.degrees(d.joint("flex_extension").qpos[0]),
             "feet_x_mm": foot[0] * 1000,
             "feet_y_mm": foot[1] * 1000,
@@ -110,10 +111,21 @@ def posture(m, run, audits):
     start, ref = measure(0)
     rows = []
     for item in audits:
-        if not item["pass"]:
+        if not item["pass"] and not (
+            diagnose and item["uninterrupted_ticks"] == int(run["period"])
+        ):
             raise ValueError("Need uninterrupted verified positions")
         i = (item["rep"] - 1) * int(run["period"]) + int(item["bottom_tick"])
         now, parts = measure(i)
+        end_tick = item["rep"] * int(run["period"])
+        tail = [
+            measure(t)[0]
+            for t in range(
+                max(end_tick - 49, end_tick - int(run["period"]) + 1), end_tick + 1
+            )
+        ]
+        end = tail[-1]
+        diff = np.array([s["trunk_lean_deg"] - start["trunk_lean_deg"] for s in tail])
         delta = ref - parts
         drop = start["hip_z_mm"] - now["hip_z_mm"]
         total = item["physical_prefix_peak_mm"]
@@ -122,6 +134,7 @@ def posture(m, run, audits):
         rows.append(
             dict(
                 rep=item["rep"],
+                passed=item["pass"],
                 tick=i,
                 com_drop_mm=total,
                 **now,
@@ -131,9 +144,47 @@ def posture(m, run, audits):
                 relative_thighs_mm=delta[2],
                 relative_lower_legs_mm=delta[3],
                 foot_rearward_mm=start["feet_x_mm"] - now["feet_x_mm"],
+                start_trunk_deg=start["trunk_lean_deg"],
+                end_trunk_deg=end["trunk_lean_deg"],
+                end_trunk_change_deg=diff[-1],
+                tail_trunk_max_change_deg=np.max(np.abs(diff)),
+                tail_trunk_range_deg=np.ptp(diff),
+                end_trunk_lateral_change_deg=end["trunk_lateral_deg"]
+                - start["trunk_lateral_deg"],
+                end_lumbar_deg=end["flex_extension_deg"],
+                end_lumbar_change_deg=end["flex_extension_deg"]
+                - start["flex_extension_deg"],
+                end_wrist_height_change_mm=end["wrist_z_mm"] - start["wrist_z_mm"],
+                end_foot_rearward_mm=start["feet_x_mm"] - end["feet_x_mm"],
             )
         )
     return rows
+
+
+def shape_table(archives, out, goal=400):
+    """Compare the last complete attempt, even if the depth missed its target."""
+    m = model()
+    results = []
+    for archive in archives:
+        with np.load(archive / "serial.npz", allow_pickle=False) as f:
+            run = dict(f)
+        report = cycles(m, run, goal)
+        last = report[-1]
+        row = {"case": archive.name, **last}
+        if all(a["pass"] for a in report[:-1]) and last["uninterrupted_ticks"] == int(
+            run["period"]
+        ):
+            values = posture(m, run, [last], diagnose=True)[0]
+            row.update(
+                {
+                    k: v
+                    for k, v in values.items()
+                    if k not in ("passed", "rep", "com_drop_mm", "tick")
+                }
+            )
+        results.append(row)
+    keys = list(dict.fromkeys(k for row in results for k in row))
+    write_csv(out, [{k: r.get(k, "") for k in keys} for r in results])
 
 
 def repeated(archive, out, goal=400):
@@ -220,6 +271,34 @@ def repeated(archive, out, goal=400):
     write_csv(out.with_name(out.stem + "-geometry.csv"), posture(m, run, audits))
 
 
+def training_log(root, seed, group):
+    """Read one complete training run, preserving all failed steps."""
+    updates = []
+    path = root / f"{seed}-{group}"
+    cfg = json.loads((path / "config.json").read_text())
+    run = [
+        json.loads(line) for line in (path / "learning.jsonl").read_text().splitlines()
+    ]
+    if (
+        cfg["seed"] != seed
+        or cfg["scalar"] != group.endswith("scalar")
+        or cfg["episode"] != group.startswith("episode")
+        or len(run) != cfg["updates"]
+    ):
+        raise ValueError("Training logs do not match the requested condition")
+    for k, row in enumerate(run, 1):
+        total = cfg["pairs"] * 2 * cfg["period"]
+        if (
+            row["update"] != k
+            or row["steps"] != k * total
+            or not 0 <= row["valid"] <= total
+            or row["episodes"] != 2 * cfg["pairs"]
+        ):
+            raise ValueError("Incomplete training budget")
+        updates.append({"group": group, "training_seed": seed, **row})
+    return cfg, updates
+
+
 def training_data(root, seeds):
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("Use independent, distinct training seeds")
@@ -228,12 +307,8 @@ def training_data(root, seeds):
     trials = []
     for seed in seeds:
         for group in GROUPS:
-            path = root / f"{seed}-{group}"
-            cfg = json.loads((path / "config.json").read_text())
-            run = [
-                json.loads(line)
-                for line in (path / "learning.jsonl").read_text().splitlines()
-            ]
+            cfg, run = training_log(root, seed, group)
+            updates.extend(run)
             configs.add(
                 tuple(
                     cfg[k]
@@ -252,23 +327,6 @@ def training_data(root, seeds):
                     ]
                 )
             )
-            if (
-                cfg["seed"] != seed
-                or cfg["scalar"] != group.endswith("scalar")
-                or cfg["episode"] != group.startswith("episode")
-                or len(run) != cfg["updates"]
-            ):
-                raise ValueError("Training logs do not match the requested condition")
-            for k, row in enumerate(run, 1):
-                total = cfg["pairs"] * 2 * cfg["period"]
-                if (
-                    row["update"] != k
-                    or row["steps"] != k * total
-                    or not 0 <= row["valid"] <= total
-                    or row["episodes"] != 2 * cfg["pairs"]
-                ):
-                    raise ValueError("Incomplete training budget")
-                updates.append({"group": group, "training_seed": seed, **row})
         trials.extend(table(root / f"test-{seed}.csv"))
     if len(configs) != 1:
         raise ValueError("Unmatched physical experiment")
@@ -491,10 +549,14 @@ if __name__ == "__main__":
     r.add_argument("archive", type=Path)
     r.add_argument("out", type=Path)
     r.add_argument("--goal", type=float, default=400)
+    s = sub.add_parser("shape")
+    s.add_argument("out", type=Path)
+    s.add_argument("archives", nargs="+", type=Path)
+    s.add_argument("--goal", type=float, default=400)
     p = sub.add_parser("ppo")
     p.add_argument("root", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--seeds", type=int, nargs="+", default=[7, 19, 42])
     args = vars(parser.parse_args())
-    handler = ppo if args.pop("task") == "ppo" else repeated
+    handler = {"ppo": ppo, "repeated": repeated, "shape": shape_table}[args.pop("task")]
     handler(**args)

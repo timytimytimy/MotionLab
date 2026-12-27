@@ -10,9 +10,10 @@ import torch
 
 from deep_audit import cycles
 from deep_commands import align
+from deep_compare import paired
 from deep_feedback import ResponsiveMotor, augment, forecast_fit, noise_filter, schedule
 from deep_ppo import CorrectionPolicy, log_prob, update, verify_initial
-from deep_search import relative_height, upper_shape
+from deep_search import measured_error, relative_height, tracking_bias, upper_shape
 from deep_summary import complete, posture, training_data
 from deep_visits import neighborhood, project
 from demonstrations import stand_state
@@ -26,6 +27,44 @@ REPEATED = RUNS / "deep/second/round1/encoded/float32.npz"
 
 
 class VisitTest(unittest.TestCase):
+    def test_calibration_corrects_only_the_selected_loss_coordinates(self):
+        x = np.tile([-0.004, 0.007, 0.003], (21, 1))
+        x[9, 0] -= 0.003
+        origin = x.copy()
+        all_pos, all_speed = tracking_bias(x, 4, "both")
+        z, z_speed = tracking_bias(x, 4, "depth")
+        legs, leg_speed = tracking_bias(x, 4, "hips")
+        np.testing.assert_array_equal(x, origin)
+        np.testing.assert_allclose(all_pos, z + legs)
+        np.testing.assert_array_equal(all_speed, z_speed)
+        np.testing.assert_array_equal(z[:, 1:], 0)
+        np.testing.assert_array_equal(legs[:, 0], 0)
+        np.testing.assert_array_equal(leg_speed, 0)
+        self.assertTrue(-0.007 < z[9, 0] < -0.004)
+        np.testing.assert_array_equal(tracking_bias(x, 4, "none")[0], 0)
+        with self.assertRaises(ValueError):
+            tracking_bias(x, 4, "other")
+        x[11, 0] = np.nan
+        with self.assertRaises(ValueError):
+            tracking_bias(x, 4, "both")
+
+    def test_paired_noise_streams_cannot_be_reused_or_replaced(self):
+        expected = {(0, 0), (1, 0), (0, 7), (1, 7)}
+        rows = [
+            {"batch": batch, "noise_seed": noise, "predictive": p, "ppo_seed": seed}
+            for batch, noise in (("first", 13), ("first", 15), ("next", 19))
+            for p, seed in expected
+        ]
+        self.assertEqual(paired(rows, expected)["first"][0, 0], {13, 15})
+        for bad in (
+            rows[:-1],
+            rows + [rows[-1]],
+            rows[:-1] + [{**rows[-1], "noise_seed": 21}],
+            [{**r, "noise_seed": 15} if r["batch"] == "next" else r for r in rows],
+        ):
+            with self.assertRaises(ValueError):
+                paired(bad, expected)
+
     def test_upper_body_geometry_uses_offsets_without_pelvis_translation(self):
         points = np.random.default_rng(7).normal(size=(4, 10, 3))
         offsets = upper_shape(points)
@@ -229,6 +268,28 @@ class PolicyTest(unittest.TestCase):
     "local 400 mm experiment is not installed",
 )
 class PhysicalPolicyTest(unittest.TestCase):
+    @unittest.skipUnless(REPEATED.exists(), "missing repeated trial")
+    def test_calibration_uses_real_positions_and_refuses_another_prefix(self):
+        m = model()
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            with np.load(REPEATED, allow_pickle=False) as f:
+                run = dict(f)
+            n = int(run["period"])
+            x = run["states"][0]
+            u = run["u"][:n].copy()
+            ref = (run["states"][n:, : m.nq],)
+            np.savez(p / "serial.npz", **run)
+            residual, _ = measured_error(m, p, ref, u, x, 400)
+            np.testing.assert_allclose(residual, 0)
+            u[0, 0] += 0.01
+            with self.assertRaises(ValueError):
+                measured_error(m, p, ref, u, x, 400)
+            run["loads"][n + 5, 1, 0] = 0
+            np.savez(p / "serial.npz", **run)
+            with self.assertRaises(ValueError):
+                measured_error(m, p, ref, run["u"][:n], x, 400)
+
     def test_warm_start_and_saved_policy_are_identical(self):
         m = model()
         with np.load(WEB, allow_pickle=False) as f:
@@ -257,6 +318,17 @@ class PhysicalPolicyTest(unittest.TestCase):
             self.assertAlmostEqual(row["com_drop_mm"], vertical, places=6)
         self.assertLess(rows[0]["hip_z_mm"], rows[0]["knee_z_mm"])
         self.assertGreater(rows[1]["hip_z_mm"], rows[1]["knee_z_mm"])
+        for item in rows:
+            self.assertAlmostEqual(
+                item["end_trunk_deg"] - rows[0]["start_trunk_deg"],
+                item["end_trunk_change_deg"],
+            )
+            self.assertGreaterEqual(
+                item["tail_trunk_max_change_deg"], abs(item["end_trunk_change_deg"])
+            )
+            self.assertGreater(item["tail_trunk_range_deg"], 0)
         r["loads"][21, 3, 0] = 0
         self.assertEqual([a["pass"] for a in cycles(m, r, 400)], [0, 0])
         self.assertEqual(cycles(m, r, 400)[0]["uninterrupted_ticks"], 21)
+        with self.assertRaises(ValueError):
+            posture(m, r, cycles(m, r, 400))
