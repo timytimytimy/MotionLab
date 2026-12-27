@@ -3,9 +3,9 @@
 import numpy as np
 import torch
 
-from data import FEET, STARTS, angles, future, geom, kin
+from data import FEET, STARTS, TRACK_NAMES, angles, future, geom, kin, track_ids
 from physics import independent, mj, tangent
-from reward import reward
+from reward import reward, tracking_reward
 
 PERIOD = 261
 
@@ -73,11 +73,46 @@ class Sensors:
         return future(s["q"][:, self.joint], s["com"])
 
 
+class PoseReference:
+    """Training-only lookup keyed by the exact reset row and physical time."""
+
+    def __init__(self, m, web):
+        if "track_names" not in web or tuple(web["track_names"]) != TRACK_NAMES:
+            raise ValueError("Rebuild Web library with data.py for joint tracking")
+        self.ids = track_ids(m)
+        self.stand = web["stand"][self.ids]
+        self.angles = web["train_angles"]
+        self.clips = web["train_clips"]
+        self.index = web["reset_ref"]
+        pool = web["reset"]
+        if self.index.shape != (len(pool), 2):
+            raise ValueError("Reset rows must match reference indices")
+        clip, start = self.index.T
+        if (
+            np.any(self.index < 0)
+            or np.any(clip >= len(self.clips))
+            or np.any(start >= self.clips[clip, 2])
+            or not np.array_equal(self.clips[clip, 0], pool[:, 0])
+            or not np.allclose(
+                self.angles[clip, start], pool[:, 5 + self.ids], rtol=0, atol=1e-10
+            )
+        ):
+            raise ValueError("Reset pose and reference frame do not agree")
+
+    def at(self, rows, age):
+        clip, start = self.index[rows].T
+        frame = start + age
+        length = self.clips[clip, 2]
+        return self.angles[clip, np.minimum(frame, length - 1)], frame < length
+
+
 class Batch:
-    def __init__(self, m, web, seed, n=20):
+    def __init__(self, m, web, seed, n=20, *, tracking=False):
         self.sense = Sensors(m, web["stand"])
         self.m = m
         self.pool = web["reset"]
+        self.reference = PoseReference(m, web) if tracking else None
+        self.rows = np.zeros(n, int)
         self.rng = np.random.default_rng(seed)
         self.ds = [mj.MjData(m) for _ in range(n)]
         self.age = np.zeros(n, int)
@@ -94,8 +129,9 @@ class Batch:
     def reset(self, i):
         m, d = self.m, self.ds[i]
         slot = self.role[i]
-        samples = self.pool[self.pool[:, 1] == slot]
-        row = samples[self.rng.integers(len(samples))]
+        samples = np.flatnonzero(self.pool[:, 1] == slot)
+        self.rows[i] = samples[self.rng.integers(len(samples))]
+        row = self.pool[self.rows[i]]
         self.goal[i], self.peak[i], self.rise[i] = row[[0, 2, 3]]
         self.hold[i] = self.age[i] = 0
         self.count[slot] += 1
@@ -126,7 +162,17 @@ class Batch:
                         self.force[:3] @ c.frame.reshape(3, 3)
                     )[2]
             if any(w.number for w in d.warning) or abs(d.time - before - 0.01) > 1e-8:
-                raise RuntimeError("invalid physical transition, stopping batch")
+                warning = [
+                    (mj.mjtWarning(j).name, int(w.lastinfo))
+                    for j, w in enumerate(d.warning)
+                    if w.number
+                ]
+                raise RuntimeError(
+                    f"invalid physical transition, stopping batch: slot={i}, "
+                    f"reset_row={self.rows[i]}, phase={self.role[i]}, "
+                    f"goal_mm={self.goal[i]:g}, previous_time={before:.4f}, "
+                    f"next_time={d.time:.4f}, warnings={warning}"
+                )
             mj.mj_forward(m, d)
         self.physical_steps += len(self.ds) * 5
         return loads
@@ -154,6 +200,13 @@ class Batch:
             self.current["last"],
             fail,
         )
+        if self.reference is not None:
+            ref = self.reference
+            # age is now the number of completed 10 ms commands since reset.
+            target, active = ref.at(self.rows, self.age)
+            terms["tracking"] = tracking_reward(
+                cur["q"][:, ref.ids], target, ref.stand, active & ~fail
+            )
         completed = (
             (self.peak >= self.goal) & (self.hold >= 50) & (self.rise >= 0.9) & ~fail
         )

@@ -67,3 +67,18 @@ def reward(prev, cur, goal, peak, recovered, hold, u, last, fail):
         "failure": -10.0 * fail,
     }
     return terms, new_peak, new_recovered, new_hold
+
+
+def tracking_reward(q, target, stand, valid):
+    """Reward matching the current reference frame relative to holding still.
+
+    Angles are in radians. Both actual and reference use the model's signed
+    adduction coordinate, so squared differences also measure abduction error.
+    10 degrees is a smooth scoring scale, not a limit on any joint.
+    """
+
+    def similarity(angles):
+        error = (angles - target) / np.deg2rad(10.0)
+        return np.exp(-0.5 * error**2).mean(axis=1)
+
+    return np.where(valid, 0.02 * (similarity(q) - similarity(stand)), 0.0)

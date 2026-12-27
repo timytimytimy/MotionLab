@@ -15,6 +15,20 @@ TRAIN_DEPTHS = (60, 100, 140, 160, 200)
 VALID_DEPTHS = (80, 180)
 DT = 0.01
 STARTS = np.repeat(np.arange(5), [4, 4, 5, 5, 2])
+TRACK_JOINTS = (
+    "hip_flexion",
+    "knee_angle",
+    "hip_adduction",
+    "hip_rotation",
+    "ankle_angle",
+)
+TRACK_NAMES = tuple(f"{name}_{side}" for name in TRACK_JOINTS for side in "rl")
+
+
+def track_ids(m):
+    return np.array([m.joint(name).qposadr[0] for name in TRACK_NAMES])
+
+
 FEET = ("calcn_r", "toes_r", "calcn_l", "toes_l")
 
 
@@ -54,6 +68,11 @@ def library(web, out):
     floor = m.geom("floor").id
     feet = [m.body(n).id for n in FEET]
     clips, reset, source = [], [], {}
+    # Per-clip absolute angles for reward only. Keep held-out trajectories separate.
+    tracked = track_ids(m)
+    refs = {"train": [], "valid": []}
+    info = {"train": [], "valid": []}
+    reset_ref = []
     data = {"train": [], "valid": []}
     for goal in TRAIN_DEPTHS + VALID_DEPTHS:
         path = web / f"web-{goal if goal in (40, 60, 120) else 320}.npz"
@@ -120,6 +139,9 @@ def library(web, out):
             )
             y = targets(future(vals, c))
             data[split].append((obs[: len(y)], y))
+            clip_id = len(refs[split])
+            info[split].append((goal, duration, len(q)))
+            refs[split].append(q[:, tracked])
             if split == "train":
                 for phase, i in enumerate(
                     [
@@ -130,6 +152,7 @@ def library(web, out):
                         bottom + int(0.48 * (duration - bottom)),
                     ]
                 ):
+                    reset_ref.append((clip_id, i))
                     a, res = recruit(m, q[i])
                     reset.append(
                         np.r_[goal, phase, peak[i], rise[i], res, q[i], v[i], a]
@@ -148,7 +171,17 @@ def library(web, out):
         )
     )
     arrays = {"reset": np.asarray(reset), "stand": stand, "activation": u0}
+    arrays["track_names"] = np.array(TRACK_NAMES)
+    arrays["reset_ref"] = np.array(reset_ref, dtype=int)
     for split, items in data.items():
+        length = max(len(a) for a in refs[split])
+        arrays[split + "_angles"] = np.stack(
+            [
+                np.pad(a, ((0, length - len(a)), (0, 0)), mode="edge")
+                for a in refs[split]
+            ]
+        )
+        arrays[split + "_clips"] = np.array(info[split], dtype=int)
         arrays[split + "_x"], arrays[split + "_y"] = [
             np.concatenate(k) for k in zip(*items, strict=True)
         ]

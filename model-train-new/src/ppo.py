@@ -91,10 +91,23 @@ def update(net, opt, d, web, aux, rng):
     return dict(zip(names, np.mean(records, axis=0).tolist(), strict=True))
 
 
-def train(root, updates, seed, goal, control, warm_only):
+def reset_pool(raw, duration):
+    """Optionally isolate one movement duration without changing policy inputs."""
+    if duration is None:
+        return raw
+    clips = raw["train_clips"][raw["reset_ref"][:, 0]]
+    use = clips[:, 1] == duration
+    if not np.array_equal(np.unique(clips[use, 0]), np.unique(clips[:, 0])):
+        raise ValueError("Missing movement duration for one or more training goals")
+    return raw | {key: raw[key][use] for key in ("reset", "reset_ref")}
+
+
+def train(root, updates, seed, goal, control, warm_only, tracking=False, duration=None):
     start = time.monotonic()
     torch.manual_seed(seed)
     out = root / "control" if control else (root / "warm_only" if warm_only else root)
+    if tracking:
+        out = root / "tracking"
     out.mkdir(exist_ok=True)
     if (out / "final.pt").exists() or (
         (out / "train.jsonl").exists()
@@ -115,7 +128,7 @@ def train(root, updates, seed, goal, control, warm_only):
     opt = torch.optim.Adam(
         [{"params": head, "lr": 1.2e-4}, {"params": others, "lr": 3e-4}], eps=1e-5
     )
-    env = Batch(m, raw, seed + 10)
+    env = Batch(m, reset_pool(raw, duration), seed + 10, tracking=tracking)
     rng = torch.Generator().manual_seed(seed + 13)
     history = []
     for j in range(1, updates + 1):
@@ -151,6 +164,8 @@ def train(root, updates, seed, goal, control, warm_only):
                 "seed": seed,
                 "control": control,
                 "warm_only": warm_only,
+                "tracking": tracking,
+                "duration": duration,
                 "evals": history,
             },
             indent=2,
@@ -164,8 +179,16 @@ if __name__ == "__main__":
     parser.add_argument("--updates", type=int, default=16)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--goal", type=int, default=160)
+    parser.add_argument(
+        "--duration", type=int, help="Select a reset clip duration in 10 ms steps"
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--control", action="store_true")
     group.add_argument("--warm-only", action="store_true")
+    group.add_argument(
+        "--tracking",
+        action="store_true",
+        help="Joint tracking on top of joint prediction + PPO training",
+    )
     torch.set_num_threads(1)
     train(**vars(parser.parse_args()))
