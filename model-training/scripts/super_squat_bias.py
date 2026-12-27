@@ -59,7 +59,9 @@ def probes(r):
     ref = m.ref_state(f)
 
     def values(body):
-        v = score(r, body + (u, u[:, :4]), f, u, u).reshape(-1, 261)
+        v = score(r, body + (u, torch.full_like(u[:, :4], 175.0)), f, u, u).reshape(
+            -1, 261
+        )
         return [
             [round(x.item(), 6), round(y.item(), 6)]
             for x, y in zip(v.mean(1), v[:, 92], strict=True)
@@ -77,12 +79,38 @@ def probes(r):
 
 
 @torch.no_grad()
-def audit(root, out):
+def audit(root, out, task_weights=None):
     from muscle_supermimic.tasks.tracking.scripts.evaluate import build
 
     torch.set_num_threads(1)
     torch.manual_seed(7)
-    env, r = build(TASK, str((root / "set4/train.txt").resolve()), "cpu", copies=10)
+    if task_weights is None:
+        env, r = build(TASK, str((root / "set4/train.txt").resolve()), "cpu", copies=10)
+    else:
+        from types import SimpleNamespace
+
+        from super_squat import build as build_training
+
+        r = build_training(
+            SimpleNamespace(
+                clips=root / "set4/train.txt",
+                out=out,
+                weights=task_weights,
+                envs=60,
+                seed=7,
+                device="cpu",
+                reward="task",
+                horizon=32,
+                warmup=16,
+                batch=24,
+                wm_batches=3,
+                lr=2e-5,
+                log_every=4,
+                save_every=16,
+                pi_scale=0.25,
+            )
+        )
+        env = r.env
     try:
         cmd = r.cmd
         f, u, labels = candidates(root, r.motion)
@@ -271,6 +299,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument(
+        "--task-weights",
+        type=Path,
+        help="Score identical candidates with the task reward using the original KIT initialization.",
+    )
     a = parser.parse_args()
-    audit(a.root, a.out)
+    audit(a.root, a.out, a.task_weights)
     summarize(a.out)

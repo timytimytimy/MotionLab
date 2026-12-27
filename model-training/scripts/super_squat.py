@@ -21,6 +21,10 @@ def build(a):
     from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls
 
     cfg = load_env_cfg(TASK)
+    if a.reward == "task":
+        from super_squat_reward import configure
+
+        configure(cfg)
     cfg.scene.num_envs = a.envs
     cmd = cfg.commands["motion"]
     cmd.motion_file = str(a.clips.resolve())
@@ -29,6 +33,8 @@ def build(a):
     env = RslRlVecEnvWrapper(ManagerBasedRlEnv(cfg=cfg, device=a.device))
     rl = asdict(load_rl_cfg(TASK))
     rl.update(
+        horizon=a.horizon,
+        warmup_steps=getattr(a, "prefill", 64),
         wm_only_iters=a.warmup,
         wm_batch=a.batch,
         wm_batches=a.wm_batches,
@@ -46,7 +52,7 @@ def build(a):
     if (
         r.nm != 354
         or r.nq != 31
-        or r.cfg.horizon != 32
+        or r.cfg.horizon != a.horizon
         or r.cfg.wm_window != 8
         or env.unwrapped.step_dt != 0.01
     ):
@@ -227,10 +233,13 @@ if __name__ == "__main__":
     for arg in ("clips", "weights", "out"):
         cli.add_argument(arg, type=Path)
     cli.add_argument("--device", default="cpu")
+    cli.add_argument("--horizon", type=int, choices=(8, 16, 32), default=32)
+    cli.add_argument("--reward", choices=("mimic", "task"), default="mimic")
     for k, v in [
         ("envs", 20),
         ("iters", 32),
         ("warmup", 8),
+        ("prefill", 64),
         ("batch", 16),
         ("wm-batches", 2),
         ("seed", 7),

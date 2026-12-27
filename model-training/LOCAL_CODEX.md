@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+[当前训练配置](handbook/super-squat.md#任务奖励与想象窗口对照)　super-squat/task8、task16、task32 是新奖励的本机训练结果。代码默认保留原奖励，复现实验显式指定 --reward task --horizon 32 --phases。A800 预算与启动状态单独核实。
+
 当前先读[全身跟踪与五阶段采样](handbook/super-squat.md)。私有 super-squat 目录中，set4 为六档参考，control 和 phases 为同预算实验，controltest 和 phasetest 为物理验收。用上游 w0/.venv 训练，清除 PYTHONPATH，原生评估仍用原本的私有环境。默认每 20 个环境按 4/4/5/5/2 分配，禁止用局部起身替代完整成功。保留所有旧基线。
 
 此前实训见[354 路三组 PPO](handbook/squat-354-ppo.md)。kit-squat-training/abc 和 abc-long 存放短测与长测。复现实验另建目录。原有 160 mm 基线不覆盖，200 mm 不提供成功示范。

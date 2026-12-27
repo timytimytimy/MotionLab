@@ -126,7 +126,11 @@ def segments(cases, out):
                         )
 
 
-def curves(paths, out):
+BASE_LABELS = [("A    原版困难阶段采样", TEAL), ("B    五阶段分层采样", GOLD)]
+WINDOW_LABELS = [("80 ms", TEAL), ("160 ms", GOLD), ("320 ms", PINK)]
+
+
+def curves(paths, out, labels=BASE_LABELS):
     frame = Image.new("RGB", (1600, 1000), BG)
     g = ImageDraw.Draw(frame)
     text(g, 70, 52, "原版 354 路     /     全身跟踪训练", 41)
@@ -138,11 +142,9 @@ def curves(paths, out):
         24,
         GREY,
     )
-    for x, label, col in [
-        (78, "A    原版困难阶段采样", TEAL),
-        (570, "B    五阶段分层采样", GOLD),
-    ]:
-        text(g, x, 185, label, 28, col)
+    for j, (label, col) in enumerate(labels):
+        text(g, 78 + j * 492, 185, label, 28, col)
+    limit = 0.16 if labels == WINDOW_LABELS else 1.0
     data = []
     for p in paths:
         with (p / "train_log.csv").open() as f:
@@ -163,8 +165,8 @@ def curves(paths, out):
         [
             ("80 ms 后身体位置误差   /   mm", 40),
             ("足部接触信号平均绝对误差   /   N", 160),
-            ("真实仿真采样奖励   /   每步", 1),
-            ("世界模型想象奖励   /   每步", 1),
+            ("真实仿真采样奖励   /   每步", limit),
+            ("世界模型想象奖励   /   每步", limit),
         ]
     ):
         x = 137 + j % 2 * 754
@@ -178,7 +180,7 @@ def curves(paths, out):
             b = y + 208 - i * 52
             g.line((x, b, x + 621, b), fill="#304758", width=2)
             text(g, x - 15, b, f"{i * top / 4:g}", 20, GREY, "rm")
-        for series, col in zip(data, [TEAL, GOLD], strict=True):
+        for series, col in zip(data, [v for _, v in labels], strict=True):
             pts = [
                 (x + t * 9.7, y + 208 - v * 208 / top)
                 for t, v in series[j]
@@ -198,7 +200,11 @@ def curves(paths, out):
     frame.save(out)
 
 
-def movie(ref, paths, out):
+def movie(ref, paths, out, labels=BASE_LABELS):
+    if len(labels) != len(paths):
+        raise ValueError("missing label")
+    width = 1560 // (len(paths) + 1)
+    mid = width // 2
     m = model()
     with np.load(ref) as z:
         q = z["qpos"]
@@ -213,21 +219,15 @@ def movie(ref, paths, out):
         duration = min(limit, max([period - start] + [len(r["u"]) for r in runs]))
         label = "底部起身单测" if bottom else "站立起步"
 
-        cache = [None] * 3
+        cache = [None] * (len(paths) + 1)
         for i in range(0, duration + 1, 2):
             frame = Image.new("RGB", (1600, 1000), BG)
             g = ImageDraw.Draw(frame)
             text(g, 52, 37, f"原版 354 路    /    {depth} mm {label}", 40)
             text(g, 1540, 51, f"{i / 100:.2f} s     ·     0.5 倍速", 25, GREY, "ra")
-            for k, (title, color) in enumerate(
-                [
-                    ("Web 运动学目标", BLUE),
-                    ("A    原版困难阶段采样", TEAL),
-                    ("B    五阶段分层采样", GOLD),
-                ]
-            ):
-                x = 18 + k * 522
-                text(g, x + 259, 130, title, 27, color, "mm")
+            for k, (title, color) in enumerate([("Web 运动学目标", BLUE), *labels]):
+                x = 20 + k * width
+                text(g, x + mid, 130, title, 27, color, "mm")
                 if k == 0:
                     pose, act = q[start + i], np.zeros(354)
                     stop = False
@@ -259,12 +259,12 @@ def movie(ref, paths, out):
                     msg = (
                         f"实际上升 {-mm:.1f} mm" if bottom else f"实际下降 {mm:.1f} mm"
                     )
-                text(g, x + 259, 851, msg, 25, PINK if stop else WHITE, "mm")
+                text(g, x + mid, 851, msg, 25, PINK if stop else WHITE, "mm")
             text(
                 g,
                 800,
                 936,
-                "左侧仅为参考。中、右为真实肌肉驱动，同步播放，每段只初始化一次。",
+                "左侧仅为参考。其余为真实肌肉驱动，同步播放，每段只初始化一次。",
                 25,
                 GREY,
                 "mm",
@@ -297,9 +297,11 @@ def movie(ref, paths, out):
             ct.CDLL(str(lib)),
             [m.actuator(i).name for i in range(m.nu)],
         )
-        scene.size = (518, 650)
-        scene.origin = np.array([248.0, 572.0, 0.0])
-        scene.scale = 320
+        scene.size = (width - 2, 650)
+        scene.origin = np.array(
+            [float(mid - (35 if len(paths) == 3 else 12)), 572.0, 0.0]
+        )
+        scene.scale = 265 if len(paths) == 3 else 320
         video(out, frames(scene))
 
 
@@ -307,8 +309,27 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("root", type=Path)
     cli.add_argument("--depth", type=int, default=400)
+    cli.add_argument("--windows", action="store_true")
     a = cli.parse_args()
     p = a.root
+    if a.windows:
+        keys = ["task8", "task16", "task32"]
+        runs = [p / k for k in keys]
+        checkpoints = [p / (k + "test") / "model_000064" for k in keys]
+        curves(runs, p / "window-curves.png", WINDOW_LABELS)
+        movie(
+            p / f"set4/squat-{a.depth}.npz",
+            checkpoints,
+            p / "windows.mp4",
+            WINDOW_LABELS,
+        )
+        cases = [
+            ("original", p / "phasetest/model_000064"),
+            *zip(keys, checkpoints, strict=True),
+        ]
+        table(cases, p / "window-native.csv")
+        segments(cases, p / "window-segments.csv")
+        raise SystemExit
     cases = [
         ("KIT", p / "validation/model_016000"),
         ("A", p / "controltest/model_000064"),
