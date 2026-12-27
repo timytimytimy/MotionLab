@@ -27,6 +27,14 @@ def precise_rows(x, *, geometry=None):
     return x
 
 
+def direct_input(rows, context, *, geometry=None):
+    """One wrap64 observation contract for cloning and native policy inference."""
+    if rows.ndim != 2 or rows.shape[1] < 2686 or context.shape != (len(rows), 6):
+        raise ValueError("expected projected observations and six context values")
+    projected = precise_rows(rows[:, :2686].double().clone(), geometry=geometry)
+    return torch.cat([projected, context.to(projected)], 1)
+
+
 @torch.no_grad()
 def rebase(source, demos, dest):
     torch.set_num_threads(1)

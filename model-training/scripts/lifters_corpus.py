@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from lifters_direct import fit_direct
-from lifters_rebase import precise_rows
+from lifters_rebase import direct_input
 from web_ppo import EndToEnd, body_context, fingerprint, load, model_id, setup
 
 TRAIN = ("520-30", "280-15", "400-30", "520-15")
@@ -59,6 +59,8 @@ def admit(d, names):
         from web_body import tag, verified_subject
 
         body = verified_subject(d)
+        if "ablation" in body:
+            raise ValueError("diagnostic reset only")
         if expected == "lai140-glmax2-lifters-v1":
             expected += tag(body)
         if (
@@ -139,8 +141,9 @@ def build(a):
                 raise ValueError("wrong stratum")
             if "web_subject" in d:
                 ctx = torch.tensor(d["context"]).expand(len(d["x"]), -1)
-                local = torch.tensor(d["x"][:, 2141:2686]).double()
-                x = torch.cat([torch.tensor(d["physical"]).double(), local, ctx], 1)
+                # Keep the measured channels for auditing, never mix them with
+                # the legacy projection expected by this student's encoder.
+                x = direct_input(torch.from_numpy(d["x"]), ctx)
             if r:
                 if (r["parent"], stance, g, str(d["knee_model"])) not in {
                     (s["sha"], s["stance"], s["goal"], s["physics_profile"])
@@ -160,13 +163,7 @@ def build(a):
                         t.env.close()
                 ctx = contexts[stance].clone()
                 ctx[:, -1] = g / 1000
-                x = torch.cat(
-                    [
-                        precise_rows(torch.from_numpy(d["x"][:, :2686]).double()),
-                        ctx.expand(len(d["x"]), -1),
-                    ],
-                    1,
-                )
+                x = direct_input(torch.from_numpy(d["x"]), ctx.expand(len(d["x"]), -1))
             xs.append(x)
             ys.append(torch.from_numpy(d["u"]).double())
             records.append(

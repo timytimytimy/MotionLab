@@ -230,6 +230,34 @@ def fibers(case, ratio):
         case.ft[index] = case.t[key].ctypes.data
 
 
+def write_controls(ex, target, out):
+    """Isolate one change to the physical reset. Never use as training data."""
+    source = load(target)
+    m = ex.m
+    d = mj.MjData(m)
+    ex.forward(d, {})
+    dims = measure(m, d)
+    mass = {}
+    for i in range(1, m.nbody):
+        k = mass_group(m.body(i).name)
+        if k:
+            sides = 1 if k in ("trunk", "pelvis") else 2
+            mass[k] = mass.get(k, 0) + m.body_mass[i] / sides
+    mass["kg"] = m.body_mass.sum()
+    mass["arms"] = sum(2 * mass[k] for k in ("upperArm", "forearm", "hand"))
+    for name in ("same", "mass", *dims):
+        actual = dims.copy()
+        if name in dims:
+            actual[name] = source["actual"][name]
+        control = dict(
+            source,
+            actual=actual,
+            mass=source["mass"] if name == "mass" else mass,
+            ablation=name,
+        )
+        (out / (name + ".json")).write_text(json.dumps(control))
+
+
 def record(e):
     s = subject()
     if not s:

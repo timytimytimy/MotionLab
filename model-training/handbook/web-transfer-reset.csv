@@ -1,0 +1,9 @@
+condition,reset_act_rms,first_command_rms,steps,result,lock,hip_gain,knee_gain
+stock,0.0,0.0,251,recovered,50,100.9571,117.5002
+same,0.0,0.0,300,timeout,40,100.9571,117.5002
+femur,0.0010476,0.0532327,110,fall,0,0.0,0.0
+tibia,0.0003179,0.0224093,111,fall,0,0.0,0.0
+hipWidth,0.0244968,0.128754,107,fall,0,0.0,0.0
+hipToNeck,0.2963222,0.2668997,111,fall,0,0.0,0.0
+mass,0.0696785,0.204464,108,fall,0,0.0,0.0
+D,0.2973421,0.2671382,104,fall,0,0.0,0.0

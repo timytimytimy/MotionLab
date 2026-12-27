@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from high_knee import check_model, model_id
 from lifters_direct import Direct
-from lifters_rebase import precise_rows
+from lifters_rebase import direct_input
 from lifters_stream import gae, optimize, reward
 from live_feedback import PreciseMuscles, fixture
 from squat_distill import begin
@@ -113,14 +113,14 @@ class Native:
         self.reset()
 
     def reset(self):
+        self.history = None
         self.ep = begin(self.t)
         self.context = body_context(self.e, self.t.depth_mm)
         self.hist = torch.zeros(1, 6, dtype=torch.double)
         self.x = self.read()
 
     def read(self):
-        row = self.ep.features()[:, :2686].double().clone()
-        return torch.cat([precise_rows(row, geometry=self.geometry), self.context], 1)
+        return direct_input(self.ep.features(), self.context, geometry=self.geometry)
 
     @torch.no_grad()
     def collect(self, p, length, alpha, ref=None, replay=None):
@@ -133,11 +133,15 @@ class Native:
             q = [e.fk.qpos.copy()]
             act = [e.bias.copy()]
             commands = []
+        explore = not evaluate and hasattr(p, "encode_history")
         for i in range(length):
-            x = self.x
+            x = p.encode_history(self.x, self.history) if explore else self.x
             d, v = p(x)
             raw = d.mean if evaluate else d.sample()
-            u = raw[0].clamp(0, 1).numpy()
+            if explore:
+                self.history = (self.x, raw)
+            cmd = p.decode_action(raw) if explore else raw
+            u = cmd[0].clamp(0, 1).numpy()
             _, _, end, cut, info = e.step(u - e.bias)
             if not info["valid_transition"]:
                 raise RuntimeError(("invalid physics, batch rejected", info))
@@ -221,6 +225,7 @@ class Native:
                 replay,
                 knee_model=model_id(),
                 **record(e),
+                observations=torch.cat([row[0] for row in rows]).cpu().numpy(),
                 qpos=q,
                 act=act,
                 u=commands,
@@ -260,13 +265,34 @@ def run(a):
         or ck.get("observation") != "wrap64"
     ):
         raise ValueError("BC lineage")
-    p = Direct(ck["state"], 0.001)
+    if a.arm == "evaluate" or a.exploration == "A":
+        p = Direct(ck["state"], 0.001)
+    else:
+        from muscle_exploration import Exploring, directions
+
+        axes = (
+            directions(a.demos, ck["names"], student.get("lineage", []))
+            if a.exploration == "D"
+            else None
+        )
+        p = Exploring(ck["state"], a.exploration, a.sigma, axes)
     p.load_state_dict(student["policy"])
     m = fixture(False).compile()
     geometry = m, PreciseMuscles(m)
-    os.environ[KEY] = str(a.clip.resolve())
-    t = setup(a.goal, a.stance)
+    if str(a.clip) == "-":
+        if a.arm != "evaluate":
+            raise ValueError("stock controls are evaluation only")
+    else:
+        os.environ[KEY] = str(a.clip.resolve())
+    t = None
     try:
+        t = setup(a.goal, a.stance)
+        if a.controls:
+            from web_body import write_controls
+
+            if a.arm != "evaluate" or KEY in os.environ:
+                raise ValueError("generate controls from stock evaluation only")
+            write_controls(t.env.session.cache["reset"][1], a.controls, a.out)
         np.testing.assert_array_equal(t.env.session.names, ck["names"])
         stream = Native(t, geometry)
         if a.arm == "evaluate":
@@ -289,6 +315,11 @@ def run(a):
             "goal": a.goal,
             "stance": a.stance,
             "arm": a.arm,
+            "exploration": a.exploration,
+            "sigma": a.sigma if a.exploration != "A" else None,
+            "basis_sources": [fingerprint(path) for path in a.demos]
+            if a.exploration == "D"
+            else [],
             "chunks": a.chunks,
             "length": a.length,
             "source": fingerprint(a.source),
@@ -332,8 +363,9 @@ def run(a):
             flush=True,
         )
     finally:
-        t.env.close()
-        del os.environ[KEY]
+        os.environ.pop(KEY, None)
+        if t is not None:
+            t.env.close()
 
 
 if __name__ == "__main__":
@@ -341,6 +373,14 @@ if __name__ == "__main__":
     for name in ("source", "student", "clip", "out"):
         cli.add_argument(name, type=Path)
     cli.add_argument("--reference", type=Path)
+    cli.add_argument(
+        "--controls",
+        type=Path,
+        help="Web subject for stock evaluation ablations (clip -)",
+    )
+    cli.add_argument("--exploration", choices=list("ABCD"), default="A")
+    cli.add_argument("--sigma", type=float, default=0.01)
+    cli.add_argument("--demos", type=Path, nargs="+", default=[])
     cli.add_argument("--arm", choices=("task", "web", "evaluate"), required=True)
     cli.add_argument("--goal", type=int, default=400)
     cli.add_argument("--stance", default="520-30")
