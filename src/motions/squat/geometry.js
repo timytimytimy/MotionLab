@@ -9,6 +9,17 @@ export const rack=bar=>bar==='high'?position(0,.521,-.107):position(0,.453,-.110
 const X=position(1,0,0)
 const remaining=(a,x,z=0)=>Math.sqrt(a*a-x*x-z*z)
 
+// Shared by the editor and the bar-free training reference.
+export function symmetricLegs({thigh,shin,halfHip,footScale=1},half,toe,sweep,tilt){
+ const travel=shin*Math.sin(tilt)
+ const kneeZ=travel*Math.cos(toe)
+ const kneeX=half-(half-halfHip)*shin/(shin+thigh)*(1-sweep)+travel*Math.sin(toe)
+ const ankleY=physics.ankle*footScale
+ const kneeY=ankleY+remaining(shin,kneeX-half,kneeZ)
+ const leg=remaining(thigh,kneeX-halfHip)
+ return {kneeX,kneeY,kneeZ,ankleY,leg}
+}
+
 // Build a symmetric target first. The shin and thigh have fixed lengths.
 // The femur pitch refers to the sagittal projection, measured from vertical.
 export function geometry(p,t,{thigh,shin,halfHip,links,torsoScale=1,footScale=1},options){
@@ -19,12 +30,7 @@ export function geometry(p,t,{thigh,shin,halfHip,links,torsoScale=1,footScale=1}
  const ascent=Math.max(0,Math.min(1,(t-.54)/.30))
  const recoil=(p.rise??0)*Math.sin(Math.PI*ascent)**2
  const tilt=p.response?.shin??(4+(p.shin-4)*sweep-recoil)*rad
- const travel=shin*Math.sin(tilt)
- const kneeZ=travel*Math.cos(toe)
- const kneeX=half-(half-halfHip)*shin/(shin+thigh)*(1-sweep)+travel*Math.sin(toe)
- const ankleY=physics.ankle*footScale
- const kneeY=ankleY+remaining(shin,kneeX-half,kneeZ)
- const leg=remaining(thigh,kneeX-halfHip)
+ const {kneeX,kneeY,kneeZ,ankleY,leg}=symmetricLegs({thigh,shin,halfHip,footScale},half,toe,sweep,tilt)
  const hip=position(p.shift*.01*f*f,kneeY+leg*Math.cos(beta),kneeZ-leg*Math.sin(beta))
  // Prescribed relative lumbar excursion in the final 30% of descent.
  // Use depth in both directions and zero velocity/acceleration at the joins.
@@ -49,7 +55,7 @@ export function geometry(p,t,{thigh,shin,halfHip,links,torsoScale=1,footScale=1}
   const A=position(s*half,ankleY,0)
   const K=bend(H,A,thigh,shin,position(s*kneeX,kneeY,kneeZ))
   // Rotate the knee about the hip-ankle line without stretching either bone.
-  if(inward&&!p.response){
+  if(inward&&(!p.response||options?.unloadedReference===true)){
    const axis=A.clone().sub(H).normalize()
    K.sub(H).applyAxisAngle(axis,s*inward*rad).add(H)
   }

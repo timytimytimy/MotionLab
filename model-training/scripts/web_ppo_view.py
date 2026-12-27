@@ -13,7 +13,7 @@ from squat_view import BG, GOLD, GREY, PINK, TEAL, WHITE, Scene, text, video
 from whole_body_replay import renderer
 
 
-def frames(scene, runs, labels):
+def frames(scene, runs, labels, heading="无动作参考"):
     m, d = scene.m, scene.d
     scene.size = (510, 640)
     scene.origin = np.array([245.0, 555.0, 0])
@@ -32,7 +32,7 @@ def frames(scene, runs, labels):
     for t in [*range(0, end, 2), *[end] * 16]:
         out = Image.new("RGB", (1600, 1000), BG)
         g = ImageDraw.Draw(out)
-        text(g, 44, 29, "MotionLab    /    438 路肌肉驱动    ·    无动作参考", 35)
+        text(g, 44, 29, f"MotionLab    /    438 路肌肉驱动    ·    {heading}", 31)
         text(
             g,
             1550,
@@ -118,7 +118,7 @@ def main(a):
             scene = Scene(
                 SimpleNamespace(m=env.m, d=mj.MjData(env.m)), base.lib, names[:416]
             )
-            video(a.out, frames(scene, runs, a.labels))
+            video(a.out, frames(scene, runs, a.labels, a.heading))
     finally:
         env.close()
 
@@ -128,4 +128,5 @@ if __name__ == "__main__":
     cli.add_argument("out", type=Path)
     cli.add_argument("runs", type=Path, nargs=3)
     cli.add_argument("--labels", nargs=3, required=True)
+    cli.add_argument("--heading", default="无动作参考")
     main(cli.parse_args())

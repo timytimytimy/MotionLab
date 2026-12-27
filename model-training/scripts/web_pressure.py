@@ -162,7 +162,7 @@ def timing(m, q, v, dt=0.01, steps=None):
     return np.clip(CubicSpline(u, t)(np.arange(steps + 1) * dt), 0, t[-1])
 
 
-def retime(m, reference_curves, reference, dz, out, steps=None):
+def retime(m, reference_curves, reference, dz, out, steps=None, keep_original=False):
     from high_knee import check_model, model_id
     from scipy.interpolate import CubicSpline
     from scipy.spatial.transform import Rotation
@@ -205,6 +205,10 @@ def retime(m, reference_curves, reference, dz, out, steps=None):
     except ValueError as exc:
         print(reference.stem, "rejected", exc, flush=True)
         return
+    if keep_original and old[3].min() >= 0 and old[3].min() > new[3].min():
+        # Subject the original to the same range, foot and depth checks below.
+        print(reference.stem, "original timing retained", flush=True)
+        y, v, acc, u, new = q.copy(), data["qvel"], data["qacc"], t, old
     com, points, rot = [], [], []
     d = mj.MjData(m)
     ids = [m.body("calcn_" + s).id for s in "rl"]
@@ -270,6 +274,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--steps", type=int)
+    parser.add_argument("--keep-original", action="store_true")
     parser.add_argument("root", type=Path)
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
@@ -288,6 +293,7 @@ if __name__ == "__main__":
                     float(seed["alignment_z_m"]),
                     args.out,
                     args.steps,
+                    args.keep_original,
                 )
     finally:
         e.close()

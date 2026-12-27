@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+[监督数据与纠错验收](handbook/squat-diversity.md)　本轮先看数据生成、物理验证和入库命令。旧训练入口保留为历史对照。
+
 [新版人体 GPU 闭环与连续蹲起](handbook/squat-lifters-gpu.md)　新实验用 lifters_train.py。原生对照用 web_ppo.py。先用 lifters_rebase.py 从原双目标 BC 重新编码 534 个示范，保留原文件。下文旧 GPU 入口只用于历史实验。
 
 [运动员版端到端 PPO](handbook/squat-lifters-ppo.md)。新版人体请用 web_ppo.py。默认训练完整主干与监督输出层。--ppo-device cuda 仅指定优化器和 PPO 反向传播设备。

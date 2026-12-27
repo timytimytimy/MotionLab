@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[监督数据与纠错验收](handbook/squat-diversity.md)　当前优先完成多条件成功轨迹和同状态失败恢复两项。
+
 [新版人体 GPU 闭环与连续蹲起](handbook/squat-lifters-gpu.md)　主线使用双目标监督权重冷启动全部主干和输出层，A800 执行物理、推理和更新。按不同站距与双髋间距复测连续两次，无参考无姿态重置。
 
 [运动员版端到端 PPO](handbook/squat-lifters-ppo.md)。现行无参考主实验从双深度 BC 直接训练编码器、解码器、手肩分支和肌肉输出层。冻结主干仅供对照。

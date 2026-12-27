@@ -39,3 +39,34 @@ test('torso pitch and timing can vary independently',async()=>{
  assert.notEqual(clips[0].down,clips[1].down)
  assert.notEqual(clips[0].frames[40].pitch,clips[2].frames[40].pitch)
 })
+
+test('zero-load generator projects with editor support and keeps the scaled bone lengths',async()=>{
+ const {unloaded}=await import('../scripts/web_squat.mjs')
+ const {bodyProfile}=await import('../../src/human/body.js')
+ const {thigh,shin}=bodyProfile().dimensions
+ const profile={femur:1.04,tibia:.96,hip:.98,torso:1.03}
+ const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]))
+ for(const f of [0,.2,.5,.75,.95]){
+  const frame=unloaded(.4,30,f,39,0,120,profile)
+  assert.ok(Math.abs(frame.copZ-.045)<1e-10)
+  assert.ok(Math.abs(frame.share-50)<1e-10)
+  assert.ok(Math.abs(dist(frame.H,frame.K)-thigh*profile.femur)<1e-10)
+  assert.ok(Math.abs(dist(frame.K,frame.A)-shin*profile.tibia)<1e-10)
+ }
+})
+
+test('personalized Web references preserve height, change the actual bones and distinguish knee placement',async()=>{
+ const {matched,fullCycle}=await import('../scripts/web_profiles.mjs')
+ const entries=matched()
+ const long=entries[0][1],short=entries[8][1]
+ assert.equal(long.subject.inputs.height,short.subject.inputs.height)
+ assert.ok(long.subject.actual.femur>short.subject.actual.femur)
+ assert.ok(long.subject.actual.hipToNeck<short.subject.actual.hipToNeck)
+ assert.notEqual(long.subject.mass.thigh,short.subject.mass.thigh)
+ const a=fullCycle(long),b=fullCycle(entries[1][1])
+ assert.equal(a.frames.length,207)
+ assert.deepEqual(a.frames[0].slice(1),a.frames.at(-1).slice(1))
+ assert.ok(Math.abs(a.frames[0][11]-a.frames[92][11]-.38)<1e-10)
+ assert.ok(a.frames[92][12]-b.frames[92][12]>1)
+ assert.equal(fullCycle(entries[2][1]),null)
+})

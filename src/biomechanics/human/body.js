@@ -5,10 +5,10 @@ export {bodyProfile,gravity} from './mass.js'
 export function distal({H,K,A},foot,m=bodyProfile){
  return [[m.foot,foot],[m.shin,K.clone().lerp(A,.45)],[m.patella,K],[m.thigh,H.clone().lerp(K,.4)]]
 }
-export function upright({hip,pitch,toe,joints,hand,flex,spine},m=bodyProfile){
+export function upright({hip,pitch,toe,joints,hand,flex,spine,torsoScale=1},m=bodyProfile){
  const axis=new Vector3(0,Math.cos(pitch),Math.sin(pitch)),legs={}
- const body=[[m.pelvis,hip],[m.trunk,hip.clone().addScaledVector(axis,.32)],
-   [m.arms,hip.clone().addScaledVector(axis,.504).lerp(hand,.45)]]
+ const body=[[m.pelvis,hip],[m.trunk,hip.clone().addScaledVector(axis,.32*torsoScale)],
+   [m.arms,hip.clone().addScaledVector(axis,.504*torsoScale).lerp(hand,.45)]]
  if(flex){
   const X=new Vector3(1,0,0)
   body[1][1].copy(flex.trunk).applyAxisAngle(X,pitch).add(hip)

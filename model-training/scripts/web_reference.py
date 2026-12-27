@@ -97,6 +97,9 @@ def profile(c):
     if not np.all(np.diff(drop) > 0) or drop[-1] < 0.321:
         raise ValueError("incomplete descent")
     marks = np.array([[x["H"][2], x["K"][2], x["pitch"]] for x in f])
+    if "subject" in c:
+        lateral = np.radians([x["lateralDeg"] for x in f])
+        marks = np.column_stack([marks, lateral])
     return CubicSpline(drop, marks - marks[0], extrapolate=False)
 
 
@@ -134,6 +137,17 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
     joint = s.m.body("tibia_l").id
     hip = s.m.body("femur_l").id
     start = s.d.xpos[[hip, joint], 0].copy()
+    if getattr(s, "personalized", False):
+        lateral_pairs = np.array(
+            [[s.m.body(k + "_" + side).id for k in ("femur", "tibia")] for side in "rl"]
+        )
+        lateral_sign = np.sign(
+            s.d.xpos[lateral_pairs[:, 0], 1] - s.d.xpos[lateral_pairs[:, 0], 1].mean()
+        )
+        vec = s.d.xpos[lateral_pairs[:, 1]] - s.d.xpos[lateral_pairs[:, 0]]
+        lateral_start = np.arcsin(
+            np.clip(vec[:, 1] * lateral_sign / np.linalg.norm(vec, axis=1), -1, 1)
+        )
     pelvis = getattr(s, "pelvis", False)
     legacy = getattr(s, "legacy_hip_prior", False)
     if pelvis:
@@ -220,6 +234,33 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
                 excursion = (x[6:18] - x0[6:18]) / (limits[1, 6:18] - limits[0, 6:18])
                 # No preferential cost for using available hip flexion or yaw.
                 extra = 0.004 * excursion**3
+                if getattr(s, "hip_prior", None) is not None:
+                    # Soft, offline technique preference only. No change to joint limits.
+                    abd, rotation = np.radians(s.hip_prior)
+                    if len(target) == 4:
+                        # Web measures the inclination of the actual femur, not a
+                        # prescribed hip joint angle. Match its change in 3D.
+                        vec = (
+                            s.d.xpos[lateral_pairs[:, 1]]
+                            - s.d.xpos[lateral_pairs[:, 0]]
+                        )
+                        lateral = np.arcsin(
+                            np.clip(
+                                vec[:, 1] * lateral_sign / np.linalg.norm(vec, axis=1),
+                                -1,
+                                1,
+                            )
+                        )
+                        extra = np.r_[
+                            extra, 0.012 * (lateral - lateral_start - target[3])
+                        ]
+                        abd = 0.0
+                    target_hip = np.tile([-abd, rotation], 2) * (z / maximum)
+                    idx = [7, 8, 13, 14]
+                    change = x[idx] - x0[idx] - target_hip
+                    extra = np.r_[
+                        extra, 0.012 * (change[1::2] if len(target) == 4 else change)
+                    ]
                 if not legacy:
                     extra[[0, 2, 6, 8]] = 0.0
                 if getattr(s, "aligned", False):
@@ -494,6 +535,8 @@ def build(
                 with np.load(root / f"stance5/{target_stance}.npz") as a:
                     seed = a["qpos"]
                 goals = depths or ((40, 60) if main else DEPTHS)
+                s.personalized = "subject" in c
+                s.hip_prior = c.get("hip_prior")
                 curve, base, heel, rot = fit(
                     s,
                     seed,
