@@ -116,6 +116,8 @@ def com_weights(s, standing=False):
         and not getattr(s, "centered", False)
         and not standing
     )
+    if free and getattr(s, "free_shift", False):
+        return [0.004, 1.0, 1.0]
     return [0.04 if free else 1.0, 1.0, 1.0]
 
 
@@ -127,10 +129,20 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
 
     if not native and model_id() != "legacy":
         q = stance(s.m, s.e.session.cache["reset"][1].curves, q)
+    s.free_shift = False
     base, heel, rot = s.fk(q)
     joint = s.m.body("tibia_l").id
     hip = s.m.body("femur_l").id
     start = s.d.xpos[[hip, joint], 0].copy()
+    pelvis = getattr(s, "pelvis", False)
+    if pelvis:
+        femurs = [s.m.body("femur_" + side).id for side in "rl"]
+        shins = [s.m.body("tibia_" + side).id for side in "rl"]
+
+        def gap():
+            return s.d.xpos[femurs, 2] - s.d.xpos[shins, 2]
+
+        standing_gap = gap()
     mobile = getattr(s, "mobile", False)
     trunk = hasattr(s, "spine")
     if trunk:
@@ -255,6 +267,31 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
             max_nfev=60 if maximum > 0.321 else 25,
         )
         nodes.append(res.x)
+    if getattr(s, "mobile_com", False):
+        s.free_shift = True
+    if pelvis:
+        # Start from the original branch. With the heel transform fixed,
+        # a single forward continuation can get trapped at a hip stop.
+        for i in range(1, len(nodes)):
+            prior = nodes[i]
+            z = depths[i]
+
+            def project_pelvis(x, z=z, prior=prior):
+                com, p, r = s.fk(s.pose(x))
+                delta = x - prior
+                return np.r_[
+                    (com - base + [0, 0, z]) * com_weights(s),
+                    (p - heel).ravel(),
+                    0.15 * (r - rot).ravel(),
+                    0.004 * delta,
+                    0.055 * np.maximum(gap() - standing_gap + z, 0),
+                    0.04 * (x[-1] - x0[-1]) * s.spine_gain,
+                    0.022 * np.maximum(x[[8, 14]], 0),
+                ]
+
+            nodes[i] = least_squares(
+                project_pelvis, prior, bounds=limits, gtol=1e-10, max_nfev=40
+            ).x
     if smooth:
         # Spread local changes of direction over adjacent knots, then refit
         # the feet and COM. This operates on IK references only.
@@ -382,6 +419,8 @@ def build(
     balance=False,
     reach=False,
     lift_hands=False,
+    pelvis=False,
+    mobile_com=False,
     aligned=False,
     gravity=False,
     centered=False,
@@ -392,6 +431,10 @@ def build(
         raise ValueError("gravity requires balance")
     if aligned and not balance:
         raise ValueError("aligned requires balance")
+    if mobile_com and not pelvis:
+        raise ValueError("mobile COM requires pelvis")
+    if pelvis and not balance:
+        raise ValueError("pelvis requires balance")
     reach = reach or lift_hands
     if reach and not balance:
         raise ValueError("reach requires balance")
@@ -416,6 +459,8 @@ def build(
             s = WebScreen(e, data)
         if balance:
             s.allow_balance()
+            s.pelvis = pelvis
+            s.mobile_com = mobile_com
             s.reach = reach
             s.lift_hands = lift_hands
             s.aligned = aligned
@@ -510,6 +555,8 @@ def build(
                             centered=centered,
                             aligned=aligned,
                             reach=reach,
+                            pelvis=pelvis,
+                            mobile_com=mobile_com,
                             lift_hands=lift_hands,
                             smooth=smooth,
                             web_stance=stance,
@@ -538,6 +585,8 @@ if __name__ == "__main__":
     parser.add_argument("--centered", action="store_true")
     parser.add_argument("--gravity", action="store_true")
     parser.add_argument("--aligned", action="store_true")
+    parser.add_argument("--mobile-com", action="store_true")
+    parser.add_argument("--pelvis", action="store_true")
     parser.add_argument("--lift-hands", action="store_true")
     parser.add_argument("--reach", action="store_true")
     parser.add_argument("--balance", action="store_true")

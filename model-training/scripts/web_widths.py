@@ -31,6 +31,35 @@ class Shepard(Interpolant):
         return w / w.sum(1, keepdim=True)
 
 
+class ResidualShepard(Shepard):
+    """Train corrections relative to the demonstrated recruitment, not joint targets."""
+
+    def __init__(self, encoder, rows, *, embedded=False):
+        super().__init__(encoder, rows, embedded=embedded)
+        self.register_buffer("clone", torch.zeros_like(self.head.weight))
+
+    def forward(self, rows):
+        k = self.features(rows)
+        base = torch.nn.functional.linear(k, self.clone)
+        # Scale exploration and the learned residual together. Keep every
+        # muscle explorable even if it was silent in the demonstration.
+        gain = base.abs() + 1 / base.shape[-1]
+        dist = torch.distributions.Normal(
+            base + gain * self.head(k), gain * self.log_shift.exp() * 0.001
+        )
+        return dist, self.value_net(k).flatten()
+
+
+class LocalResidual(ResidualShepard):
+    """Interpolate only between the closest two observed states, without a phase clock."""
+
+    def features(self, rows):
+        weights = super().features(rows)
+        values, indices = weights.topk(2, dim=1)
+        local = values / values.sum(1, keepdim=True)
+        return torch.zeros_like(weights).scatter(1, indices, local)
+
+
 class DepthShepard(Shepard):
     """Append a constant target drop in metres to the frozen state embedding."""
 
@@ -180,7 +209,11 @@ def rollout(out, stance):
     try:
         np.testing.assert_array_equal(t.env.session.names, checkpoint["names"])
         centers = checkpoint["state"]["centers"]
-        if conditioned:
+        if checkpoint.get("start") == "local":
+            policy = LocalResidual(Frozen(t), centers, embedded=True)
+        elif checkpoint.get("start") == "residual":
+            policy = ResidualShepard(Frozen(t), centers, embedded=True)
+        elif conditioned:
             policy = DepthShepard(Frozen(t), centers, goal, embedded=True)
         else:
             policy = (Interpolant if checkpoint.get("gaussian", True) else Shepard)(
@@ -274,7 +307,20 @@ def render(out, focus=None):
             labels.append(f"足跟 {width:.0f} mm    ·    外八 {np.mean(yaw):.0f}°")
         video(
             target / "widths.mp4",
-            frames(scene, runs, max(tasks.values()), target, labels=labels),
+            frames(
+                scene,
+                runs,
+                max(tasks.values()),
+                target,
+                labels=labels,
+                policy_label=(
+                    "残差 PPO"
+                    if checkpoint["start"] in ("residual", "local")
+                    else "PPO"
+                )
+                if "decisions" in checkpoint
+                else None,
+            ),
         )
 
 

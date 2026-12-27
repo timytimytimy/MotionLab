@@ -81,6 +81,40 @@ def costs(m, d, B, pred, course, i, j):
     )
 
 
+def posture_report(m, reference, seed):
+    """Inspect depth, technique and static vs moving support on matched reset geometry."""
+    from high_knee import check_model
+    from web_technique import measure
+
+    check_model(reference)
+    check_model(seed)
+    if reference["target_stance"] != seed["stance"] or reference["bar_kg"]:
+        raise ValueError("expected matched unloaded stance")
+    q = reference["qpos"].copy()
+    q[:, 2] += seed["alignment_z_m"]
+    np.testing.assert_allclose(q[0], seed["q0"], atol=1e-7, rtol=0)
+    metrics, _, _ = measure(m, mj.MjData(m), reference)
+    k = metrics["frame"]
+    static = targets(m, np.tile(q[k], (3, 1)), np.zeros((3, m.nv)))
+    moving = targets(m, q, reference["qvel"])
+    keys = (
+        "hip_above_knee_mm",
+        "hip_bottom_deg",
+        "knee_bottom_deg",
+        "ankle_bottom_deg",
+        "lumbar_flexion_delta_deg",
+        "hip_external_rotation_bottom_r_deg",
+        "knee_outward_r_mm",
+        "wrist_forward_mm",
+    )
+    return {
+        **{key: metrics[key] for key in keys},
+        "com_x_delta_mm": 1000 * (reference["com"][k, 0] - reference["com"][0, 0]),
+        "static_margin_mm": 1000 * min(static[3]),
+        "motion_margin_mm": 1000 * min(moving[3]),
+    }
+
+
 def timing(m, q, v, dt=0.01, steps=None):
     """Monotone time warp. Optimize action timing, never pose or physical parameters."""
     from scipy.interpolate import CubicSpline

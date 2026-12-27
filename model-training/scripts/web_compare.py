@@ -12,7 +12,9 @@ from web_technique import measure
 from whole_body_replay import renderer
 
 
-def frames(scene, runs, goal, out, *, labels=None, failed=False, plans=False):
+def frames(
+    scene, runs, goal, out, *, labels=None, failed=False, plans=False, policy_label=None
+):
     m = scene.m
     cols = [m.joint("hip_flexion_" + s).qposadr[0] for s in "rl"]
     joints = [
@@ -57,7 +59,9 @@ def frames(scene, runs, goal, out, *, labels=None, failed=False, plans=False):
             draw,
             48,
             38,
-            "MotionLab    /    438 路肌肉兴奋搜索    ·    手臂平衡对照"
+            f"MotionLab    /    {policy_label}    ·    无动作参考"
+            if policy_label
+            else "MotionLab    /    438 路肌肉兴奋搜索    ·    手臂平衡对照"
             if plans
             else "MotionLab    /    兴奋序列搜索    ·    站稳超时，未入训练集"
             if timeout

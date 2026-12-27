@@ -9,12 +9,16 @@ import torch
 from high_knee import check_model
 from squat_distill import begin
 from web_learn import Frozen, setup
-from web_widths import Shepard, rollout
+from web_widths import LocalResidual, ResidualShepard, Shepard, rollout
 from whole_body_ab import update
 
 
 def initialize(policy, mode):
-    if mode == "initial":
+    if mode in ("residual", "local"):
+        with torch.no_grad():
+            policy.clone.copy_(policy.head.weight)
+            policy.head.weight.zero_()
+    elif mode == "initial":
         with torch.no_grad():
             weights = policy.head.weight
             weights.copy_(weights[:, :1].clone().expand_as(weights))
@@ -22,7 +26,7 @@ def initialize(policy, mode):
         raise ValueError(mode)
 
 
-def run(source, out, mode, seed, updates):
+def run(source, out, mode, seed, updates, pelvis_progress=False):
     ck = torch.load(source, weights_only=True, map_location="cpu")
     check_model(ck)
     if "decisions" in ck:
@@ -34,8 +38,13 @@ def run(source, out, mode, seed, updates):
     t = setup(goal, stance)
     try:
         np.testing.assert_array_equal(t.env.session.names, ck["names"])
-        p = Shepard(Frozen(t), ck["state"]["centers"], embedded=True)
-        p.load_state_dict(ck["state"])
+        cls = {"local": LocalResidual, "residual": ResidualShepard}.get(mode, Shepard)
+        p = cls(Frozen(t), ck["state"]["centers"], embedded=True)
+        params = dict(ck["state"])
+        if mode in ("residual", "local"):
+            params["clone"] = p.clone
+        p.load_state_dict(params)
+        t.pelvis_progress = pelvis_progress
         initialize(p, mode)
         opt = torch.optim.Adam(
             [w for w in p.parameters() if w.requires_grad], lr=1e-5, eps=1e-5
@@ -70,6 +79,7 @@ def run(source, out, mode, seed, updates):
                 ck.update(
                     state=p.state_dict(),
                     start=mode,
+                    pelvis_progress=pelvis_progress,
                     seed=seed,
                     decisions=record["steps"],
                 )
@@ -84,7 +94,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("out", type=Path)
-    parser.add_argument("mode", choices=["initial", "bc"])
+    parser.add_argument("mode", choices=["initial", "bc", "residual", "local"])
+    parser.add_argument("--pelvis-progress", action="store_true")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--updates", type=int, default=4)
     args = parser.parse_args()

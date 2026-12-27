@@ -116,6 +116,14 @@ class Scheduler:
             )
 
 
+def hip_gap(d):
+    # Higher side must descend too. No target orientation or reference clock.
+    return max(
+        d.body("femur_" + side).xpos[2] - d.body("tibia_" + side).xpos[2]
+        for side in "rl"
+    )
+
+
 class Episode:
     def __init__(self, t, bank, start, rng, record=False):
         self.t = t
@@ -145,6 +153,10 @@ class Episode:
                 [1000 * state["depth"], state["v"]],
                 atol=1e-9,
             )
+        self.pelvis = getattr(t, "pelvis_progress", False)
+        if self.pelvis:
+            self.initial_gap = hip_gap(e.fk)
+            self.best_drop = 0.0
         self.poses = [e.fk.qpos.copy()]
         self.act = [e.session.live.drive.history[-1].copy()]
         self.z = None
@@ -198,6 +210,10 @@ class Episode:
             d = e.z0 - e.com[2]
             if info["reason"] != "fall":
                 r = self.progress.reward(info, e.goal, d, e.vcom[2], e.bottom)
+                if self.pelvis and info["terms"]["feet"] > 0:
+                    drop = self.initial_gap - hip_gap(e.fk)
+                    r += max(0.0, drop - self.best_drop) / self.initial_gap
+                    self.best_drop = max(self.best_drop, drop)
                 if self.t.motion is not None:
                     weight = getattr(self.t, "reference_weight", None)
                     r += (weight() if weight else 1.0) * imitation(

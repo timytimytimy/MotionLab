@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+[当前复现入口](handbook/squat-pelvis.md)使用 400 mm 站距的原始 BC 做对照。保留成功权重，不以超时回合的累计回报替换它。
+
 最新入口见[手臂平衡与监督冷启动](handbook/squat-start.md)。保留更新前策略，单独比较 PPO 更新前后的完整恢复率。已有合格示范即可启动 RL。
 
 [宽站距实验](handbook/squat-balance.md)新增 MOTIONLAB_GLUTE_WRAP=1，仅配合高屈膝 CPU 分支使用。复现历史基线先取消两项模型开关。400、520 mm 是待验证站距，不能直接用 280 mm 策略替代。

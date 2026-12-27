@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[髋膝深度和 PPO 对照](handbook/squat-pelvis.md)区分静态底姿、动态支撑与完整起身。
+
 [手臂平衡与 PPO 冷启动对照](handbook/squat-start.md)区分离线肌肉示范、闭环复现、带噪探索和 PPO 更新收益。
 
 [宽站距与足底支撑实验](handbook/squat-balance.md)包含三站距生成、臀大肌绕行、动量优化和无参考闭环复现。
