@@ -47,7 +47,7 @@ def features(m, actor, initial, run, width, *, arms_included=False):
 class DepthLayer(nn.Module):
     """A continuous extra feedback term with an interval of command sensitivity."""
 
-    def __init__(self, origin, embed, sy, low, high, rebase=False):
+    def __init__(self, origin, embed, sy, low, high, rebase=False, localized=False):
         super().__init__()
         if not high > low:
             raise ValueError("Invalid command interval")
@@ -56,7 +56,12 @@ class DepthLayer(nn.Module):
         self.register_buffer("origin", origin)
         self.register_buffer("embed", embed)
         self.register_buffer("sy", sy)
-        self.w = nn.Parameter(torch.zeros(1 + embed.shape[1], sy.shape[1]))
+        self.register_buffer(
+            "shift", torch.zeros(embed.shape[1]) if localized else None
+        )
+        self.w = nn.Parameter(
+            torch.zeros(int(not localized) + embed.shape[1], sy.shape[1])
+        )
         self.curvature = nn.Parameter(torch.zeros(()))
         self.gain = nn.Parameter(torch.ones(()))
 
@@ -66,6 +71,11 @@ class DepthLayer(nn.Module):
         return (base.clamp(0, 1) if self.rebase else base) + offset
 
     def features(self, obs):
+        if self.shift is not None:
+            # Learned state-selective neurons. A rising-state synapse can be
+            # optimized without also changing every earlier muscle command.
+            z = (obs[..., : len(self.origin)] - self.origin) @ self.embed + self.shift
+            return torch.tanh(z.relu())
         z = (
             torch.tanh(
                 ((obs[..., : len(self.origin)] - self.origin) @ self.embed) * 0.55
@@ -161,7 +171,8 @@ class SkillPolicy(GaussianPolicy):
             "architecture": "skill-v1",
             "gated": self.gated,
             "extensions": [
-                (layer.low, layer.high, layer.rebase) for layer in self.extra
+                (layer.low, layer.high, layer.rebase, layer.shift is not None)
+                for layer in self.extra
             ],
             "mujoco": mj.__version__,
             "state": self.state_dict(),
@@ -187,14 +198,19 @@ class SkillPolicy(GaussianPolicy):
 
 
 @torch.no_grad()
-def explore(m, initial, net, goals, params, threads):
+def explore(m, initial, net, goals, params, threads, *, errors=None):
     encoded = torch.tensor(code(goals), dtype=torch.float32).view(-1, 1)
 
     def act(x, load, _):
         obs = torch.tensor(np.column_stack((x, load)), dtype=torch.float32)
         return net.decode(obs, encoded, params).clamp(0, 1).numpy()
 
-    return rollout(m, initial, act, np.zeros((PERIOD, len(goals), m.nu)), threads)
+    shape = (PERIOD, len(goals), m.nu)
+    if errors is None:
+        errors = np.zeros(shape)
+    if errors.shape != shape:
+        raise ValueError("Expect a noise sample per tick, lane and muscle")
+    return rollout(m, initial, act, errors, threads)
 
 
 def summary(run, goals):

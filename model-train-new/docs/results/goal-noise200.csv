@@ -1,0 +1,7 @@
+procedure,noise_seed,trials,passed,controlled,strict_hits,gained_vs_initial,lost_vs_initial,independent_over,goal,steps,band_hits
+initial,111017,32,3,16,3,0,0,5,180,0,21
+initial,111017,32,0,1,0,0,0,15,200,0,21
+all,111017,32,0,0,0,0,0,13,200,167301,19
+clean,111017,32,0,1,0,0,0,15,200,167301,21
+wide,111017,32,0,1,0,0,0,15,200,167301,21
+init,111017,32,0,1,0,0,0,16,200,167301,20

@@ -19,6 +19,13 @@ from skill_policy import SkillPolicy
 from validation import score
 
 
+def millimeters(value):
+    x = float(value)
+    if not np.isfinite(x) or x <= 0:
+        raise ValueError("Need a finite positive command")
+    return int(x) if x.is_integer() else x
+
+
 def pelvis_knee(m, r):
     d = mj.MjData(m)
     heights = []
@@ -53,7 +60,7 @@ def describe(m, run, goal):
     step, failure = first_violation(run["metrics"], run["loads"])
     k = min((step - 1) // 5, len(h))
     return dict(
-        goal_mm=int(goal),
+        goal_mm=millimeters(goal),
         first_passed=int(first["passed"]),
         accurate=int(ok[0]),
         consecutive=count,
@@ -136,7 +143,8 @@ def verify(
         reps <= 0
         or count < 0
         or len(goals) != len(set(goals))
-        or not all(g > 0 for g in goals)
+        or len(goals) == 0
+        or not all(np.isfinite(g) and g > 0 for g in goals)
     ):
         raise ValueError("Invalid goals, repetitions or noise count")
     if noise_goals is None:
@@ -196,11 +204,13 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("web", "weight", "out"):
         p.add_argument(arg, type=Path)
-    p.add_argument("--goals", type=int, nargs="+", default=[120, 140, 160, 130, 150])
+    p.add_argument(
+        "--goals", type=millimeters, nargs="+", default=[120, 140, 160, 130, 150]
+    )
     p.add_argument("--reps", type=int, default=3)
     p.add_argument(
         "--noise-goals",
-        type=int,
+        type=millimeters,
         nargs="+",
         help="Subset of --goals to perturb. Default is all.",
     )

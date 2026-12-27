@@ -14,8 +14,12 @@ from course_report import table
 from graphics import FONT
 
 
-def data(root, out):
-    verified, extra = root / "grid200", root / "extra200"
+def data(root, out, *, final=False):
+    verified, extra = (
+        (root / "group-fixed/grid", root / "group-fixed/extra")
+        if final
+        else (root / "grid200", root / "extra200")
+    )
     groups = [json.loads((p / "verified.json").read_text()) for p in (verified, extra)]
     if len({g["sha256"] for g in groups}) != 1 or groups[0]["reps"] < 3:
         raise ValueError(
@@ -26,13 +30,14 @@ def data(root, out):
         raise ValueError("Incomplete grid")
     for r in rows:
         r["cycles_requested"] = groups[0 if r["goal_mm"] % 5 == 0 else 1]["reps"]
-    save(out / "goal-grid.csv", rows)
+    save(out / ("goal-final.csv" if final else "goal-grid.csv"), rows)
     return rows
 
 
 def chart(root, out):
     out.mkdir(exist_ok=True, parents=True)
-    rows = data(root, out)
+    before = data(root, out)
+    rows = data(root, out, final=True)
     fontManager.addfont(FONT)
     mpl.rcParams.update(
         {
@@ -80,7 +85,7 @@ def chart(root, out):
     def title(ax, caption):
         ax.set_title(caption, loc="left", fontsize=14, pad=13)
 
-    title(a, "01    160 到 200 mm 的真实物理训练过程")
+    title(a, "01    首次从 160 加深至 200 mm 的过程")
     r = log(root / "advance-proof")
     z0 = log(root / "hold-proof")[-1]["depth"]
     t = np.r_[0.0, [p["steps"] for p in r]] / 1e4
@@ -102,6 +107,17 @@ def chart(root, out):
     b.axhline(0, c="#649a8c", lw=1)
     b.axhline(5, c="#649a8c", lw=1)
     b.scatter(g[ok], err[ok], color=green, s=13, label="严格通过", zorder=5)
+    misses = [r for r in before if not r["accurate"]]
+    if misses:
+        b.scatter(
+            [r["goal_mm"] for r in misses],
+            [r["first_error_mm"] for r in misses],
+            s=36,
+            marker="x",
+            color=rust,
+            label="联合训练前的失败点",
+            zorder=6,
+        )
     if (~ok).any():
         b.scatter(
             g[~ok],
@@ -126,7 +142,7 @@ def chart(root, out):
     c.axhline(30, color=rust, ls="--", lw=1.5)
     c.text(120, 31, "验收上限 30 mm", fontsize=10, color=rust)
     c.set(xlim=(117, 203), ylim=(0, 35), xlabel="目标蹲幅（mm）", ylabel="位移（mm）")
-    c.legend(loc="upper left", bbox_to_anchor=(0, 0.88), fontsize=10, frameon=False)
+    c.legend(loc="upper left", bbox_to_anchor=(0, 0.84), fontsize=10, frameon=False)
     title(d, "04    160 mm 的独立肌肉兴奋误差试验")
     noise = read(out / "goal-recovery.csv")
     idx = np.arange(3)

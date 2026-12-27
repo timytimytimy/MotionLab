@@ -50,7 +50,7 @@ def perturb(path, seed, goal):
     return sel
 
 
-def paired(name, seed, rows, compare):
+def paired(name, seed, rows, compare, reference="ppo"):
     if len(rows) != len(compare):
         raise ValueError("Mismatched evaluation budget")
     a = [int(r["on_target"]) for r in rows]
@@ -62,8 +62,8 @@ def paired(name, seed, rows, compare):
         "passed": sum(int(r["completion"]) for r in rows),
         "controlled": sum(int(r["controlled"]) for r in rows),
         "strict_hits": sum(a),
-        "gained_vs_ppo": sum(x > y for x, y in zip(a, b, strict=True)),
-        "lost_vs_ppo": sum(x < y for x, y in zip(a, b, strict=True)),
+        f"gained_vs_{reference}": sum(x > y for x, y in zip(a, b, strict=True)),
+        f"lost_vs_{reference}": sum(x < y for x, y in zip(a, b, strict=True)),
         "independent_over": sum(float(r["excess"]) > 0 for r in rows),
     }
 
@@ -94,8 +94,8 @@ def disturbances(root, out):
 
 
 def table(folder):
-    rows = sorted(read(folder / "nominal.csv"), key=lambda x: int(x["goal_mm"]))
-    if len({r["goal_mm"] for r in rows}) != len(rows):
+    rows = sorted(read(folder / "nominal.csv"), key=lambda x: float(x["goal_mm"]))
+    if len({float(r["goal_mm"]) for r in rows}) != len(rows):
         raise ValueError("Duplicate commands in verification")
     return [
         {
@@ -106,10 +106,109 @@ def table(folder):
     ]
 
 
+def command_band(root, out):
+    """Compare the same frozen last layer and all retrained variants, goal by goal."""
+    items = []
+    start = json.loads((root / "grid200/verified.json").read_text())["sha256"]
+    for name in [
+        "initial",
+        "range-fixed",
+        "range-random",
+        "group-fixed",
+        "group-random",
+    ]:
+        if name == "initial":
+            rows = [
+                r
+                for p in ["grid200", "extra200"]
+                for r in table(root / p)
+                if r["goal_mm"] >= 180
+            ]
+            steps = 0
+        else:
+            d = root / name
+            if not (d / "serial/nominal.csv").exists():
+                continue
+            cfg = json.loads((d / "config.json").read_text())
+            if cfg["initial_sha256"] != start:
+                raise ValueError("A last-layer experiment changed the starting policy")
+            rows = table(d / "serial")
+            steps = log(d)[-1]["steps"]
+        rows.sort(key=lambda r: r["goal_mm"])
+        if [r["goal_mm"] for r in rows] != list(range(180, 201)):
+            raise ValueError("Expected all integer commands from 180 to 200 mm")
+        items.extend(
+            {
+                "procedure": name,
+                "steps": steps,
+                "goal": int(r["goal_mm"]),
+                "hit": int(r["accurate"]),
+                "depth_mm": r["first_peak_mm"],
+                "knee_error_deg": r["knee_return_deg"],
+                "independent_excess_deg": r["excess_deg"],
+                "drift_mm": r["drift_mm"],
+                "slip_mm": r["foot_mm"],
+            }
+            for r in rows
+        )
+    save(out / "goal-band.csv", items)
+
+
+def extension(root, out):
+    base = root / "group-fixed"
+    check = base / "decimal"
+    digest = json.loads((base / "grid/verified.json").read_text())["sha256"]
+    if json.loads((check / "verified.json").read_text())["sha256"] != digest:
+        raise ValueError("Fractional commands must use the same checkpoint")
+    fractional = [r for r in table(check) if not r["goal_mm"].is_integer()]
+    if [r["goal_mm"] for r in fractional] != [i + 0.5 for i in range(180, 200)]:
+        raise ValueError("Incomplete fractional command validation")
+    for r in fractional:
+        r["used_for_group_fit"] = int(r["goal_mm"] in (187.5, 192.5, 197.5))
+    save(out / "goal-fractional.csv", fractional)
+    seed = 111017
+    initial = perturb(check, seed, 200)
+    rows = []
+    for tag in ("initial", "all", "clean", "wide", "init"):
+        if tag == "initial":
+            path = check
+            steps = 0
+            band = [
+                r
+                for k in ("grid", "extra")
+                for r in table(base / k)
+                if r["goal_mm"] >= 180
+            ]
+        else:
+            path = root / "robust" / tag / "validation"
+            if not (path / "noise.csv").exists():
+                continue
+            cfg = json.loads((path.parent / "config.json").read_text())
+            steps = log(path.parent)[-1]["steps"]
+            if cfg["initial_sha256"] != digest or steps != 167301 or cfg["seed"] != 11:
+                raise ValueError("Mismatched robustness comparison")
+            band = table(path)
+        if sorted(r["goal_mm"] for r in band) != list(range(180, 201)):
+            raise ValueError("Incomplete 180–200 mm band")
+        for goal in [180, 200] if tag == "initial" else [200]:
+            trials = perturb(path, seed, goal)
+            ref = initial if goal == 200 else trials
+            row = paired(tag, seed, trials, ref, "initial")
+            row.update(
+                goal=goal, steps=steps, band_hits=int(sum(r["accurate"] for r in band))
+            )
+            rows.append(row)
+    save(out / "goal-noise200.csv", rows)
+
+
 def report(root, out, matrix):
     out.mkdir(parents=True, exist_ok=True)
     episodes(root, out)
     disturbances(root, out)
+    if (root / "extra200/nominal.csv").exists():
+        command_band(root, out)
+    if (root / "group-fixed/decimal/noise.csv").exists():
+        extension(root, out)
     for name in matrix:
         save(out / f"goal-{name}.csv", table(root / name))
     records = []

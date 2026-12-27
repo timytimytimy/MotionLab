@@ -2,9 +2,9 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　第一阶段完成。全网络 PPO 冷启动后保住 120 mm 连续三蹲。第二阶段同一份神经网络已通过 120、140、160、180、200 mm 首蹲。巩固回站后每隔 5 mm 的 17 档全过。细化到 1 mm，81 档通过 76 档。200 mm 实测 202.31 mm，最低点髋中心仍比膝中心高约 21 厘米。当前是固定身材、固定站姿的蹲幅控制，尚未达到完整深蹲。
+**当前结果**　第一阶段完成。全网络 PPO 冷启动后保住 120 mm 连续三蹲。第二阶段同一份神经网络在 120–200 mm 每个整数口令的首蹲全部通过，另测 180.5–199.5 mm 的 20 个半毫米口令也全部通过。200 mm 实测 202.08 mm，最低点髋中心仍比膝中心高约 21 厘米。200 mm 的第二蹲和加入肌肉兴奋误差的测试仍不稳定。结果限于固定身材、固定站姿。
 
-[训练路线图](docs/EXPERIMENT_PLAN.md) · [实验记录](docs/EXPERIMENT_TRACKER.md) · [训练曲线](docs/results/goal.png) · [200 mm 训练和复验图](docs/results/course.png) · [81 档独立复验](docs/results/goal-grid.csv) · [抗扰对照](docs/results/goal-recovery.csv) · [监督基线](docs/results/feedback.png)
+[训练路线图](docs/EXPERIMENT_PLAN.md) · [实验记录](docs/EXPERIMENT_TRACKER.md) · [训练曲线](docs/results/goal.png) · [200 mm 训练和复验图](docs/results/course.png) · [81 档独立复验](docs/results/goal-final.csv) · [半毫米口令](docs/results/goal-fractional.csv) · [抗扰对照](docs/results/goal-recovery.csv) · [监督基线](docs/results/feedback.png)
 
 **怎样学会加深**　把已有 120 mm 网络作为 Actor，全部解冻并加 Critic。普通逐步 PPO 维持了原有控制，但几乎没改变深度。通过真实物理回合搜索反馈权重的有效方向，清零响应幅度与曲率后，由整蹲 PPO 学习这两个系数。后续 200 mm 用额外的整蹲物理试验优化网络反馈层。推理从 533 个身体观测和一个深度口令直接输出 354 路肌肉兴奋，实时闭环，无需参考轨迹、相位或示范肌肉指令。第二阶段没有生成新的监督肌肉序列。
 
@@ -13,6 +13,7 @@
 | 整蹲 PPO，120 / 140 / 160 mm | `runs/depth-rl/refined/policy.pt` | `runs/depth-rl/refined/commands.mp4` |
 | 初次 200 mm | `runs/depth-rl/sustained/policy.pt` | `runs/depth-rl/check200/commands.mp4` |
 | 再次巩固回站，120 / 160 / 200 mm | `runs/depth-rl/center200/policy.pt` | `runs/depth-rl/grid200/commands.mp4` |
+| 联合训练，81 档首蹲通过 | `runs/depth-rl/group-fixed/policy.pt` | `runs/depth-rl/group-fixed/grid/commands.mp4` |
 
 每个口令从同一物理状态独立起步，各口令内部测连续性时不重置。影片只展示第一蹲。命令示例及预算见[复现深度训练](#复现深度训练)。
 
@@ -381,6 +382,19 @@ python src/command_eval.py "$web" "$root/center200/policy.pt" "$root/grid200" --
 python src/command_replay.py "$root/grid200" --goals 120 160 200
 python src/command_eval.py "$web" "$root/center200/policy.pt" "$root/extra200" --reps 1 --goals $(seq 120 200 | awk '$1 % 5 != 0')
 ```
+
+共同更新最后一层的 96 个参数，再用同一份权重逐一复验。每条命令使用新输出目录。若已有权重，从第一条 `command_eval.py` 开始即可。
+
+```bash
+trial="$root/group-fixed"
+python src/robust_skill.py "$web" "$root/center200/policy.pt" "$trial" --steps 4 --fixed --seed 7 --threads 5
+python src/command_eval.py "$web" "$trial/policy.pt" "$trial/grid" --reps 3 --goals $(seq 120 5 200)
+python src/command_eval.py "$web" "$trial/policy.pt" "$trial/extra" --reps 1 --goals $(seq 120 200 | awk '$1 % 5 != 0')
+python src/command_eval.py "$web" "$trial/policy.pt" "$trial/decimal" --reps 1 --goals $(seq 180.5 1 199.5) 180 200 --noise-goals 180 200 --count 32 --seed 111017
+python src/command_replay.py "$trial/grid" --goals 120 160 200
+```
+
+联合训练的分层随机对照去掉 `--fixed`。仅更新两个系数时改用 `command_ppo.py`，相同的三个路径参数，另加 `--last --steps 16 --pairs 2 --seed 7 --threads 3`，固定口令再加 `--fixed-commands`。每组在独立的 `serial` 子目录复验 `--reps 1 --goals $(seq 180 200)`。抗误差试验以联合训练权重为起点，使用 `robust_skill.py --seed 11 --steps 8 --fixed --threads 5`，分别开关 `--upper` 和 `--errors`。详见实验 17。
 
 本机完整对照的汇总命令如下。只重放单个试验无需补跑其他分支。
 

@@ -21,7 +21,7 @@ from imitate import test
 from native_batch import _library
 from physics import arms, basis, gains, independent, mj, model, retarget, tangent
 from skill_policy import DepthLayer, SkillPolicy, explore, summary
-from skill_search import measures, solve_soft_qp
+from skill_search import expand, measures, solve_soft_qp
 
 
 class Candidate:
@@ -77,7 +77,29 @@ def smooth_features(states, ids, scale, nqv, width):
     return embed
 
 
-def build(m, x, prior, start, goal, width=5, nsy=16, features="pca"):
+def local_features(states, ids, scale, nqv, count):
+    """Fit compact activity windows on a single unassisted movement.
+
+    The only fitted objects are affine projections of proprioception. Neither
+    states from the trajectory nor its sample index enter a deployed policy.
+    """
+    use = np.r_[ids, np.arange(nqv, states.shape[1])]
+    units = np.r_[scale, np.maximum(0.12, states[:, nqv:].std(0))]
+    a = (states[:, use] - states[0, use]) / units
+    center = a.mean(0)
+    u, s, vt = np.linalg.svd(a - center, full_matrices=False)
+    t = np.linspace(0, 1, len(a))[:, None]
+    distance = t * count - (np.arange(count) + 0.5)
+    y = 2.0 * np.exp(-0.5 * (distance / 0.55) ** 2) - 0.72
+    gain = s / (s * s + 0.00005 * s[0] ** 2 + 1.0e-8)
+    w = vt.T @ (gain[:, None] * (u.T @ (y - y.mean(0))))
+    shift = y.mean(0) - center @ w
+    embed = np.zeros((states.shape[1], count))
+    embed[use] = w / units[:, None]
+    return embed, shift
+
+
+def build(m, x, prior, start, goal, width=5, nsy=16, features="pca", self_modes=False):
     frontier = max([160.0, *(e.high for e in prior.extra)])
     if start != frontier:
         raise ValueError(
@@ -95,7 +117,10 @@ def build(m, x, prior, start, goal, width=5, nsy=16, features="pca"):
         np.full(len(vaddr), 0.35),
     ]
     scale = np.maximum(a.std(0), minscale)
-    if features == "smooth":
+    shift = None
+    if features == "local":
+        embed, shift = local_features(q, ids, scale, m.nq + m.nv, width + 1)
+    elif features == "smooth":
         embed = smooth_features(q, ids, scale, m.nq + m.nv, width)
     else:
         _, s, v = np.linalg.svd(a / scale, full_matrices=False)
@@ -123,11 +148,20 @@ def build(m, x, prior, start, goal, width=5, nsy=16, features="pca"):
         ]
     )
     sy = np.linalg.qr(sy)[0][:, :nsy]
+    if self_modes:
+        if not 12 <= nsy <= 17:
+            raise ValueError(
+                "Use the 11 shared mechanical directions and 1–6 learned ones"
+            )
+        sy = expand(ref, torch.from_numpy(sy[:, :11])).numpy()[:, :nsy]
     layer = DepthLayer(
         *[torch.tensor(p, dtype=torch.float32) for p in (x[: len(embed)], embed, sy)],
         min(start, goal - 20),
         goal,
+        localized=shift is not None,
     )
+    if shift is not None:
+        layer.shift.copy_(torch.as_tensor(shift))
     return Candidate(prior, layer, start)
 
 
@@ -326,6 +360,29 @@ def budget_limits(r, clearance):
     )
 
 
+def training_path(r):
+    """Keep derivatives continuous at a task miss, never beyond lost contact.
+
+    Only the loss sees this depth. Summary, curriculum advancement and serial
+    verification retain the original first-violation censoring.
+    """
+    f = r["loads"]
+    bad = (f[:, :, :, :2].min((2, 3)) <= 0) | (f[:, :, :, 2].max(2) >= 1)
+    z = np.where(np.maximum.accumulate(bad, axis=0), 0, r["metrics"][:, :, 2])
+    return z.max(0, keepdims=True), bad.any(0)
+
+
+def basis_probes(rng, shape, separate):
+    """Vary one learned state feature at a time, or the full layer jointly."""
+    h, n = shape
+    if separate:
+        pieces = np.linalg.qr(rng.normal(size=(h, n, n)))[0]
+        return (pieces[:, :, None, :] * np.eye(h)[:, None, :, None]).reshape(
+            h * n, h * n
+        )
+    return np.linalg.qr(rng.normal(size=(h * n, h * n)))[0]
+
+
 def move(
     m,
     x,
@@ -344,10 +401,12 @@ def move(
     feasible=False,
     center=False,
     reach=None,
+    separate=False,
+    graded=False,
 ):
     anchor = reference is not None
     d = theta.size
-    basis = np.linalg.qr(rng.normal(size=(d, d)))[0]
+    basis = basis_probes(rng, theta.shape, separate)
 
     def trial(delta):
         proposals = (theta.ravel() + delta).reshape(-1, *theta.shape)
@@ -357,6 +416,9 @@ def move(
         )
         s = summary(r, goals)
         a = list(observe(m, r, s))
+        if graded:
+            a[0], s["support_lost"] = training_path(r)
+            s["training_peak"] = a[0][0]
         cl = closure(m, r, reference, net.prior) if anchor else None
         if skip == "state":
             cl.fill(0)
@@ -410,11 +472,26 @@ def move(
         p, s, y, c, checks = trial(delta)
         e, h = losses(y, short, mode, c, center=center)
         val = np.linalg.norm(np.vstack((e, h.clip(min=0))), axis=0)
-        val += (
-            1000 * (s["valid"] < PERIOD)
-            + (2.5 if anchor else 3) * (~s["stood"])
-            + 3 * (y[7].max(0) > -0.045)
-        )
+        if graded:
+            # Smooth severity of missed task constraints in addition to the
+            # existing buffer penalties. Real contact loss stays prohibitive.
+            misses = np.vstack(
+                [
+                    s["drift"] - 30,
+                    s["slip"] - 30,
+                    s["tail"] - 10,
+                    (s["speed"] - 60) / 10,
+                    s["error"] - 5,
+                    y[7].max(0) / 0.1,
+                ]
+            )
+            val += np.linalg.norm(misses.clip(min=0), axis=0) + 1000 * s["support_lost"]
+        else:
+            val += (
+                1000 * (s["valid"] < PERIOD)
+                + (2.5 if anchor else 3) * (~s["stood"])
+                + 3 * (y[7].max(0) > -0.045)
+            )
         return val, p, s, y, e, h, checks
 
     if anchor:
@@ -517,6 +594,10 @@ def train(
     features="pca",
     center=False,
     reach_web=None,
+    self_modes=False,
+    probe_scale=None,
+    separate=False,
+    graded=False,
 ):
     _library()
     torch.set_num_threads(1)
@@ -527,6 +608,7 @@ def train(
         or not 1 <= width <= 12
         or steps < 1
         or threads < 1
+        or (probe_scale is not None and not 0 < probe_scale < 1)
     ):
         raise ValueError("Expected a nondecreasing depth curriculum")
     anchor = mode in ("hold", "advance")
@@ -564,6 +646,10 @@ def train(
                 "schedule": schedule,
                 "feasible": feasible,
                 "features": features,
+                "self_modes": self_modes,
+                "probe_scale": probe_scale,
+                "separate": separate,
+                "graded": graded,
                 "center": center,
                 "reach_web": reach_web is not None,
                 "initial_sha256": hashlib.sha256(weight.read_bytes()).hexdigest(),
@@ -577,7 +663,7 @@ def train(
     with np.load(web, allow_pickle=False) as data:
         x = stand_state(m, data)
     prior = SkillPolicy.load(weight)
-    candidate = build(m, x, prior, start, goal, width, nsy, features)
+    candidate = build(m, x, prior, start, goal, width, nsy, features, self_modes)
     candidate.layer.rebase = rebase
     theta = candidate.layer.w.numpy().astype(float)
     rng = np.random.default_rng(seed)
@@ -608,7 +694,10 @@ def train(
                 feasible=feasible,
                 center=center,
                 reach=reach,
-                scale=(
+                separate=separate,
+                graded=graded,
+                scale=probe_scale
+                or (
                     [0.00015, 0.000045, 0.0005, 0.000025]
                     if anchor
                     else [0.00015, 0.000045, 0.00065, 0.0015]
@@ -688,6 +777,26 @@ if __name__ == "__main__":
         p.add_argument("--" + key, type=int, default=default)
     p.add_argument("--no-repair", action="store_true")
     p.add_argument(
+        "--separate",
+        action="store_true",
+        help="Estimate the effect of each hidden state feature separately",
+    )
+    p.add_argument(
+        "--graded",
+        action="store_true",
+        help="Use continuous task failure severity for training only",
+    )
+    p.add_argument(
+        "--self-modes",
+        action="store_true",
+        help="Replace difference synergies with orthogonal modes of the actor's own commands",
+    )
+    p.add_argument(
+        "--probe-scale",
+        type=float,
+        help="Use this constant perturbation for local sensitivity estimation",
+    )
+    p.add_argument(
         "--reach-web",
         type=Path,
         help="Use Web head and wrist positions as soft training scores",
@@ -697,7 +806,7 @@ if __name__ == "__main__":
         action="store_true",
         help="Learn to conserve horizontal balance before the previous depth becomes limiting",
     )
-    p.add_argument("--features", choices=["pca", "smooth"], default="pca")
+    p.add_argument("--features", choices=["pca", "smooth", "local"], default="pca")
     p.add_argument(
         "--feasible",
         action="store_true",
