@@ -69,16 +69,66 @@ def reward(prev, cur, goal, peak, recovered, hold, u, last, fail):
     return terms, new_peak, new_recovered, new_hold
 
 
-def tracking_reward(q, target, stand, valid):
-    """Reward matching the current reference frame relative to holding still.
+def joint_similarity(error, *, broad=False):
+    """Score signed joint error in radians. These scales do not change joint limits."""
+    if broad:
+        return 1.0 / (1.0 + (error / np.deg2rad(30.0)) ** 2)
+    return np.exp(-0.5 * (error / np.deg2rad(10.0)) ** 2)
 
-    Angles are in radians. Both actual and reference use the model's signed
-    adduction coordinate, so squared differences also measure abduction error.
-    10 degrees is a smooth scoring scale, not a limit on any joint.
+
+def tracking_reward(q, target, stand, valid, *, broad=False):
+    """Match the current frame relative to standing still, preserving the 0.02 budget.
+
+    Actual and reference use the same signed adduction coordinate, so squared
+    differences also measure abduction error.
     """
 
     def similarity(angles):
-        error = (angles - target) / np.deg2rad(10.0)
-        return np.exp(-0.5 * error**2).mean(axis=1)
+        return joint_similarity(angles - target, broad=broad).mean(axis=1)
 
     return np.where(valid, 0.02 * (similarity(q) - similarity(stand)), 0.0)
+
+
+class DirectionReward:
+    """Pay once for new motion in each joint's current reference direction."""
+
+    def __init__(self, count, joints):
+        self.direction = np.zeros((count, joints))
+        self.record = np.zeros_like(self.direction)
+
+    def reset(self, index):
+        self.direction[index] = 0
+        self.record[index] = 0
+
+    def step(self, prev, cur, old_target, target, valid):
+        # Reference deltas use the exact same elapsed interval as the simulator.
+        desired = target - old_target
+        sign = np.sign(desired)
+        # Re-anchor only at a new movement (including a descent/rise reversal).
+        # A return over already rewarded angles cannot farm the direction bonus.
+        self.record = np.where(sign != self.direction, prev, self.record)
+        self.direction = sign
+        gain = np.maximum(0.0, sign * (cur - self.record))
+        self.record += sign * gain
+
+        actual = np.abs(cur - prev)
+        wanted = np.abs(desired)
+        # Continuous taper for tiny motions. No lower cut-off for correct motion.
+        confidence = np.minimum(1.0, np.minimum(gain, wanted) / np.deg2rad(0.025))
+        amount = np.minimum(actual, wanted) / np.maximum(
+            np.maximum(actual, wanted), 1e-12
+        )
+        pose = joint_similarity(cur - target, broad=True)
+        score = confidence * (0.20 + 0.40 * amount + 0.40 * pose)
+        return np.where(valid, 0.02 * score.mean(axis=1), 0.0)
+
+
+def direction_hits(actual_delta, reference_delta):
+    """Same sign for the same joint and interval. Ignore roundoff at rest."""
+    moving = np.abs(reference_delta) > 1e-10
+    return moving & (actual_delta * reference_delta > 0), moving
+
+
+def direction_only_reward(prev, cur, old_target, target, valid):
+    hits, _ = direction_hits(cur - prev, target - old_target)
+    return np.where(valid, 0.02 * hits.mean(axis=1), 0.0)

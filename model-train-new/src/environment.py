@@ -5,7 +5,7 @@ import torch
 
 from data import FEET, STARTS, TRACK_NAMES, angles, future, geom, kin, track_ids
 from physics import independent, mj, tangent
-from reward import reward, tracking_reward
+from reward import DirectionReward, direction_only_reward, reward, tracking_reward
 
 PERIOD = 261
 
@@ -107,33 +107,63 @@ class PoseReference:
 
 
 class Batch:
-    def __init__(self, m, web, seed, n=20, *, tracking=False):
+    def __init__(
+        self,
+        m,
+        web,
+        seed,
+        n=20,
+        *,
+        tracking=False,
+        initial_rows=None,
+    ):
         self.sense = Sensors(m, web["stand"])
         self.m = m
         self.pool = web["reset"]
-        self.reference = PoseReference(m, web) if tracking else None
+        self.profile = "tracking" if tracking is True else tracking
+        if self.profile and self.profile not in (
+            "tracking",
+            "broad",
+            "direction",
+            "sign",
+        ):
+            raise ValueError("Unknown tracking reward")
+        self.motion = (
+            DirectionReward(n, len(TRACK_NAMES))
+            if self.profile == "direction"
+            else None
+        )
+        self.reference = PoseReference(m, web) if self.profile else None
+        if initial_rows is not None:
+            n = len(initial_rows)
         self.rows = np.zeros(n, int)
         self.rng = np.random.default_rng(seed)
         self.ds = [mj.MjData(m) for _ in range(n)]
         self.age = np.zeros(n, int)
         self.role = np.resize(STARTS, n)
+        if initial_rows is not None:
+            self.role = self.pool[initial_rows, 1].astype(int)
         self.count = np.zeros(5, int)
         self.goal, self.peak, self.rise, self.hold = np.zeros((4, n))
         self.physical_steps = 0
         for i in range(n):
-            self.reset(i)
+            self.reset(i, None if initial_rows is None else initial_rows[i])
         self.current = self.sense.read(self.ds)
         self.force = np.zeros(6)
         self.foot_map = {b: i // 2 for i, b in enumerate(self.sense.feet)}
 
-    def reset(self, i):
+    def reset(self, i, initial_row=None):
         m, d = self.m, self.ds[i]
         slot = self.role[i]
-        samples = np.flatnonzero(self.pool[:, 1] == slot)
-        self.rows[i] = samples[self.rng.integers(len(samples))]
+        if initial_row is None:
+            samples = np.flatnonzero(self.pool[:, 1] == slot)
+            initial_row = samples[self.rng.integers(len(samples))]
+        self.rows[i] = initial_row
         row = self.pool[self.rows[i]]
         self.goal[i], self.peak[i], self.rise[i] = row[[0, 2, 3]]
         self.hold[i] = self.age[i] = 0
+        if self.motion is not None:
+            self.motion.reset(i)
         self.count[slot] += 1
         mj.mj_resetData(m, d)
         mj.mj_setState(m, d, np.r_[0.0, row[5:]], mj.mjtState.mjSTATE_FULLPHYSICS)
@@ -204,9 +234,28 @@ class Batch:
             ref = self.reference
             # age is now the number of completed 10 ms commands since reset.
             target, active = ref.at(self.rows, self.age)
-            terms["tracking"] = tracking_reward(
-                cur["q"][:, ref.ids], target, ref.stand, active & ~fail
-            )
+            if self.profile in ("direction", "sign"):
+                previous_target, _ = ref.at(self.rows, self.age - 1)
+                score = (
+                    self.motion.step
+                    if self.motion is not None
+                    else direction_only_reward
+                )
+                terms["tracking"] = score(
+                    self.current["q"][:, ref.ids],
+                    cur["q"][:, ref.ids],
+                    previous_target,
+                    target,
+                    active & ~fail,
+                )
+            else:
+                terms["tracking"] = tracking_reward(
+                    cur["q"][:, ref.ids],
+                    target,
+                    ref.stand,
+                    active & ~fail,
+                    broad=self.profile == "broad",
+                )
         completed = (
             (self.peak >= self.goal) & (self.hold >= 50) & (self.rise >= 0.9) & ~fail
         )

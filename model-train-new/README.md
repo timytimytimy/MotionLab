@@ -2,7 +2,7 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　预测未来重心的误差有下降。新增同帧角度奖励的对照实验仍未完成蹲起，单一节奏长程对照出现模拟器警告，已保留异常记录。当前模型只供研究。详见[训练设计](docs/EXPERIMENT_PLAN.md)和[实验记录与下一步](docs/EXPERIMENT_TRACKER.md)。
+**当前结果**　纯方向奖励改善了部分初期屈髋指标。底部伸膝和完整回站尚未成功。两例肌腱绕行异常在 MuJoCo 3.16.0 上复验通过。当前模型只供研究。详见[训练设计](docs/EXPERIMENT_PLAN.md)和[实验记录与下一步](docs/EXPERIMENT_TRACKER.md)。
 
 ## 工作范围
 
@@ -20,7 +20,7 @@
 
 ## 本地复现
 
-在本目录执行。首轮使用 Python 3.12.11 和 CPU，需有权访问 MyoFullBody 模型与三个 Web 运动学导出。已有项目环境可直接激活。新环境可用 `python -m pip install -r requirements.txt`。回放还需 C 编译器、FFmpeg 和中文字体，可用 `MOTIONLAB_FONT` 指定字体路径。
+在本目录执行。新实验使用 MuJoCo 3.16.0，在独立环境安装。实验 01 至 04 及实验 05 首轮的精确复现使用 3.6.0。训练和复验的 MuJoCo 版本应一致，勿混用同一输出目录。首轮使用 Python 3.12.11 和 CPU，需有权访问 MyoFullBody 模型与三个 Web 运动学导出。已有项目环境可直接激活。新环境可用 `python -m pip install -r requirements.txt`。回放还需 C 编译器、FFmpeg 和中文字体，可用 `MOTIONLAB_FONT` 指定字体路径。
 
 ```bash
 export PYTHONPATH="$PWD/src" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
@@ -44,10 +44,10 @@ Web 文件必须含 100 Hz 的 `frequency`、与 354 路人体一致的 `joint_n
 
 ## 可选的同帧角度奖励对照
 
-使用包含 `reset_ref` 的新版 Web 数据。以下脚本复用前述三个种子的 `warm.pt`，两个训练分支分别保存在各自种子目录和其下的 `tracking/`。重复实验需另选空目录。默认分支保留无角度奖励的基线。混合节奏做 16 轮，单一节奏只比较六次训练共同保存的第 4 轮。单一节奏改用 16 轮时，两个种子的角度奖励分支触发加速度异常，详见实验记录。
+使用包含 `reset_ref` 的新版 Web 数据。以下脚本复用前述三个种子的 `warm.pt`，两个训练分支分别保存在各自种子目录和其下的 `tracking/`。重复实验需另选空目录。默认分支保留无角度奖励的基线。混合节奏做 16 轮，单一节奏只比较六次训练共同保存的第 4 轮。在 3.6.0 上单一节奏改用 16 轮时，两个种子的角度奖励分支触发加速度异常，详见实验记录。
 
 ```bash
-set -eu
+set -e
 for group in mixed fixed; do
   option=()
   if [[ "$group" == fixed ]]; then option=(--duration 210 --updates 4); fi
@@ -65,3 +65,22 @@ done
 ```
 
 `tracking.csv` 的角度列为左右侧绝对误差均值，`hip_adduction` 和髋外展的绝对误差相同。`tracking.png` 对照 160 mm 指令下的真实角度与同一时间的参考角度。此图仅用所有种子和两组共同的有效前段。训练使用的其他深度或时长不参与这张图。
+
+## 纯方向实验
+
+`--direction-only` 每 10 ms 只按关节运动方向给模仿分。另有 `--direction` 同时比较方向、变化幅度和角度，`--broad-tracking` 使用较宽的角度相似度。以下命令沿用前述三个种子的 Web 初始状态和预测预训练权重，对两组使用相同的训练预算。单独做这个实验时，只需准备各组的 `web.npz` 和 `warm.pt`。
+
+```bash
+set -e
+mkdir runs/direction
+for seed in 7 19 42; do
+  dest="runs/direction/$seed"
+  mkdir "$dest"
+  cp "runs/new$(printf '%02d' "$seed")/"{web.npz,warm.pt} "$dest/"
+  python src/ppo.py "$dest" --seed "$seed"
+  python src/ppo.py "$dest" --seed "$seed" --direction-only
+done
+python src/compare_tracking.py runs/direction/eval runs/direction/{7,19,42} --sign-only --plot
+```
+
+五组对照另加 `--tracking`、`--broad-tracking` 和 `--direction` 三次独立训练，将比较命令中的 `--sign-only` 改为 `--all-profiles`。输出的 `tracking.csv` 为站立起步测试，`bottom.csv` 为单独从底部起步 100 和 200 ms 的测试。已保存的旧实验使用原本的物理引擎复验。私有回归测试可用 `MOTIONLAB_WRAP_CASES` 指向含原始异常状态及指令的目录。

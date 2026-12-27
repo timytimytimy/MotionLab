@@ -12,7 +12,7 @@ from torch.nn import functional as F
 from environment import Batch
 from learn import assess, collect, forecast_loss, save_log, tensor_web
 from network import Agent, synergy
-from physics import model
+from physics import mj, model
 
 
 def update(net, opt, d, web, aux, rng):
@@ -102,12 +102,24 @@ def reset_pool(raw, duration):
     return raw | {key: raw[key][use] for key in ("reset", "reset_ref")}
 
 
-def train(root, updates, seed, goal, control, warm_only, tracking=False, duration=None):
+def train(
+    root,
+    updates,
+    seed,
+    goal,
+    control,
+    warm_only,
+    tracking=False,
+    duration=None,
+):
     start = time.monotonic()
     torch.manual_seed(seed)
     out = root / "control" if control else (root / "warm_only" if warm_only else root)
     if tracking:
-        out = root / "tracking"
+        tracking = "tracking" if tracking is True else tracking
+        if tracking not in ("tracking", "broad", "direction", "sign"):
+            raise ValueError("Unknown tracking profile")
+        out = root / tracking
     out.mkdir(exist_ok=True)
     if (out / "final.pt").exists() or (
         (out / "train.jsonl").exists()
@@ -128,7 +140,12 @@ def train(root, updates, seed, goal, control, warm_only, tracking=False, duratio
     opt = torch.optim.Adam(
         [{"params": head, "lr": 1.2e-4}, {"params": others, "lr": 3e-4}], eps=1e-5
     )
-    env = Batch(m, reset_pool(raw, duration), seed + 10, tracking=tracking)
+    env = Batch(
+        m,
+        reset_pool(raw, duration),
+        seed + 10,
+        tracking=tracking,
+    )
     rng = torch.Generator().manual_seed(seed + 13)
     history = []
     for j in range(1, updates + 1):
@@ -164,7 +181,9 @@ def train(root, updates, seed, goal, control, warm_only, tracking=False, duratio
                 "seed": seed,
                 "control": control,
                 "warm_only": warm_only,
-                "tracking": tracking,
+                "tracking": bool(tracking),
+                "profile": tracking or "base",
+                "mujoco": mj.__version__,
                 "duration": duration,
                 "evals": history,
             },
@@ -185,10 +204,22 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--control", action="store_true")
     group.add_argument("--warm-only", action="store_true")
-    group.add_argument(
-        "--tracking",
-        action="store_true",
-        help="Joint tracking on top of joint prediction + PPO training",
-    )
+    for flag, profile, help_text in [
+        ("--tracking", "tracking", "Gaussian joint angle similarity"),
+        ("--broad-tracking", "broad", "Wider joint angle similarity"),
+        (
+            "--direction",
+            "direction",
+            "Direction with progress, change and pose bonuses",
+        ),
+        (
+            "--direction-only",
+            "sign",
+            "Only match which way each joint moves at this instant",
+        ),
+    ]:
+        group.add_argument(
+            flag, dest="tracking", action="store_const", const=profile, help=help_text
+        )
     torch.set_num_threads(1)
     train(**vars(parser.parse_args()))

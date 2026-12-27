@@ -9,12 +9,56 @@ import torch
 
 from compare import metrics, save
 from data import TRACK_JOINTS, TRACK_NAMES, VALID_DEPTHS, track_ids
+from environment import Batch
 from learn import assess
 from network import Agent, synergy
-from physics import model
+from physics import mj, model
+from reward import direction_hits
 
 GOALS = (60, 80, 160, 180)
 DURATION = 210
+PROFILES = ("base", "tracking", "broad", "direction", "sign")
+
+
+def movement_metrics(angles, ref, n):
+    """Evaluate equal wall time; angle magnitude is never a gate in sign training."""
+    if n < 50:
+        return dict.fromkeys(
+            [
+                "hit10",
+                "hit50",
+                "useful50",
+                "delta_error50_deg",
+                "hip_hit50",
+                "knee_hit50",
+                "hip_travel_deg",
+            ]
+        )
+    q, r = angles[:51], ref[:51]
+    a, b = np.diff(q, axis=0), np.diff(r, axis=0)
+    hits, active = direction_hits(a, b)
+    # Disjoint 50 ms windows expose changes that cancel out over several commands.
+    da, db = np.diff(q[::5], axis=0), np.diff(r[::5], axis=0)
+    ok, moving = direction_hits(da, db)
+    return {
+        "hit10": hits.sum() / max(1, active.sum()),
+        "hit50": ok.sum() / max(1, moving.sum()),
+        "useful50": (ok & (abs(da) >= 0.25 * abs(db))).sum() / max(1, moving.sum()),
+        "delta_error50_deg": np.rad2deg(abs(da - db)).mean(),
+        "hip_hit50": ok[:, :2].sum() / max(1, moving[:, :2].sum()),
+        "knee_hit50": ok[:, 2:4].sum() / max(1, moving[:, 2:4].sum()),
+        "hip_travel_deg": np.rad2deg(q[-1, :2] - q[0, :2]).mean(),
+    }
+
+
+def profile(info):
+    if "profile" in info:
+        return info["profile"]
+    if info.get("direction"):
+        return "direction"
+    if info.get("broad_tracking"):
+        return "broad"
+    return "tracking" if info.get("tracking") else "base"
 
 
 def reference(web, goal):
@@ -37,23 +81,23 @@ def differences(angles, ref, n):
 
 
 @torch.no_grad()
-def evaluate(root, m, out):
+def evaluate(root, m, out, arms=PROFILES[:2]):
     raw = dict(np.load(root / "web.npz"))
     if tuple(raw["track_names"]) != TRACK_NAMES:
         raise ValueError("Web angle order")
     ids = track_ids(m)
     models = {}
     summaries = []
-    for arm, path in [("base", root), ("tracking", root / "tracking")]:
+    for arm in arms:
+        path = root if arm == "base" else root / arm
         info = json.loads((path / "summary.json").read_text())
         if (
-            info.get("tracking", False) != (arm == "tracking")
+            profile(info) != arm
+            or info.get("mujoco", "3.6.0") != mj.__version__
             or info["control"]
             or info["warm_only"]
         ):
-            raise ValueError(
-                "Expected joint prediction + PPO with and without tracking"
-            )
+            raise ValueError("Check the PPO arm and MuJoCo version before comparing")
         summaries.append(
             (info["seed"], info["steps"], info["updates"], info.get("duration"))
         )
@@ -62,7 +106,7 @@ def evaluate(root, m, out):
             torch.load(path / "final.pt", map_location="cpu", weights_only=True)
         )
         models[arm] = net.eval()
-    if summaries[0] != summaries[1]:
+    if len(set(summaries)) != 1:
         raise ValueError("Unpaired seed or PPO budget")
     seed, steps, _, duration = summaries[0]
     if duration not in (None, DURATION):
@@ -90,8 +134,63 @@ def evaluate(root, m, out):
                 "held_out": goal in VALID_DEPTHS,
                 "matched_frames": n,
                 **differences(angle, ref, n),
+                **movement_metrics(angle, ref, n),
                 **met,
             }
+
+
+@torch.no_grad()
+def bottom_check(root, m, arms, include_fixed=False):
+    """A local test only: start at each training bottom, with no future input."""
+    raw = dict(np.load(root / "web.npz"))
+    seed = json.loads((root / "summary.json").read_text())["seed"]
+    rows = np.flatnonzero(raw["reset"][:, 1] == 3)
+    ids = track_ids(m)[:4]
+    conditions = ("warm", *arms) + (("fixed",) if include_fixed else ())
+    for arm in conditions:
+        net = Agent(synergy(m, raw["stand"]))
+        if arm != "fixed":
+            path = root if arm in ("base", "warm") else root / arm
+            file = "warm.pt" if arm == "warm" else "final.pt"
+            net.load_state_dict(
+                torch.load(path / file, map_location="cpu", weights_only=True)
+            )
+            net.eval()
+        env = Batch(m, raw, seed, initial_rows=rows)
+        q0 = env.current["q"][:, ids].copy()
+        fixed = env.current["act"].copy()
+        start = env.current["depth"].copy()
+        live = np.ones(len(rows), dtype=bool)
+        for k in range(1, 21):
+            u = fixed if arm == "fixed" else net(env.obs())[0].clip(0, 1).numpy()
+            _, done, *_ = env.step(u)
+            live &= ~done
+            if k not in (10, 20):
+                continue
+            delta = np.rad2deg(env.current["q"][:, ids] - q0)
+            rise = start - env.current["depth"]
+            for j, row in enumerate(rows):
+                clip, i = raw["reset_ref"][row]
+                goal, duration, _ = raw["train_clips"][clip]
+                angles = raw["train_angles"][clip]
+                ref_delta = angles[i + k, :4] - angles[i, :4]
+                yield {
+                    "seed": seed if arm != "fixed" else 0,
+                    "arm": arm,
+                    "goal_mm": goal,
+                    "duration": duration,
+                    "ms": 10 * k,
+                    "valid": bool(live[j]),
+                    "rise_mm": rise[j] if live[j] else None,
+                    "hip_extension_deg": -delta[j, :2].mean() if live[j] else None,
+                    "knee_extension_deg": -delta[j, 2:].mean() if live[j] else None,
+                    "joint_directions_correct": int((delta[j] * ref_delta > 0).sum())
+                    if live[j]
+                    else None,
+                    "bilateral_extension_and_rise": bool(
+                        live[j] and (delta[j] < 0).all() and rise[j] > 0
+                    ),
+                }
 
 
 def chart(out, results, raw, m):
@@ -122,7 +221,8 @@ def chart(out, results, raw, m):
         return angles
 
     series = [degrees(reference(raw, 160))]
-    for arm in ("base", "tracking"):
+    names = list(dict.fromkeys(row["arm"] for row in group))
+    for arm in names:
         data = []
         for row in group:
             if row["arm"] == arm:
@@ -146,7 +246,7 @@ def chart(out, results, raw, m):
     fig.text(
         0.06,
         0.86,
-        f"{kind}训练    ·    {len(group) // 2} 个种子与左右侧均值",
+        f"{kind}训练    ·    {len(group) // len(names)} 个种子与左右侧均值",
         color="#50687B",
         fontsize=12,
     )
@@ -155,9 +255,23 @@ def chart(out, results, raw, m):
     ):
         for values, color, line, label in zip(
             series,
-            ["#526880", "#D08232", "#007C79"],
-            ["--", "-", "-"],
-            ["Web 参考", "原奖励", "加角度奖励"],
+            ["#526880", "#D08232", "#83A8C6", "#8B71AC", "#CE628F", "#007C79"][
+                : len(series)
+            ],
+            ["--"] + ["-"] * len(names),
+            [
+                "Web 参考",
+                *[
+                    {
+                        "base": "原任务",
+                        "tracking": "角度",
+                        "broad": "宽角度",
+                        "direction": "方向与幅度",
+                        "sign": "纯方向",
+                    }[name]
+                    for name in names
+                ],
+            ],
             strict=True,
         ):
             ax.plot(
@@ -195,11 +309,30 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     parser.add_argument("roots", nargs="+", type=Path)
     parser.add_argument("--plot", action="store_true")
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--all-profiles", action="store_true")
+    comparison.add_argument(
+        "--sign-only",
+        action="store_true",
+        help="Compare sign-only imitation against the base PPO reward",
+    )
     args = parser.parse_args()
     torch.set_num_threads(1)
     args.out.mkdir(parents=True, exist_ok=True)
     m = model()
-    results = [item for root in args.roots for item in evaluate(root, m, args.out)]
+    arms = PROFILES if args.all_profiles else PROFILES[:2]
+    if args.sign_only:
+        arms = ("base", "sign")
+    results = [
+        item for root in args.roots for item in evaluate(root, m, args.out, arms)
+    ]
     save(args.out / "tracking.csv", results)
+    if args.all_profiles or args.sign_only:
+        bottom = [
+            item
+            for i, root in enumerate(args.roots)
+            for item in bottom_check(root, m, arms, i == 0)
+        ]
+        save(args.out / "bottom.csv", bottom)
     if args.plot:
         chart(args.out, results, dict(np.load(args.roots[0] / "web.npz")), m)
