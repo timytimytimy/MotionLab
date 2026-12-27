@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+最新入口见[手臂平衡与监督冷启动](handbook/squat-start.md)。保留更新前策略，单独比较 PPO 更新前后的完整恢复率。已有合格示范即可启动 RL。
+
 [宽站距实验](handbook/squat-balance.md)新增 MOTIONLAB_GLUTE_WRAP=1，仅配合高屈膝 CPU 分支使用。复现历史基线先取消两项模型开关。400、520 mm 是待验证站距，不能直接用 280 mm 策略替代。
 
 [高屈膝 CPU 实验](handbook/high-knee.md)使用独立进程和缓存。旧人体或 GPU 实验先取消 MOTIONLAB_KNEE_2023。当前优先验证最低点制动和起身。以下为此前基线。

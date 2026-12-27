@@ -60,6 +60,19 @@ def shin_tilt(shin, foot):
     return np.degrees(np.arctan2(shin[:2] @ foot[:2] / length, shin[2]))
 
 
+def arm_reach(m, d, q):
+    """Wrist relative to ipsilateral shoulder, world +X forward, +Z up."""
+    d.qpos[:] = q
+    mj.mj_kinematics(m, d)
+    spans = np.array(
+        [
+            d.body("capitate_" + side).xpos - d.body("humerus_" + side).xpos
+            for side in "rl"
+        ]
+    )
+    return 1000 * spans.mean(axis=0)[[0, 2]]
+
+
 def measure(m, d, a):
     q = a["qpos"]
     if "depth" in a:
@@ -88,6 +101,7 @@ def measure(m, d, a):
         )
         return p[:, [0, 2]] - p[0, [0, 2]]
 
+    forward, height = arm_reach(m, d, q[k])
     start, finish, end = pose(q[0]), pose(q[-1]), pose(q[k])
     # Report the five coupled lumbar coordinates separately from independent T12/L1.
     fe = [
@@ -120,6 +134,8 @@ def measure(m, d, a):
     return (
         {
             "frame": k,
+            "wrist_forward_mm": forward,
+            "wrist_height_mm": height,
             "fold_deg": fold,
             "hip_ankle_mm": span,
             **joint_metrics(m, q, k),

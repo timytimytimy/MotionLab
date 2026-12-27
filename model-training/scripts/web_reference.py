@@ -223,7 +223,17 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
                     # IK distribute a forward reach between shoulder and elbow.
                     fraction = z / maximum
                     desired = initial[:, 0] * (1 - fraction) + arm * fraction
-                    extra = np.r_[extra, 0.006 * (span()[:, 0] - desired)]
+                    if getattr(s, "lift_hands", False):
+                        # Soft wrist targets in world axes relative to the moving
+                        # shoulder. Only used to propose an offline demonstration.
+                        wrist_target = np.column_stack(
+                            (desired, initial[:, 2] * (1 - fraction))
+                        )
+                        extra = np.r_[
+                            extra, 0.02 * (span()[:, [0, 2]] - wrist_target).ravel()
+                        ]
+                    else:
+                        extra = np.r_[extra, 0.006 * (span()[:, 0] - desired)]
 
             else:
                 extra = np.empty(0)
@@ -371,6 +381,7 @@ def build(
     smooth=False,
     balance=False,
     reach=False,
+    lift_hands=False,
     aligned=False,
     gravity=False,
     centered=False,
@@ -381,6 +392,7 @@ def build(
         raise ValueError("gravity requires balance")
     if aligned and not balance:
         raise ValueError("aligned requires balance")
+    reach = reach or lift_hands
     if reach and not balance:
         raise ValueError("reach requires balance")
     if balance and not trunk:
@@ -405,6 +417,7 @@ def build(
         if balance:
             s.allow_balance()
             s.reach = reach
+            s.lift_hands = lift_hands
             s.aligned = aligned
             s.gravity = gravity
             s.centered = centered
@@ -497,6 +510,7 @@ def build(
                             centered=centered,
                             aligned=aligned,
                             reach=reach,
+                            lift_hands=lift_hands,
                             smooth=smooth,
                             web_stance=stance,
                             target_stance=target_stance,
@@ -524,6 +538,7 @@ if __name__ == "__main__":
     parser.add_argument("--centered", action="store_true")
     parser.add_argument("--gravity", action="store_true")
     parser.add_argument("--aligned", action="store_true")
+    parser.add_argument("--lift-hands", action="store_true")
     parser.add_argument("--reach", action="store_true")
     parser.add_argument("--balance", action="store_true")
     parser.add_argument("--smooth", action="store_true")

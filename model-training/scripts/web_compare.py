@@ -12,7 +12,7 @@ from web_technique import measure
 from whole_body_replay import renderer
 
 
-def frames(scene, runs, goal, out, *, labels=None, failed=False):
+def frames(scene, runs, goal, out, *, labels=None, failed=False, plans=False):
     m = scene.m
     cols = [m.joint("hip_flexion_" + s).qposadr[0] for s in "rl"]
     joints = [
@@ -57,7 +57,9 @@ def frames(scene, runs, goal, out, *, labels=None, failed=False):
             draw,
             48,
             38,
-            "MotionLab    /    兴奋序列搜索    ·    站稳超时，未入训练集"
+            "MotionLab    /    438 路肌肉兴奋搜索    ·    手臂平衡对照"
+            if plans
+            else "MotionLab    /    兴奋序列搜索    ·    站稳超时，未入训练集"
             if timeout
             else "MotionLab    /    兴奋序列搜索    ·    跌倒，未入训练集"
             if failed
@@ -113,6 +115,17 @@ def frames(scene, runs, goal, out, *, labels=None, failed=False):
                 pic.resize((480, 544), Image.Resampling.LANCZOS), (x - 240, 165)
             )
             text(draw, x, 121, label, 28, color, "ma")
+            if plans:
+                wrist = np.mean(
+                    [
+                        scene.d.body("capitate_" + side).xpos[0]
+                        - scene.d.body("humerus_" + side).xpos[0]
+                        for side in "rl"
+                    ]
+                )
+                text(
+                    draw, x, 171, f"腕相对肩前移 {1000 * wrist:+.0f} mm", 22, GOLD, "ma"
+                )
             if high:
 
                 def degrees(names, q=q):
@@ -230,6 +243,32 @@ def frames(scene, runs, goal, out, *, labels=None, failed=False):
             frame.save(out / ("side.png" if angle == 0 else "front.png"))
         for _ in range(3 if t <= end and angle is None else 1):
             yield frame
+
+
+def plan_comparison(paths, labels, out):
+    from high_knee import check_model
+
+    if len(paths) not in (2, 3) or len(paths) != len(labels):
+        raise ValueError("expected matched labels for two or three plans")
+    runs = []
+    for path in paths:
+        with np.load(path) as data:
+            check_model(data)
+            a = dict(data)
+        if runs:
+            for key in ("stance", "goal_mm", "names"):
+                np.testing.assert_array_equal(a[key], runs[0][key])
+            np.testing.assert_array_equal(a["qpos"][0], runs[0]["qpos"][0])
+        a["depth"] = np.r_[0, a["depth"]]
+        runs.append(a)
+    out.mkdir(parents=True, exist_ok=False)
+    with renderer(runs[0]["names"]) as scene:
+        video(
+            out / "plans.mp4",
+            frames(
+                scene, runs, int(runs[0]["goal_mm"]), out, labels=labels, plans=True
+            ),
+        )
 
 
 def failed_replay(path, out):

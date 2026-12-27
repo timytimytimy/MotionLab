@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[手臂平衡与 PPO 冷启动对照](handbook/squat-start.md)区分离线肌肉示范、闭环复现、带噪探索和 PPO 更新收益。
+
 [宽站距与足底支撑实验](handbook/squat-balance.md)包含三站距生成、臀大肌绕行、动量优化和无参考闭环复现。
 
 [深蹲活动度、姿态与训练复现](handbook/squat-mobility.md)包含真人开发样本、肌肉静力检查、独立重放及共享 BC。
