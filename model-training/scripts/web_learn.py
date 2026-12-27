@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import torch
-from high_knee import model_id
+from high_knee import check_model, model_id
 from squat_distill import Student, begin, evaluate, simulate, stance_pose
 from squat_tracking import Tracker
 from squat_transfer import open_body
@@ -64,8 +64,7 @@ def train(source, out, refit=False, ridge=False, verify_only=False):
     out.mkdir(parents=True, exist_ok=refit)
     with np.load(source) as a:
         goal = int(a["goal_mm"])
-        if str(a.get("knee_model", "legacy")) != model_id():
-            raise ValueError("knee model mismatch")
+        check_model(a)
         if str(a["reason"]) != "recovered":
             raise ValueError("failed plan")
         u = a["u"]
@@ -82,6 +81,7 @@ def train(source, out, refit=False, ridge=False, verify_only=False):
             if result["reason"] != "recovered" or result["lock"] < 50:
                 raise ValueError("failed verification")
         with np.load(path if refit else out / "candidate.npz") as data:
+            check_model(data)
             if (
                 data["reason"] != "recovered"
                 or data["lock"] < 50
@@ -117,6 +117,7 @@ def challenge(out, force):
     from dip_evaluate import TorsoPulse
 
     with np.load(out / "verified.npz") as data:
+        check_model(data)
         rows = torch.from_numpy(data["x"])
         goal = int(data["goal_mm"])
         stance = str(data["stance"])

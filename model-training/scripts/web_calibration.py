@@ -51,7 +51,7 @@ def capacity(reference, out):
 
     import mujoco as mj
     from fiber_fixedpoint import stationary
-    from high_knee import athlete_rom, check_model
+    from high_knee import athlete_axes, athlete_rom, check_model
     from mechanics import arms
     from rib_backward import DiscreteTrial
 
@@ -93,13 +93,20 @@ def capacity(reference, out):
                     "muscle",
                 ]
             )
+            grids = {"ankle_angle": range(20, 41), "hip_flexion": range(105, 136)}
+            if athlete_rom() and "hip_rotation" in athlete_axes():
+                grids["hip_rotation"] = range(-53, 47)
             for side in "rl":
-                for key, grid in [
-                    ("ankle_angle", range(20, 41)),
-                    ("hip_flexion", range(105, 136)),
-                ]:
+                for key, grid in grids.items():
                     j = m.joint(key + "_" + side)
-                    for angle in grid:
+                    lo_deg, hi_deg = np.round(np.degrees(j.range), 8)
+                    probes = sorted({*grid, hi_deg})
+                    if key == "hip_rotation":
+                        probes.insert(0, lo_deg)
+                        sweep = np.tile(bottom, (len(probes), 1))
+                        sweep[:, j.qposadr[0]] = np.radians(probes)
+                        validate_glute(m, d, sweep)
+                    for angle in probes:
                         q = bottom.copy()
                         q[j.qposadr[0]] = np.radians(angle)
                         h = np.zeros_like(q)
@@ -122,7 +129,7 @@ def capacity(reference, out):
                                 side,
                                 key,
                                 angle,
-                                int(np.radians(angle) <= j.range[1]),
+                                int(lo_deg <= angle <= hi_deg),
                                 *np.round(
                                     [
                                         passive,

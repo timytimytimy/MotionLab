@@ -1,5 +1,7 @@
 # 模型训练进度
 
+[举重与力量举活动度实验](handbook/squat-lifters.md)520 mm 站距下同一 BC 重载后分别下降 386.57 和 412.46 mm 并起身。单目标 BC 在未见的 400 mm 站距跌倒。未达 ATG。
+
 [运动员活动度实验版](handbook/squat-athlete.md)520 mm 站距下肌肉驱动下降 410.37 mm，起身站稳并独立重放成功。400 mm 站距更深目标起身滑倒。尚未达到 ATG。
 
 [ATG 髋屈估算与内旋修正](handbook/squat-rotation.md)三站距去除额外髋旋转与屈曲惩罚，重排节奏后 7/18 通过支撑筛查。未验证 ATG 起身。

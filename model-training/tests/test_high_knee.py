@@ -30,6 +30,13 @@ class HighKneeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_model({"knee_model": "lai140-glmax2-v1"})
 
+        old = model_id()
+        with patch.dict("os.environ", {"MOTIONLAB_ATHLETE_ROM": "lifters"}):
+            self.assertIn("lifters", model_id())
+            with self.assertRaises(ValueError):
+                check_model({"knee_model": old})
+
+    @patch.dict("os.environ", {"MOTIONLAB_ATHLETE_ROM": "1"})
     def test_athlete_limits_keep_wrap(self):
         m = mj.MjModel.from_xml_string("""
         <mujoco><worldbody>
@@ -39,13 +46,21 @@ class HighKneeTest(unittest.TestCase):
         <body><geom size=".02"/>
         <joint name="hip_flexion_r" range="-30 120"/>
         <joint name="ankle_angle_r" axis="1 0 0" range="-40 30"/>
+        <joint name="hip_rotation_r" axis="0 1 0" range="-40 40"/>
         <site name="c" pos=".1 .01 0"/><site name="d" pos=".2 .01 0"/>
         </body></worldbody>
         <tendon><spatial name="iliacus_r_tendon"><site site="a"/><site site="b"/>
         <geom geom="IL_at_brim_r_wrap" sidesite="side"/>
         <site site="c"/><site site="d"/></spatial></tendon></mujoco>""")
         athlete_limits(m, "r")
-        np.testing.assert_allclose(np.rad2deg(m.jnt_range), [[-30, 135], [-40, 33]])
+        np.testing.assert_allclose(
+            np.rad2deg(m.jnt_range), [[-30, 135], [-40, 33], [-40, 40]]
+        )
+        with patch.dict("os.environ", {"MOTIONLAB_ATHLETE_ROM": "lifters"}):
+            athlete_limits(m, "r")
+            np.testing.assert_allclose(
+                np.rad2deg(m.jnt_range), [[-30, 135], [-40, 39.2], [-53.6, 46.4]]
+            )
         self.assertEqual(m.wrap_prm[2], -1)
         d = mj.MjData(m)
         mj.mj_forward(m, d)

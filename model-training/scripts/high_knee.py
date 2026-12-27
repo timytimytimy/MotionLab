@@ -17,19 +17,39 @@ MONO = ("vasint", "vasmed", "vaslat", "bfsh")
 ATHLETE_MAX_DEG = {"hip_flexion": 135, "ankle_angle": 33}
 
 
+# Highest reported side/subgroup means, not individual maxima.
+# Weight-bearing foot angle includes motion distal to the talocrural joint.
+LIFTER_MAX_DEG = {
+    **ATHLETE_MAX_DEG,
+    "ankle_angle": round(42.7 * 0.918, 1),
+    "hip_rotation": 46.4,
+}
+LIFTER_EXTERNAL_DEG = 53.6
+
+
+def athlete_axes():
+    return (
+        LIFTER_MAX_DEG
+        if os.getenv("MOTIONLAB_ATHLETE_ROM") == "lifters"
+        else ATHLETE_MAX_DEG
+    )
+
+
 def athlete_rom():
     flag = os.getenv("MOTIONLAB_ATHLETE_ROM", "0")
-    if flag not in ("0", "1"):
-        raise ValueError("expected MOTIONLAB_ATHLETE_ROM=0 or 1")
-    if flag == "1" and not (
+    if flag not in ("0", "1", "lifters"):
+        raise ValueError("expected MOTIONLAB_ATHLETE_ROM=0, 1 or lifters")
+    if flag != "0" and not (
         os.getenv("MOTIONLAB_GLUTE_WRAP") and os.getenv("MOTIONLAB_KNEE_2023")
     ):
         raise ValueError("athlete profile requires the wrapped high-knee model")
-    return flag == "1"
+    return flag != "0"
 
 
 def model_id():
     if athlete_rom():
+        if os.getenv("MOTIONLAB_ATHLETE_ROM") == "lifters":
+            return "lai140-glmax2-lifters-v1"
         return "lai140-glmax2-athlete135-33-v2"
     if os.getenv("MOTIONLAB_GLUTE_WRAP"):
         if not os.getenv("MOTIONLAB_KNEE_2023"):
@@ -102,11 +122,13 @@ def athlete_limits(m, side):
     ):
         raise ValueError("unexpected iliacus path")
     m.wrap_prm[wrap] = -1
-    for axis, upper in ATHLETE_MAX_DEG.items():
+    for axis, upper in athlete_axes().items():
         joint = m.joint(axis + "_" + side)
         if not joint.limited[0]:
             raise ValueError("expected limited athlete joint")
         joint.range[1] = np.deg2rad(upper)
+        if axis == "hip_rotation":
+            joint.range[0] = -np.deg2rad(LIFTER_EXTERNAL_DEG)
 
 
 def install(ex, path):

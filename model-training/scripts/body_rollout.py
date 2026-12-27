@@ -44,13 +44,11 @@ class Body:
         import os
 
         if os.getenv("MOTIONLAB_KNEE_2023"):
-            from high_knee import ATHLETE_MAX_DEG, athlete_rom
+            from high_knee import athlete_axes, athlete_rom
             from high_knee import install as install_knee
 
             install_knee(ex, os.environ["MOTIONLAB_KNEE_2023"])
-            axes = (
-                ("knee_angle", *ATHLETE_MAX_DEG) if athlete_rom() else ("knee_angle",)
-            )
+            axes = ("knee_angle", *athlete_axes()) if athlete_rom() else ("knee_angle",)
             for side in "rl":
                 for axis in axes:
                     n = axis + "_" + side

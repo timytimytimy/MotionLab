@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[举重与力量举活动度实验](handbook/squat-lifters.md)双侧髋外旋 53.6°、内旋 46.4°、踝背屈 39.2°，包含同权重双目标 BC 复现与站距留出对照。
+
 [运动员活动度实验版](handbook/squat-athlete.md)髋屈 135°、踝背屈 33°，包含肌肉路径修正、双站距实测与复现命令。
 
 [ATG 髋屈估算与内旋修正](handbook/squat-rotation.md)区分二维折叠、髋关节角度与动态支撑。
