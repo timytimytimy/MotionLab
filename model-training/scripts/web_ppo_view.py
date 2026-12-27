@@ -23,7 +23,12 @@ def frames(scene, runs, labels):
         [m.joint(j + "_" + s).qposadr[0] for s in "rl"]
         for j in ["hip_flexion", "knee_angle", "ankle_angle"]
     ]
-    outcomes = {"fall": "跌倒", "timeout": "超时", "recovered": "站稳"}
+    outcomes = {
+        "invalid": "物理无效",
+        "fall": "跌倒",
+        "timeout": "超时",
+        "recovered": "站稳",
+    }
     for t in [*range(0, end, 2), *[end] * 16]:
         out = Image.new("RGB", (1600, 1000), BG)
         g = ImageDraw.Draw(out)
@@ -104,7 +109,11 @@ def main(a):
             with np.load(path) as r:
                 check_model(r)
                 np.testing.assert_array_equal(names, r["names"])
-                runs.append({k: r[k] for k in ("qpos", "depth", "act", "reason")})
+                run = {k: r[k] for k in ("qpos", "depth", "act", "reason")}
+                if str(run["reason"]) == "invalid":
+                    for key in ("qpos", "depth", "act"):
+                        run[key] = run[key][:-1]
+                runs.append(run)
         with renderer(names) as base:
             scene = Scene(
                 SimpleNamespace(m=env.m, d=mj.MjData(env.m)), base.lib, names[:416]

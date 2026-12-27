@@ -1,7 +1,8 @@
-"""Opt-in host chart from the pinned OpenSim 2023 donor, CPU only."""
+"""Opt-in host chart from the pinned OpenSim 2023 donor, native and tensor backends."""
 
 import os
 import xml.etree.ElementTree as ET
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
@@ -131,9 +132,24 @@ def athlete_limits(m, side):
             joint.range[0] = -np.deg2rad(LIFTER_EXTERNAL_DEG)
 
 
+# One-factor sensitivity test. Move the sockets in the pelvis frame,
+# preserving limb geometry, masses, tissue anchors and muscle properties.
+HIP_SPACING = ContextVar("hip_spacing", default=100)
+
+
 def install(ex, path):
     m = ex.m
     for side, (grid, frames, base) in donor(Path(path)).items():
+        if HIP_SPACING.get() != 100:
+            if model_id() != "lai140-glmax2-lifters-v1" or HIP_SPACING.get() not in (
+                95,
+                105,
+            ):
+                raise ValueError("unregistered hip spacing test")
+            femur = m.body("femur_" + side)
+            if femur.parentid[0] != m.body("pelvis").id:
+                raise ValueError("hip frame")
+            femur.pos[2] *= HIP_SPACING.get() / 100
         if athlete_rom():
             athlete_limits(m, side)
         master = "knee_angle_" + side
@@ -313,6 +329,10 @@ def stance(m, curves, q):
 
 
 def check_model(record):
+    if ("qpos" in record or "hip_spacing_pct" in record) and int(
+        record.get("hip_spacing_pct", 100)
+    ) != HIP_SPACING.get():
+        raise ValueError("different hip spacing")
     if str(record.get("knee_model", "legacy")) != model_id():
         raise ValueError("knee model mismatch")
 

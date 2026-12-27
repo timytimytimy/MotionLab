@@ -221,6 +221,10 @@ def sample(
     t = setup(goal, stance)
     try:
         e = t.env
+        if ck.get("observation") == "wrap64":
+            from live_feedback import PreciseMuscles, fixture
+
+            t.br.feedback.geo = PreciseMuscles(fixture(False).compile())
         np.testing.assert_array_equal(e.session.names, ck["names"])
         state = ck["state"]
         tune = "teacher.pi.enc.0.weight" in weights
@@ -415,7 +419,9 @@ def run(a):
                 tuple(torch.from_numpy(x).to(a.device) for x in b) for _, b in data
             ]
             prev = p.head.weight.detach().clone()
-            stats = update(p, opt, batches)
+            stats = update(
+                p, opt, batches, separate=a.end_to_end and not a.legacy_update
+            )
             stats["head_delta_l2"] = (p.head.weight.detach() - prev).norm().item()
             print("updated", epoch, stats, flush=True)
             torch.save(
@@ -476,6 +482,7 @@ if __name__ == "__main__":
         "--end-to-end", action="store_true", help="train all actor weights (default)"
     )
     mode.add_argument("--frozen", action="store_true", help="residual baseline only")
+    arg.add_argument("--legacy-update", action="store_true")
     arg.add_argument("--fast-geometry", action="store_true")
     arg.add_argument("--balance", action="store_true")
     arg.add_argument("--noise", type=float, default=0.001)

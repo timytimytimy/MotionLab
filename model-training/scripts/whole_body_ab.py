@@ -294,31 +294,40 @@ def evaluate_rows(policy, x):
     ), torch.cat([v for _, v in pairs])
 
 
-def update(policy, opt, batches):
+def update(policy, opt, batches, *, separate=False):
     x, a, logs, mu, std, adv, returns = [
         torch.cat(v) for v in zip(*batches, strict=True)
     ]
-    old = Normal(mu, std)
-    with torch.no_grad():
-        batched = policy(x)[0]
-        use_batch = torch.equal(batched.loc, mu) and torch.equal(batched.scale, std)
-        if not use_batch and getattr(policy, "batch_log_check", False):
-            # Cross-device FP64 rollouts can differ by round-off. Verify the
-            # actual old log density before accepting vectorized evaluation.
-            use_batch = bool((batched.log_prob(a).sum(1) - logs).abs().max() <= 1e-5)
+    # Bound activation and cdist scratch memory independently of rollout length.
+    width = 512 if separate else len(x)
+    pieces = [slice(i, i + width) for i in range(0, len(x), width)]
+    use_batch = True
+    if not separate:
+        with torch.no_grad():
+            batched = policy(x)[0]
+            use_batch = torch.equal(batched.loc, mu) and torch.equal(batched.scale, std)
+            if not use_batch and getattr(policy, "batch_log_check", False):
+                use_batch = bool(
+                    (batched.log_prob(a).sum(1) - logs).abs().max() <= 1e-5
+                )
 
-    def evaluate():
-        return policy(x) if use_batch else evaluate_rows(policy, x)
+    def evaluate(s):
+        return policy(x[s]) if use_batch else evaluate_rows(policy, x[s])
 
     def divergence():
-        return kl_divergence(old, evaluate()[0]).sum(1).mean().item()
+        total = mu.new_zeros(())
+        for s in pieces:
+            total += kl_divergence(Normal(mu[s], std[s]), evaluate(s)[0]).sum()
+        return total.item() / len(x)
 
     adv = (adv - adv.mean()) / (adv.std() + 1e-8)
     actor = {
         k: p
         for k, p in policy.named_parameters()
         if p.requires_grad
-        and not k.startswith(("net.value_net", "net.mlp_extractor.value_net"))
+        and not k.startswith(
+            ("value_net.", "net.value_net", "net.mlp_extractor.value_net")
+        )
     }
     start = {k: p.detach().clone() for k, p in actor.items()}
     keys = ("teacher.pi.enc", "teacher.pi.dec")
@@ -333,28 +342,67 @@ def update(policy, opt, batches):
             ** 0.5
         )
 
+    mismatch = 0.0
+    proposal = {}
     for epoch in range(2):
-        dist, value = evaluate()
-        logdiff = dist.log_prob(a).sum(1) - logs
-        if not epoch:
-            mismatch = float(logdiff.detach().abs().max())
-            if not np.isfinite(mismatch) or mismatch > 1e-5:
-                raise ValueError(("old log-probability mismatch", mismatch))
-        ratio = logdiff.exp()
-        loss = (
-            -torch.minimum(adv * ratio, adv * ratio.clamp(0.8, 1.2)).mean()
-            + 0.5 * (value - returns).square().mean()
-        )
         opt.zero_grad()
-        loss.backward()
+        for s in pieces:
+            dist, value = evaluate(s)
+            logdiff = dist.log_prob(a[s]).sum(1) - logs[s]
+            if not epoch:
+                err = float(logdiff.detach().abs().max())
+                if not np.isfinite(err) or err > 1e-5:
+                    raise ValueError(("old log-probability mismatch", err))
+                mismatch = err if s.start == 0 else max(mismatch, err)
+            ratio = logdiff.exp()
+            loss = (
+                -torch.minimum(adv[s] * ratio, adv[s] * ratio.clamp(0.8, 1.2)).sum()
+                + 0.5 * (value - returns[s]).square().sum()
+            ) / len(x)
+            loss.backward()
         if not epoch:
             grad = [
                 norm(key, {n: p.grad for n, p in actor.items() if p.grad is not None})
                 for key in keys
             ]
-        nn.utils.clip_grad_norm_(policy.parameters(), 0.5, error_if_nonfinite=True)
+        if separate:
+            nn.utils.clip_grad_norm_(actor.values(), 0.5, error_if_nonfinite=True)
+            nn.utils.clip_grad_norm_(
+                policy.value_net.parameters(), 0.5, error_if_nonfinite=True
+            )
+        else:
+            nn.utils.clip_grad_norm_(policy.parameters(), 0.5, error_if_nonfinite=True)
         opt.step()
         with torch.no_grad():
+            if separate:
+                # Adam is approximately scale-invariant. A step in excitation
+                # units can exceed several standard deviations on quiet muscles.
+                # Express the readout proposal in relative excitation units.
+                proposal["raw_kl"] = divergence()
+                delta = {k: p - start[k] for k, p in actor.items()}
+                delta["head.weight"] *= start["head.weight"].abs() + 1 / mu.size(1)
+                groups = {
+                    "trunk": [k for k in actor if k.startswith("teacher.")],
+                    "readout": ["head.weight"],
+                    "spread": ["log_shift"],
+                }
+                if {k for names in groups.values() for k in names} != set(actor):
+                    raise ValueError("unknown PPO actor parameters")
+                for k, p in actor.items():
+                    p.copy_(start[k])
+                for name, keys_in_group in groups.items():
+                    for k in keys_in_group:
+                        actor[k].add_(delta[k])
+                    cost = divergence()
+                    if not np.isfinite(cost):
+                        raise ValueError("nonfinite group KL")
+                    proposal[name + "_kl"] = cost
+                    for k in keys_in_group:
+                        actor[k].copy_(start[k])
+                        delta[k] *= min(1.0, (0.008 / max(1e-15, cost)) ** 0.5)
+                for k, p in actor.items():
+                    p.add_(delta[k])
+                break
             if divergence() > 0.02:
                 break
     with torch.no_grad():
@@ -382,6 +430,7 @@ def update(policy, opt, batches):
         if any(not torch.isfinite(p).all() for p in policy.parameters()):
             raise RuntimeError("nonfinite")
     return {
+        **proposal,
         "proposed": proposed,
         "kl": kl,
         "grad": grad,

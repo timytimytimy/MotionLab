@@ -85,7 +85,15 @@ class ContactBlock:
 
 class Batch:
     def __init__(
-        self, env, n, geometry, muscle=None, device="cuda", *, support_factory
+        self,
+        env,
+        n,
+        geometry,
+        muscle=None,
+        device="cuda",
+        *,
+        support_factory,
+        lifters=False,
     ):
         if n < 1 or device not in ("cpu", "cuda") or (device == "cuda" and not muscle):
             raise ValueError(
@@ -94,7 +102,18 @@ class Batch:
 
         from dip_backend import require_legacy_body
 
-        require_legacy_body(env.body)
+        self.lifters = lifters
+        if lifters:
+            from high_knee import model_id
+
+            if (
+                model_id() != "lai140-glmax2-lifters-v1"
+                or not env.body.hard_contact
+                or model_id() not in env.body.config
+            ):
+                raise ValueError("requires lifters and simultaneous mesh contact")
+        else:
+            require_legacy_body(env.body)
         self.n = n
         self.device = device
         m = env.body.m
@@ -109,6 +128,13 @@ class Batch:
         self.rig.enable_points(getattr(self.solve, "points", None))
         self.constraints = Constraints(m, self.rig, device, s.cache["reset"][1])
         self.chart = Chart(live.knee, device)
+        if self.lifters:
+            from dip_lifters import Compression, Unilateral
+
+            if self.geo.excursions is None:
+                raise ValueError("missing donor muscle paths")
+            self.compression = Compression(live.knee.tissue, self.rig, device)
+            self.stops = Unilateral(live.knee.stops, self.put, device)
         self.extra = Shoulder(live.drive.parts, device)
         drive = live.drive
         self.case = s.cache["reset"][0].case
@@ -148,7 +174,7 @@ class Batch:
             from dip_sparse import prepare
 
             self.solve.sparse = prepare(self.solve.factor, self)
-        self.condense = 0 < len(self.keep) < N
+        self.condense = not self.lifters and 0 < len(self.keep) < N
         self.margin = self.put(live.knee.surface.margin)
         _, d, f = live.boundary
         self.init = [
@@ -218,6 +244,11 @@ class Batch:
         mass, bias, com, _ = self.rig.dynamics(p, axis, v, spatial=bool(project))
         J, D, ref, bad, points = self.constraints(q, v, p, axis)
         tau, invalid, fiber_err = self.forces(u, l, r)
+        if self.lifters:
+            internal, self.tissue_force, self.tissue_energy = self.compression.apply(
+                p, axis
+            )
+            tau += internal
         t = self.support.torso
         tau += (
             self.rig.point(axis, com[:, t : t + 1], self.rig.anc[t : t + 1])[:, 0, 0]
@@ -232,8 +263,13 @@ class Batch:
         transition_solver = (
             getattr(self.solve, "positive", self.solve) if static else self.solve
         )
-        transition, status = transition_solver(system, A)
-        advance = P @ transition
+        if self.lifters:
+            A = system
+            advance = P
+            status = q.new_zeros(len(q), dtype=torch.int32)
+        else:
+            transition, status = transition_solver(system, A)
+            advance = P @ transition
         data = q.new_zeros(self.n, HEIGHT, WIDTH)
         data[:, :N, :N] = A
         data[:, :N, N] = mv(P.mT, tau - mv(mass, c) - bias - self.rig.damping * v)
@@ -256,7 +292,12 @@ class Batch:
         )
         sticking = sticking_system(data) if block is None else None
         normal = start
-        bad = bad | invalid | outside | (gap <= 0).any(1)
+        initial_bad = bad | invalid | outside | (gap <= 0).any(1)
+        bad = initial_bad
+        if self.lifters and not static:
+            refinements = max(refinements, 262)
+            previous = None
+            weight = torch.full_like(gap, 0.6)
         for i in range(refinements + 1):
             data[:, -1, :N] = self.warm
             data[:, -5:-3, :N] = normal @ P
@@ -265,7 +306,20 @@ class Batch:
             # After a secant update the preceding solution is already close.
             warm = self.warm if static and i else None
             rounds = 1 if warm is not None else corrections
-            if block is None:
+            if self.lifters:
+                planes = self.stops.rows(q, v, P, h, normal, gap)
+                a, _, res, info = projected_step(
+                    data,
+                    None,
+                    None,
+                    None,
+                    (3 if warm is not None else 6) if static else max(10, corrections),
+                    self.solve,
+                    None,
+                    sticking,
+                    unilateral=(*planes, h, self.stops.ids if static else None),
+                )
+            elif block is None:
                 a, _, res, info = projected_step(
                     data, None, None, None, rounds, self.solve, warm, sticking
                 )
@@ -277,6 +331,32 @@ class Batch:
             delta = h * vel
             new_q, extrap = self.chart.integrate(q, vel, h)
             end = self.blades(self.geo(new_q, only_pose=True), reference)[0]
+            if self.lifters and not static:
+                # Never commit a predicted intersection. Use a secant to the
+                # last separated point, as in Discrete.refine, then re-solve.
+                cut = end <= 0
+                if cut.any() and i < refinements:
+                    lo = torch.zeros_like(end)
+                    hi = torch.ones_like(end)
+                    for _ in range(24):
+                        mid = (lo + hi) * 0.5
+                        frac = 1.0 + ((mid - 1) @ self.mask)
+                        probe = self.chart.integrate(q, (delta / h) * frac, h)[0]
+                        safe = (
+                            self.blades(self.geo(probe, only_pose=True), reference)[0]
+                            > 0
+                        )
+                        lo = torch.where(safe, mid, lo)
+                        hi = torch.where(safe, hi, mid)
+                    rel = self.mask * delta[:, None, :] * lo[:, :, None]
+                    change = (-gap - (start * rel).sum(2)) / rel.square().sum(
+                        2
+                    ).clamp_min(1e-40)
+                    normal = torch.where(
+                        cut[:, :, None], start + change[:, :, None] * rel, normal
+                    )
+                    bad |= (cut & (lo <= 0)).any(1)
+                    continue
             bad = bad | extrap | (end <= 0).any(1)
             dx = mv(normal, delta)
             force = K_N_M * (self.margin - gap - dx).relu()
@@ -289,9 +369,25 @@ class Batch:
             scale = (end - gap - mv(start, delta)) / rel.square().sum(2).clamp_min(
                 1e-40
             )
-            normal = torch.where(
+            candidate = torch.where(
                 (err >= 1e-12)[:, :, None], start + scale[:, :, None] * rel, normal
             )
+            if self.lifters and not static and i >= 12:
+                diff = candidate - normal
+                if previous is not None:
+                    # Vector Aitken relaxation, independent for each
+                    # shoulder and trajectory. The fixed point and the
+                    # required work/geometry tolerances stay unchanged.
+                    change = diff - previous
+                    denom = change.square().sum(2)
+                    factor = -(previous * change).sum(2) / denom.clamp_min(1e-40)
+                    weight = torch.where(
+                        denom > 1e-40, (weight * factor).clamp(0.001, 1.0), weight
+                    )
+                previous = diff
+                normal = normal + weight[:, :, None] * diff
+            else:
+                normal = candidate
         if block is not None:
             # Test the original equations after reconstruction. A failed
             # candidate is retried from the original state without reduction.
@@ -299,14 +395,18 @@ class Batch:
                 data, None, None, None, corrections=0, initial=a
             )
         jar = mv(data[:, N : N + 93, :N], a) - data[:, N : N + 93, N]
-        self.window = self.window.maximum(
-            self.support.measure(self, p, axis, points, jar, D)
-        )
+        measurement = self.support.measure(self, p, axis, points, jar, D)
+        self.window = self.window.maximum(measurement)
+        if self.lifters and self.support.width == 10:
+            self.window[:, 6:] = measurement[:, 6:]
         bad = (
             bad
             | self.support.invalid(new_q)
             | (~torch.isfinite(new_q)).any(1)
             | (~torch.isfinite(vel)).any(1)
+        )
+        self.checks = torch.stack(
+            [initial_bad, bad, status != 0, extrap, self.support.invalid(new_q)], 1
         )
         self.q, self.v = new_q, vel
         energy = force * dx + 0.5 * K_N_M * (
@@ -371,7 +471,7 @@ class Batch:
                 setattr(work, name, getattr(self, name).clone())
             # Speculative pass. replay() restores and solves unconverged
             # worlds from the original state with the full iteration budget.
-            work.tick(self.command, corrections, 1, static=True)
+            work.tick(self.command, corrections, 3 if self.lifters else 1, static=True)
             return (work.errors < self.limits).all(1)
 
         stream = torch.cuda.Stream()
@@ -382,6 +482,11 @@ class Batch:
         torch.cuda.current_stream().wait_stream(stream)
         with torch.cuda.graph(self.graph, stream=stream):
             self.valid = step()
+            self.needs_retry = ~self.valid
+            if self.lifters:
+                # A failed earlier substep already disqualifies this lane.
+                # Do not solve it repeatedly while other worlds continue.
+                self.needs_retry &= (self.errors < self.limits).all(1)
         self.work = work
 
     def replay(self, u):
@@ -389,7 +494,7 @@ class Batch:
 
         self.command.copy_(u)
         self.graph.replay()
-        ids = torch.where(~self.valid)[0]
+        ids = torch.where(self.needs_retry)[0]
         if len(ids):
             self.retry_count += len(ids)
             retry = copy.copy(self)

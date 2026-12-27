@@ -109,6 +109,14 @@ def library(path, device):
 
 class Geometry:
     def __init__(self, env, lib, device):
+        from dip_lifters import Excursions
+
+        body = env.body.session.cache["reset"][0]
+        self.excursions = (
+            Excursions(body, device)
+            if getattr(body.routes, "knee", None) is not None
+            else None
+        )
         self.m, self.r = [torch.tensor(x, device=device) for x in export(env)]
         self.fn = library(lib, device).evaluate_paths
         self.fn.argtypes = [ct.c_void_p, ct.c_int] + [ct.c_void_p] * 6
@@ -142,6 +150,8 @@ class Geometry:
             raise RuntimeError(rc)
         if only_pose:
             return poses
+        if self.excursions is not None:
+            self.excursions.apply(q, out[:, :, 135], out[:, :, :135])
         return poses, axes, out[:, :, 135], out[:, :, :135]
 
 

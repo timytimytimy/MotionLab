@@ -88,6 +88,10 @@ class SquatEnv(gym.Env):
         self.high_flexion = model_id() != "legacy"
         if self.high_flexion:
             self.config += (model_id(),)
+            from high_knee import HIP_SPACING
+
+            if HIP_SPACING.get() != 100:
+                self.config += ("hip-spacing", HIP_SPACING.get())
         self.end_stops = False
         self.task = task
         self.start = start

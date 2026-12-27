@@ -235,6 +235,7 @@ def projected_step(
     initial=None,
     sticking=None,
     cone_weights=None,
+    unilateral=None,
 ):
     """FP64 reduced step for 45 equalities and isotropic unit 3D cones.
 
@@ -278,6 +279,11 @@ def projected_step(
         a, status = solve.correct(data, weights, a, corrections, status)
         return a, None, None, status
     a = a.unsqueeze(-1)
+    if unilateral is not None:
+        from dip_lifters import constrained_step
+
+        J, rhs, dt, ids = unilateral
+        lam = torch.zeros_like(rhs)
     for iteration in range(corrections + 1):
         jar = B @ a - rows[:, :, n:]
         cone = jar[:, eq:].reshape(len(data), -1, 3)
@@ -300,6 +306,17 @@ def projected_step(
         )
         if iteration == corrections:
             break
+        if unilateral is not None and ids is None and iteration in (3, 5, 7):
+            # On the retry path stop only when the full Newton equation
+            # and complementary reactions have already converged.
+            slack = ((J @ a).squeeze(-1) - rhs) * dt**2
+            ok = (
+                (lam >= -1e-10)
+                & (slack >= -1e-12)
+                & ((lam <= 1e-10) | (slack.abs() <= 1e-12))
+            )
+            if (ok.all() & ((r - J.mT @ lam.unsqueeze(-1)).abs().max() < 1e-11)).item():
+                break
         # Replace the sticking stiffness by the derivative of the cone projection.
         radial = (unit.unsqueeze(-2) @ tangents).squeeze(-2)
         q = radial - normal
@@ -311,9 +328,21 @@ def projected_step(
             (w * sliding * scale / norm.clamp_min(1e-30)) * side
         )
         H += direction.mT @ ((gap > 0) * K_N_M * L)
-        dx, info = (solve or torch.linalg.solve_ex)(H, r)
+        if unilateral is not None:
+            a, lam, info = constrained_step(H, r, a, J, rhs, lam, dt, solve, ids)
+        else:
+            dx, info = (solve or torch.linalg.solve_ex)(H, r)
+            a = a - dx
         status = status | info
-        a = a - dx
+    if unilateral is not None:
+        slack = (J @ a).squeeze(-1) - rhs
+        r -= J.mT @ lam.unsqueeze(-1)
+        invalid = (
+            (lam < -1e-10)
+            | (slack * dt**2 < -1e-12)
+            | ((lam > 1e-10) & (slack.abs() * dt**2 > 1e-12))
+        )
+        status = status | invalid.any(1).int()
     if damping is None:
         return a.squeeze(-1), None, r.squeeze(-1), status
     du, info = torch.linalg.solve_ex(mass + h * damping, mass @ a)

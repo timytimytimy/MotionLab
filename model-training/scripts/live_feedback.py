@@ -49,6 +49,19 @@ def vectors(previous, touch):
     return u, f
 
 
+class PreciseMuscles:
+    """Preserve pretrained observation layout; resolve wrap branches before rounding."""
+
+    def __init__(self, model):
+        self.geo = MuscleGeometry(model, "cpu", dtype=torch.float64)
+
+    def length_velocity(self, q, v):
+        return self.geo.length_velocity(q.double(), v.double())
+
+    def force(self, length, speed, act):
+        return self.geo.force(length, speed, act.double())
+
+
 class Bridge:
     def __init__(self, s, b, pi):
         self.b = b
@@ -119,6 +132,8 @@ class Bridge:
         )
         ctx = StepCtx(state, None, tensor(prev[ix]))
         projected = [getattr(TrackingHeads, n)(self.feedback, ctx) for n in TERMS]
+        if isinstance(self.feedback.geo, PreciseMuscles):
+            projected[4:7] = [x.float() for x in projected[4:7]]
         measured = projected.copy()
         q, v = self.all
         measured[1] = tensor(d.qpos[q])

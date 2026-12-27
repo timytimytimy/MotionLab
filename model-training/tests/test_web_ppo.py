@@ -108,3 +108,19 @@ class TestWebPPO(unittest.TestCase):
         self.assertGreater(float(p.teacher.mapping.weight.grad.norm()), 0.0)
         self.assertGreater(float(p.head.weight.grad.norm()), 0.0)
         self.assertTrue(all(t.requires_grad for t in p.parameters()))
+        x = obs + 0.1
+        with torch.no_grad():
+            dist, values = p(x)
+            raw = dist.sample()
+            logs = dist.log_prob(raw).sum(1)
+        y = torch.arange(len(obs), dtype=torch.double)
+        stats = update(
+            p,
+            torch.optim.Adam(p.parameters(), lr=1e-5),
+            [(x, raw, logs, dist.mean, dist.scale, y, y + values)],
+            separate=True,
+        )
+        self.assertLessEqual(stats["kl"], 0.02)
+        self.assertGreater(stats["trunk_kl"], 0)
+        self.assertGreater(stats["readout_kl"], 0)
+        self.assertGreater(p.value_net.weight.detach().norm().item(), 0)
