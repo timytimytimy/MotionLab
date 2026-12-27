@@ -225,6 +225,18 @@ class Channels:
         return calls, lanes
 
 
+def contact_residual(J, rhs, a, lam, dt, r, status):
+    slack = (J @ a).squeeze(-1) - rhs
+    r = r - J.mT @ lam.unsqueeze(-1)
+    invalid = (
+        (lam < -1e-10)
+        | (slack * dt**2 < -1e-12)
+        | ((lam > 1e-10) & (slack.abs() * dt**2 > 1e-12))
+    )
+    status = status | invalid.any(1).int()
+    return r, status
+
+
 def projected_step(
     data,
     damping,
@@ -237,6 +249,7 @@ def projected_step(
     cone_weights=None,
     unilateral=None,
     early_exit=True,
+    prefix=None,
 ):
     """FP64 reduced step for 45 equalities and isotropic unit 3D cones.
 
@@ -305,6 +318,9 @@ def projected_step(
             + B.mT @ coeff
             - direction.mT @ (K_N_M * gap.relu())
         )
+        if prefix is not None and iteration == 3:
+            residual, code = contact_residual(J, rhs, a, lam, dt, r, status)
+            prefix.append((a.squeeze(-1), None, residual.squeeze(-1), code))
         if iteration == corrections:
             break
         if (
@@ -341,14 +357,7 @@ def projected_step(
             a = a - dx
         status = status | info
     if unilateral is not None:
-        slack = (J @ a).squeeze(-1) - rhs
-        r -= J.mT @ lam.unsqueeze(-1)
-        invalid = (
-            (lam < -1e-10)
-            | (slack * dt**2 < -1e-12)
-            | ((lam > 1e-10) & (slack.abs() * dt**2 > 1e-12))
-        )
-        status = status | invalid.any(1).int()
+        r, status = contact_residual(J, rhs, a, lam, dt, r, status)
     if damping is None:
         return a.squeeze(-1), None, r.squeeze(-1), status
     du, info = torch.linalg.solve_ex(mass + h * damping, mass @ a)

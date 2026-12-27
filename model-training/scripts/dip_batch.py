@@ -278,7 +278,16 @@ class Batch:
         data[:, N : N + 93, N] = ref - mv(J, c)
         data[:, -6, :93] = D
         history = getattr(self, "blade_cache", None) if static else None
-        gap, x, y, reference = self.blades(p, history, save=True)
+        saved = getattr(self, "start_contact", None)
+        if saved is None:
+            gap, x, y, reference = self.blades(p, history, save=True)
+        else:
+            # A retry starts at exactly the graph's input pose. Only the
+            # initial witnesses can be shared, never the predicted endpoint.
+            best, bounds = saved
+            gap, x, y = best[:, :, 0].sqrt(), best[:, :, 1:4], best[:, :, 4:]
+            reference = (p, best, bounds)
+            del self.start_contact
         if history:
             for prev, current in zip(history, reference, strict=True):
                 prev.copy_(current)
@@ -303,6 +312,7 @@ class Batch:
             )
             previous = None
             weight = torch.full_like(gap, 0.6)
+        prefix = [] if static and self.lifters and refinements == 1 else None
         for i in range(refinements + 1):
             data[:, -1, :N] = self.warm
             data[:, -5:-3, :N] = normal @ P
@@ -311,7 +321,11 @@ class Batch:
             # After a secant update the preceding solution is already close.
             warm = self.warm if static and i else None
             rounds = 1 if warm is not None else corrections
-            if self.lifters:
+            if prefix is not None and i == 1:
+                # The short solve is the first three corrections of the long
+                # one only when both the normal and warm active set match.
+                a, _, res, info = prefix[0]
+            elif self.lifters:
                 planes = self.stops.rows(q, v, P, h, normal, gap)
                 coupled = getattr(self, "coupled", None)
                 project_step = (
@@ -329,6 +343,7 @@ class Batch:
                     None,
                     sticking,
                     unilateral=(*planes, h, self.stops.ids if static else None),
+                    **({"prefix": prefix} if prefix is not None else {}),
                 )
             elif block is None:
                 a, _, res, info = projected_step(
@@ -337,7 +352,7 @@ class Batch:
             else:
                 a, info = block.advance(data, warm, rounds)
             status = status | info
-            if static and i == 1 and self.lifters and refinements == 1:
+            if prefix is not None:
                 # batch_solve reads warm only through these two active flags.
                 # Once these and the secant planes are fixed, repeating the
                 # same 3 Newton steps has exactly the same inputs.
@@ -346,7 +361,8 @@ class Batch:
                 def active(x, tissue=tissue):
                     return tissue[:, :, N:] > tissue[:, :, :N] @ x[:, None, :].mT
 
-                self.fixed_contact = (active(self.warm) == active(a)).all((1, 2))
+                same = (active(self.warm) == active(a)).all((1, 2))
+                self.fixed_contact = same if i == 0 else (self.fixed_contact & same)
             self.warm = a
             vel = v + h * mv(advance, a)
             delta = h * vel
@@ -384,6 +400,8 @@ class Batch:
             err = torch.where(
                 (force > 0) | (end < self.margin), (dx - (end - gap)).abs(), 0.0
             )
+            if prefix is not None:
+                self.fixed_contact &= (err < 1e-12).all(1)
             if i == refinements or (not static and not (err >= 1e-12).any().item()):
                 break
             rel = self.mask * delta[:, None, :]
@@ -509,7 +527,11 @@ class Batch:
         with torch.cuda.graph(self.graph, stream=stream):
             self.valid = step()
             if hasattr(work, "fixed_contact"):
-                self.valid &= work.fixed_contact
+                # A fixed but rejected candidate must go directly to the
+                # original pivoted solver, never into the simulated state.
+                self.unsettled = ~(
+                    work.fixed_contact & (work.errors[:, 3] < self.limits[3])
+                )
             self.needs_retry = ~self.valid
             if self.lifters:
                 # A failed earlier substep already disqualifies this lane.
@@ -532,6 +554,7 @@ class Batch:
     def replay(self, u):
         import copy
 
+        candidate = self
         if hasattr(self, "fast"):
             if self.backoff:
                 self.backoff -= 1
@@ -539,19 +562,20 @@ class Batch:
                 fast = self.fast
                 fast.command.copy_(u)
                 fast.graph.replay()
-                if not fast.needs_retry.any().item():
-                    for name in self.state:
-                        getattr(self, name).copy_(getattr(fast.work, name))
-                    return
-                self.fast_misses += 1
-                self.backoff = 9
-        self.command.copy_(u)
-        self.graph.replay()
-        ids = torch.where(self.needs_retry)[0]
+                if not fast.unsettled.any().item():
+                    candidate = fast
+                else:
+                    self.fast_misses += 1
+                    self.backoff = 9
+        if candidate is self:
+            self.command.copy_(u)
+            self.graph.replay()
+        ids = torch.where(candidate.needs_retry)[0]
+        work = candidate.work
         self.retry_count += len(ids)
         profile = getattr(self, "profile", None)
         if len(ids) and profile is not None:
-            profile.begin(self, ids)
+            profile.begin(candidate, ids)
         # Recompute difficult lanes from the original state. Never mix
         # partial Newton iterates or commit an unverified screen result.
         for screen in (True, False) if self.lifters and len(ids) > 16 else (False,):
@@ -561,15 +585,27 @@ class Batch:
             retry.n = len(ids)
             for name in self.state:
                 setattr(retry, name, getattr(self, name)[ids])
+            if (
+                getattr(self, "reuse_contact", False)
+                and self.blades.screen
+                and hasattr(candidate, "blade_cache")
+            ):
+                _, best, bounds = candidate.blade_cache
+                retry.start_contact = (
+                    best.index_select(0, ids),
+                    bounds.index_select(2, ids),
+                )
+            if hasattr(self, "probe_contact"):
+                self.probe_contact(candidate, ids)
             retry.tick(u[ids], 4, 5 if screen else 12, screen=screen)
             for name in self.state:
-                getattr(self.work, name)[ids] = getattr(retry, name)
+                getattr(work, name)[ids] = getattr(retry, name)
             if screen:
                 ids = ids[~(retry.errors < self.limits).all(1)]
         if profile is not None:
             profile.finish()
         for name in self.state:
-            getattr(self, name).copy_(getattr(self.work, name))
+            getattr(self, name).copy_(getattr(work, name))
 
 
 class Lu:

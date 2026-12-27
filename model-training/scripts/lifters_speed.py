@@ -75,6 +75,10 @@ def run(a):
     b = w.b
     x = w.observe()
     g = GraphInference(p, x)
+    if a.phases:
+        from lifters_phases import profile
+
+        return profile(w, g, a.steps, a.explore)
     for n in sorted({1, 32, a.worlds}):
         v = x[:1].repeat(n, 1).contiguous()
         gg = GraphInference(p, v)
@@ -153,6 +157,7 @@ def run(a):
         w.reset()
         if fast:
             b.enable_fast(w.prev)
+            b.reuse_contact = a.reuse_contact
         b.retry_count = 0
         if a.profile:
             b.profile = RetryProfile()
@@ -235,4 +240,6 @@ if __name__ == "__main__":
     cli.add_argument("--steps", type=int, default=20)
     cli.add_argument("--explore", type=float, default=0)
     cli.add_argument("--profile", action="store_true")
+    cli.add_argument("--phases", action="store_true")
+    cli.add_argument("--reuse-contact", action="store_true")
     run(cli.parse_args())
