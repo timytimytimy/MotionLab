@@ -4,6 +4,8 @@ The extra policy learns to modulate the feedback gains for a commanded depth.
 There is no reference lookup, time input or offline action label.
 """
 
+import copy
+
 import numpy as np
 import torch
 from torch import nn
@@ -194,6 +196,53 @@ class SkillPolicy(GaussianPolicy):
             "dim": self.actor.body.dim,
         }
 
+    def respace(self, target, half):
+        """Move the two endpoints of a command interpolation band, never a joint limit."""
+        if not 0 < half <= target - 120:
+            raise ValueError("Keep the original command outside the new band")
+        net = copy.deepcopy(self)
+        layers = [a for a in net.extra if a.high == target and a.release is not None]
+        if not layers:
+            raise ValueError("No bounded feedback at this command")
+        for layer in layers:
+            layer.low, layer.release = target - half, target + half
+        return net
+
+    def extend_from(self, branch):
+        """Combine independent training branches only when they share one base.
+
+        A later response must be silent below the frontier. Earlier feedback
+        corrections must be inactive at its trained endpoint. Interpolated
+        commands inside the overlap still require independent physical tests.
+        """
+        left, right = self.checkpoint(), branch.checkpoint()
+        common = next(
+            (i for i, a in enumerate(self.extra) if a.release is not None),
+            len(self.extra),
+        )
+        if (
+            len(branch.extra) <= common
+            or left["gated"] != right["gated"]
+            or left["extensions"][:common] != right["extensions"][:common]
+            or any(a.release is None or a.rebase for a in self.extra[common:])
+        ):
+            raise ValueError("Incompatible branch structure")
+        for key, weight in self.state_dict().items():
+            if key.startswith("extra.") and int(key.split(".")[1]) >= common:
+                continue
+            if key not in right["state"] or not torch.equal(
+                weight, right["state"][key]
+            ):
+                raise ValueError("The branches have different learned bases")
+        lower = max([160.0, *(a.high for a in self.extra)])
+        upper = max([lower, *(a.release or a.high for a in self.extra)])
+        net = copy.deepcopy(self)
+        for layer in branch.extra[common:]:
+            if layer.low < lower or layer.high < upper:
+                raise ValueError("Extension changes an already trained endpoint")
+            net.extra.append(copy.deepcopy(layer))
+        return net
+
     @classmethod
     def load(cls, path):
         ck = torch.load(path, weights_only=True, map_location="cpu")
@@ -261,3 +310,47 @@ def summary(run, goals):
         "hit": hit,
         "valid": valid.sum(0),
     }
+
+
+def assemble():
+    import argparse
+    import hashlib
+    import json
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(
+        description="Assemble one conditional actor. Always revalidate the result."
+    )
+    parser.add_argument("weight", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--spacing", type=int, nargs=2, metavar=("GOAL", "HALF"))
+    parser.add_argument("--extension", type=Path)
+    args = parser.parse_args()
+    if not args.extension and not args.spacing:
+        parser.error("Choose a spacing or an extension")
+    torch.set_num_threads(1)
+    net = SkillPolicy.load(args.weight)
+    sources = [args.weight]
+    if args.spacing:
+        net = net.respace(*args.spacing)
+    if args.extension:
+        net = net.extend_from(SkillPolicy.load(args.extension))
+        sources.append(args.extension)
+    args.out.mkdir(parents=True, exist_ok=False)
+    torch.save(net.checkpoint(), args.out / "policy.pt")
+    (args.out / "config.json").write_text(
+        json.dumps(
+            {
+                "initial_sha256": [
+                    hashlib.sha256(p.read_bytes()).hexdigest() for p in sources
+                ],
+                "spacing": args.spacing,
+                "mujoco": mj.__version__,
+            },
+            indent=2,
+        )
+    )
+
+
+if __name__ == "__main__":
+    assemble()

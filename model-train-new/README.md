@@ -2,9 +2,9 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　第一阶段的全网络 PPO 冷启动保住了 120 mm 连续三蹲。第二阶段用同一份神经网络分别按 120、140、160 mm 三个口令连续完成三蹲。每档连续仿真 7.83 秒，不重置。重新加载这份权重后，120–200 mm 的 81 个整数口令全部通过首蹲。200 mm 实测 202.08 mm，最低点髋中心仍比膝中心高约 21 厘米。200 mm 的第二蹲和加入肌肉兴奋误差的测试仍不稳定。结果限于固定身材、固定站姿。
+**当前结果**　同一份神经网络接受 120、140、160、180、200 mm 五个口令，各自连续完成三蹲，重心最大下降 202.78 mm。每档重载后从固定站姿连续运行 7.83 秒。200 mm 首蹲髋中心仍比膝中心高约 21 厘米，未达到全蹲。加密至 81 个整数口令后，这份权重有 80 个完成首蹲、21 个连续完成两蹲、9 个连续完成三蹲。上一版 81 档首蹲全通过的权重单独保留。尚未验证多身材、多站距或抗扰。
 
-[连续动作与学习曲线](docs/results/triple160-training.png) · [逐蹲结果](docs/results/triple160-cycles.csv) · [连续训练后的 81 档复验](docs/results/triple160-grid.csv)
+[五档训练曲线](docs/results/triple200-training.png) · [81 档连续测试矩阵](docs/results/triple200-coverage.png) · [逐蹲结果](docs/results/triple200-cycles.csv) · [所有口令](docs/results/triple200-grid.csv)
 
 [训练路线图](docs/EXPERIMENT_PLAN.md) · [实验记录](docs/EXPERIMENT_TRACKER.md) · [训练曲线](docs/results/goal.png) · [200 mm 训练和复验图](docs/results/course.png) · [81 档独立复验](docs/results/goal-final.csv) · [半毫米口令](docs/results/goal-fractional.csv) · [抗扰对照](docs/results/goal-recovery.csv) · [监督基线](docs/results/feedback.png)
 
@@ -17,6 +17,7 @@
 | 再次巩固回站，120 / 160 / 200 mm | `runs/depth-rl/center200/policy.pt` | `runs/depth-rl/grid200/commands.mp4` |
 | 联合训练，81 档首蹲通过 | `runs/depth-rl/group-fixed/policy.pt` | `runs/depth-rl/group-fixed/grid/commands.mp4` |
 | 120 / 140 / 160 mm 各连续三次 | `runs/depth-rl/triple160/policy.pt` | `runs/depth-rl/triple160/check/commands-x3.mp4` |
+| 120 至 200 mm 每 20 mm 各连续三次 | `runs/depth-rl/triple200/policy.pt` | `runs/depth-rl/triple200/check/commands-x3.mp4` |
 
 每个口令从同一物理状态独立起步，各口令内部测连续性时不重置。`commands-x3.mp4` 展示三蹲，`commands.mp4` 展示第一蹲。命令示例及预算见[复现深度训练](#复现深度训练)。
 
@@ -409,14 +410,14 @@ python src/course_plot.py runs/depth-rl docs/results
 
 ### 连续蹲起训练与独立复验
 
-下列命令从实验 17 的联合权重继续，使用新目录。每段只学一组根据实时身体状态激活的反馈权重。训练时用上一蹲成功过程给运动打分，推理时没有动作参考、计数器、时钟或示范查询。已有 `triple160/policy.pt` 时可以直接复验。
+下列命令从实验 17 的联合权重继续，使用新目录。每段只学一组根据实时身体状态激活的反馈权重。训练时用上一蹲成功过程给运动打分，推理时没有动作参考、计数器、时钟或示范查询。已有 `triple200/policy.pt` 时可以直接复验。
 
 ```bash
 web=runs/verified/web.npz
 root=runs/depth-rl
 windows=(65 65 100 115 130 145 175 200 225 261 261 261)
 start="$root/group-fixed/policy.pt"
-for goal in 140 160; do
+for goal in 140 160 180 200; do
     python src/successor.py "$web" "$start" "$root/recur$goal" "$goal" "${windows[@]}" --band 20
     python src/successor.py "$web" "$root/recur$goal/policy.pt" "$root/triple$goal" "$goal" "${windows[@]}" --band 20 --periods 2
     start="$root/triple$goal/policy.pt"
@@ -426,12 +427,32 @@ done
 每条命令最后都会重新加载权重，从站立开始运行三次。下一段训练前要确认上一段实际连续通过要求的次数。单次重放与整段验证使用同一物理模型。独立目录下的原始动作只保留在本机。
 
 ```bash
-out=runs/depth-rl/triple160
+out=runs/depth-rl/triple200
 python src/command_eval.py runs/verified/web.npz "$out/policy.pt" "$out/check" --reps 3 --goals 120 140 160 180 200
-python src/command_eval.py runs/verified/web.npz "$out/policy.pt" "$out/other" --reps 1 --goals $(seq 120 200 | awk '$1 % 20 != 0')
-python src/command_replay.py "$out/check" --goals 120 140 160 --reps 3
-python src/successor_report.py runs/depth-rl docs/results --name triple160
-python src/successor_plot.py runs/depth-rl docs/results triple160
+python src/command_eval.py runs/verified/web.npz "$out/policy.pt" "$out/other" --reps 3 --goals $(seq 120 200 | awk '$1 % 20 != 0')
+python src/command_replay.py "$out/check" --goals 120 160 200 --reps 3
+python src/successor_report.py runs/depth-rl docs/results --name triple200
+python src/successor_plot.py runs/depth-rl docs/results triple200
 ```
 
 对照从同一份起始权重运行第一组 140 mm 训练，输出到 `runs/depth-rl/repeat-ablation/<组名>`。完整组为 `full`，其他组分别追加 `--omit position`、`velocity`、`joints`、`posture`、`loads`、`tracking`、`progress`、`repair` 中的一项。加深口令另用 `--advance-from 200`，此时从站立开始，关闭 `--band`，不从上一蹲的分支开始。
+
+### 连续控制的口令间隔与加深对照
+
+`skill_policy.py` 可以在保持中心训练口令及已有肌肉参数的情况下，比较相邻节点间的响应范围。也可以合并同一底层策略上分别学习的更深口令与衔接修正。程序逐张量核对共同权重、响应区间和端点。合并后只加载一个网络，必须重新独立评估中间口令。
+
+```bash
+D=runs/depth-rl
+web=runs/verified/web.npz
+python src/skill_policy.py "$D/triple200/policy.pt" "$D/knots200" --spacing 200 10
+python src/command_eval.py "$web" "$D/knots200/policy.pt" "$D/knots200/check" --goals 120 140 160 180 200 --reps 3
+python src/command_eval.py "$web" "$D/knots200/policy.pt" "$D/knots200/other" --goals $(seq 120 200 | awk '$1 % 20 != 0') --reps 3
+python src/successor_report.py "$D" docs/results --name knots200
+python src/successor_plot.py "$D" docs/results knots200
+long=(52 65 75 87 100 108 120 140 160 185 207 228 261 261 261)
+python src/successor.py "$web" "$D/group-fixed/policy.pt" "$D/growth220" 220 "${long[@]}" --advance-from 200 --probe .003 --units 8
+python src/skill_policy.py "$D/knots200/policy.pt" "$D/merged220" --extension "$D/growth220/policy.pt"
+python src/command_eval.py "$web" "$D/merged220/policy.pt" "$D/merged220/window" --goals $(seq 201 220) --reps 1
+```
+
+加深对照复用 `growth220` 的起始权重、预算及参数，新目录分别打开 `--web-coord runs/web-source`、`--toes` 和两者，另一组分别打开 `--anticipate`、`--center` 和两者。另测 `--rebase` 的影响。未启用参数的物理行为与基线一致。若终点未达到目标，但在双脚稳定承重下完整返回站立，允许在相同目标上继续优化。例 `--advance-from 220` 加 220 mm 口令。使用 5 个状态特征、步长探测 .0005、窗口 118 138 160 185 211 236 261 261 261，按 `--focus` 和 `--rebase` 做四组对照。只拟合状态特征和优化激活网络，不从失败片段提取兴奋标签。

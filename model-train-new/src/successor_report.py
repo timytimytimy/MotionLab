@@ -6,12 +6,15 @@ import json
 from pathlib import Path
 
 import numpy as np
+import torch
 
 from command_eval import strict
 from command_report import log, save
+from conditional import code
 from course_report import table
 from environment import PERIOD
 from report import first_violation
+from skill_policy import SkillPolicy
 from validation import score
 
 
@@ -96,6 +99,49 @@ def policy_report(root, out, name, top=200):
         len(rows),
         flush=True,
     )
+
+
+@torch.no_grad()
+def actuator_report(root, out, name):
+    """Inspect what the actuator clamp removed. Use factual loads, never a target."""
+    torch.set_num_threads(1)
+    paths = [(root / name, "check", g) for g in (120, 140, 160, 180, 200)]
+    for extra in ("growth220", "increase/delivered"):
+        if (root / extra / "results.json").is_file():
+            paths.append((root / extra, "", 220))
+    rows = []
+    for folder, sub, g in paths:
+        actor = SkillPolicy.load(folder / "policy.pt").eval()
+        with np.load(folder / sub / f"{g}.npz", allow_pickle=False) as data:
+            # Use the same interval for every command, including missed goals.
+            t = np.arange(64, 120, 5)
+            if len(data["u"]) <= t[-1]:
+                continue
+            ob = np.c_[data["states"][t], data["loads"][t - 1, :, :2].mean(1)]
+            raw = np.vstack(
+                [actor.act(torch.from_numpy(o).float(), code(g)).numpy() for o in ob]
+            )
+            sent = raw.clip(0.0, 1.0)
+            np.testing.assert_allclose(sent, data["u"][t], atol=2e-6, rtol=0)
+            depth = data["metrics"][t - 1, 2]
+        for region, ids in (("leg", slice(274, 354)), ("upper", slice(0, 274))):
+            u = raw[:, ids]
+            rows.append(
+                {
+                    "procedure": str(folder.relative_to(root)),
+                    "goal_mm": g,
+                    "region": region,
+                    "samples": u.size,
+                    "peak_sampled_mm": depth.max(),
+                    "raw_min": u.min(),
+                    "raw_max": u.max(),
+                    "fraction_below_zero": (u < 0).mean(),
+                    "fraction_above_one": (u > 1).mean(),
+                    "fraction_clipped": ((u < 0) | (u > 1)).mean(),
+                    "mean_clipped_amount": abs(u - sent[:, ids]).mean(),
+                }
+            )
+    save(out / f"{name}-excitation.csv", rows)
 
 
 def progress(root, out):
@@ -183,6 +229,8 @@ def report(root, out, name=None, top=200):
     progress(root, out)
     if name:
         policy_report(root, out, name, top)
+        if (root / name / "check/200.npz").exists():
+            actuator_report(root, out, name)
 
 
 if __name__ == "__main__":

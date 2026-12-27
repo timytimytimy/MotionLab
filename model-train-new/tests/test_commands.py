@@ -1,5 +1,6 @@
 """Invariants of the command-conditioned actor and the two distinct action distributions."""
 
+import copy
 import tempfile
 import unittest
 from pathlib import Path
@@ -213,6 +214,69 @@ class PolicyTest(unittest.TestCase):
             self.assertTrue(torch.equal(pred, self.net.act(obs, code(goal))))
         with self.assertRaisesRegex(ValueError, "last trained"):
             build(None, None, self.net, 200, 260)
+
+    def test_new_goal_inside_the_previous_taper_uses_deployed_prior_gain(self):
+        old = DepthLayer(
+            torch.zeros(177),
+            torch.randn(177, 3),
+            torch.randn(354, 2),
+            180,
+            200,
+            release=220,
+        )
+        old.w.data.normal_(0, 0.01)
+        self.net.extra.append(old)
+        layer = DepthLayer(
+            torch.zeros(177), torch.randn(177, 3), torch.randn(354, 3), 200, 210
+        )
+        candidate = Candidate(self.net, layer, 200)
+        w = torch.randn_like(layer.w) * 0.05
+        trial = candidate.decode(self.obs, None, w.expand(len(self.obs), -1, -1))
+        self.assertFalse(
+            torch.equal(
+                self.net.act(self.obs, code(200)), self.net.act(self.obs, code(210))
+            )
+        )
+        self.assertTrue(torch.equal(trial, candidate.apply(w).act(self.obs, code(210))))
+
+    @torch.no_grad()
+    def test_recovery_band_and_new_depth_share_the_same_trunk(self):
+        def add(net, low, high, release=None):
+            layer = DepthLayer(
+                torch.zeros(177),
+                torch.randn(177, 3),
+                torch.randn(354, 4),
+                low,
+                high,
+                release=release,
+            )
+            layer.w.normal_(0, 0.01)
+            net.extra.append(layer)
+
+        add(self.net, 160, 200)
+        deeper = copy.deepcopy(self.net)
+        add(self.net, 180, 200, 220)
+        narrower = self.net.respace(200, 10)
+        self.assertEqual(self.net.extra[-1].low, 180)
+        add(deeper, 200, 210)
+        with self.assertRaisesRegex(ValueError, "endpoint"):
+            self.net.extend_from(deeper)
+        combined = narrower.extend_from(deeper)
+        for g in (120, 140, 160, 181, 190, 197, 200):
+            self.assertTrue(
+                torch.equal(
+                    narrower.act(self.obs, code(g)), combined.act(self.obs, code(g))
+                )
+            )
+        for g in (210, 220):
+            self.assertTrue(
+                torch.equal(
+                    deeper.act(self.obs, code(g)), combined.act(self.obs, code(g))
+                )
+            )
+        deeper.slope.add_(0.01)
+        with self.assertRaisesRegex(ValueError, "different learned"):
+            narrower.extend_from(deeper)
 
     def test_return_metric_cannot_reward_imitation_of_descent(self):
         ref = {"states": np.zeros((PERIOD + 1, 531)), "loads": np.zeros((PERIOD, 5, 3))}

@@ -145,14 +145,65 @@ def coordination(m, folder, goal, depth):
     return progress, curve
 
 
-def extension(m, x, p, start, goal, units, web_coord=None, toes=False):
+def reserve(horizontal, radius=20.0):
+    """Keep the shape of a known balance path without rewarding near-failures."""
+    return horizontal * (radius / max(float(abs(horizontal).max()), radius))
+
+
+def stop_risk(angle, velocity, lo, hi, lookahead=0.05):
+    """A training-only warning, in degrees. Never project angles or velocities.
+
+    At a given clearance, motion towards the stop should cost more than
+    motion away from it. Measure both limits on the same independent axis.
+    """
+    predicted = angle + velocity * lookahead
+    return np.degrees(np.maximum(lo - predicted, predicted - hi))
+
+
+def focus_layer(ref, g, layer):
+    """Fit local state features on the actor's own descent, braking and rise.
+
+    Use the earlier cycle only for fitting. The new features cannot fire on
+    the shallow part of that cycle and never read time or measured depth.
+    """
+    states = ref["states"][:-1, 0]
+    z = np.r_[0.0, ref["metrics"][:-1, 0, 2]]
+    active = z >= 0.35 * z.max()
+    if active.sum() < len(layer.w) or (~active).sum() < 2:
+        raise ValueError("Not enough independent standing and movement states")
+    selected = features(states[~active], states[active], g, layer.sy, len(layer.w), 5.0)
+    selected.low = layer.low
+    return selected
+
+
+def extension(
+    m, x, p, start, goal, units, web_coord=None, toes=False, center=False, focus=False
+):
     """Shape a depth reward from the actor's own previous successful cycle."""
     net = build(m, x, p, start, goal, width=units - 1, features="local", toes=toes)
     ref = collect(m, x, p, start)
+    if start == goal:
+        # A near miss can supply a smooth search origin. Do not use a
+        # collapsed/fallen trajectory or turn a failed command into a label.
+        h = ref["metrics"][:, 0]
+        l = ref["loads"][:, 0]
+        if (
+            min(l[:, :, :2].flat) <= 0
+            or l[:, :, 2].max() >= 1
+            or h[:, 3].max() >= 30
+            or abs(h[:, :2]).max() >= 30
+            or abs(h[-50:, 2]).max() > 10
+            or not 0.9 <= h[:, 2].max() / goal <= 1.1
+        ):
+            raise ValueError("Refine only a balanced full return, never a fall")
+    if focus:
+        net.layer = focus_layer(ref, goal, net.layer)
     # These arrays are used in the loss only. Every trial starts at standing.
     ref["end"] = None
     z = ref["metrics"][:, :, 2]
     z *= (goal + 2.5) / z.max()
+    if center:
+        ref["metrics"][:, :, :2] = reserve(ref["metrics"][:, :, :2])
     if web_coord:
         ref["coordination"] = coordination(m, web_coord, goal, z[:, 0])
     return net, ref, 2 * PERIOD
@@ -172,6 +223,7 @@ def step(
     rad=0.06,
     isolated=False,
     omit=None,
+    anticipate=False,
 ):
     n = theta.size
     R = basis_probes(rng, theta.shape, isolated)
@@ -238,6 +290,10 @@ def step(
             (h[ti, :, 3] - 21) / 3,
             (ex.T + 0.3) / 0.15,
         ]
+        if anticipate:
+            qdot = r["states"][ti + 1, :, m.nq :][:, :, m.jnt_dofadr[ids]]
+            risk = stop_risk(q[ti + 1], qdot, lo, hi)
+            iq.append(flat((risk + 0.5) / 0.35))
         if H > 211:
             tj = np.arange(211, H)
             eq += [
@@ -339,6 +395,10 @@ def train(
     band=None,
     web_coord=None,
     toes=False,
+    center=False,
+    anticipate=False,
+    rebase=False,
+    focus=False,
 ):
     torch.set_num_threads(1)
     if (
@@ -363,7 +423,7 @@ def train(
     p = SkillPolicy.load(weight)
     out.mkdir(parents=True, exist_ok=False)
     if advance_from is None:
-        if web_coord is not None or toes:
+        if web_coord is not None or toes or center or rebase or focus:
             raise ValueError("Use alternate progression options only when advancing")
         net, prefix, steps = initialize(
             m, x, p, goal, [120, 140, 160, 180, 200], units, 5.0, periods, protect
@@ -376,15 +436,16 @@ def train(
             net.layer.low, net.layer.release = goal - band, goal + band
     else:
         if (
-            not 160 <= advance_from < goal
+            not 160 <= advance_from <= goal
             or periods != 1
             or units < 2
             or band is not None
         ):
-            raise ValueError("Advance from one lower command")
+            raise ValueError("Use a lower command or refine one standing return")
         net, prefix, steps = extension(
-            m, x, p, advance_from, goal, units, web_coord, toes
+            m, x, p, advance_from, goal, units, web_coord, toes, center, focus
         )
+        net.layer.rebase = rebase
     t = time.monotonic()
     (out / "config.json").write_text(
         json.dumps(
@@ -398,6 +459,10 @@ def train(
                 "band": band,
                 "toes": toes,
                 "web_coord": bool(web_coord),
+                "anticipate": anticipate,
+                "rebase": rebase,
+                "focus": focus,
+                "center": center,
                 "schedule": schedule,
                 "isolated": isolated,
                 "advance_from": advance_from,
@@ -428,6 +493,7 @@ def train(
                 rad,
                 isolated,
                 omit,
+                anticipate,
             )
             n = net.apply(theta)
             torch.save(n.checkpoint(), out / "policy.pt")
@@ -483,6 +549,24 @@ if __name__ == "__main__":
     a.add_argument("--isolated", action="store_true")
     a.add_argument("--probe", type=float, default=0.002)
     a.add_argument("--advance-from", type=int)
+    a.add_argument(
+        "--focus",
+        action="store_true",
+        help="Fit activation features on the active movement",
+    )
+    a.add_argument(
+        "--rebase",
+        action="store_true",
+        help="Learn changes from the actual previous excitation in [0,1]",
+    )
+    a.add_argument(
+        "--anticipate", action="store_true", help="Score near-term joint stop risk"
+    )
+    a.add_argument(
+        "--center",
+        action="store_true",
+        help="Keep balance reserve in the training target",
+    )
     a.add_argument(
         "--web-coord",
         type=Path,

@@ -34,9 +34,10 @@ class Candidate:
 
     def decode(self, obs, c, w):
         return self.layer.combine(
-            self.prior.act(obs, code(self.start)), self.layer.direction(obs, w)
+            self.prior.act(obs, code(self.layer.high)), self.layer.direction(obs, w)
         )
 
+    @torch.no_grad()
     def apply(self, w):
         net = copy.deepcopy(self.prior)
         new = copy.deepcopy(self.layer)
@@ -111,7 +112,10 @@ def build(
     self_modes=False,
     toes=False,
 ):
-    frontier = max([160.0, *((e.release or e.high) for e in prior.extra)])
+    # A bounded correction may taper past the highest trained command.
+    # The taper is not an independently verified depth. Use the actual
+    # next command when sampling candidates, as the deployed actor does.
+    frontier = max([160.0, *(e.high for e in prior.extra)])
     if start != frontier:
         raise ValueError(
             "Start at the last trained command so training and inference agree"

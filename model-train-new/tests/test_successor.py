@@ -13,13 +13,44 @@ from environment import PERIOD
 from imitate import test as evaluate
 from physics import model
 from skill_policy import SkillPolicy
-from successor import collect, features
+from successor import collect, features, focus_layer, reserve, stop_risk
 
 ROOT = Path(__file__).resolve().parents[1] / "runs"
 WEIGHT = ROOT / "depth-rl/group-fixed/policy.pt"
 
 
 class RecoveryTest(unittest.TestCase):
+    def test_local_training_projection_leaves_shallow_states_unchanged(self):
+        rng = np.random.default_rng(602)
+        traj = np.zeros((56, 1, 531))
+        traj[10:40, 0] = rng.normal(size=(30, 531)) * 0.02
+        metrics = np.zeros((55, 1, 4))
+        metrics[9:39, 0, 2] = 210.0
+        original = features(
+            traj[:10, 0], traj[10:40, 0], 220, torch.eye(354, 2), 4, 5.0
+        )
+        original.low = 200
+        new = focus_layer({"states": traj, "metrics": metrics}, 220, original)
+        self.assertEqual(new.low, 200)
+        self.assertFalse(new.features(torch.from_numpy(traj[:10, 0]).float()).any())
+        self.assertTrue(new.features(torch.from_numpy(traj[10:40, 0]).float()).any())
+
+    def test_warning_only_charges_motion_toward_a_stop(self):
+        q = np.radians([29.0, 29.0, -29.0, -29.0, 0.0])
+        v = np.radians([40.0, -40.0, 40.0, -40.0, 0.0])
+        before = q.copy(), v.copy()
+        risk = stop_risk(q, v, -np.pi / 6, np.pi / 6)
+        np.testing.assert_allclose(risk, [1.0, -3.0, -3.0, 1.0, -30.0])
+        np.testing.assert_array_equal(q, before[0])
+        np.testing.assert_array_equal(v, before[1])
+
+    def test_balance_reserve_only_changes_large_training_offsets(self):
+        xy = np.array([[0.0, 0.0], [-15.0, 3.0], [30.0, -6.0]])
+        ref = reserve(xy)
+        np.testing.assert_allclose(ref, [[0, 0], [-10, 2], [20, -4]])
+        np.testing.assert_array_equal(reserve(xy[:2]), xy[:2])
+        self.assertEqual(xy[2, 0], 30)
+
     @unittest.skipUnless(WEIGHT.is_file(), "private policy recordings not installed")
     def test_cannot_loop_a_single_good_recording_to_claim_three_reps(self):
         folder = WEIGHT.parent / "grid"
