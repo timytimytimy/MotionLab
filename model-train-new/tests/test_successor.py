@@ -17,9 +17,11 @@ from successor import (
     collect,
     features,
     focus_layer,
+    probe_design,
     progression_risk,
     reserve,
     responsive_directions,
+    slope,
     stop_risk,
     training_goal,
 )
@@ -29,6 +31,27 @@ WEIGHT = ROOT / "depth-rl/group-fixed/policy.pt"
 
 
 class RecoveryTest(unittest.TestCase):
+    def test_matched_budget_and_directional_derivatives(self):
+        for separate in (True, False):
+            for paired in (True, False):
+                basis, probes = probe_design(
+                    np.random.default_rng(37), (3, 4), separate, paired
+                )
+                np.testing.assert_allclose(
+                    basis @ basis.T, np.eye(len(basis)), atol=1e-13
+                )
+                if separate:
+                    active = np.any(basis.reshape(-1, 3, 4) != 0, axis=2)
+                    np.testing.assert_array_equal(active.sum(1), 1)
+                    np.testing.assert_array_equal(active.sum(0), 2 if paired else 4)
+                delta = 0.01 * probes @ basis
+                self.assertEqual(delta.shape, (13, 12))
+                np.testing.assert_array_equal(delta[0], 0)
+                response = delta + (delta**2 if paired else 0)
+                np.testing.assert_allclose(
+                    slope(response.T, 0.01, paired), basis.T, atol=1e-13
+                )
+
     def test_progression_estimate_extrapolates_both_directions_from_standing(self):
         start = np.radians([10, -5, 24])
         movement = np.radians([29, -28, 24])

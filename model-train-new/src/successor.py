@@ -298,6 +298,31 @@ def extension(
     return net, ref, 2 * PERIOD
 
 
+def probe_design(rng, shape, isolated, paired):
+    """Equal rollout budget. A paired probe visits both sides of a direction.
+
+    A fresh orthogonal subspace is drawn per update. When probing one learned
+    feature at a time, take half the directions *within each* feature.
+    """
+    basis = basis_probes(rng, shape, isolated)
+    n = len(basis)
+    if not paired:
+        return basis, np.vstack((np.zeros(n), np.eye(n)))
+    if n % 2 or (isolated and shape[1] % 2):
+        raise ValueError("Paired trials need an even number of directions")
+    basis = basis[::2]
+    eye = np.eye(n // 2)
+    return basis, np.vstack((np.zeros(n // 2), eye, -eye))
+
+
+def slope(y, scale, paired):
+    # Same anchor for both estimators. The even part of the response cancels.
+    if not paired:
+        return (y[:, 1:] - y[:, :1]) / scale
+    plus, minus = np.split(y[:, 1:], 2, axis=1)
+    return (plus - minus) / (2 * scale)
+
+
 def step(
     m,
     x,
@@ -313,9 +338,10 @@ def step(
     isolated=False,
     omit=None,
     anticipate=False,
+    paired=False,
 ):
     n = theta.size
-    R = basis_probes(rng, theta.shape, isolated)
+    R, probes = probe_design(rng, theta.shape, isolated, paired)
     ti = np.r_[np.arange(4, H - 1, 5), H - 1]
     ids = independent(m)
     addr = m.jnt_qposadr[ids]
@@ -427,9 +453,9 @@ def step(
         }
         return w, s, e, v, z, cost
 
-    _, _, e, v, z, _ = batch(np.vstack([np.zeros(n), np.eye(n) * scale]))
-    J, D, T = [(y[:, 1:] - y[:, :1]) / scale for y in (e, v, z)]
-    reg = T.T @ T + np.eye(n) * (1 + 1 / rad**2)
+    _, _, e, v, z, _ = batch(probes * scale)
+    J, D, T = [slope(y, scale, paired) for y in (e, v, z)]
+    reg = T.T @ T + np.eye(len(R)) * (1 + 1 / rad**2)
     cur = J.T @ J + reg
     bias = R @ theta.ravel()
     d = solve_soft_qp(cur, J.T @ e[:, 0] + bias, v[:, 0], D, rad)
@@ -500,6 +526,7 @@ def train(
     reach=None,
     reach_web=None,
     prepare_for=None,
+    paired=False,
 ):
     torch.set_num_threads(1)
     if (
@@ -623,6 +650,7 @@ def train(
                 ),
                 "schedule": schedule,
                 "isolated": isolated,
+                "paired": paired,
                 "advance_from": advance_from,
                 "omit": omit,
                 "mujoco": mj.__version__,
@@ -653,6 +681,7 @@ def train(
                 isolated,
                 omit,
                 anticipate,
+                paired,
             )
             n = net.apply(theta)
             torch.save(n.checkpoint(), out / "policy.pt")
@@ -711,6 +740,11 @@ if __name__ == "__main__":
     for k, v in [("seed", 7), ("threads", 5), ("units", 5), ("periods", 1)]:
         a.add_argument("--" + k, type=int, default=v)
     a.add_argument("--isolated", action="store_true")
+    a.add_argument(
+        "--paired",
+        action="store_true",
+        help="Probe both signs in a fresh half-dimensional subspace for equal cost",
+    )
     a.add_argument("--probe", type=float, default=0.002)
     a.add_argument("--advance-from", type=int)
     a.add_argument(
