@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+[ATG 髋屈估算与内旋修正](handbook/squat-rotation.md)旧实验复现使用 --legacy-hip-prior。离线角度外推禁止进入训练。
+
 [当前复现入口](handbook/squat-pelvis.md)使用 400 mm 站距的原始 BC 做对照。保留成功权重，不以超时回合的累计回报替换它。
 
 最新入口见[手臂平衡与监督冷启动](handbook/squat-start.md)。保留更新前策略，单独比较 PPO 更新前后的完整恢复率。已有合格示范即可启动 RL。

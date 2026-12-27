@@ -1,5 +1,7 @@
 # 宽站距、髋肌路径与足底支撑
 
+复现本页历史参考时，web_reference.py 加 `--legacy-hip-prior`。新实验见[髋旋转修正](squat-rotation.md)。
+
 沿用[高屈膝人体](high-knee.md)和[胸腰段姿态定义](squat-mobility.md)。本轮 CPU 实验先试足跟中心间距 400 和 520 mm，保留 280 mm 对照。脚尖外转均为 30°。所有深度都是重心下降量。ATG 另看髋膝相对位置、腿部接触和完整稳定起身。
 
 ## 几何与受力

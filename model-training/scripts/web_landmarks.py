@@ -28,19 +28,25 @@ def fit(
     neutral=True,
     depth_first=False,
     view=None,
+    estimate_only=False,
+    lumbar_band_deg=5,
 ):
     """Optimize pose and a single weak-perspective camera, holding both feet fixed."""
     base, heel, rot = s.fk(standing)
     ids = [s.m.body(name + "_" + side).id for side in "rl" for name in BODIES]
     hull = motion(s.m, standing[None], np.zeros((1, s.m.nv)))[-1][0]
-    limits = s.bounds()
+    limits = s.bounds().copy()
+    if estimate_only:
+        for i, joint in enumerate(s.legs):
+            if joint.name.startswith("hip_flexion_"):
+                limits[i, 1] = np.pi
     for child, parent, gain in s.arm_links:
         i = s.pos.index(parent)
         j = s.m.joint(int(np.flatnonzero(s.m.jnt_qposadr == child)[0]))
         if j.limited[0]:
             limits[i] = preimage(limits[i], j.range, gain, 0.0)
     if neutral:
-        band = np.radians(5) / s.spine_gain
+        band = np.radians(lumbar_band_deg) / s.spine_gain
         center = standing[s.pos[-1]]
         limits[-1] = [
             max(limits[-1, 0], center - band),
@@ -99,7 +105,10 @@ def fit(
             objective, np.clip(x0, *limits), bounds=limits, max_nfev=220, ftol=1e-8
         )
         pose, err, margin, lumbar = objective(res.x, True)
-        if list(violations(s.m, pose)):
+        if any(
+            not (estimate_only and name.startswith("hip_flexion_"))
+            for name, *_ in violations(s.m, pose)
+        ):
             continue
         _com, p, r = s.fk(pose)
         heel_error = np.linalg.norm(p - heel, axis=1).max()
@@ -125,7 +134,41 @@ def fit(
             }
     if best is None:
         raise ValueError("no admissible geometry")
+    if estimate_only:
+        # Out-of-domain FK is only a sensitivity analysis. Never export a pose.
+        return {k: best[k] for k in ("rms", "lumbar_deg")} | {
+            "hip_deg": best["joints"][[0, 6]].mean()
+        }
     return best
+
+
+def folding(points):
+    """Projected trunk-to-thigh flexion relative to straight standing."""
+    a, b = points[[4, 1]] - points[0]
+    return np.degrees(np.arctan2(abs(a[0] * b[1] - a[1] * b[0]), -np.dot(a, b)))
+
+
+def estimate(screen, standing, seeds, pixels, out):
+    sides = pixels.reshape(2, 7, 2)
+    print(
+        "projected R L midpoint",
+        *[round(folding(x), 2) for x in (*sides, sides.mean(axis=0))],
+    )
+    opts = {"view": (0.85, 0.19, 330), "depth_first": True}
+    native = fit(screen, standing, seeds, pixels, **opts)
+    with (out / "geometry_only.csv").open("w") as f:
+        print("lumbar_deg,hip_deg,rms_px", file=f)
+        for band in (5, 15, 30):
+            r = fit(
+                screen,
+                standing,
+                seeds + [native["qpos"]],
+                pixels,
+                estimate_only=True,
+                lumbar_band_deg=band,
+                **opts,
+            )
+            print(f"{r['lumbar_deg']:.2f},{r['hip_deg']:.2f},{r['rms']:.2f}", file=f)
 
 
 def compare(screen, standing, seeds, pixels, out):
@@ -194,6 +237,11 @@ if __name__ == "__main__":
     parser.add_argument("reset_seed", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("references", nargs="+", type=Path)
+    parser.add_argument(
+        "--estimate-only",
+        action="store_true",
+        help="Extrapolate hip geometry only. No poses or training samples.",
+    )
     args = parser.parse_args()
     pixels = np.asarray(json.loads(args.points.read_text()), dtype=float)
     if pixels.shape != (14, 2) or not np.isfinite(pixels).all():
@@ -215,6 +263,7 @@ if __name__ == "__main__":
             screen = WebScreen(e, data)
         screen.allow_balance()
         screen.enable_trunk()
-        compare(screen, standing, seeds, pixels, args.out)
+        run = estimate if args.estimate_only else compare
+        run(screen, standing, seeds, pixels, args.out)
     finally:
         e.close()

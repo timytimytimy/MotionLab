@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[ATG 髋屈估算与内旋修正](handbook/squat-rotation.md)区分二维折叠、髋关节角度与动态支撑。
+
 [髋膝深度和 PPO 对照](handbook/squat-pelvis.md)区分静态底姿、动态支撑与完整起身。
 
 [手臂平衡与 PPO 冷启动对照](handbook/squat-start.md)区分离线肌肉示范、闭环复现、带噪探索和 PPO 更新收益。

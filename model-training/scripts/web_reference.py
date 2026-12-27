@@ -135,6 +135,7 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
     hip = s.m.body("femur_l").id
     start = s.d.xpos[[hip, joint], 0].copy()
     pelvis = getattr(s, "pelvis", False)
+    legacy = getattr(s, "legacy_hip_prior", False)
     if pelvis:
         femurs = [s.m.body("femur_" + side).id for side in "rl"]
         shins = [s.m.body("tibia_" + side).id for side in "rl"]
@@ -217,19 +218,20 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
                 # Smooth cost for spending all joint travel early in a deep descent.
                 # Reference IK only. Every active limit is still the source limit.
                 excursion = (x[6:18] - x0[6:18]) / (limits[1, 6:18] - limits[0, 6:18])
+                # No preferential cost for using available hip flexion or yaw.
                 extra = 0.004 * excursion**3
+                if not legacy:
+                    extra[[0, 2, 6, 8]] = 0.0
                 if getattr(s, "aligned", False):
-                    # Soft offline preferences only. Keep the lumbar curve
-                    # close to standing and avoid reversing loaded hip yaw.
-                    extra = np.r_[
-                        extra, 0.018 * delta[-1] / 3, 0.006 * (x[[8, 14]] - x0[[8, 14]])
-                    ]
+                    extra = np.r_[extra, 0.018 * delta[-1] / 3]
+                    if legacy:
+                        extra = np.r_[extra, 0.006 * (x[[8, 14]] - x0[[8, 14]])]
                 if gravity:
                     # Penalize the gravity lever of the complete upper body,
                     # not trunk lean. Leave arm and pelvis angles free.
-                    extra = np.r_[
-                        extra, 0.032 * (lever() - rest), 0.014 * excursion[[0, 6]] ** 4
-                    ]
+                    extra = np.r_[extra, 0.032 * (lever() - rest)]
+                    if legacy:
+                        extra = np.r_[extra, 0.014 * excursion[[0, 6]] ** 4]
                 if reach:
                     # Soft task-space variation of the offline example. Let
                     # IK distribute a forward reach between shoulder and elbow.
@@ -286,7 +288,7 @@ def fit(s, seed, trajectory, *, native=False, maximum=0.321, smooth=False):
                     0.004 * delta,
                     0.055 * np.maximum(gap() - standing_gap + z, 0),
                     0.04 * (x[-1] - x0[-1]) * s.spine_gain,
-                    0.022 * np.maximum(x[[8, 14]], 0),
+                    0.022 * np.maximum(x[[8, 14]], 0) if legacy else np.empty(0),
                 ]
 
             nodes[i] = least_squares(
@@ -422,6 +424,7 @@ def build(
     pelvis=False,
     mobile_com=False,
     aligned=False,
+    legacy_hip_prior=False,
     gravity=False,
     centered=False,
 ):
@@ -464,6 +467,7 @@ def build(
             s.reach = reach
             s.lift_hands = lift_hands
             s.aligned = aligned
+            s.legacy_hip_prior = legacy_hip_prior
             s.gravity = gravity
             s.centered = centered
         if trunk:
@@ -554,6 +558,7 @@ def build(
                             gravity=gravity,
                             centered=centered,
                             aligned=aligned,
+                            legacy_hip_prior=legacy_hip_prior,
                             reach=reach,
                             pelvis=pelvis,
                             mobile_com=mobile_com,
@@ -584,6 +589,9 @@ if __name__ == "__main__":
     )
     parser.add_argument("--centered", action="store_true")
     parser.add_argument("--gravity", action="store_true")
+    parser.add_argument(
+        "--legacy-hip-prior", action="store_true", help="reproduce historical IK only"
+    )
     parser.add_argument("--aligned", action="store_true")
     parser.add_argument("--mobile-com", action="store_true")
     parser.add_argument("--pelvis", action="store_true")
