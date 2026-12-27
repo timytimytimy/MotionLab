@@ -1,6 +1,6 @@
 # 在本机用 Codex 接手 MotionLab
 
-新训练按[单关节课程](handbook/joint-course.md)执行。加载私有环境与运动员版模型后使用 `scripts/joint_course.py`，新建输出目录。只读 KIT 原始预训练权重。不要用下方 BC 重编码、旧 PPO 续跑入口初始化。每批分别查看训练探索、关噪动作矩阵与无指令对照。
+先读[354 路原版跟踪实测](handbook/squat-354.md)与 [W0 复验](handbook/w0-local.md)。本机 kit-squat-audit 为原生不更新权重的诊断。站立与 40 mm 先验收，跟踪、撤参考和自主连续蹲起分开。禁止误用 J1 的固定均值目标和 25 Hz 作为原版跟踪。保留旧档。
 
 ## 历史实验与原有工具
 
