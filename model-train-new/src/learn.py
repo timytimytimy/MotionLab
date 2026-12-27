@@ -41,14 +41,20 @@ def labels(start, after, contact, done):
 
 
 @torch.no_grad()
-def collect(agent, env, steps, rng, exploration=None):
+def collect(agent, env, steps, rng, exploration=None, fork=None):
     prev = None
     rhos, frames = [], []
     batch = []
     terms = {}
     fails = success = 0
-    for _ in range(steps):
+    for t in range(steps):
+        if fork is not None and t == 48 and np.isfinite(fork.distance):
+            # Reserve 320 control steps for nine trials and one post-update replay.
+            terms = {k: v * steps / t for k, v in terms.items()}
+            break
         x = env.obs()
+        if fork is not None and t < 48:
+            fork.offer(env, x)
         mu, v, _ = agent(x)
         if exploration is None:
             raw = agent.sample(mu, rng)

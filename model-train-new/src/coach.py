@@ -11,10 +11,13 @@ def _imbalance(s):
 
 
 class Coach:
-    def __init__(self, level, n):
+    def __init__(self, level, n, *, anticipate=False):
         if level not in ("B", "C", "D"):
             raise ValueError(level)
         self.level = level
+        self.anticipate = anticipate
+        self.fastest = np.zeros(n)
+        self.best_drop = np.zeros(n)
         self.peak, self.risen, self.score = np.zeros((3, n))
         self.debt = np.zeros(n)
         self.slowest = np.full(n, np.inf)
@@ -34,8 +37,34 @@ class Coach:
         self.peak[i] = self.risen[i] = self.score[i] = 0
         self.debt[i] = 0
         self.slowest[i] = np.inf
+        self.fastest[i] = self.best_drop[i] = 0
         self.turned[i] = False
         self.turn_age[i] = -1
+
+    def _anticipatory_brake(self, prev, cur, goal, fail):
+        """Bounded velocity-drop records with a pre-action urgency weight."""
+        old = np.maximum(-prev["v"][:, 2], 0.0)
+        new = np.maximum(-cur["v"][:, 2], 0.0)
+        # Time to target at current downward speed, and constant deceleration
+        # to stop there. Ratio forms avoid division by zero at rest or at goal.
+        dist = np.maximum(goal - prev["depth"], 0.0)
+        time_risk = 0.2 * old / np.maximum(0.2 * old + dist, 1e-12)
+        accel_risk = old**2 / np.maximum(old**2 + 2 * dist * 1500.0, 1e-12)
+        urgency = (time_risk + accel_risk) / 2
+        # Smooth speed normalization preserves differences above 300 mm/s.
+        # Only improve the episode's best reduction from a previous peak.
+        self.fastest = np.maximum(self.fastest, old / (old + 300))
+        drop = self.fastest - new / (new + 300)
+        gain = np.maximum(drop - self.best_drop, 0)
+        self.best_drop = np.maximum(self.best_drop, drop)
+        eligible = (
+            (old > new)
+            & (prev["depth"] >= 0)
+            & (cur["depth"] <= goal + 15)
+            & ~self.turned
+            & ~fail
+        )
+        return 0.6 * gain * urgency * eligible
 
     def step(self, prev, cur, goal, age, rows, ref, fail, done, completed):
         target, active = ref.at(rows, age)
@@ -55,13 +84,16 @@ class Coach:
 
         # Each speed record is credited once, independently of depth records.
         depth = cur["depth"]
-        zone = (depth >= 0.70 * goal) & (depth <= goal + 15) & ~self.turned
-        old = np.clip(-prev["v"][:, 2], 0, 300)
-        new = np.clip(-cur["v"][:, 2], 0, 300)
-        prior = np.minimum(self.slowest, old)
-        decel = np.where(zone, np.maximum(0, prior - new), 0)
-        self.slowest = np.where(zone, np.minimum(prior, new), self.slowest)
-        terms["deceleration"] = 0.6 * decel / 300 * ~fail
+        if self.anticipate:
+            terms["deceleration"] = self._anticipatory_brake(prev, cur, goal, fail)
+        else:
+            zone = (depth >= 0.70 * goal) & (depth <= goal + 15) & ~self.turned
+            old = np.clip(-prev["v"][:, 2], 0, 300)
+            new = np.clip(-cur["v"][:, 2], 0, 300)
+            prior = np.minimum(self.slowest, old)
+            decel = np.where(zone, np.maximum(0, prior - new), 0)
+            self.slowest = np.where(zone, np.minimum(prior, new), self.slowest)
+            terms["deceleration"] = 0.6 * decel / 300 * ~fail
 
         # Overshooting below the target and bouncing back to it earns nothing.
         self.peak = np.minimum(

@@ -16,7 +16,7 @@ from network import Agent, synergy
 from physics import mj, model
 
 
-def update(net, opt, d, web, aux, rng):
+def update(net, opt, d, web, aux, rng, targets=None):
     old_std = net.sigmas().detach()
     adv = d["adv"]
     adv = (adv - adv.mean()) / (adv.std() + 1e-6)
@@ -35,6 +35,12 @@ def update(net, opt, d, web, aux, rng):
         loss = actor + 0.5 * critic - 0.001 * h
         if aux:
             loss = loss + 0.2 * real + 0.1 * intent
+        bc = loss.new_zeros(())
+        if targets is not None:
+            from branches import imitation
+
+            bc = imitation(net, targets)
+            loss = loss + 0.2 * bc
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0, error_if_nonfinite=True)
@@ -63,6 +69,7 @@ def update(net, opt, d, web, aux, rng):
                     float(x)
                     for x in (
                         loss,
+                        bc,
                         actor,
                         critic,
                         real,
@@ -79,6 +86,7 @@ def update(net, opt, d, web, aux, rng):
                 break
     names = [
         "loss",
+        "bc_loss",
         "actor_loss",
         "critic_loss",
         "pred_loss",
@@ -113,6 +121,7 @@ def train(
     tracking=False,
     duration=None,
     trial=None,
+    factorial=None,
 ):
     start = time.monotonic()
     torch.manual_seed(seed)
@@ -124,6 +133,12 @@ def train(
         out = root / tracking
     coach = exploration = None
     mode = "independent"
+    if factorial:
+        from coach import Coach
+
+        tracking = "sign"
+        out = root / factorial
+        coach = Coach("C", 20, anticipate=factorial in ("B", "D"))
     if trial:
         tracking = "sign"
         out = root / trial
@@ -165,10 +180,19 @@ def train(
         tracking=tracking,
         coach=coach,
     )
+    branches = None
+    if factorial in ("C", "D"):
+        from branches import BranchLearning
+
+        branches = BranchLearning(m, raw, seed + 822)
     rng = torch.Generator().manual_seed(seed + 13)
     history = []
     for j in range(1, updates + 1):
-        data, metrics = collect(net, env, 64, rng, exploration)
+        data, metrics = collect(
+            net, env, 64, rng, exploration, branches.fork if branches else None
+        )
+        if branches:
+            branches.search_once(net)
         if coach is not None:
             next_roles = coach.roles()
             if next_roles is not None:
@@ -176,12 +200,29 @@ def train(
             if coach.level != "B":
                 metrics["turn_audit"] = {k: v.tolist() for k, v in coach.audit.items()}
             metrics["next_roles"] = np.bincount(env.role, minlength=5).tolist()
-        stat = update(net, opt, data, web, not (control or warm_only), rng)
+        stat = update(
+            net,
+            opt,
+            data,
+            web,
+            not (control or warm_only),
+            rng,
+            branches.targets() if branches else None,
+        )
+        if branches:
+            metrics["branch"] = branches.check_update(net)
+        policy_steps = env.physical_steps // 5
+        branch_steps = branches.steps if branches else 0
+        total = policy_steps + branch_steps
+        if total != j * 1280:
+            raise RuntimeError("Mismatched simulation budget")
+        if branches:
+            metrics.update(on_policy_steps=policy_steps, branch_steps=branch_steps)
         elapsed = time.monotonic() - start
         save_log(
             out,
             phase="ppo",
-            step=env.physical_steps // 5,
+            step=total,
             update=j,
             elapsed_s=elapsed,
             starts=env.count.tolist(),
@@ -196,12 +237,12 @@ def train(
                 torch.load(path, map_location="cpu", weights_only=True)
             )
             res = assess(reload, m, raw, goal, out, path.stem)
-            history.append(dict(step=env.physical_steps // 5, **res))
+            history.append(dict(step=total, **res))
     print("training seconds", time.monotonic() - start, flush=True)
     (out / "summary.json").write_text(
         json.dumps(
             {
-                "steps": env.physical_steps // 5,
+                "steps": total,
                 "seconds": time.monotonic() - start,
                 "updates": updates,
                 "seed": seed,
@@ -212,6 +253,7 @@ def train(
                 "mujoco": mj.__version__,
                 "duration": duration,
                 "trial": trial,
+                "factorial": factorial,
                 "exploration": mode,
                 "evals": history,
             },
@@ -230,6 +272,7 @@ if __name__ == "__main__":
         "--duration", type=int, help="Select a reset clip duration in 10 ms steps"
     )
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--factorial", choices=list("ABCD"))
     group.add_argument(
         "--trial",
         choices=["B", "C", "D", "persist", "matched", "dynamic", "combined", "joint"],

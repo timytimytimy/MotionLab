@@ -2,7 +2,7 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　实验 06 的九组无噪声复验中，108 次从站立出发有 31 次达到目标深度，但均未完成回站。从底部单独起步的 405 次测试也未在 200 ms 时伸双膝并上升。两例肌腱绕行异常在 MuJoCo 3.16.0 上复验通过。当前模型只供研究。详见[训练设计](docs/EXPERIMENT_PLAN.md)和[实验记录与下一步](docs/EXPERIMENT_TRACKER.md)。
+**当前结果**　实验 07 共四组同预算训练。关噪声后从站立出发 48 次，达到目标深度 9 次，稳定回站 0 次。另测到从站立即加入探索噪声会减少可用于局部探索的下降起点。两例肌腱绕行异常在 MuJoCo 3.16.0 上复验通过。当前模型只供研究。详见[训练设计](docs/EXPERIMENT_PLAN.md)和[实验记录与下一步](docs/EXPERIMENT_TRACKER.md)。
 
 ## 工作范围
 
@@ -111,3 +111,23 @@ python src/coach_eval.py runs/direction/coach runs/direction/{7,19,42} \
 ```
 
 `comparison.png` 显示各检查点的无噪声复验和最终结果。`braking.png` 对齐有效窗口内首次达到目标深度的时刻。`replay.mp4` 取首个种子、160 mm 口令下的三个真实闭环尝试，末帧停留仅供阅读。去掉 `--replay` 及后三个组名即可跳过视频生成。训练中的局部反向及 200 ms 后的结果另见 `turns.csv`。分组、量纲和判据见[实验 06 记录](docs/EXPERIMENT_TRACKER.md)。
+
+## 实验 07 · 提前制动与同状态分叉训练
+
+使用与实验 06 相同的 354 路人体和三个种子的预测预训练初始权重。在本目录先执行本地复现一节的环境准备。以下只复制两个初始文件，不需要先训练实验 06 的任何对照组。
+
+```bash
+set -e
+for seed in 7 19 42; do
+  dest="runs/branch/$seed"
+  mkdir -p "$dest"
+  cp "runs/new$(printf '%02d' "$seed")/"{web.npz,warm.pt} "$dest/"
+  for arm in A B C D; do
+    python src/ppo.py "$dest" --seed "$seed" --updates 32 --factorial "$arm"
+  done
+done
+python src/branch_eval.py runs/branch/eval runs/branch/{7,19,42}
+python src/branch_probe.py runs/branch/approach.csv runs/branch/{7,19,42}
+```
+
+`src/branches.py` 负责从站立实际到达的状态分叉、筛选短程样本和计算辅助模仿损失。四组在实验 07 各自的输出目录中独立运行，请勿与实验 06 同名组混用。训练后 `budget.csv` 核对在线采样和分叉步数，`forks.csv` 的 0 号是更新前的策略均值，1–8 号为探索候选，9 号为更新后的策略均值。最终复验输出 `comparison.png`、`replay.mp4` 和各项 CSV。最后一条命令只用 A 组最终权重检查探索幅度对起点和局部动作的影响，不更新网络。

@@ -61,6 +61,54 @@ class CoachTests(unittest.TestCase):
         c.reset(0)
         self.assertEqual(tick(c, state(depth=115), state(-1, 100, 100))["lift"][0], 0)
 
+    def test_anticipation_credits_early_fast_braking_only_when_enabled(self):
+        a, b, end = (
+            state(depth=30, v=-800),
+            state(depth=36, v=-500),
+            state(depth=40, v=-350),
+        )
+        baseline = tick(Coach("C", 1), a, b)
+        self.assertEqual(baseline["deceleration"][0], 0)
+        c = Coach("C", 1, anticipate=True)
+        reward = tick(c, a, b)
+        self.assertEqual(reward.keys(), baseline.keys())
+        for name in reward.keys() - {"deceleration"}:
+            np.testing.assert_array_equal(reward[name], baseline[name])
+        risk = 0.5 * (0.2 / (70 / 800 + 0.2) + 800**2 / (800**2 + 2 * 70 * 1500))
+        self.assertAlmostEqual(
+            reward["deceleration"][0], 0.6 * risk * (800 / 1100 - 500 / 800)
+        )
+        self.assertGreater(tick(c, b, end)["deceleration"][0], 0)
+        c.reset(0)
+        near = tick(c, state(depth=90, v=-800), state(depth=96, v=-500))
+        self.assertGreater(near["deceleration"][0], reward["deceleration"][0])
+
+    def test_anticipation_budget_oscillation_and_exclusions(self):
+        c = Coach("C", 1, anticipate=True)
+        a, b = state(v=-800), state(v=-500)
+
+        def brake(x, y, fail=False):
+            return tick(c, x, y, fail)["deceleration"][0]
+
+        self.assertEqual(brake(state(), state()), 0)
+        first = brake(a, b)
+        self.assertGreater(first, 0)
+        self.assertEqual(brake(b, a), 0)
+        self.assertEqual(brake(a, b), 0)
+        total = first + brake(b, state())
+        for speed in [800, 1000, 2000, 10000]:
+            total += brake(state(), state(v=-speed)) + brake(state(v=-speed), state())
+        self.assertLessEqual(total, 0.6)
+        c.reset(0)
+        self.assertAlmostEqual(brake(a, b), first)
+        c.reset(0)
+        self.assertEqual(brake(a, b, True), 0)
+        c.reset(0)
+        self.assertEqual(brake(a, state(depth=116)), 0)
+        c.reset(0)
+        tick(c, state(), state(-1, 95, 100))
+        self.assertEqual(brake(a, b), 0)
+
     def test_credit_is_distinct_from_followup_and_reset(self):
         c = Coach("C", 1)
         first = state()
