@@ -153,10 +153,25 @@ def run(a):
     noise = (
         torch.randn(a.steps, b.n, 438, device="cuda", dtype=torch.double) * a.explore
     )
-    for fast in (False, True):
+    modes = ["shadow"] if a.shadow else ["baseline", "closed"]
+    if a.isolate:
+        modes.insert(1, "fixed")
+    commands = []
+    fixed_matches = True
+    for mode in modes:
+        fast = mode != "baseline"
         w.reset()
-        if fast:
+        if a.schur and (not fast or a.shadow):
             b.enable_fast(w.prev)
+        if fast:
+            if a.schur:
+                from dip_schur import enable_schur
+
+                enable_schur(b)
+                b.schur_shadow = a.shadow
+                b.backoff = b.fast_misses = 0
+            else:
+                b.enable_fast(w.prev)
             b.reuse_contact = a.reuse_contact
         b.retry_count = 0
         if a.profile:
@@ -165,14 +180,19 @@ def run(a):
         reports = []
         states = []
 
-        def step(index, fast=fast, reports=reports):
-            obs = w.observe() if fast else w._observe(w.prev)
-            if fast:
+        def step(index, fast=fast, reports=reports, mode=mode):
+            if mode == "fixed":
+                reports.append(w.step(commands[index]))
+                return
+            obs = w.observe() if fast or a.schur else w._observe(w.prev)
+            if fast or a.schur:
                 mu, std, _ = g(obs)
             else:
                 d, _ = p(obs)
                 mu, std = d.mean, d.scale
             u = mu + std * noise[index]
+            if a.isolate and not fast:
+                commands.append(u.clone())
             reports.append(w.step(u))
 
         times = []
@@ -188,14 +208,37 @@ def run(a):
             if w.done.any() and not (i == a.steps - 1 and reports[-1][:, 8].all()):
                 raise ValueError((i, b.errors.amax(0).tolist()))
         m = torch.stack(reports)
+        if a.shadow:
+            print(
+                json.dumps(
+                    {
+                        "shadow": dict(b.schur_stats),
+                        "peak_mm": m[:, :, 0].max().item(),
+                        "passed": int(m[:, :, 8].sum()),
+                    }
+                ),
+                flush=True,
+            )
+            return
         if not fast:
             ref = m
             reference_states = torch.stack(states)
             q, v = b.q.clone(), b.v.clone()
+        delta = (torch.stack(states) - reference_states).abs()
+        qerr, verr, aerr = delta.split(
+            (b.q.shape[1], b.v.shape[1], b.act.shape[1]), dim=2
+        )
         print(
             json.dumps(
                 {
                     "fast": fast,
+                    "mode": mode,
+                    "max_q": float(qerr.max()),
+                    "max_v": float(verr.max()),
+                    "max_act": float(aerr.max()),
+                    "affected_worlds": int((delta.amax((0, 2)) > 0).sum()),
+                    "support_mismatches": int((m[:, :, 2] != ref[:, :, 2]).sum()),
+                    "schur": dict(getattr(b, "schur_stats", {})),
                     "total_ms": sum(times),
                     "profile": b.profile.report() if a.profile else None,
                     "max_state_delta": float(
@@ -221,6 +264,12 @@ def run(a):
             ),
             flush=True,
         )
+        if mode == "fixed":
+            fixed_matches = bool(
+                (delta == 0).all()
+                and (m[:, :, [2, 5, 7, 8, 9]] == ref[:, :, [2, 5, 7, 8, 9]]).all()
+            )
+            continue
         torch.testing.assert_close(
             m[:, :, [2, 5, 7, 8, 9]], ref[:, :, [2, 5, 7, 8, 9]], atol=0, rtol=0
         )
@@ -229,6 +278,8 @@ def run(a):
         )
         torch.testing.assert_close(q, b.q, rtol=0, atol=1e-7)
         torch.testing.assert_close(v, b.v, rtol=0, atol=1e-6)
+        if not fixed_matches:
+            raise AssertionError("fixed-command mismatch")
 
 
 if __name__ == "__main__":
@@ -242,4 +293,14 @@ if __name__ == "__main__":
     cli.add_argument("--profile", action="store_true")
     cli.add_argument("--phases", action="store_true")
     cli.add_argument("--reuse-contact", action="store_true")
-    run(cli.parse_args())
+    cli.add_argument("--schur", action="store_true")
+    cli.add_argument("--shadow", action="store_true")
+    cli.add_argument("--isolate", action="store_true")
+    args = cli.parse_args()
+    if args.isolate and args.shadow:
+        cli.error("choose either isolation or shadow mode")
+    if args.isolate:
+        args.schur = True
+    if args.shadow:
+        args.schur = True
+    run(args)

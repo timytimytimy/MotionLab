@@ -250,6 +250,9 @@ def projected_step(
     unilateral=None,
     early_exit=True,
     prefix=None,
+    shoulder=None,
+    initial_lam=None,
+    regime=None,
 ):
     """FP64 reduced step for 45 equalities and isotropic unit 3D cones.
 
@@ -297,7 +300,7 @@ def projected_step(
         from dip_lifters import constrained_step
 
         J, rhs, dt, ids = unilateral
-        lam = torch.zeros_like(rhs)
+        lam = torch.zeros_like(rhs) if initial_lam is None else initial_lam
     for iteration in range(corrections + 1):
         jar = B @ a - rows[:, :, n:]
         cone = jar[:, eq:].reshape(len(data), -1, 3)
@@ -349,13 +352,33 @@ def projected_step(
         H += q.mT @ ((0.5 * w * sliding) * q) + side.mT @ (
             (w * sliding * scale / norm.clamp_min(1e-30)) * side
         )
-        H += direction.mT @ ((gap > 0) * K_N_M * L)
+        elastic = direction.mT @ ((gap > 0) * K_N_M * L)
+        if shoulder is not None:
+            tangent = H
+            H = H + elastic
+        else:
+            H += elastic
         if unilateral is not None:
             a, lam, info = constrained_step(H, r, a, J, rhs, lam, dt, solve, ids)
         else:
             dx, info = (solve or torch.linalg.solve_ex)(H, r)
             a = a - dx
         status = status | info
+    if shoulder is not None:
+        shoulder.seed(
+            tangent,
+            a,
+            mass @ a - negative_bias + B.mT @ coeff,
+            lam,
+            free,
+            sliding,
+            gap,
+            status,
+        )
+    if regime is not None:
+        status = (
+            status | ((free != regime[0]) | (sliding != regime[1])).any((1, 2)).int()
+        )
     if unilateral is not None:
         r, status = contact_residual(J, rhs, a, lam, dt, r, status)
     if damping is None:

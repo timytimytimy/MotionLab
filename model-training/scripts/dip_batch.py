@@ -312,6 +312,11 @@ class Batch:
             )
             previous = None
             weight = torch.full_like(gap, 0.6)
+        local = None
+        if self.lifters and not static and hasattr(self, "schur_stats"):
+            from dip_schur import ShoulderUpdate
+
+            local = ShoulderUpdate(self.schur_stats, v[:, self.chart.keep])
         prefix = [] if static and self.lifters and refinements == 1 else None
         for i in range(refinements + 1):
             data[:, -1, :N] = self.warm
@@ -333,18 +338,29 @@ class Batch:
                     if not static and self.n == 1 and coupled is not None
                     else projected_step
                 )
-                a, _, res, info = project_step(
-                    data,
-                    None,
-                    None,
-                    None,
-                    (3 if warm is not None else 6) if static else max(10, corrections),
-                    self.solve,
-                    None,
-                    sticking,
-                    unilateral=(*planes, h, self.stops.ids if static else None),
-                    **({"prefix": prefix} if prefix is not None else {}),
+                proposal = (
+                    local.attempt(data, planes, h) if local is not None and i else None
                 )
+                if proposal is not None:
+                    a, _, res, info = proposal
+                else:
+                    if local is not None:
+                        project_step = projected_step
+                    a, _, res, info = project_step(
+                        data,
+                        None,
+                        None,
+                        None,
+                        (3 if warm is not None else 6)
+                        if static
+                        else max(10, corrections),
+                        self.solve,
+                        None,
+                        sticking,
+                        unilateral=(*planes, h, self.stops.ids if static else None),
+                        **({"shoulder": local} if local is not None else {}),
+                        **({"prefix": prefix} if prefix is not None else {}),
+                    )
             elif block is None:
                 a, _, res, info = projected_step(
                     data, None, None, None, rounds, self.solve, warm, sticking
@@ -597,7 +613,26 @@ class Batch:
                 )
             if hasattr(self, "probe_contact"):
                 self.probe_contact(candidate, ids)
+            stats = getattr(retry, "schur_stats", None)
+            before = stats["accepted"] if stats is not None else 0
             retry.tick(u[ids], 4, 5 if screen else 12, screen=screen)
+            changed = stats is not None and stats["accepted"] > before
+            shadow = getattr(self, "schur_shadow", False)
+            if changed and (shadow or not (retry.errors < self.limits).all().item()):
+                # A local algebraic certificate does not certify the integrated
+                # geometry or work. Restore every pre-step buffer before retry.
+                if shadow:
+                    trial = retry.q, retry.v, (retry.errors < self.limits).all(1)
+                else:
+                    stats["substep_fallback"] += 1
+                del retry.schur_stats
+                for name in self.state:
+                    setattr(retry, name, getattr(self, name)[ids])
+                retry.tick(u[ids], 4, 5 if screen else 12, screen=screen)
+                if shadow:
+                    from dip_schur import compare_substep
+
+                    compare_substep(stats, trial, retry, self.limits)
             for name in self.state:
                 getattr(work, name)[ids] = getattr(retry, name)
             if screen:
