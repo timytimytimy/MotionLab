@@ -215,6 +215,7 @@ def run(a):
         modes.insert(1, "fixed")
     commands = []
     fixed_matches = True
+    reference_obs = []
     for mode in modes:
         fast = mode != "baseline"
         w.reset()
@@ -222,7 +223,8 @@ def run(a):
             b.enable_fast(w.prev)
         if fast:
             if a.contact_graph:
-                w.accelerate(contact_graph=True)
+                if not hasattr(b, "recovery"):
+                    w.accelerate(contact_graph=True)
             elif a.schur:
                 from dip_schur import enable_schur
 
@@ -238,8 +240,9 @@ def run(a):
 
         reports = []
         states = []
+        differences = []
 
-        def step(index, fast=fast, reports=reports, mode=mode):
+        def step(index, fast=fast, reports=reports, mode=mode, differences=differences):
             if mode == "fixed":
                 reports.append(w.step(commands[index]))
                 return
@@ -252,6 +255,16 @@ def run(a):
             u = mu + std * noise[index]
             if a.isolate and not fast:
                 commands.append(u.clone())
+            if a.isolate and a.contact_graph:
+                if not fast:
+                    reference_obs.append(obs.clone())
+                else:
+                    differences.append(
+                        (
+                            (obs - reference_obs[index]).abs(),
+                            (u - commands[index]).abs(),
+                        )
+                    )
             reports.append(w.step(u))
 
         times = []
@@ -266,6 +279,31 @@ def run(a):
                 )
             if w.done.any() and not (i == a.steps - 1 and reports[-1][:, 8].all()):
                 raise ValueError((i, b.errors.amax(0).tolist()))
+        if differences:
+            obs_diff, action_diff = [
+                torch.stack(col) for col in zip(*differences, strict=True)
+            ]
+            # First instruction change in the trajectory with the largest drift.
+            peak = int(action_diff.flatten().argmax())
+            _, lane, muscle = np.unravel_index(peak, tuple(action_diff.shape))
+            changed = action_diff[:, lane].amax(1) > 0
+            if changed.any():
+                first = int(torch.where(changed)[0][0])
+                col = int(obs_diff[first, lane].argmax())
+                print(
+                    json.dumps(
+                        {
+                            "world": int(lane),
+                            "first_command_step": first + 1,
+                            "obs_column": col,
+                            "obs_delta": float(obs_diff[first, lane, col]),
+                            "command_delta": float(action_diff[first, lane].max()),
+                            "peak_command_delta": float(action_diff.max()),
+                            "peak_channel": int(muscle),
+                        }
+                    ),
+                    flush=True,
+                )
         m = torch.stack(reports)
         if a.shadow:
             print(
@@ -359,14 +397,18 @@ if __name__ == "__main__":
     cli.add_argument("--collect", action="store_true")
     args = cli.parse_args()
     if (args.contact_graph or args.collect) and (
-        args.isolate or args.shadow or args.schur or args.phases or args.hard
+        (args.isolate and args.collect)
+        or args.shadow
+        or args.schur
+        or args.phases
+        or args.hard
     ):
         cli.error("contact graph and collection need a plain comparison")
     if min(args.steps, args.worlds) < 1:
         cli.error("invalid dimensions")
     if args.isolate and args.shadow:
         cli.error("choose either isolation or shadow mode")
-    if args.isolate:
+    if args.isolate and not args.contact_graph:
         args.schur = True
     if args.shadow:
         args.schur = True
