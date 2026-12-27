@@ -8,10 +8,29 @@ import torch
 from lifters_corpus import TEST, TRAIN, admit, validate_pair
 from lifters_data import events
 from lifters_design import design
+from lifters_direct import goal_response
 from lifters_recovery import restore, snapshot
 
 
 class TestData(unittest.TestCase):
+    def test_goal_probe_is_offline_and_clipped(self):
+        class Policy:
+            def encode(self, x):
+                return x[:, -1:] - 0.145
+
+            def __call__(self, x):
+                return SimpleNamespace(mean=x[:, -1:].expand(-1, 438)), None
+
+        x = torch.zeros(2, 2692, dtype=torch.double)
+        x[:, -1] = x.new_tensor([0.14, 0.996])
+        before = x.clone()
+        response = goal_response(Policy(), x, 10)
+        torch.testing.assert_close(x, before)
+        np.testing.assert_allclose(response["rms"], [0.01, 0.004])
+        self.assertEqual(response["sign_changes"], [1, 0])
+        with self.assertRaises(ValueError):
+            goal_response(Policy(), x, 0)
+
     def test_design(self):
         rows = list(design(80, 27))
         self.assertEqual(rows, list(design(80, 27)))

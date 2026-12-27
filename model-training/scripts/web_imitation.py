@@ -106,7 +106,8 @@ def flexion_metrics(m, poses, depth, support):
 
 
 class Native:
-    def __init__(self, t, geometry):
+    def __init__(self, t, geometry, *, progress_every=0):
+        self.progress_every = progress_every
         self.t = t
         self.e = t.env
         self.geometry = geometry
@@ -133,21 +134,37 @@ class Native:
             q = [e.fk.qpos.copy()]
             act = [e.bias.copy()]
             commands = []
+        started = time.monotonic()
+        device = next(p.parameters()).device
         explore = not evaluate and hasattr(p, "encode_history")
         for i in range(length):
-            x = p.encode_history(self.x, self.history) if explore else self.x
+            current = self.x.to(device)
+            x = p.encode_history(current, self.history) if explore else current
             d, v = p(x)
             raw = d.mean if evaluate else d.sample()
             if explore:
-                self.history = (self.x, raw)
+                self.history = (current, raw)
             cmd = p.decode_action(raw) if explore else raw
-            u = cmd[0].clamp(0, 1).numpy()
+            u = cmd[0].clamp(0, 1).cpu().numpy()
             _, _, end, cut, info = e.step(u - e.bias)
             if not info["valid_transition"]:
                 raise RuntimeError(("invalid physics, batch rejected", info))
             self.ep.steps += 1
             depth = 1000 * (e.z0 - e.com[2])
             support = info["terms"]["feet"] > 0
+            if self.progress_every and (i + 1) % self.progress_every == 0:
+                print(
+                    json.dumps(
+                        {
+                            "collected": i + 1,
+                            "episode_step": self.ep.steps,
+                            "depth_mm": float(depth),
+                            "supported": bool(support),
+                            "elapsed_s": time.monotonic() - started,
+                        }
+                    ),
+                    flush=True,
+                )
             asym = np.mean(
                 [
                     abs(e.fk.joint(k + "_r").qpos[0] - e.fk.joint(k + "_l").qpos[0])
@@ -238,8 +255,11 @@ class Native:
             )
             return result, None
         x, a, lp, mu, sig, val, r, done = map(torch.cat, zip(*rows, strict=True))
+        # The native integrator and rewards live on the host. Keep the
+        # distribution and its likelihood on one device throughout PPO.
+        r, done = r.to(device), done.to(device)
         adv, targets = gae(
-            r, torch.cat([val, p(self.x)[1]]), done, torch.ones_like(done)
+            r, torch.cat([val, p(self.x.to(device))[1]]), done, torch.ones_like(done)
         )
         return result, (x, a, lp, mu, sig, adv, targets)
 
@@ -277,6 +297,7 @@ def run(a):
         )
         p = Exploring(ck["state"], a.exploration, a.sigma, axes)
     p.load_state_dict(student["policy"])
+    p.to(a.policy_device)
     m = fixture(False).compile()
     geometry = m, PreciseMuscles(m)
     if str(a.clip) == "-":
@@ -294,7 +315,7 @@ def run(a):
                 raise ValueError("generate controls from stock evaluation only")
             write_controls(t.env.session.cache["reset"][1], a.controls, a.out)
         np.testing.assert_array_equal(t.env.session.names, ck["names"])
-        stream = Native(t, geometry)
+        stream = Native(t, geometry, progress_every=a.progress_every)
         if a.arm == "evaluate":
             print(
                 json.dumps(
@@ -311,6 +332,8 @@ def run(a):
         lineage = {
             "body": model_id(),
             "student": fingerprint(a.student),
+            "physics": "native-cpu",
+            "policy_device": a.policy_device,
             "seed": a.seed,
             "goal": a.goal,
             "stance": a.stance,
@@ -374,6 +397,12 @@ if __name__ == "__main__":
         cli.add_argument(name, type=Path)
     cli.add_argument("--reference", type=Path)
     cli.add_argument(
+        "--policy-device",
+        choices=("cpu", "cuda"),
+        default="cpu",
+        help="policy and optimizer only, native physics remains on CPU",
+    )
+    cli.add_argument(
         "--controls",
         type=Path,
         help="Web subject for stock evaluation ablations (clip -)",
@@ -386,5 +415,11 @@ if __name__ == "__main__":
     cli.add_argument("--stance", default="520-30")
     cli.add_argument("--seed", type=int, default=7)
     cli.add_argument("--length", type=int, default=128)
+    cli.add_argument(
+        "--progress-every",
+        type=int,
+        default=0,
+        help="emit sampling progress every N decisions",
+    )
     cli.add_argument("--chunks", type=int, default=4)
     run(cli.parse_args())

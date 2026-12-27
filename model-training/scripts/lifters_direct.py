@@ -86,14 +86,39 @@ def distill(a):
     fit_direct(a, ck, x, y, n, hold=hold, teacher=teacher)
 
 
+@torch.no_grad()
+def goal_response(policy, resets, delta_mm):
+    """Offline counterfactual, with all state channels held fixed."""
+    if resets.ndim != 2 or resets.shape[1] != 2692 or not len(resets):
+        raise ValueError("one initial observation per demonstration")
+    if not np.isfinite(delta_mm) or delta_mm <= 0:
+        raise ValueError("positive depth increment required")
+    shifted = resets.clone()
+    shifted[:, -1] += delta_mm / 1000
+    inputs = torch.cat((resets, shifted))
+    base, changed = policy(inputs)[0].mean.clamp(0, 1).chunk(2)
+    h, h1 = policy.encode(inputs).chunk(2)
+    return {
+        "delta_mm": delta_mm,
+        "rms": (changed - base).square().mean(1).sqrt().tolist(),
+        "sign_changes": (h * h1 < 0).sum(1).tolist(),
+        "saturation": (h.abs() > 0.999).double().mean(1).tolist(),
+    }
+
+
 def fit_direct(a, ck, x, y, n, *, hold=None, teacher=None, budget=None, lineage=None):
     # A fixed frame budget includes repeated visits on the smaller corpora.
     gradient_only = getattr(a, "gradient_only", False)
     if not gradient_only and budget is not None and budget < len(x):
         raise ValueError("select whole trajectories within the pilot budget")
+    device = torch.device(getattr(a, "device", "cpu"))
+    penalty = getattr(a, "readout_ridge", 1e-8)
+    if penalty <= 0 or not np.isfinite(penalty):
+        raise ValueError("positive readout ridge required")
+    x, y = x.to(device), y.to(device)
     visits = torch.arange(budget or len(x)) % len(x)
     with torch.no_grad():
-        p = Direct(ck["state"], 0.001)
+        p = Direct(ck["state"], 0.001).to(device)
         if not all(q.requires_grad for q in p.parameters()):
             raise ValueError("frozen student")
         initial = [v.detach().clone() for v in p.teacher.pi.enc.parameters()]
@@ -120,7 +145,7 @@ def fit_direct(a, ck, x, y, n, *, hold=None, teacher=None, budget=None, lineage=
             opt.zero_grad()
             loss.backward()
             opt.step()
-            losses.append(float(loss.detach()))
+            losses.append(loss.detach())
     with torch.no_grad():
         if a.codes and not gradient_only:
             # Fit a redundant binary encoding of the teacher actions.
@@ -128,12 +153,15 @@ def fit_direct(a, ck, x, y, n, *, hold=None, teacher=None, budget=None, lineage=
             # perturbations. No codebook or demonstration at inference.
             z = 3 * torch.tanh((p.features(x) - p.offset) / p.scale / 3)
             z = torch.cat([z, torch.ones_like(z[:, :1])], 1)
-            directions = torch.randn(438, 1536, dtype=z.dtype)
+            directions = torch.randn(438, 1536, dtype=z.dtype).to(device)
             # Adjacent teacher actions can share the same sign pattern.
             # Dither the projection before quantization to avoid collisions.
             projected = target @ directions
             code = (
-                projected + 0.15 * projected.std() * torch.randn_like(projected)
+                projected
+                + 0.15
+                * projected.std()
+                * torch.randn(projected.shape, dtype=z.dtype).to(device)
             ).sign()
             if budget:
                 # The same state gets the same latent code on repeated visits.
@@ -147,10 +175,13 @@ def fit_direct(a, ck, x, y, n, *, hold=None, teacher=None, budget=None, lineage=
         if not gradient_only:
             h = p.encode(x)[visits]
             gram = h @ h.T
-            gram.diagonal()[:n].add_(1e-8)
+            gram.diagonal()[:n].add_(penalty)
             gram.diagonal()[n:].add_(a.ridge)
             p.head.weight.copy_((h.T @ torch.linalg.solve(gram, target[visits])).T)
-        error = p(x)[0].mean - y
+        predicted = p(x)[0].mean
+        if not torch.isfinite(predicted).all():
+            raise FloatingPointError("nonfinite fitted policy")
+        error = predicted - y
         stats = {
             "labels": len(x),
             "visits": len(visits) * a.epochs,
@@ -161,10 +192,23 @@ def fit_direct(a, ck, x, y, n, *, hold=None, teacher=None, budget=None, lineage=
                     for q, v in zip(p.teacher.pi.enc.parameters(), initial, strict=True)
                 ).sqrt()
             ),
-            "loss": losses,
+            "loss": torch.stack(losses).cpu().tolist() if losses else [],
+            "device": str(device),
+            "saturated_fraction": float((p.encode(x).abs() > 0.999).double().mean()),
+            "readout_norm": float(p.head.weight.norm()),
             "demo_rmse": float(error[:n].square().mean().sqrt()),
             "demo_max": float(error[:n].abs().max()),
         }
+        if lineage:
+            starts = []
+            offset = 0
+            for entry in lineage:
+                if not entry.get("recovery"):
+                    starts.append(offset)
+                offset += entry["rows"]
+            if offset != len(x) or not starts:
+                raise ValueError("inconsistent demonstration lengths")
+            stats["goal_probes"] = [goal_response(p, x[starts], d) for d in (10, 20)]
         if hold is not None:
             err = p(hold)[0].mean.clamp(0, 1) - teacher(hold)[0].mean.clamp(0, 1)
             stats.update(

@@ -141,3 +141,66 @@ for mode in A B C D; do
     "$out-H" --arm evaluate
 done
 ```
+
+## 连续策略和纠错数据的闭环复测
+
+固定 Web 身材 D、280 mm 站距、15° 脚尖、种子 7。每次重新站立，给策略当前身体状态及目标深度，直接输出 438 路兴奋。无示范插值、外力辅助、关节控制或逐帧姿态覆盖。140 mm 在训练集内。150 和 160 mm 测试同一身体的新目标，不代表未见身材测试。沿用原生物理验收和 50 步锁定。
+
+### 训练与评估分开看
+
+第一项对照均从同一完整 MuscleMimic 主干初始化，全部可训练。5 条完整示范共 1,269 帧，每组 4,032 帧次，21 次梯度更新，再拟合输出层。二值组复用上次混合 BC 的权重和 140、150 mm 回放，本轮补测 160 mm。连续组保留梯度训练得到的 tanh 特征，跳过符号编码回归。第三组对输出层回归加正则，惩罚项系数从 1e-8 改为 1。各组物理参数相同。
+
+|方法|训练兴奋 RMSE|输出层权重范数|首帧目标增加 10 mm 时的兴奋 RMS 差|150 mm 时第 10 步相对原示范的 RMS 差|
+|---|---:|---:|---:|---:|
+|二值编码|1.07e-11|22.48|0.01963|0.22664|
+|连续网络|5.88e-7|1837.40|0.000857|0.49734|
+|连续网络加正则|0.01466|97.83|0.000284|0.06394|
+
+首帧只替换目标，比较同一网络在同一观测上的裁剪后输出。第 10 步比较各自真实闭环与原 140 mm 成功策略的指令，已经混合了身体状态变化和目标差异，不是对新目标的标签误差。连续网络在 140 mm 条件下首步只相差 2.11e-8，第 10 步已相差 0.03143，第 88 步跌倒。单看训练误差、首帧平滑或隐藏层饱和度都无法预测闭环表现。正则化组在 150 mm 的髋、膝最大屈曲增量为 19.43°、14.09°，最终仍跌倒。
+
+第二项对照使用纯梯度训练。B 只用 5 条示范，C 加入同一训练集 B、D 身体下的 8 条物理验证纠错后缀，共增 1,017 帧。每条后缀有同父状态的学生失败记录。两组同初始权重、每轮 1,344 帧次、8 轮共 56 次更新。先均匀抽轨迹再抽帧。C 的纠错后缀也参与抽样及特征归一化。两个训练集的标准化损失不直接可比，应看闭环动作。测试未向身体施加扰动，不能由此判断独立抗扰能力。
+
+### 设备与复现
+
+沿用上节变量，使用 Bash。device 取 cpu 或 cuda。下列训练入口先在本机物理模型上核对轨迹、构建观测，再在指定设备执行 BC 优化和回归。stats.goal_probes 针对每条完整轨迹的首帧测量目标增加 10 和 20 mm 时的输出差，顺序同 lineage 中非纠错项。探针不会送入训练或物理重置。
+
+```bash
+device=cpu
+common=("$t380" "$t400" --more "$individual"/{B,D,G}/attempt/bc/verified.npz)
+for mode in binary linear ridge; do
+  codes=0
+  penalty=1e-8
+  if [[ $mode == binary ]]; then codes=8; fi
+  if [[ $mode == ridge ]]; then penalty=1; fi
+  python scripts/lifters_corpus.py "$BC_SOURCE" "$bank/$mode" \
+    --base "${common[@]}" --arms B --budget 1344 --epochs 3 --seed 7 \
+    --codes "$codes" --readout-ridge "$penalty" --ridge "$penalty" --device "$device"
+done
+python scripts/lifters_corpus.py "$BC_SOURCE" "$bank/paired" \
+  --base "${common[@]}" --correction "$individual"/{B,D}/*/verified.npz \
+  --arms B C --budget 1344 --seed 7 --epochs 8 --gradient-only --codes 0 --device "$device"
+for model in binary/B linear/B ridge/B paired/B paired/C; do
+  for goal in 140 150 160; do
+    python scripts/web_imitation.py "$BC_SOURCE" "$bank/$model.pt" "$bank/2/clip.json" \
+      "$bank/$model-$goal" --arm evaluate --stance 280-15 --goal "$goal"
+  done
+done
+```
+
+web_imitation.py 的 --policy-device cuda 仅切换策略推理、采样与 PPO 更新，原生物理仍在 CPU。A800 高速并行仿真另见[并行引擎](squat-a800-inference.md)。当前 dip_batch.Batch 校验标准 lifters 版本，不能把 Web 身材直接冒充标准身体。未通过个体化物理对照前，分别报告两种吞吐。
+
+### 结果与决策
+
+参见[逐条件记录](web-continuous-eval.csv)和[两批 PPO 日志](web-continuous-ppo.jsonl)。本轮均使用本机 CPU，没有可用的 A800。GPU 分支未实测。纯梯度 B 与 C 都是 0/3 成功。B 在第 132 至 133 步跌倒，C 均在第 124 步跌倒。两组所有回合的双侧平均屈膝都未超过站姿。不能凭重心下降量或两组各自的训练损失选择新权重。
+
+另用原混合二值 BC 跑一次短程接口联调，不与上述各组作 RL 收敛比较。全主干解冻，150 mm 新目标，时间相关探索，独立任务奖励，无动作参考。两批 64 步共 12 次小批更新。两批联合 KL 分别为 0.00744 和 0.01122，重算旧策略对数概率最大误差小于 1e-9。采样与更新合计 74.24 秒，未包含初始化、存盘和评估，同机有其他回放任务。无噪声重载在第 122 步跌倒，髋膝屈曲增量均为零，未到达制动阶段。保留原成功权重。
+
+```bash
+python scripts/web_imitation.py "$BC_SOURCE" "$bank/binary/B.pt" "$bank/2/clip.json" \
+  "$bank/smoke" --arm task --stance 280-15 --goal 150 --chunks 2 --length 64 \
+  --exploration C --seed 7 --policy-device cpu
+```
+
+下一步先在同一标准身体、同一策略、同一噪声下复测 GPU 优化路径。分开计时启动、物理采样、更新、存盘及无噪声复验。个体化身体需核对重建后的几何、质量、肌纤维尺度、肌肉力臂及接触，固定指令和闭环两种对照都要保留。学习侧优先利用学生实际访问的早期偏离状态及对应的物理纠正分支。现有纠错主要来自下降、底部和起身，尚未验证在最初数步的纠正能力。
+
+15 个计划回合中有 14 条完整记录。正则化组 140 mm 的本机评估运行超过 15 分钟后手动终止，没有完整轨迹，CSV 以 wall_stop 标记，统计时排除。此处只中止计算，未修改环境步数、接触或终止阈值。可用 --progress-every 10 输出每十步的耗时和深度定位长尾。相同种子下重新拟合正则化组，模型 state_dict 的最大逐元素差为零。

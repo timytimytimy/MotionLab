@@ -199,6 +199,9 @@ def build(a):
         fit_direct(opts, ck, x[:n], y[:n], n, budget=a.budget, lineage=lineage)
         manifest = {
             "gradient_only": a.gradient_only,
+            "device": a.device,
+            "codes": a.codes,
+            "readout_ridge": a.readout_ridge,
             "arm": key,
             "source": fingerprint(a.source),
             "budget": a.budget,
@@ -220,6 +223,8 @@ if __name__ == "__main__":
     cli.add_argument("--correction", type=Path, nargs="*", default=[])
     cli.add_argument("--arms", nargs="+", choices=list("ABC"), default=list("ABC"))
     cli.add_argument("--gradient-only", action="store_true")
+    cli.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    cli.add_argument("--readout-ridge", type=float, default=1e-8)
     cli.add_argument("--codes", type=float, default=8.0)
     cli.add_argument("--epochs", type=int, default=3)
     cli.add_argument("--budget", type=int, default=1344)
