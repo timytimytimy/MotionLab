@@ -40,6 +40,7 @@ class TestWebBody(unittest.TestCase):
         for wrong in [
             {"web_kg": 84},
             {"knee_model": "lifters"},
+            {"knee_model": d["knee_model"].replace("-web4-", "-web3-")},
             {"web_measured": json.dumps(dict(subject["actual"], femur=0.4))},
         ]:
             with self.assertRaises(ValueError):
@@ -54,6 +55,17 @@ class TestWebBody(unittest.TestCase):
         np.testing.assert_allclose(m.site_pos[0], [0, 0.22, 0])
         a = np.square([0.1, 0.22, 0.3])
         np.testing.assert_allclose(m.body_inertia[1], np.sort(2 * (a.sum() - a)))
+
+        # The tensor in body coordinates must agree with MuJoCo dynamics,
+        # including when diagonalization permutes originally aligned axes.
+        d = mj.MjData(m)
+        mj.mj_setConst(m, d)
+        mj.mj_forward(m, d)
+        full = np.empty((m.nv, m.nv))
+        mj.mj_fullM(m, full, d.qM)
+        np.testing.assert_allclose(
+            full[3:, 3:], np.diag(2 * (a.sum() - a)), atol=1e-14, rtol=0
+        )
 
     def test_disturbance_is_bounded(self):
         m = mj.MjModel.from_xml_string(
@@ -105,6 +117,16 @@ class TestWebBody(unittest.TestCase):
             return d.actuator_length.copy(), arms(m, d, columns)
 
         _, R = sample({})
+        # Guard against stale compiled frame flags on scaled bodies.
+        from scipy.spatial.transform import Rotation
+
+        local = Rotation.from_quat(np.roll(m.body_iquat, -1, axis=1)).as_matrix()
+        np.testing.assert_allclose(
+            d.xmat.reshape(-1, 3, 3) @ local,
+            d.ximat.reshape(-1, 3, 3),
+            atol=1e-11,
+            rtol=0,
+        )
         for joint in (
             "hip_flexion",
             "hip_adduction",

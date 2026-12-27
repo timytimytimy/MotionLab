@@ -113,6 +113,32 @@ def train(source, out, refit=False, ridge=False, verify_only=False):
         t.env.close()
 
 
+def replay_v3(source, out):
+    """Use only commands from an archived nominal trial. Rebuild all states."""
+    from web_body import subject
+
+    body = subject()
+    if not body or "ablation" in body:
+        raise ValueError("select a full Web subject with MOTIONLAB_WEB_BODY")
+    with np.load(source) as old:
+        if (
+            "metadata" in old
+            or str(old["reason"]) != "recovered"
+            or int(old["lock"]) < 50
+            or str(old["contact"]) != "mesh-normal-v2"
+            or str(old["knee_model"]) != model_id().replace("-web4-", "-web3-")
+            or json.loads(str(old["web_subject"])) != body
+        ):
+            raise ValueError("expected a matching nominal v3 trial")
+        t = setup(int(old["goal_mm"]), str(old["stance"]))
+        try:
+            np.testing.assert_array_equal(t.env.session.names, old["names"])
+            out.mkdir(parents=True, exist_ok=False)
+            return simulate(t, old["u"], out / "replay.npz")
+        finally:
+            t.env.close()
+
+
 def challenge(out, force):
     from dip_evaluate import TorsoPulse
 
@@ -150,9 +176,14 @@ if __name__ == "__main__":
     parser.add_argument("--verify-only", action="store_true")
     parser.add_argument("--ridge", action="store_true")
     parser.add_argument("--pulse", type=int, choices=[-3, 3])
+    parser.add_argument("--replay-v3", action="store_true")
     args = vars(parser.parse_args())
     pulse = args.pop("pulse")
-    if pulse:
+    if args.pop("replay_v3"):
+        if pulse or args["refit"] or args["verify_only"] or args["ridge"]:
+            parser.error("use --replay-v3 alone")
+        print(json.dumps(replay_v3(args["source"], args["out"])), flush=True)
+    elif pulse:
         challenge(args["out"], pulse)
     else:
         train(**args)

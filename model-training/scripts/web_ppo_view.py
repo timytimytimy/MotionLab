@@ -34,6 +34,9 @@ def frames(scene, runs, labels, heading="无动作参考"):
         "fall": "跌倒",
         "timeout": "超时",
         "recovered": "站稳",
+        "incomplete": "未完成",
+        "running": "指令结束",
+        "sequence_end": "指令结束",
     }
     for t in [*range(0, end, 2), *[end] * 16]:
         out = Image.new("RGB", (1600, 1000), BG)
@@ -136,7 +139,7 @@ def replay_profile(path, record, source):
             verified_subject(record)
             path.write_text(str(record["web_subject"]))
             os.environ[KEY] = str(path)
-        elif "-web3-" in str(record.get("knee_model", "")):
+        elif "-web4-" in str(record.get("knee_model", "")):
             # Unsuccessful plans may only have an adjacent Web clip. Never
             # substitute default anatomy or trust it without the exact tag.
             os.environ[KEY] = str(source.parent / "clip.json")

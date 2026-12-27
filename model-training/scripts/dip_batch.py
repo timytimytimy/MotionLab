@@ -94,6 +94,7 @@ class Batch:
         *,
         support_factory,
         lifters=False,
+        web_demo=None,
     ):
         if n < 1 or device not in ("cpu", "cuda") or (device == "cuda" and not muscle):
             raise ValueError(
@@ -102,12 +103,35 @@ class Batch:
 
         from dip_backend import require_legacy_body
 
+        if web_demo is not None and not lifters:
+            raise ValueError("Web anatomy requires lifters physics")
         self.lifters = lifters
         if lifters:
             from high_knee import model_id
 
+            expected = "lai140-glmax2-lifters-v1"
+            if web_demo is not None:
+                from web_body import record, tag, verified_subject
+
+                subject = verified_subject(web_demo)
+                expected += tag(subject)
+                live = record(env.body)
+                if (
+                    "ablation" in subject
+                    or str(web_demo["knee_model"]) != expected
+                    or not live
+                    or verified_subject(dict(live, knee_model=model_id())) != subject
+                ):
+                    raise ValueError("unmatched Web anatomy")
+                ratio = web_demo["web_ratio"]
+                if ratio.shape != (416,) or not np.all(
+                    np.isfinite(ratio) & (ratio > 0)
+                ):
+                    raise ValueError("invalid Web fiber ratios")
+                np.testing.assert_allclose(live["web_ratio"], ratio, atol=1e-9, rtol=0)
+
             if (
-                model_id() != "lai140-glmax2-lifters-v1"
+                model_id() != expected
                 or not env.body.hard_contact
                 or model_id() not in env.body.config
             ):

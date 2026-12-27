@@ -49,7 +49,18 @@ class Feet(Support):
 
 
 class Worlds:
-    def __init__(self, t, goal, worlds, device, geometry, muscle=None, graph=False):
+    def __init__(
+        self,
+        t,
+        goal,
+        worlds,
+        device,
+        geometry,
+        muscle=None,
+        graph=False,
+        *,
+        web_demo=None,
+    ):
         e = t.env
         b = self.b = Batch(
             SimpleNamespace(body=e),
@@ -59,6 +70,7 @@ class Worlds:
             device,
             support_factory=Feet,
             lifters=True,
+            web_demo=web_demo,
         )
         self.graph = graph
         self.goal = goal * 0.001

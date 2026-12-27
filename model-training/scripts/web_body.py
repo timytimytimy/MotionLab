@@ -50,7 +50,7 @@ def tag(s):
     if not s:
         return ""
     return (
-        "-web3-"
+        "-web4-"
         + hashlib.sha256(json.dumps(s, sort_keys=True).encode()).hexdigest()[:16]
     )
 
@@ -110,6 +110,10 @@ def transform(m, i, scale, factor):
     V[:, 0] *= np.sign(np.linalg.det(V))
     m.body_inertia[i] = w
     m.body_iquat[i] = np.roll(Rotation.from_matrix(V).as_quat(), 1)
+    # Diagonalization can rotate or permute the principal axes. MuJoCo
+    # compiled this shortcut before scaling and mj_setConst does not
+    # recompute it. Use the explicit inertial transform for this body.
+    m.body_sameframe[i] = mj.mjtSameFrame.mjSAMEFRAME_NONE
     m.site_pos[m.site_bodyid == i] *= scale
     m.geom_pos[m.geom_bodyid == i] *= scale
     for g in np.flatnonzero(
