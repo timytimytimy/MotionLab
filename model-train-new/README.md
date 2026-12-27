@@ -2,7 +2,9 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　第一阶段完成。全网络 PPO 冷启动后保住 120 mm 连续三蹲。第二阶段同一份神经网络在 120–200 mm 每个整数口令的首蹲全部通过，另测 180.5–199.5 mm 的 20 个半毫米口令也全部通过。200 mm 实测 202.08 mm，最低点髋中心仍比膝中心高约 21 厘米。200 mm 的第二蹲和加入肌肉兴奋误差的测试仍不稳定。结果限于固定身材、固定站姿。
+**当前结果**　第一阶段的全网络 PPO 冷启动保住了 120 mm 连续三蹲。第二阶段用同一份神经网络分别按 120、140、160 mm 三个口令连续完成三蹲。每档连续仿真 7.83 秒，不重置。重新加载这份权重后，120–200 mm 的 81 个整数口令全部通过首蹲。200 mm 实测 202.08 mm，最低点髋中心仍比膝中心高约 21 厘米。200 mm 的第二蹲和加入肌肉兴奋误差的测试仍不稳定。结果限于固定身材、固定站姿。
+
+[连续动作与学习曲线](docs/results/triple160-training.png) · [逐蹲结果](docs/results/triple160-cycles.csv) · [连续训练后的 81 档复验](docs/results/triple160-grid.csv)
 
 [训练路线图](docs/EXPERIMENT_PLAN.md) · [实验记录](docs/EXPERIMENT_TRACKER.md) · [训练曲线](docs/results/goal.png) · [200 mm 训练和复验图](docs/results/course.png) · [81 档独立复验](docs/results/goal-final.csv) · [半毫米口令](docs/results/goal-fractional.csv) · [抗扰对照](docs/results/goal-recovery.csv) · [监督基线](docs/results/feedback.png)
 
@@ -14,8 +16,9 @@
 | 初次 200 mm | `runs/depth-rl/sustained/policy.pt` | `runs/depth-rl/check200/commands.mp4` |
 | 再次巩固回站，120 / 160 / 200 mm | `runs/depth-rl/center200/policy.pt` | `runs/depth-rl/grid200/commands.mp4` |
 | 联合训练，81 档首蹲通过 | `runs/depth-rl/group-fixed/policy.pt` | `runs/depth-rl/group-fixed/grid/commands.mp4` |
+| 120 / 140 / 160 mm 各连续三次 | `runs/depth-rl/triple160/policy.pt` | `runs/depth-rl/triple160/check/commands-x3.mp4` |
 
-每个口令从同一物理状态独立起步，各口令内部测连续性时不重置。影片只展示第一蹲。命令示例及预算见[复现深度训练](#复现深度训练)。
+每个口令从同一物理状态独立起步，各口令内部测连续性时不重置。`commands-x3.mp4` 展示三蹲，`commands.mp4` 展示第一蹲。命令示例及预算见[复现深度训练](#复现深度训练)。
 
 ### 原 120 mm 监督基线
 
@@ -403,3 +406,32 @@ python src/command_report.py runs/depth-rl docs/results
 python src/course_report.py runs/depth-rl docs/results --matrix check200 grid200
 python src/course_plot.py runs/depth-rl docs/results
 ```
+
+### 连续蹲起训练与独立复验
+
+下列命令从实验 17 的联合权重继续，使用新目录。每段只学一组根据实时身体状态激活的反馈权重。训练时用上一蹲成功过程给运动打分，推理时没有动作参考、计数器、时钟或示范查询。已有 `triple160/policy.pt` 时可以直接复验。
+
+```bash
+web=runs/verified/web.npz
+root=runs/depth-rl
+windows=(65 65 100 115 130 145 175 200 225 261 261 261)
+start="$root/group-fixed/policy.pt"
+for goal in 140 160; do
+    python src/successor.py "$web" "$start" "$root/recur$goal" "$goal" "${windows[@]}" --band 20
+    python src/successor.py "$web" "$root/recur$goal/policy.pt" "$root/triple$goal" "$goal" "${windows[@]}" --band 20 --periods 2
+    start="$root/triple$goal/policy.pt"
+done
+```
+
+每条命令最后都会重新加载权重，从站立开始运行三次。下一段训练前要确认上一段实际连续通过要求的次数。单次重放与整段验证使用同一物理模型。独立目录下的原始动作只保留在本机。
+
+```bash
+out=runs/depth-rl/triple160
+python src/command_eval.py runs/verified/web.npz "$out/policy.pt" "$out/check" --reps 3 --goals 120 140 160 180 200
+python src/command_eval.py runs/verified/web.npz "$out/policy.pt" "$out/other" --reps 1 --goals $(seq 120 200 | awk '$1 % 20 != 0')
+python src/command_replay.py "$out/check" --goals 120 140 160 --reps 3
+python src/successor_report.py runs/depth-rl docs/results --name triple160
+python src/successor_plot.py runs/depth-rl docs/results triple160
+```
+
+对照从同一份起始权重运行第一组 140 mm 训练，输出到 `runs/depth-rl/repeat-ablation/<组名>`。完整组为 `full`，其他组分别追加 `--omit position`、`velocity`、`joints`、`posture`、`loads`、`tracking`、`progress`、`repair` 中的一项。加深口令另用 `--advance-from 200`，此时从站立开始，关闭 `--band`，不从上一蹲的分支开始。

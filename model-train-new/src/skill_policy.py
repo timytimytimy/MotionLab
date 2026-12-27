@@ -47,11 +47,14 @@ def features(m, actor, initial, run, width, *, arms_included=False):
 class DepthLayer(nn.Module):
     """A continuous extra feedback term with an interval of command sensitivity."""
 
-    def __init__(self, origin, embed, sy, low, high, rebase=False, localized=False):
+    def __init__(
+        self, origin, embed, sy, low, high, rebase=False, localized=False, release=None
+    ):
         super().__init__()
-        if not high > low:
+        if not high > low or (release is not None and release <= high):
             raise ValueError("Invalid command interval")
         self.low, self.high = float(low), float(high)
+        self.release = release
         self.rebase = bool(rebase)
         self.register_buffer("origin", origin)
         self.register_buffer("embed", embed)
@@ -88,7 +91,13 @@ class DepthLayer(nn.Module):
         return (self.features(obs).unsqueeze(-1) * w).sum(-2) @ self.sy.T
 
     def local(self, c):
-        return ((c - code(self.low)) / (code(self.high) - code(self.low))).clamp(0, 1)
+        rising = ((c - code(self.low)) / (code(self.high) - code(self.low))).clamp(0, 1)
+        if self.release is None:
+            return rising
+        falling = (
+            (code(self.release) - c) / (code(self.release) - code(self.high))
+        ).clamp(0, 1)
+        return torch.minimum(rising, falling)
 
     def command_gain(self, t):
         return self.gain + self.curvature * (1 - t)
@@ -171,7 +180,13 @@ class SkillPolicy(GaussianPolicy):
             "architecture": "skill-v1",
             "gated": self.gated,
             "extensions": [
-                (layer.low, layer.high, layer.rebase, layer.shift is not None)
+                (
+                    layer.low,
+                    layer.high,
+                    layer.rebase,
+                    layer.shift is not None,
+                    layer.release,
+                )
                 for layer in self.extra
             ],
             "mujoco": mj.__version__,

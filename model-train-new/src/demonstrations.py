@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -47,11 +48,36 @@ def lateral_pushes(ids, steps, seed):
     return pushes
 
 
-def rollout(m, initial, policy, noise, threads, *, pushes=None):
+@dataclass(frozen=True)
+class BranchPoint:
+    """A physical prefix and its last completed contact window for training."""
+
+    data: object
+    load: np.ndarray
+
+
+def rollout(
+    m,
+    initial,
+    policy,
+    noise,
+    threads,
+    *,
+    pushes=None,
+    branch=None,
+    save_end=False,
+    training_prefix=False,
+):
     """No resets after initialization. Record the policy before adding excitation errors."""
     steps, n, nu = noise.shape
-    if nu != m.nu or steps % PERIOD:
+    if (
+        nu != m.nu
+        or steps < 1
+        or (branch is None and steps % PERIOD and not training_prefix)
+    ):
         raise ValueError("Expected whole periods and one excitation per muscle")
+    if save_end and n != 1:
+        raise ValueError("Cache only an unambiguous single prefix")
     sensors = Sensors(m, initial[: m.nq])
     leg = [
         m.joint(name + "_" + side).qposadr[0]
@@ -62,17 +88,24 @@ def rollout(m, initial, policy, noise, threads, *, pushes=None):
         raise ValueError("Only explicit horizontal disturbances are supported")
     pelvis = m.body("sacrum").id
     ds = [mj.MjData(m) for _ in range(n)]
-    for d in ds:
-        mj.mj_setState(m, d, np.r_[0.0, initial], mj.mjtState.mjSTATE_FULLPHYSICS)
-        d.ctrl[:] = d.act
-        mj.mj_forward(m, d)
+    if branch is not None:
+        if branch.data.model is not m or branch.load.shape != (2,):
+            raise ValueError("The physical prefix and current model must agree")
+        for d in ds:
+            mj.mj_copyData(d, m, branch.data)
+        first = branch.load.copy()
+    else:
+        for d in ds:
+            mj.mj_setState(m, d, np.r_[0.0, initial], mj.mjtState.mjSTATE_FULLPHYSICS)
+            d.ctrl[:] = d.act
+            mj.mj_forward(m, d)
+        first = sensors.initial_contact(ds[0])
     states = np.empty((steps + 1, n, len(initial)))
-    states[0] = initial
+    states[0] = initial if branch is None else np.r_[ds[0].qpos, ds[0].qvel, ds[0].act]
     loads = np.empty((steps, n, 5, 3))
     metrics = np.empty((steps, n, 4))
     joints = np.empty((steps, n, 6))
     labels = np.empty_like(noise)
-    first = sensors.initial_contact(ds[0])
     batch = NativeBatch(m, ds, threads)
     try:
         for t in range(steps):
@@ -97,7 +130,7 @@ def rollout(m, initial, policy, noise, threads, *, pushes=None):
     finally:
         batch.close()
     contact = np.concatenate([np.tile(first, (1, n, 1)), loads[:-1, :, :, :2].mean(2)])
-    return {
+    result = {
         "states": states,
         "action": labels,
         "metrics": metrics,
@@ -105,6 +138,9 @@ def rollout(m, initial, policy, noise, threads, *, pushes=None):
         "loads": loads,
         "contact": contact,
     }
+    if save_end:
+        result["end"] = BranchPoint(ds[0], loads[-1, 0, :, :2].mean(0))
+    return result
 
 
 def judge(r, goal):

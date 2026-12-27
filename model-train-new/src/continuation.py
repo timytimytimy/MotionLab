@@ -99,8 +99,19 @@ def local_features(states, ids, scale, nqv, count):
     return embed, shift
 
 
-def build(m, x, prior, start, goal, width=5, nsy=16, features="pca", self_modes=False):
-    frontier = max([160.0, *(e.high for e in prior.extra)])
+def build(
+    m,
+    x,
+    prior,
+    start,
+    goal,
+    width=5,
+    nsy=16,
+    features="pca",
+    self_modes=False,
+    toes=False,
+):
+    frontier = max([160.0, *((e.release or e.high) for e in prior.extra)])
     if start != frontier:
         raise ValueError(
             "Start at the last trained command so training and inference agree"
@@ -147,6 +158,12 @@ def build(m, x, prior, start, goal, width=5, nsy=16, features="pca", self_modes=
             mt[:, 6] - mt[:, 13],
         ]
     )
+    if toes:
+        if nsy != 16 or self_modes:
+            raise ValueError("Compare equal-size mechanical bases")
+        # Offer one shared forefoot direction in place of ankle asymmetry.
+        # This is a learned direction of excitation, never an imposed moment.
+        sy[:, 15] = mt[:, 23] + mt[:, 30]
     sy = np.linalg.qr(sy)[0][:, :nsy]
     if self_modes:
         if not 12 <= nsy <= 17:
@@ -156,7 +173,7 @@ def build(m, x, prior, start, goal, width=5, nsy=16, features="pca", self_modes=
         sy = expand(ref, torch.from_numpy(sy[:, :11])).numpy()[:, :nsy]
     layer = DepthLayer(
         *[torch.tensor(p, dtype=torch.float32) for p in (x[: len(embed)], embed, sy)],
-        min(start, goal - 20),
+        start if goal > start else goal - 20,
         goal,
         localized=shift is not None,
     )

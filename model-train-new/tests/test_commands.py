@@ -57,6 +57,31 @@ class PolicyTest(unittest.TestCase):
                 millimeters(value)
 
     @torch.no_grad()
+    def test_piecewise_linear_feedback_turns_off_at_both_adjacent_knots(self):
+        head = DepthLayer(
+            torch.zeros(177),
+            torch.eye(177, 2),
+            torch.eye(354, 2),
+            140,
+            160,
+            release=180,
+        )
+        self.net.extra.append(head)
+        c = torch.tensor([0.0, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
+        self.assertEqual(head.local(c).tolist(), [0.0, 0.0, 0.5, 1.0, 0.5, 0.0, 0.0])
+        with self.assertRaises(ValueError):
+            DepthLayer(head.origin, head.embed, head.sy, 140, 160, release=155)
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "knots.pt"
+            head.w.normal_()
+            torch.save(self.net.checkpoint(), p)
+            other = SkillPolicy.load(p)
+            self.assertEqual(other.extra[-1].release, 180)
+            self.assertTrue(
+                torch.equal(self.net.act(self.obs, c[:6]), other.act(self.obs, c[:6]))
+            )
+
+    @torch.no_grad()
     def test_localized_features_use_state_alone_across_reload(self):
         t = np.linspace(0.0, 2 * np.pi, PERIOD)
         states = np.c_[np.sin(t), np.cos(t), np.sin(2 * t), np.cos(2 * t)]

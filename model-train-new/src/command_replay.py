@@ -15,43 +15,61 @@ from squat_replay import plot
 from validation import score
 
 
-def read_first(path, goal):
+def read_first(path, goal, reps=1):
     with np.load(path, allow_pickle=False) as data:
         r = dict(data)
-    k = int(r["period"])
+    if reps < 1:
+        raise ValueError("Expected a positive number of repetitions")
+    k = int(r["period"]) * reps
     trial = {
         name: (a[: k + int(name == "states")] if a.ndim else a) for name, a in r.items()
     }
-    row = score(trial, goal)[0]
-    if not (
+    rows = score(trial, goal)
+    if len(rows) != reps or not all(
         row["passed"]
         and row["independent_excess_deg"] == 0
         and row["depth_mm"] <= goal + 5
+        for row in rows
     ):
-        raise ValueError(f"No verified on-command squat at {goal} mm")
+        raise ValueError(
+            f"Expected {reps} uninterrupted successful repetitions at {goal} mm"
+        )
     return trial
 
 
 def frames(scene, runs, goals, out):
-    n = int(runs[0]["period"])
-    if len(goals) != 3 or any(int(r["period"]) != n for r in runs):
-        raise ValueError("Use three complete, synchronized first repetitions")
+    period = int(runs[0]["period"])
+    n = len(runs[0]["metrics"])
+    if (
+        len(goals) != 3
+        or len(runs) != 3
+        or n % period
+        or any(int(r["period"]) != period or len(r["metrics"]) != n for r in runs)
+    ):
+        raise ValueError("Use three complete, synchronized recordings")
+    reps = n // period
     depth = np.stack([np.r_[0.0, r["metrics"][:, 2]] for r in runs])
     scale = max(goals) + 13.0
     scene.size = (510, 554)
     scene.scale = 272
     scene.origin = np.array([258, 526, 0.0])
-    for side, stride in ((True, 4), (False, 2)):
+    for side, stride in ((True, 4), (False, 2 if reps == 1 else 4)):
         for i in [*range(0, n, stride), n]:
             canvas = Image.new("RGB", (1600, 1000), BG)
             g = ImageDraw.Draw(canvas)
             text(g, 38, 43, "MotionLab", 33, TEAL, "lm")
-            text(g, 255, 43, "同一套神经网络  /  三个深度口令", 30, WHITE, "lm")
+            rep = min(i // period + 1, reps)
+            start = (rep - 1) * period
+            heading = "同一套神经网络  /  三个深度口令"
+            if reps > 1:
+                heading += f"    ·    第 {rep} / {reps} 蹲"
+            text(g, 255, 43, heading, 30, WHITE, "lm")
             text(
                 g,
                 1556,
                 43,
-                ("侧面  1×" if side else "斜前方  0.5×") + f"     {i / 100:.2f} s",
+                ("侧面" if side else "斜前方")
+                + f"  {stride / 4:g}×     {i / 100:.2f} s",
                 24,
                 WHITE,
                 "rm",
@@ -76,12 +94,20 @@ def frames(scene, runs, goals, out):
                 text(g, x + 28, 135, f"目标 {goal} mm", 27, WHITE, "lm")
                 text(g, x + 482, 135, f"{depth[j, i]:.1f} mm", 32, color, "rm")
                 plot(g, x + 28, 735, 450, 104, depth[j], goal, i, (-5, scale), color)
-                text(g, x + 28, 881, "重心下降峰值", 20, GREY, "lm")
+                text(
+                    g,
+                    x + 28,
+                    881,
+                    "本次重心下降峰值" if reps > 1 else "重心下降峰值",
+                    20,
+                    GREY,
+                    "lm",
+                )
                 text(
                     g,
                     x + 480,
                     881,
-                    f"{depth[j, : i + 1].max():.1f} mm",
+                    f"{depth[j, start : i + 1].max():.1f} mm",
                     25,
                     color,
                     "rm",
@@ -91,21 +117,24 @@ def frames(scene, runs, goals, out):
                 g,
                 38,
                 958,
-                "同一站姿分别起步    /    金点为重心，虚线为目标    /    肌肉颜色表示模拟激活",
+                ("每档从站立连续完成，中途无重置" if reps > 1 else "同一站姿分别起步")
+                + "    /    金点为重心，虚线为目标    /    肌肉颜色表示模拟激活",
                 21,
                 GREY,
                 "lm",
             )
             text(g, 1562, 958, "354 路肌肉  ·  MuJoCo", 22, TEAL, "rm")
             if side and i == 4 * round(np.argmax(depth[-1]) / 4):
-                canvas.save(out / "commands.png")
+                canvas.save(
+                    out / ("commands.png" if reps == 1 else f"commands-x{reps}.png")
+                )
             yield canvas
         for _ in range(10 if side else 25):
             yield canvas
 
 
-def render(root, goals):
-    runs = [read_first(root / f"{g}.npz", g) for g in goals]
+def render(root, goals, reps=1):
+    runs = [read_first(root / f"{g}.npz", g, reps) for g in goals]
     with tempfile.TemporaryDirectory(dir=root) as td:
         lib = Path(td) / "raster.so"
         subprocess.run(
@@ -122,11 +151,13 @@ def render(root, goals):
             check=True,
         )
         scene = Scene(model(), ct.CDLL(str(lib)))
-        video(root / "commands.mp4", frames(scene, runs, goals, root))
+        output = "commands.mp4" if reps == 1 else f"commands-x{reps}.mp4"
+        video(root / output, frames(scene, runs, goals, root))
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
     p.add_argument("--goals", type=int, nargs=3, default=[120, 140, 160])
+    p.add_argument("--reps", type=int, default=1)
     render(**vars(p.parse_args()))

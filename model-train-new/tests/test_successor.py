@@ -1,0 +1,83 @@
+"""Training may reuse a shared physical prefix, never reset between scored reps."""
+
+import unittest
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from command_replay import read_first
+from conditional import code
+from demonstrations import rollout, stand_state
+from environment import PERIOD
+from imitate import test as evaluate
+from physics import model
+from skill_policy import SkillPolicy
+from successor import collect, features
+
+ROOT = Path(__file__).resolve().parents[1] / "runs"
+WEIGHT = ROOT / "depth-rl/group-fixed/policy.pt"
+
+
+class RecoveryTest(unittest.TestCase):
+    @unittest.skipUnless(WEIGHT.is_file(), "private policy recordings not installed")
+    def test_cannot_loop_a_single_good_recording_to_claim_three_reps(self):
+        folder = WEIGHT.parent / "grid"
+        if not (folder / "160.npz").exists():
+            self.skipTest("recordings not installed")
+        run = read_first(folder / "120.npz", 120, 3)
+        self.assertEqual(len(run["metrics"]), 3 * PERIOD)
+        self.assertEqual(len(run["states"]), 3 * PERIOD + 1)
+        with self.assertRaises(ValueError):
+            read_first(folder / "160.npz", 160, 2)
+        with self.assertRaises(ValueError):
+            read_first(folder / "120.npz", 120, 4)
+
+    @torch.no_grad()
+    def test_deviation_neurons_are_silent_on_original_motion(self):
+        rng = np.random.default_rng(72)
+        stable = rng.normal(size=(150, 531)) * 0.001
+        deviations = stable[:58].copy()
+        deviations[:, 2] += np.linspace(0, 0.08, len(deviations))
+        layer = features(stable, deviations, 160, torch.eye(354, 2), 3, 5.0)
+        layer.w.fill_(0.1)
+        c = torch.as_tensor(code(160))
+        self.assertFalse(layer(torch.from_numpy(stable).float(), c).any())
+        test = torch.from_numpy(deviations).float()
+        self.assertTrue(layer(test, c).any())
+        self.assertFalse(layer(test, torch.tensor(0.0)).any())
+        torch.testing.assert_close(layer(test, c).flip(0), layer(test.flip(0), c))
+
+    @unittest.skipUnless(WEIGHT.is_file(), "private squat policy not installed")
+    @torch.no_grad()
+    def test_physics_continuation_is_identical_to_uninterrupted_trajectory(self):
+        torch.set_num_threads(1)
+        net = SkillPolicy.load(WEIGHT)
+        m = model()
+        with np.load(ROOT / "verified/web.npz") as data:
+            x = stand_state(m, data)
+        trial = collect(m, x, net, 140, 2)
+        prefix = collect(m, x, net, 140, 1)
+        fork = prefix["end"]
+        before = fork.data.time
+        for n in (63, PERIOD):
+            part = collect(m, x, net, 140, branch=fork, steps=n)
+            for key in ("states", "metrics", "joints", "contact", "loads", "action"):
+                np.testing.assert_array_equal(
+                    part[key], trial[key][PERIOD : PERIOD + len(part[key])]
+                )
+            self.assertEqual(before, fork.data.time)
+        whole = evaluate(m, x, lambda obs: net.act(obs, code(140)), 2)
+        # The scalar verifier also appends ncon, lumbar and knee angles.
+        np.testing.assert_allclose(
+            trial["metrics"][:, 0], whole["metrics"][:, :4], atol=1e-10, rtol=0
+        )
+        for key in ("states", "joints", "loads"):
+            np.testing.assert_allclose(trial[key][:, 0], whole[key], atol=1e-10, rtol=0)
+        np.testing.assert_array_equal(trial["action"][:, 0], whole["u"])
+        with self.assertRaises(ValueError):
+            rollout(m, x, None, np.zeros((63, 1, m.nu)), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
