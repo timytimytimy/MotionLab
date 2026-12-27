@@ -1,0 +1,171 @@
+"""Matched-budget on-policy comparison with and without multi-horizon supervision."""
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch.nn import functional as F
+
+from environment import Batch
+from learn import assess, collect, forecast_loss, save_log, tensor_web
+from network import Agent, synergy
+from physics import model
+
+
+def update(net, opt, d, web, aux, rng):
+    old_std = net.sigmas().detach()
+    adv = d["adv"]
+    adv = (adv - adv.mean()) / (adv.std() + 1e-6)
+    params = list(net.parameters())
+    records = []
+    for _ in range(4):
+        mu, value, z = net(d["x"])
+        ratio, kl, h = net.stats(d["raw"], d["mu"], old_std, mu)
+        actor = -torch.minimum(ratio * adv, ratio.clamp(0.8, 1.2) * adv).mean()
+        critic = F.smooth_l1_loss(value, d["ret"])
+        ix = torch.randint(len(web["train_x"]), (256,), generator=rng)
+        intent = F.smooth_l1_loss(
+            net.desired(web["train_x"][ix]), web["train_y"][ix], beta=0.25
+        )
+        real = forecast_loss(net.realized(z, d["raw"].clip(0, 1)), d["y"], d["mask"])
+        loss = actor + 0.5 * critic - 0.001 * h
+        if aux:
+            loss = loss + 0.2 * real + 0.1 * intent
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0, error_if_nonfinite=True)
+        before = [p.detach().clone() for p in params]
+        opt.step()
+        with torch.no_grad():
+            fraction = 1.0
+            for _trial in range(20):
+                new = net(d["x"])[0]
+                ratios, kls, _ = net.stats(d["raw"], d["mu"], old_std, new)
+                if kls.mean() <= 0.04:
+                    break
+                # The prior accepted epoch already used part of the batch KL.
+                # Search on the remaining distance, rather than rescinding
+                # the trust region or making steps toward an unreachable zero.
+                used = float(kl.detach().mean().clamp_min(0)) ** 0.5
+                end = float(kls.mean()) ** 0.5
+                scale = min(0.5, max(0.001, (0.195 - used) / max(end - used, 1e-8)))
+                for p, b in zip(params, before, strict=True):
+                    p.lerp_(b, 1 - scale)
+                fraction *= scale
+            else:
+                raise RuntimeError("KL control failed")
+            records.append(
+                [
+                    float(x)
+                    for x in (
+                        loss,
+                        actor,
+                        critic,
+                        real,
+                        intent,
+                        h,
+                        kls.mean(),
+                        (abs(ratios - 1) > 0.2).float().mean(),
+                        fraction,
+                        (new - d["mu"]).square().mean().sqrt(),
+                    )
+                ]
+            )
+            if kls.mean() >= 0.036:
+                break
+    names = [
+        "loss",
+        "actor_loss",
+        "critic_loss",
+        "pred_loss",
+        "intent_loss",
+        "entropy",
+        "kl",
+        "clip_fraction",
+        "applied_step_fraction",
+        "mu_rms",
+    ]
+    return dict(zip(names, np.mean(records, axis=0).tolist(), strict=True))
+
+
+def train(root, updates, seed, goal, control, warm_only):
+    start = time.monotonic()
+    torch.manual_seed(seed)
+    out = root / "control" if control else (root / "warm_only" if warm_only else root)
+    out.mkdir(exist_ok=True)
+    if (out / "final.pt").exists() or (
+        (out / "train.jsonl").exists()
+        and any(
+            json.loads(l)["phase"] == "ppo"
+            for l in (out / "train.jsonl").read_text().splitlines()
+        )
+    ):
+        raise FileExistsError("start a fresh run")
+    raw = dict(np.load(root / "web.npz", allow_pickle=False))
+    web = tensor_web(raw)
+    m = model()
+    net = Agent(synergy(m, raw["stand"]))
+    initial = root / ("initial.pt" if control else "warm.pt")
+    net.load_state_dict(torch.load(initial, map_location="cpu", weights_only=True))
+    head = [*net.action.parameters(), *net.coordination.parameters()]
+    others = [p for p in net.parameters() if all(p is not v for v in head)]
+    opt = torch.optim.Adam(
+        [{"params": head, "lr": 1.2e-4}, {"params": others, "lr": 3e-4}], eps=1e-5
+    )
+    env = Batch(m, raw, seed + 10)
+    rng = torch.Generator().manual_seed(seed + 13)
+    history = []
+    for j in range(1, updates + 1):
+        data, metrics = collect(net, env, 64, rng)
+        stat = update(net, opt, data, web, not (control or warm_only), rng)
+        elapsed = time.monotonic() - start
+        save_log(
+            out,
+            phase="ppo",
+            step=env.physical_steps // 5,
+            update=j,
+            elapsed_s=elapsed,
+            starts=env.count.tolist(),
+            **stat,
+            **metrics,
+        )
+        if j % 4 == 0 or j == updates:
+            path = out / ("final.pt" if j == updates else f"step{j}.pt")
+            torch.save(net.state_dict(), path)
+            reload = Agent(net.q)
+            reload.load_state_dict(
+                torch.load(path, map_location="cpu", weights_only=True)
+            )
+            res = assess(reload, m, raw, goal, out, path.stem)
+            history.append(dict(step=env.physical_steps // 5, **res))
+    print("training seconds", time.monotonic() - start, flush=True)
+    (out / "summary.json").write_text(
+        json.dumps(
+            {
+                "steps": env.physical_steps // 5,
+                "seconds": time.monotonic() - start,
+                "updates": updates,
+                "seed": seed,
+                "control": control,
+                "warm_only": warm_only,
+                "evals": history,
+            },
+            indent=2,
+        )
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--updates", type=int, default=16)
+    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--goal", type=int, default=160)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--control", action="store_true")
+    group.add_argument("--warm-only", action="store_true")
+    torch.set_num_threads(1)
+    train(**vars(parser.parse_args()))
