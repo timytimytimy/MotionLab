@@ -1,0 +1,3 @@
+arm,label,attempts,valid_ms,valid_ms_n,gap_400_deg,gap_400_deg_n,gap_24mm_deg,gap_24mm_deg_n,down_final_mm_s,down_final_mm_s_n,reached,brake,turn,success,continued_200
+ground_progress_archive,三项组合,12,788.3333333333334,12,0.3068775231536889,12,0.0849482566848323,4,506.0116790382223,3,3,0,0,0,0
+screened,延迟入库,12,679.1666666666666,12,0.14594754200202864,12,0.06867626746404909,4,470.2774497247807,2,2,0,0,0,0

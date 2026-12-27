@@ -2,7 +2,7 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　实验 11 完成 10 组、每组三种子的 PPO 对照。完整组合达到目标深度 5/12，去掉肌群配对或动态协同均为 0/12。加随机脉冲后训练时出现两次从站立开始的短时反向。关掉探索后，所有组合在达深前仍在加速下降，120 次复验没有一次完整蹲起。保留实验 10 C 作为基线。见[消融结果](docs/EXPERIMENT_TRACKER.md#实验-11--奖励与探索组合)、[曲线](docs/results/ablation.png)与[训练计划](docs/EXPERIMENT_PLAN.md)。
+**当前结果**　实验 12 已接入分脚合力观测、按实际进度对齐的方向与协调奖励、站立路径存档分叉和可切换的原生并行积分。同一脉冲策略 40,960 步从 70.97 秒缩至 30.10 秒，八个检查点权重与物理轨迹逐项相等。三项全开的独立 10 线程训练用时 37.92 秒。八组共 96 次关噪声站立复验，26 次达深，制动、受控反向、完整蹲起均为零。保留实验 10 C 训练基线，使用并行后端加快实验。[设计](docs/EXPERIMENT_PLAN.md) · [结果](docs/EXPERIMENT_TRACKER.md) · [曲线](docs/results/cycle.png)
 
 ## 工作范围
 
@@ -219,3 +219,51 @@ python src/mix_probe.py runs/mix runs/skill runs/mix/eval/mix-probe.csv
 - `mix-standing.csv` 是从站立出发的独立复验。`replay.mp4` 展示同一口令、同一种子的原 C、完整组合、去肌群配对和额外加入随机脉冲。
 - `mix-probe.csv` 重放第一批在线采样并核对原始日志，统计裁剪后 50 ms 的肌肉兴奋变化。只用于确认探索实际发生，不进入训练。
 - `mix-events.csv` 分开记录带噪声训练时从站立开始首次得到反向奖励的时刻，以及后续 200 ms 或更早结束时的身体状态。没有事件则不导出。新训练直接记录，早期仅有计数的日志须与同种子重放的逐次记录完全相符，耗时除外。
+
+## 实验 12 · 分脚合力、动作进度与真实起点
+
+所有组从对应种子的预测预训练重新开始。实验 11 的脉冲组作直接对照，实验 10 C 单列。三因素可各自开关，旧的训练入口仍可用。训练中没有新增关节限制，关噪声的独立复验不使用参考和存档。
+
+| 开关 | 对策略学习的影响 | 训练以外的行为 |
+| --- | --- | --- |
+| `ground` | 用上一控制步的分脚合力替换 804 维输入中的两维局部触觉 | 复验从检查点读取同一配置，首帧按当前接触计算 |
+| `progress` | 以身体实际进度决定方向与协调评分，临近目标停止提示继续下蹲 | 不提供给策略 |
+| `archive` | 保存在线策略从站立真实到达的状态，用于部分环境重置后的新尝试 | 独立复验禁用分支，单独统计站立起点 |
+| `--threads` | 0 使用原串行积分，正整数使用对应数量的原生工作线程 | 同一 MuJoCo 库，控制频率和子步检查不变 |
+
+[组合表](src/cycle_plan.py)中 `parent` 不启用三项修改，`ground_progress_archive` 全开。组合实验的权重带有输入配置。复用时以相同人体构建 `SharedAgent`，用 `cycle_plan.load_policy(net, path)` 加载，独立执行 `learn.assess`，交互式环境按 `Batch(..., ground=net.ground_feedback)` 配置。旧的裸权重走旧输入。
+
+### 复现
+
+使用前述环境和有权访问的本地数据。准备好 `runs/skill/{7,19,42}` 的 `web.npz`、`warm.pt` 及 `C` 组记录。运行原生并行需有与 MuJoCo wheel 对应的头文件、动态库和 C11 编译器。实测平台为 macOS、MuJoCo 3.16.0。显式选择并行时加载失败会报错，不会悄悄改用另一后端。
+
+下例在新目录同一硬件上顺序测量一次完整 PPO，随后再并发跑其余组。耗时从训练函数入口算到最后一次检查点复验完成，含初始化、编译、采样、优化、写盘、权重重载和八次 160 mm 复验。另行执行的四档口令和视频渲染不计入训练时间。并发组耗时受其他任务影响。
+
+```bash
+set -e
+mkdir -p runs/cycle-speed/19 runs/cycle/19 runs/cycle/eval
+for target in runs/cycle-speed/19 runs/cycle/19; do
+    cp runs/skill/19/web.npz runs/skill/19/warm.pt "$target/"
+done
+python src/ppo.py runs/cycle-speed/19 --cycle parent --seed 19 --updates 32 --threads 0
+python src/ppo.py runs/cycle/19 --cycle parent --seed 19 --updates 32 --threads 10
+python src/cycle_benchmark.py runs/cycle-speed/19/parent runs/cycle/19/parent runs/cycle/eval/cycle-speed.csv
+python src/run_mix.py runs/skill runs/cycle --cycle --jobs 3 --threads 3
+python src/cycle_eval.py runs/cycle runs/skill runs/cycle/eval
+```
+
+批处理遇到该目录中已有的完成组时会复用并提示线程差异。要重新测速请使用新目录。`--jobs` 是同时训练的策略数，`--threads` 是每个策略的仿真线程数。想在另一进程边训练边复验，可在批处理准备好三个种子的预训练文件后，对复验命令增加 `--wait-seconds 1200`。缺少任何种子或开关、训练预算不一致、实际未使用分叉或检查点复验不一致都会阻止正式汇总。
+
+追加的筛选组只在原路径随后仍有效 80 ms 时将存档开放给训练。单独运行并保留完整八组。
+
+```bash
+for seed in 7 19 42; do
+    python src/ppo.py "runs/cycle/$seed" --cycle screened --seed "$seed" --updates 32 --threads 3
+done
+python src/cycle_eval.py runs/cycle runs/skill runs/cycle/screened-eval --screened
+python tests/test_native_batch.py --benchmark runs/skill/7/web.npz
+# 以下复核另需实验 11 在 runs/mix/eval 中的本地动作数据
+python tests/test_phase_reference.py
+```
+
+`cycle-summary.csv` 是各组的站立复验，`cycle-pairs.csv` 按相同口令和种子配对。`cycle-audit.csv` 和 `cycle-archive.csv` 将训练时的站立、其他起点和分支记录分开。分支属于其他起点的子集。末批可能包含未结束分支，按总步数除以启动次数估算可用时长。可视化保存在输出目录的 `ablation.png` 和 `replay.mp4`。

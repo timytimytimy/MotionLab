@@ -1,0 +1,8 @@
+first,second,metric,paired,total,mean_first,mean_second,second_lower,second_higher
+ground_progress_archive,screened,gap_400_deg,12,12,0.3068775231536889,0.14594754200202864,6,6
+ground_progress_archive,screened,gap_24mm_deg,4,12,0.0849482566848323,0.06867626746404909,2,2
+ground_progress_archive,screened,valid_ms,12,12,788.3333333333334,679.1666666666666,12,0
+ground_progress_archive,screened,reached,12,12,0.25,0.16666666666666666,1,0
+ground_progress_archive,screened,brake,12,12,0.0,0.0,0,0
+ground_progress_archive,screened,turn,12,12,0.0,0.0,0,0
+ground_progress_archive,screened,success,12,12,0.0,0.0,0,0

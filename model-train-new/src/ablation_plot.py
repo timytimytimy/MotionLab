@@ -35,7 +35,15 @@ def _summary(arm, tests):
     return cells, np.array([time, counts[1], counts[2]])
 
 
-def render(out: Path, curves: list[dict], tests: list[dict], labels: dict[str, str]):
+def render(
+    out: Path,
+    curves: list[dict],
+    tests: list[dict],
+    labels: dict[str, str],
+    *,
+    heading="徒手深蹲    /    奖励与探索消融对照",
+    compare_name="完整组合",
+):
     """Labels are ordered baseline, full combination, and individual omissions."""
     from matplotlib import font_manager, rc_context
     from matplotlib.figure import Figure
@@ -72,7 +80,7 @@ def render(out: Path, curves: list[dict], tests: list[dict], labels: dict[str, s
 
         title(
             0.58,
-            "徒手深蹲    /    奖励与探索消融对照",
+            heading,
             f"每组 {len(seeds)} 个种子    ·    每个种子 {steps[-1]:,.0f} 步    ·    从站立出发，关闭探索噪声",
             True,
         )
@@ -119,7 +127,7 @@ def render(out: Path, curves: list[dict], tests: list[dict], labels: dict[str, s
         title(
             6.25,
             "最终策略    /    四档口令复验",
-            "每种子测 60、80、160、180 mm    ·    右侧三列为该组减去完整组合，正值表示增加",
+            f"每种子测 60、80、160、180 mm    ·    右侧三列为该组减去{compare_name}，正值表示增加",
         )
         box = fig.add_axes([0.039, 1.24 / height, 0.921, 1 - 7.78 / height])
         box.set_axis_off()

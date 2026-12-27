@@ -1,0 +1,5 @@
+split,reference,trials,valid_steps,crossings,all_tempos_cue_knee_flexion_at_crossing,any_tempo_cues_knee_flexion_at_or_beyond_goal_steps,tempo_conflict_steps,active_steps_mean_over_tempos,direction_and_coordination_sum_mean_over_tempos
+train,clock,60,5281,18,16,272,2002,5281.0,77.59200000000001
+train,progress,60,5281,18,0,0,0,1484.0,30.738000000000007
+valid,clock,60,5200,18,14,209,1880,5200.0,77.85533333333333
+valid,progress,60,5200,18,0,0,0,1438.0,31.711999999999986

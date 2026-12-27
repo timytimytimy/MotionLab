@@ -15,6 +15,7 @@ class Coach:
         if level not in ("B", "C", "D"):
             raise ValueError(level)
         self.level = level
+        self.reset_roles = None
         self.anticipate = anticipate
         self.fastest = np.zeros(n)
         self.best_drop = np.zeros(n)
@@ -115,8 +116,9 @@ class Coach:
         self.turned |= turn
         self.turn_age[turn] = age[turn]
         elapsed = age - self.turn_age
-        check = self.turned & (elapsed == 20)
-        interrupted = self.turned & ((done & (elapsed < 20)) | (fail & check))
+        watching = self.turned & (self.turn_age >= 0)
+        check = watching & (elapsed == 20)
+        interrupted = watching & ((done & (elapsed < 20)) | (fail & check))
         observed = check & ~fail
         knees = cur["q"][:, ids[2:4]]
         self.turn_pose[turn, 0] = depth[turn]
@@ -126,6 +128,7 @@ class Coach:
             & (depth < self.turn_pose[:, 0])
             & (knees < self.turn_pose[:, 1:]).all(1)
         )
+        roles = ref.phase[rows] if self.reset_roles is None else self.reset_roles
         for key, mask in (
             ("turns", turn),
             ("early_end", interrupted),
@@ -133,7 +136,7 @@ class Coach:
             ("continued_200", continued),
         ):
             if mask.any():
-                self.audit[key] += np.bincount(ref.phase[rows[mask]], minlength=5)
+                self.audit[key] += np.bincount(roles[mask], minlength=5)
         self.risen = np.maximum(self.risen, height)
         if self.level == "D":
             diff = _imbalance(prev) - _imbalance(cur)

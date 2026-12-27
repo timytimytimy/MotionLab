@@ -22,7 +22,7 @@ GOALS = (60, 80, 160, 180)
 SEEDS = (7, 19, 42)
 
 
-def measure(path, stand_knees, goal):
+def measure(path, stand_knees, goal, *, extended=False):
     with np.load(path) as data:
         h = data["metrics"]
         step, cause = first_violation(h, data["loads"])
@@ -40,7 +40,7 @@ def measure(path, stand_knees, goal):
         at24 = np.flatnonzero(depth >= 24)
         gap = abs(knees[:, 0] - knees[:, 1])
         down = prior = None
-        brake = turn = False
+        brake = turn = continued = False
         if len(hit):
             k = int(hit[0])
             z = np.r_[0.0, depth]
@@ -58,6 +58,12 @@ def measure(path, stand_knees, goal):
                     and np.all(knees[end] < knees[bottom])
                 ):
                     turn = True
+                    after_turn = end + 20
+                    continued = bool(
+                        after_turn < n
+                        and depth[after_turn] < depth[end]
+                        and np.all(knees[after_turn] < knees[end])
+                    )
                     break
         return {
             "valid_ms": 10 * n,
@@ -72,19 +78,28 @@ def measure(path, stand_knees, goal):
             "down_early_mm_s": prior,
             "down_final_mm_s": down,
             "event": cause,
+            **({"continued_200": int(continued)} if extended else {}),
         }
 
 
 @torch.no_grad()
-def response(m, raw, net, seed, arm):
+def response(m, raw, net, seed, arm, *, allow_unavailable=False):
     row = np.flatnonzero((raw["reset"][:, 0] == 160) & (raw["reset"][:, 1] == 0))[0]
-    env = Batch(m, raw, seed, initial_rows=np.repeat(row, 3))
+    env = Batch(
+        m,
+        raw,
+        seed,
+        initial_rows=np.repeat(row, 3),
+        ground=getattr(net, "ground_feedback", False),
+    )
     live = np.ones(3, bool)
     for _ in range(30):
         held = net(env.obs())[0].clip(0, 1).numpy()
         _, done, *_ = env.step(held)
         live &= ~done
     if not live.all() or env.peak[0] >= 60:
+        if allow_unavailable:
+            return
         raise ValueError("No matching state at the goal switch")
     np.testing.assert_array_equal(env.obs()[0].numpy(), env.obs()[1].numpy())
     start = env.current["depth"][0]

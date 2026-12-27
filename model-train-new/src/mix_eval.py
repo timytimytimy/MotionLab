@@ -12,6 +12,7 @@ from ablation_plot import render
 from bilateral import SharedAgent
 from coach_eval import read_info
 from compare import save
+from cycle_plan import load_policy
 from learn import assess
 from mix_plan import CORE, FEATURES, LABELS, RECIPES, SEEDS, UPDATES, manifest
 from network import Agent, synergy
@@ -120,11 +121,9 @@ def origin(source, baseline, seed, arm):
 
 
 @torch.no_grad()
-def assess_one(m, raw, stand, folder, seed, arm, out):
+def assess_one(m, raw, stand, folder, seed, arm, out, *, cycle=False, extended=False):
     net = SharedAgent(m, Agent(synergy(m, raw["stand"])))
-    net.load_state_dict(
-        torch.load(folder / "final.pt", map_location="cpu", weights_only=True)
-    )
+    load_policy(net, folder / "final.pt", arm if cycle else None)
     net.eval()
     curves, tests = [], []
     for j in range(4, UPDATES + 1, 4):
@@ -135,13 +134,13 @@ def assess_one(m, raw, stand, folder, seed, arm, out):
                 "arm": arm,
                 "steps": 1280 * j,
                 "goal_mm": 160,
-                **measure(folder / f"{tag}.npz", stand, 160),
+                **measure(folder / f"{tag}.npz", stand, 160, extended=extended),
             }
         )
     for goal in GOALS:
         tag = f"{seed}_{arm}_{goal}"
         assess(net, m, raw, goal, out, tag)
-        measured = measure(out / f"{tag}.npz", stand, goal)
+        measured = measure(out / f"{tag}.npz", stand, goal, extended=extended)
         if goal == 160 and any(curves[-1][k] != v for k, v in measured.items()):
             raise ValueError(f"Failed deterministic checkpoint replay {tag}")
         tests.append(
@@ -153,17 +152,21 @@ def assess_one(m, raw, stand, folder, seed, arm, out):
                 **measured,
             }
         )
-    return curves, tests, list(response(m, raw, net, seed, arm))
+    return (
+        curves,
+        tests,
+        list(response(m, raw, net, seed, arm, allow_unavailable=cycle or extended)),
+    )
 
 
-def summarize(tests):
-    for arm in RECIPES:
+def summarize(tests, labels=LABELS):
+    for arm in labels:
         rows = [r for r in tests if r["arm"] == arm]
         if {(r["seed"], r["goal_mm"]) for r in rows} != {
             (s, g) for s in SEEDS for g in GOALS
         } or len(rows) != len(SEEDS) * len(GOALS):
             raise ValueError(f"Missing or duplicated trials for {arm}")
-        output = {"arm": arm, "label": LABELS[arm], "attempts": len(rows)}
+        output = {"arm": arm, "label": labels[arm], "attempts": len(rows)}
         for k in ("valid_ms", "gap_400_deg", "gap_24mm_deg", "down_final_mm_s"):
             vals = [r[k] for r in rows if r[k] is not None]
             output[k] = np.mean(vals) if vals else None

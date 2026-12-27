@@ -9,6 +9,7 @@ import numpy as np
 import torch
 from torch.nn import functional as F
 
+from cycle_plan import CANDIDATES, load_policy
 from environment import Batch
 from exploration import Exploration, matched_scale, policy_stats
 from learn import assess, collect, forecast_loss, save_log, tensor_web
@@ -125,6 +126,8 @@ def train(
     depth=None,
     skill=None,
     mix=None,
+    cycle=None,
+    threads=0,
 ):
     start = time.monotonic()
     torch.manual_seed(seed)
@@ -134,6 +137,9 @@ def train(
         if tracking not in ("tracking", "broad", "direction", "sign"):
             raise ValueError("Unknown tracking profile")
         out = root / tracking
+    flags = CANDIDATES[cycle] if cycle else {}
+    if cycle:
+        mix = "pulse"
     coach = exploration = None
     mode = "independent"
     if factorial or depth or skill:
@@ -150,7 +156,7 @@ def train(
             raise ValueError(
                 "Paired ablations require all training tempos and the 160 mm checkpoint test"
             )
-        out = root / mix
+        out = root / (cycle or mix)
         config = RECIPES[mix]
         coach = MixCoach(config, 20)
         tracking = "sign"
@@ -219,6 +225,8 @@ def train(
         tracking=tracking,
         coach=coach,
         credit=credit,
+        threads=threads,
+        **flags,
     )
     branches = None
     if factorial in ("C", "D"):
@@ -234,6 +242,7 @@ def train(
     checkpoint_period = 5 if depth else 4
     for j in range(1, updates + 1):
         horizon = branches.prepare(net, j) if depth and branches else 64
+        collect_start = time.monotonic()
         data, metrics = collect(
             net,
             env,
@@ -242,6 +251,11 @@ def train(
             exploration,
             branches.fork if branches and not depth else None,
         )
+        if cycle:
+            metrics["sample_s"] = time.monotonic() - collect_start
+            metrics["factors"] = flags
+            if env.archive is not None:
+                metrics["archive"] = env.archive.stats()
         if branches:
             branches.search_once(net)
         if coach is not None:
@@ -254,6 +268,7 @@ def train(
             if coach.level != "B":
                 metrics["turn_audit"] = {k: v.tolist() for k, v in coach.audit.items()}
             metrics["next_roles"] = np.bincount(env.role, minlength=5).tolist()
+        update_start = time.monotonic()
         stat = update(
             net,
             opt,
@@ -263,6 +278,8 @@ def train(
             rng,
             branches.targets() if branches else None,
         )
+        if cycle:
+            metrics["update_s"] = time.monotonic() - update_start
         if branches:
             metrics["branch"] = branches.check_update(net)
         policy_steps = env.physical_steps // 5
@@ -290,15 +307,18 @@ def train(
         )
         if j % checkpoint_period == 0 or j == updates:
             path = out / ("final.pt" if j == updates else f"step{j}.pt")
-            torch.save(net.state_dict(), path)
+            checkpoint = net.state_dict()
+            if cycle:
+                checkpoint = {"cycle": cycle, "factors": flags, "policy": checkpoint}
+            torch.save(checkpoint, path)
             reload = Agent(net.q)
             if shared:
                 reload = SharedAgent(m, reload)
-            reload.load_state_dict(
-                torch.load(path, map_location="cpu", weights_only=True)
-            )
+            load_policy(reload, path, cycle)
             res = assess(reload, m, raw, goal, out, path.stem)
             history.append(dict(step=total, **res))
+    if env.native is not None:
+        env.native.close()
     print("training seconds", time.monotonic() - start, flush=True)
     (out / "summary.json").write_text(
         json.dumps(
@@ -317,6 +337,9 @@ def train(
                 "factorial": factorial,
                 "depth": depth,
                 "skill": skill,
+                "cycle": cycle,
+                "factors": flags,
+                "threads": threads,
                 "recipe": manifest(mix) if mix else None,
                 "parameters": sum(p.numel() for p in net.parameters()),
                 "exploration": mode,
@@ -340,6 +363,13 @@ if __name__ == "__main__":
     group.add_argument("--depth", choices=["base", "first", "layer"])
     from mix_plan import RECIPES
 
+    parser.add_argument(
+        "--threads",
+        type=int,
+        default=0,
+        help="0 for serial Python, positive for native CPU lanes",
+    )
+    group.add_argument("--cycle", choices=tuple(CANDIDATES))
     group.add_argument("--mix", choices=tuple(RECIPES))
     group.add_argument("--skill", choices=list("ABCD"))
     group.add_argument("--factorial", choices=list("ABCD"))

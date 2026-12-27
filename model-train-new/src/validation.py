@@ -5,7 +5,7 @@ import numpy as np
 from physics import independent, mj, model, state
 
 
-def evaluate(p, controller, reps=3, m=None):
+def evaluate(p, controller, reps=3, m=None, *, observe_contact=None):
     if m is None:
         m = model()
     d = mj.MjData(m)
@@ -63,6 +63,8 @@ def evaluate(p, controller, reps=3, m=None):
                     force[:3] @ c.frame.reshape(3, 3)
                 )[2]
         loads.append(support)
+        if observe_contact is not None:
+            observe_contact(support[:, :2].mean(0))
         if any(z.number for z in d.warning) or abs(d.time - (i + 1) * 0.01) > 1e-7:
             raise RuntimeError("solver")
         mj.mj_forward(m, d)

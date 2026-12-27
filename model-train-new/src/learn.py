@@ -220,12 +220,21 @@ def assess(net, m, web, goal, out, tag):
     peak = rise = 0.0
     hold = 0
 
+    ground = getattr(net, "ground_feedback", False)
+    previous_contact = None
+
+    def update_load(load):
+        nonlocal previous_contact
+        previous_contact = load[None, :]
+
     def act(d, x, i):
         nonlocal peak, rise, hold
         if d.time == 0:
             d.ctrl[:] = d.act
             # Set the initial previous excitation before the first decision only.
             mj.mj_forward(m, d)
+            if ground:
+                update_load(sense.initial_contact(d))
         s = sense.read([d])
         depth = s["depth"][0]
         peak = max(peak, depth)
@@ -245,10 +254,16 @@ def assess(net, m, web, goal, out, tag):
         if peak >= goal and rise >= 0.9 and hold >= 50:
             peak = rise = 0.0
             hold = 0
-        obs = sense.obs(s, np.array([goal]), np.array([peak]), np.array([rise]))
+        obs = sense.obs(
+            s,
+            np.array([goal]),
+            np.array([peak]),
+            np.array([rise]),
+            contact=previous_contact,
+        )
         return net(obs)[0][0].clip(0, 1).numpy().astype(float)
 
-    run = evaluate(spec, act, m=m)
+    run = evaluate(spec, act, m=m, observe_contact=update_load if ground else None)
     np.savez_compressed(out / f"{tag}.npz", **run)
     rows = score(run, goal)
     h = run["metrics"]

@@ -37,7 +37,8 @@ class MixCoach(Coach):
         # Capture rare standing turns before reset. A training reward can occur
         # before reaching the requested depth or after overshooting it.
         elapsed = age - self.turn_age
-        watching = (ref.phase[rows] == 0) & self.turned & (elapsed <= 20)
+        roles = ref.phase[rows] if self.reset_roles is None else self.reset_roles
+        watching = (roles == 0) & self.turned & (self.turn_age >= 0) & (elapsed <= 20)
         for i in np.flatnonzero(watching & (done | (elapsed == 0) | (elapsed == 20))):
             self.turn_events.append(
                 {
@@ -91,7 +92,8 @@ class MixNoise:
 
     def sample(self, net, env, mu, rng, prev):
         cfg = self.recipe
-        fresh = np.flatnonzero(env.age % 5 == 0)
+        age = getattr(env, "noise_age", env.age)
+        fresh = np.flatnonzero(age % 5 == 0)
         frame = None
         if cfg.dynamic:
             if self.basis is None:
@@ -114,7 +116,7 @@ class MixNoise:
         if cfg.memory:
             scale *= matched_scale()
             if prev is not None:
-                rho[env.age != 0] = RHO
+                rho[age != 0] = RHO
         self.scales.append(scale)
         offset = (1 - rho.square()).sqrt() * scale * z
         if prev is not None:
@@ -143,7 +145,9 @@ class PulseNoise(MixNoise):
         from mix_plan import PULSE
 
         cmd, rho, frame = super().sample(net, env, mu, rng, prev)
-        start = np.flatnonzero(env.age % PULSE["width_steps"] == 0)
+        start = np.flatnonzero(
+            getattr(env, "noise_age", env.age) % PULSE["width_steps"] == 0
+        )
         if len(start):
             progress = np.clip(env.peak[start] / env.goal[start] / 0.6, 0, 1)
             p = PULSE["probability"] * (0.25 + 0.75 * progress)
