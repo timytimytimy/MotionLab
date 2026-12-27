@@ -196,7 +196,7 @@ def views(scene, state, origins):
     return image
 
 
-def video(path, frames):
+def video(path, frames, *, width=1600):
     cmd = [
         "ffmpeg",
         "-v",
@@ -205,7 +205,7 @@ def video(path, frames):
         "-f",
         "rawvideo",
         "-s",
-        "1600x1000",
+        f"{width}x1000",
         "-r",
         "25",
         "-pix_fmt",

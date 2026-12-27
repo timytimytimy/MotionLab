@@ -123,6 +123,7 @@ def train(
     trial=None,
     factorial=None,
     depth=None,
+    skill=None,
 ):
     start = time.monotonic()
     torch.manual_seed(seed)
@@ -134,11 +135,11 @@ def train(
         out = root / tracking
     coach = exploration = None
     mode = "independent"
-    if factorial or depth:
+    if factorial or depth or skill:
         from coach import Coach
 
         tracking = "sign"
-        out = root / (factorial or depth)
+        out = root / (factorial or depth or skill)
         coach = Coach("C", 20, anticipate=factorial in ("B", "D"))
     if depth and (updates % 5 != 0 or duration is not None):
         raise ValueError("Depth sampling needs whole five-update blocks and all tempos")
@@ -173,17 +174,30 @@ def train(
         # Only the exploration scale changes, leaving the mean and critic intact.
         with torch.no_grad():
             net.log_std.add_(np.log(matched_scale()))
+    shared = skill in ("C", "D")
+    if shared:
+        from bilateral import SharedAgent
+
+        net = SharedAgent(m, net)
     head = [*net.action.parameters(), *net.coordination.parameters()]
+    if shared:
+        head.extend(net.legs.parameters())
     others = [p for p in net.parameters() if all(p is not v for v in head)]
     opt = torch.optim.Adam(
         [{"params": head, "lr": 1.2e-4}, {"params": others, "lr": 3e-4}], eps=1e-5
     )
+    credit = None
+    if skill in ("B", "D"):
+        from credit import DescentCredit
+
+        credit = DescentCredit(20)
     env = Batch(
         m,
         reset_pool(raw, duration),
         seed + 10,
         tracking=tracking,
         coach=coach,
+        credit=credit,
     )
     branches = None
     if factorial in ("C", "D"):
@@ -254,6 +268,8 @@ def train(
             path = out / ("final.pt" if j == updates else f"step{j}.pt")
             torch.save(net.state_dict(), path)
             reload = Agent(net.q)
+            if shared:
+                reload = SharedAgent(m, reload)
             reload.load_state_dict(
                 torch.load(path, map_location="cpu", weights_only=True)
             )
@@ -276,6 +292,8 @@ def train(
                 "trial": trial,
                 "factorial": factorial,
                 "depth": depth,
+                "skill": skill,
+                "parameters": sum(p.numel() for p in net.parameters()),
                 "exploration": mode,
                 "evals": history,
             },
@@ -295,6 +313,7 @@ if __name__ == "__main__":
     )
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--depth", choices=["base", "first", "layer"])
+    group.add_argument("--skill", choices=list("ABCD"))
     group.add_argument("--factorial", choices=list("ABCD"))
     group.add_argument(
         "--trial",

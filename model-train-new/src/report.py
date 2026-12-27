@@ -32,7 +32,7 @@ from validation import score
 
 KEYS = ("baseline", "warm", "final")
 NAMES = ("初始网络", "预测预训练后", "联合训练后")
-COLORS = (GOLD, TEAL, BLUE)
+COLORS = (GOLD, TEAL, BLUE, "#CEB2FF")
 
 
 def first_violation(metrics, loads):
@@ -134,7 +134,9 @@ def frames(
     search=False,
     caption=None,
     snapshot_step=None,
+    policy_comparison=False,
 ):
+    width = 28 + 524 * len(runs)
     stride = 1 if search else 4
     total = max(r.n for r in runs)
     indices = [*range(0, total, stride), total]
@@ -152,14 +154,14 @@ def frames(
     high = max(max(r.values[:, 2].max(), r.goal) for r in runs)
     last = [None] * len(runs)
     for tick in indices:
-        image = Image.new("RGB", (1600, 1000), BG)
+        image = Image.new("RGB", (width, 1000), BG)
         g = ImageDraw.Draw(image)
         text(
             g,
             40,
             42,
             "MotionLab    /    肌肉指令搜索    /    局部反向慢放"
-            if search
+            if search and not policy_comparison
             else "MotionLab    /    徒手蹲起    /    354 路肌肉闭环复验",
             31,
             WHITE,
@@ -167,15 +169,15 @@ def frames(
         )
         text(
             g,
-            1555,
+            width - 45,
             42,
             f"{stride / 4:g}×    {tick / 100:.2f}  /  {total / 100:.2f} s",
             24,
             GREY,
             "rm",
         )
-        g.line((40, 77, 1558, 77), fill=GRID, width=3)
-        g.line((40, 77, 40 + 1518 * tick / total, 77), fill=TEAL, width=3)
+        g.line((40, 77, width - 42, 77), fill=GRID, width=3)
+        g.line((40, 77, 40 + (width - 82) * tick / total, 77), fill=TEAL, width=3)
         for k, r in enumerate(runs):
             left = 36 + k * 524
             i = min(tick, r.n)
@@ -220,10 +222,10 @@ def frames(
             text(g, left + 480, 854, f"左脚支撑  {loads[1]}", 20, GREY, "rm")
             status, c = progress(r, i)
             text(g, left + 240, 904, status, 22, c, "mm")
-        g.line((40, 939, 1558, 939), fill=GRID)
+        g.line((40, 939, width - 42, 939), fill=GRID)
         text(
             g,
-            800,
+            width // 2,
             967,
             caption
             or "百分比为分叉深度    /    只在分叉后的前 80 ms 探索    /    虚线为目标深度    /    每列在首次失稳时停帧"
@@ -239,11 +241,11 @@ def frames(
     # Label the 2 s hold explicitly. A 100 ms failed trial remains visible.
     image = image.copy()
     g = ImageDraw.Draw(image)
-    g.rectangle((0, 0, 1599, 78), fill=BG)
+    g.rectangle((0, 0, width - 1, 78), fill=BG)
     text(g, 40, 42, "MotionLab    /    轨迹结束    /    静态复验结果", 31, WHITE, "lm")
     text(
         g,
-        1554,
+        width - 46,
         42,
         f"目标 {runs[0].goal:g} mm     最长记录  {total / 100:.2f} s",
         24,
@@ -267,7 +269,16 @@ def frames(
         yield image
 
 
-def replay(runs, out, names=NAMES, *, search=False, caption=None, snapshot_step=None):
+def replay(
+    runs,
+    out,
+    names=NAMES,
+    *,
+    search=False,
+    caption=None,
+    snapshot_step=None,
+    policy_comparison=False,
+):
     if search:
         import copy
 
@@ -301,7 +312,9 @@ def replay(runs, out, names=NAMES, *, search=False, caption=None, snapshot_step=
                 search=search,
                 caption=caption,
                 snapshot_step=snapshot_step,
+                policy_comparison=policy_comparison,
             ),
+            width=28 + 524 * len(runs),
         )
 
 

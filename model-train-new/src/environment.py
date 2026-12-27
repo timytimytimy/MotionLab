@@ -118,8 +118,10 @@ class Batch:
         tracking=False,
         initial_rows=None,
         coach=None,
+        credit=None,
     ):
         self.coach = coach
+        self.credit = credit
         self.sense = Sensors(m, web["stand"])
         self.m = m
         self.pool = web["reset"]
@@ -169,6 +171,8 @@ class Batch:
             self.motion.reset(i)
         if self.coach is not None:
             self.coach.reset(i)
+        if self.credit is not None:
+            self.credit.reset(i)
         self.count[slot] += 1
         mj.mj_resetData(m, d)
         mj.mj_setState(m, d, np.r_[0.0, row[5:]], mj.mjtState.mjSTATE_FULLPHYSICS)
@@ -280,6 +284,8 @@ class Batch:
                     completed,
                 )
             )
+        if self.credit is not None:
+            self.credit.settle(terms, self.current, cur, self.goal, self.peak, fail)
         outcome = self.sense.outcome(cur)
         support = loads[:, :, :2].min(1) > 0
         for i in np.flatnonzero(done):
