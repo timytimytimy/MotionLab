@@ -237,7 +237,7 @@ class Batch:
         self.force = torch.cat([f, extra], 1)
         return mv(r.mT, self.force), bad, error.abs().amax(1)
 
-    def tick(self, u, corrections=4, refinements=12, static=False):
+    def tick(self, u, corrections=4, refinements=12, static=False, screen=False):
         h, q, v = self.h, self.q, self.v
         p, axis, l, r = self.geo(q)
         project = getattr(self.solve, "project", None) if static else None
@@ -295,7 +295,7 @@ class Batch:
         initial_bad = bad | invalid | outside | (gap <= 0).any(1)
         bad = initial_bad
         if self.lifters and not static:
-            refinements = max(refinements, 262)
+            refinements = refinements if screen else max(refinements, 262)
             previous = None
             weight = torch.full_like(gap, 0.6)
         for i in range(refinements + 1):
@@ -331,7 +331,7 @@ class Batch:
             delta = h * vel
             new_q, extrap = self.chart.integrate(q, vel, h)
             end = self.blades(self.geo(new_q, only_pose=True), reference)[0]
-            if self.lifters and not static:
+            if self.lifters and not static and not screen:
                 # Never commit a predicted intersection. Use a secant to the
                 # last separated point, as in Discrete.refine, then re-solve.
                 cut = end <= 0
@@ -495,15 +495,21 @@ class Batch:
         self.command.copy_(u)
         self.graph.replay()
         ids = torch.where(self.needs_retry)[0]
-        if len(ids):
-            self.retry_count += len(ids)
+        self.retry_count += len(ids)
+        # Recompute difficult lanes from the original state. Never mix
+        # partial Newton iterates or commit an unverified screen result.
+        for screen in (True, False) if self.lifters and len(ids) > 16 else (False,):
+            if not len(ids):
+                break
             retry = copy.copy(self)
             retry.n = len(ids)
             for name in self.state:
                 setattr(retry, name, getattr(self, name)[ids])
-            retry.tick(u[ids], 4, 12)
+            retry.tick(u[ids], 4, 5 if screen else 12, screen=screen)
             for name in self.state:
                 getattr(self.work, name)[ids] = getattr(retry, name)
+            if screen:
+                ids = ids[~(retry.errors < self.limits).all(1)]
         for name in self.state:
             getattr(self, name).copy_(getattr(self.work, name))
 
