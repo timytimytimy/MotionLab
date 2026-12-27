@@ -112,6 +112,10 @@ class SquatEnv(gym.Env):
             reuse=True,
             end_on_contact=True,
         )
+        if os.getenv("MOTIONLAB_WEB_BODY"):
+            from high_knee import model_id
+
+            self.config += (model_id(),)
         if stance is not None:
             import hashlib
 

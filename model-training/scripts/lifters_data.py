@@ -26,6 +26,7 @@ def events(depth):
         "right": rise,
         "asymmetry": peak + 5,
         "early": max(0, peak - 19),
+        "descent": max(2, peak - 25),
         "late": peak - 4,
     }
     return {k: min(len(depth) - 8, i) for k, i in positions.items()}
@@ -36,6 +37,9 @@ def queue(a, parent):
         if "metadata" in d:
             raise ValueError("a recovery is not a nominal parent")
         offsets = events(d["depth"])
+        native = "web_subject" in d
+        if native:
+            offsets["early"] = offsets["descent"]
     folder = a.out / "pairs" / fingerprint(parent) / fingerprint(a.student)
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -62,6 +66,26 @@ def queue(a, parent):
             "--seed",
             str(a.seed),
         ]
+        if native:
+            cmd = [
+                sys.executable,
+                "-u",
+                "scripts/web_recovery.py",
+                a.source,
+                a.student,
+                parent,
+                path,
+                "--event",
+                "late" if event == "descent" else event,
+                "--start",
+                str(start),
+                "--force",
+                str(a.force),
+            ]
+        elif event == "descent":
+            raise ValueError("requires Web native branch")
+        elif not a.geometry:
+            raise ValueError("tensor geometry required for standard body")
         with Path(str(path) + ".log").open("w") as f:
             result = subprocess.run(
                 cmd, stdout=f, stderr=subprocess.STDOUT, check=False
@@ -81,6 +105,7 @@ def queue(a, parent):
 def inventory(a):
     names = load(a.source)["names"]
     rows = []
+    hip_axes = None
     seen = set()
     parents = set()
     a.out.mkdir(parents=True, exist_ok=True)
@@ -99,16 +124,43 @@ def inventory(a):
             if token in seen:
                 raise ValueError("duplicate trajectory")
             seen.add(token)
-            parents.add((sha, s, g))
+            parents.add((sha, s, g, str(d["knee_model"])))
             clip_path = path.parent.parent / "clip.json"
             source_shape = None
             if clip_path.exists():
                 clip = json.loads(clip_path.read_text())["clips"][0]
                 source_shape = clip.get("subject", {}).get("actual")
+            if (
+                "web_subject" in d
+                and source_shape != json.loads(str(d["web_subject"]))["actual"]
+            ):
+                raise ValueError("reference and physical subject disagree")
+            abduction = None
+            if "web_subject" in d:
+                if hip_axes is None:
+                    from high_knee import original
+
+                    m = original()
+                    hip_axes = [
+                        m.joint("hip_adduction_" + side).qposadr[0] for side in "rl"
+                    ]
+                abduction = (
+                    -np.rad2deg(d["qpos"][1 + int(d["depth"].argmax()), hip_axes])
+                ).tolist()
             rows.append(
                 {
+                    "bottom_hip_abduction_deg_rl": abduction,
+                    "web_inward_deg": clip.get("inward")
+                    if clip_path.exists()
+                    else None,
                     "web_dimensions_m": source_shape,
-                    "physics_profile": "standard-438",
+                    "physics_profile": str(d["knee_model"]),
+                    "physical_dimensions_m": json.loads(str(d["web_measured"]))
+                    if "web_subject" in d
+                    else None,
+                    "hip_prior_deg": clip.get("hip_prior")
+                    if clip_path.exists()
+                    else None,
                     "kind": "nominal",
                     "path": str(path),
                     "sha": sha,
@@ -121,14 +173,14 @@ def inventory(a):
                 }
             )
     if a.events:
-        if not a.student or not a.geometry:
-            raise ValueError("need student and geometry")
+        if not a.student:
+            raise ValueError("need student")
         for parent in selected:
             queue(a, parent)
     for path in [*a.pairs, *sorted(a.out.glob("pairs/*/*/*/verified.npz"))]:
         with np.load(path) as d:
             s, g, r = admit(d, names)
-            if not r or (r["parent"], s, g) not in parents:
+            if not r or (r["parent"], s, g, str(d["knee_model"])) not in parents:
                 raise ValueError("wrong family")
             token = hashlib.sha256(d["x"].tobytes() + d["u"].tobytes()).hexdigest()
             if token in seen:
@@ -137,6 +189,7 @@ def inventory(a):
             rows.append(
                 {
                     "kind": "recovery",
+                    "physics_profile": str(d["knee_model"]),
                     "path": str(path),
                     "sha": fingerprint(path),
                     "stance": s,
@@ -146,13 +199,19 @@ def inventory(a):
                     "student": r["student"],
                     "baseline": r["baseline"],
                     "event": r["event"],
+                    "start": r["start"],
+                    "stop": r["stop"],
+                    "impulse_Ns": r.get("impulse_Ns"),
+                    "visits": r.get("visits"),
                     "lock": int(d["metrics"][-1, 5]),
                 }
             )
     counts = {
         key: sum(r["kind"] == key for r in rows) for key in ("nominal", "recovery")
     }
-    counts["conditions"] = len({(r["stance"], r["goal"]) for r in rows})
+    counts["conditions"] = len(
+        {(r["physics_profile"], r["stance"], r["goal"]) for r in rows}
+    )
     counts["frames"] = sum(r["frames"] for r in rows)
     dest = a.out / "catalog.json"
     temp = a.out / "catalog.pending"
@@ -172,7 +231,16 @@ if __name__ == "__main__":
     cli.add_argument(
         "--events",
         nargs="+",
-        choices=["front", "back", "left", "right", "early", "late", "asymmetry"],
+        choices=[
+            "front",
+            "back",
+            "left",
+            "right",
+            "early",
+            "late",
+            "asymmetry",
+            "descent",
+        ],
     )
     cli.add_argument("--jobs", type=int, default=1)
     cli.add_argument("--seed", type=int, default=27)

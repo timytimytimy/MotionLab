@@ -16,6 +16,16 @@ case "$arms" in
   *) exit 2;;
 esac
 stage() { echo "$(date +%s) $1"; }
+# A personalized reference must also select the corresponding physical body.
+if python - "$root/clip.json" <<'CHECK'
+import json,sys
+with open(sys.argv[1]) as f:
+    sys.exit(0 if any("subject" in x for x in json.load(f)["clips"]) else 1)
+CHECK
+then
+  export MOTIONLAB_WEB_BODY="$root/clip.json"
+  unset GEOMETRY BC_SOURCE
+fi
 stage IK
 python scripts/web_reference.py "$D" "$root/clip.json" "$root/native" --balance --aligned --gravity --smooth --upright --pelvis "${opts[@]}" --depths "$goal"
 test -s "$root/native/$tag"

@@ -81,7 +81,9 @@ def read(env, br, *, saved_touch=None):
         "qvel": d.qvel.copy(),
         "activation": s.live.drive.history[-1].copy(),
     }
-    projected, _, local = br.read(s, live, env.last, saved_touch=saved_touch)
+    projected, measured, local = br.read(s, live, env.last, saved_touch=saved_touch)
+    if hasattr(br.b.ex, "web_ratio"):
+        br.measured = torch.cat(measured, -1)
     return torch.cat(projected, -1), *local
 
 

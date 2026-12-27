@@ -62,6 +62,10 @@ class Body:
             self.routes.knee = Paths(ex)
         self.case = Case(folder, lib)
         self.ids = [m.actuator(n).id for n in self.case.names]
+        if hasattr(ex, "web_ratio"):
+            from web_body import fibers
+
+            fibers(self.case, ex.web_ratio[self.ids])
         self.activation = d.act[m.actuator_actadr[self.ids]].copy()
         if self.activation.min() < -1e-12 or self.activation.max() > 1 + 1e-12:
             raise ValueError("invalid bounded solution")

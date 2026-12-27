@@ -1,0 +1,186 @@
+[
+  {
+    "index": "A",
+    "mm": 280,
+    "toe": 15,
+    "style": 35,
+    "down": 96,
+    "hold": 2,
+    "up": 106,
+    "tilt": -3.67,
+    "arms": "lift",
+    "goal": 110,
+    "inward": 11,
+    "hip_prior": [
+      1.4,
+      4.7
+    ],
+    "profile": {
+      "femur": 0.9788,
+      "torso": 1.0445,
+      "hip": 1.0364,
+      "tibia": 1.049
+    }
+  },
+  {
+    "index": "B",
+    "mm": 400,
+    "toe": 30,
+    "style": 35,
+    "down": 96,
+    "hold": 2,
+    "up": 106,
+    "tilt": -3.67,
+    "arms": "lift",
+    "goal": 110,
+    "inward": 11,
+    "hip_prior": [
+      1.4,
+      4.7
+    ],
+    "profile": {
+      "femur": 0.99,
+      "torso": 1.04,
+      "hip": 1.02,
+      "tibia": 1.04
+    }
+  },
+  {
+    "index": "C",
+    "mm": 280,
+    "toe": 15,
+    "style": 35,
+    "down": 96,
+    "hold": 2,
+    "up": 106,
+    "tilt": -3.67,
+    "arms": "lift",
+    "goal": 100,
+    "inward": 5,
+    "hip_prior": [
+      2.0,
+      4.7
+    ],
+    "profile": {
+      "femur": 1.025,
+      "torso": 1.01,
+      "hip": 1.03,
+      "tibia": 1.04
+    }
+  },
+  {
+    "index": "D",
+    "mm": 280,
+    "toe": 15,
+    "style": 35,
+    "down": 96,
+    "hold": 2,
+    "up": 106,
+    "tilt": -3.67,
+    "arms": "lift",
+    "goal": 140,
+    "inward": 3,
+    "hip_prior": [
+      5.0,
+      4.7
+    ],
+    "profile": {
+      "femur": 1.01,
+      "torso": 1.025,
+      "hip": 1.0,
+      "tibia": 1.045
+    }
+  },
+  {
+    "index": "E",
+    "mm": 280,
+    "toe": 15,
+    "style": 35,
+    "down": 96,
+    "hold": 2,
+    "up": 106,
+    "tilt": -3.67,
+    "arms": "lift",
+    "goal": 120,
+    "inward": 11,
+    "hip_prior": [
+      1.4,
+      4.7
+    ],
+    "profile": {
+      "femur": 0.9788,
+      "torso": 1.0445,
+      "hip": 1.0364,
+      "tibia": 1.049
+    }
+  },
+  {
+    "index": "G",
+    "mm": 280,
+    "toe": 15,
+    "style": 35,
+    "down": 96,
+    "hold": 2,
+    "up": 106,
+    "tilt": -3.67,
+    "arms": "lift",
+    "goal": 125,
+    "inward": 7,
+    "hip_prior": [
+      5.0,
+      4.7
+    ],
+    "profile": {
+      "femur": 0.975,
+      "torso": 1.04,
+      "hip": 0.98,
+      "tibia": 1.02
+    }
+  },
+  {
+    "index": "H",
+    "mm": 400,
+    "toe": 30,
+    "style": 35,
+    "down": 96,
+    "hold": 2,
+    "up": 106,
+    "tilt": -3.67,
+    "arms": "lift",
+    "goal": 140,
+    "inward": 5,
+    "hip_prior": [
+      3.0,
+      4.7
+    ],
+    "profile": {
+      "femur": 1.01,
+      "torso": 1.02,
+      "hip": 1.02,
+      "tibia": 1.04
+    }
+  },
+  {
+    "index": "J",
+    "mm": 400,
+    "toe": 30,
+    "style": 35,
+    "down": 96,
+    "hold": 2,
+    "up": 106,
+    "tilt": -3.67,
+    "arms": "lift",
+    "goal": 100,
+    "inward": 5,
+    "hip_prior": [
+      3.0,
+      4.7
+    ],
+    "profile": {
+      "femur": 1.01,
+      "torso": 1.02,
+      "hip": 1.02,
+      "tibia": 1.04
+    }
+  }
+]

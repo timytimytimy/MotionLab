@@ -11,9 +11,12 @@ from web_widths import corpus
 
 
 @torch.no_grad()
-def precise_rows(x):
-    model = fixture(False).compile()
-    geo = PreciseMuscles(model)
+def precise_rows(x, *, geometry=None):
+    if geometry is None:
+        model = fixture(False).compile()
+        geo = PreciseMuscles(model)
+    else:
+        model, geo = geometry
     ids = torch.tensor(geo.geo.kin.info.indep_ids) - 1
     n = model.njnt - 1
     offset = 11 + 2 * n

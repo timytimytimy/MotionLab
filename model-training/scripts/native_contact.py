@@ -160,7 +160,32 @@ def integrate(
         floor = m.geom("floor").id
         initializer = getattr(getattr(extra, "audit", None), "load_start", None)
         if initializer is None:
-            d.qpos[2] -= min(c.dist for c in d.contact if floor in c.geom)
+            gaps = [c.dist for c in d.contact if floor in c.geom]
+            airborne = not gaps and hasattr(ex, "web_ratio")
+            if airborne:
+                # A shorter leg can start above the contact margin. Query actual
+                # colliders only, once at reset. Preserve the native standing IK.
+                feet = {
+                    m.body(n + "_" + side).id
+                    for side in "rl"
+                    for n in ("calcn", "toes")
+                }
+                gaps = [
+                    mj.mj_geomDistance(m, d, floor, i, 1.0, None)
+                    for i in range(m.ngeom)
+                    if m.geom_bodyid[i] in feet
+                    and (
+                        (m.geom_contype[i] & m.geom_conaffinity[floor])
+                        or (m.geom_conaffinity[i] & m.geom_contype[floor])
+                    )
+                ]
+                if not gaps or not 0 < min(gaps) < 1:
+                    raise ValueError("unresolved foot height")
+            d.qpos[2] -= min(gaps)
+            if airborne:
+                B = ex.forward(d, pose)
+                if not any(floor in c.geom for c in d.contact):
+                    raise ValueError("missing foot contact at reset")
         else:
             m.opt.timestep = 0.001 * ms
             m.opt.cone = int(getattr(mj.mjtCone, "mjCONE_" + cone.upper()))

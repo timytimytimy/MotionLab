@@ -1,6 +1,9 @@
 """Synchronized anatomical replay of complete state-only rollouts, including failures."""
 
 import argparse
+import os
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,18 +13,21 @@ from high_knee import check_model
 from PIL import Image, ImageDraw
 from rib_backward import DiscreteTrial
 from squat_view import BG, GOLD, GREY, PINK, TEAL, WHITE, Scene, text, video
+from web_body import KEY, subject, verified_subject
 from whole_body_replay import renderer
 
 
 def frames(scene, runs, labels, heading="无动作参考"):
-    m, d = scene.m, scene.d
-    scene.size = (510, 640)
-    scene.origin = np.array([245.0, 555.0, 0])
-    scene.scale = 306
+    scenes = scene if isinstance(scene, list) else [scene] * len(runs)
+    for item in scenes:
+        item.size = (510, 640)
+        item.origin = np.array([245.0, 555.0, 0])
+        item.scale = 306
+    m = scenes[0].m
     end = max(len(r["depth"]) for r in runs)
     ids = [
         [m.joint(j + "_" + s).qposadr[0] for s in "rl"]
-        for j in ["hip_flexion", "knee_angle", "ankle_angle"]
+        for j in ["hip_flexion", "knee_angle", "ankle_angle", "hip_adduction"]
     ]
     outcomes = {
         "invalid": "物理无效",
@@ -37,12 +43,14 @@ def frames(scene, runs, labels, heading="无动作参考"):
             g,
             1550,
             38,
-            f"{t / 100:.2f} s    /    半速    ·    回合结束后定格",
+            f"{t / 100:.2f} s    /    半速 · 结束定格",
             25,
             GREY,
             "ra",
         )
         for col, (r, label) in enumerate(zip(runs, labels, strict=True)):
+            scene = scenes[col]
+            m, d = scene.m, scene.d
             i = min(t, len(r["depth"]))
             x = 275 + 525 * col
             q = r["qpos"][i]
@@ -67,7 +75,29 @@ def frames(scene, runs, labels, heading="无动作参考"):
                 PINK if finished and reason != "recovered" else GOLD,
                 "mm",
             )
-            hip, knee, ankle = np.degrees(q[ids])
+            hip, knee, ankle, adduction = np.degrees(q[ids])
+            if "dimensions" in r:
+                dims = r["dimensions"]
+                length, torso = 1000 * dims["femur"], 1000 * dims["hipToNeck"]
+                text(
+                    g,
+                    x,
+                    155,
+                    f"股骨 {length:.0f} mm   ·   髋至颈 {torso:.0f} mm",
+                    20,
+                    GREY,
+                    "mm",
+                )
+                text(
+                    g,
+                    x,
+                    752,
+                    f"髋外展  右 {-adduction[0]:.1f}°  /  左 {-adduction[1]:.1f}°",
+                    20,
+                    WHITE,
+                    "mm",
+                )
+
             text(
                 g,
                 x,
@@ -98,29 +128,59 @@ def frames(scene, runs, labels, heading="无动作参考"):
         yield out
 
 
-def main(a):
-    env = DiscreteTrial(task="dip", posture="girdle", ms=0.5, horizon=300)
+@contextmanager
+def replay_profile(path, record, source):
+    old = os.environ.pop(KEY, None)
     try:
-        env.enable_contact()
-        env.reset(seed=7)
-        names = env.session.names
+        if "web_subject" in record:
+            verified_subject(record)
+            path.write_text(str(record["web_subject"]))
+            os.environ[KEY] = str(path)
+        elif "-web3-" in str(record.get("knee_model", "")):
+            # Unsuccessful plans may only have an adjacent Web clip. Never
+            # substitute default anatomy or trust it without the exact tag.
+            os.environ[KEY] = str(source.parent / "clip.json")
+        check_model(record)
+        yield
+    finally:
+        os.environ.pop(KEY, None)
+        if old is not None:
+            os.environ[KEY] = old
+
+
+def main(a):
+    with tempfile.TemporaryDirectory() as tmp:
+        first = None
+        models = []
         runs = []
-        for path in a.runs:
-            with np.load(path) as r:
-                check_model(r)
-                np.testing.assert_array_equal(names, r["names"])
+        for i, path in enumerate(a.runs):
+            with np.load(path) as r, replay_profile(Path(tmp) / f"{i}.json", r, path):
+                env = DiscreteTrial(task="dip", posture="girdle", ms=0.5, horizon=300)
+                try:
+                    env.enable_contact()
+                    env.reset(seed=7)
+                    names = env.session.names
+                    np.testing.assert_array_equal(names, r["names"])
+                    if i:
+                        np.testing.assert_array_equal(names, first)
+                    else:
+                        first = names
+                    models.append(env.m)
+                finally:
+                    env.close()
                 run = {k: r[k] for k in ("qpos", "depth", "act", "reason")}
+                if subject():
+                    run["dimensions"] = subject()["actual"]
                 if str(run["reason"]) == "invalid":
                     for key in ("qpos", "depth", "act"):
                         run[key] = run[key][:-1]
                 runs.append(run)
         with renderer(names) as base:
-            scene = Scene(
-                SimpleNamespace(m=env.m, d=mj.MjData(env.m)), base.lib, names[:416]
-            )
-            video(a.out, frames(scene, runs, a.labels, a.heading))
-    finally:
-        env.close()
+            scenes = [
+                Scene(SimpleNamespace(m=m, d=mj.MjData(m)), base.lib, names[:416])
+                for m in models
+            ]
+            video(a.out, frames(scenes, runs, a.labels, a.heading))
 
 
 if __name__ == "__main__":

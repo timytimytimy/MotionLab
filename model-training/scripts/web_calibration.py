@@ -155,6 +155,10 @@ def validate_glute(m, d, qs):
     ids = [m.actuator(f"glmax{j}_{side}").id for side in "rl" for j in (1, 2)]
     if athlete_rom():
         ids.extend(m.actuator("iliacus_" + side).id for side in "rl")
+        from web_body import subject
+
+        if subject():
+            ids.extend(m.actuator("glmax3_" + side).id for side in "rl")
     joints = [
         m.joint(j + "_" + s)
         for s in "rl"

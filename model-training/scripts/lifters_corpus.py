@@ -54,7 +54,21 @@ def validate_pair(r, failed, passed):
 
 
 def admit(d, names):
-    if str(d["knee_model"]) != model_id() or int(d.get("hip_spacing_pct", 100)) != 100:
+    expected = model_id()
+    if "web_subject" in d:
+        from web_body import tag, verified_subject
+
+        body = verified_subject(d)
+        if expected == "lai140-glmax2-lifters-v1":
+            expected += tag(body)
+        if (
+            d["physical"].shape != (len(d["x"]), 2141)
+            or not np.isfinite(d["physical"]).all()
+            or d["context"].shape != (6,)
+            or not np.isfinite(d["context"]).all()
+        ):
+            raise ValueError("invalid physical observation")
+    if str(d["knee_model"]) != expected or int(d.get("hip_spacing_pct", 100)) != 100:
         raise ValueError("physical profile mismatch")
     np.testing.assert_array_equal(d["names"], names)
     x, u = d["x"], d["u"]
@@ -123,15 +137,20 @@ def build(a):
             seen.add(uid)
             if bool(r) != (i >= len(a.base) + len(a.more)):
                 raise ValueError("wrong stratum")
+            if "web_subject" in d:
+                ctx = torch.tensor(d["context"]).expand(len(d["x"]), -1)
+                local = torch.tensor(d["x"][:, 2141:2686]).double()
+                x = torch.cat([torch.tensor(d["physical"]).double(), local, ctx], 1)
             if r:
-                if (r["parent"], stance, g) not in {
-                    (s["sha"], s["stance"], s["goal"])
+                if (r["parent"], stance, g, str(d["knee_model"])) not in {
+                    (s["sha"], s["stance"], s["goal"], s["physics_profile"])
                     for s in records
                     if not s["recovery"]
                 }:
                     raise ValueError("different split")
-                x = torch.from_numpy(d["x"]).double()
-            else:
+                if "web_subject" not in d:
+                    x = torch.from_numpy(d["x"]).double()
+            elif "web_subject" not in d:
                 if stance not in contexts:
                     t = setup(g, stance)
                     try:
@@ -151,7 +170,14 @@ def build(a):
             xs.append(x)
             ys.append(torch.from_numpy(d["u"]).double())
             records.append(
-                {"sha": key, "stance": stance, "goal": g, "rows": len(x), "recovery": r}
+                {
+                    "sha": key,
+                    "physics_profile": str(d["knee_model"]),
+                    "stance": stance,
+                    "goal": g,
+                    "rows": len(x),
+                    "recovery": r,
+                }
             )
     base = sum(map(len, xs[: len(a.base)]))
     x, y = torch.cat(xs), torch.cat(ys)

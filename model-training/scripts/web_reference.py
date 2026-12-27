@@ -488,7 +488,14 @@ def build(
         raise ValueError("positive depths required")
     if native:
         main = True
+    from web_body import subject
+
     spec = json.loads(src.read_text())
+    person = subject()
+    if person and (
+        len(spec["clips"]) != 1 or spec["clips"][0].get("subject") != person
+    ):
+        raise ValueError("wrong subject for Web retargeting")
     if (
         spec["barKg"] != 0
         or spec["schema"] != 1

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -61,9 +62,31 @@ def stage(root, c):
 
 
 def generate(root, c, retry=False):
+    from web_body import load, tag
+
     result = root / "result.json"
+    clip = (root / "clip.json").resolve()
+    try:
+        body = tag(load(str(clip)))
+    except ValueError as exc:
+        if result.exists() and json.loads(result.read_text())["stage"] != "subject":
+            raise
+        result.write_text(
+            json.dumps(
+                {
+                    "verified": False,
+                    "stage": "subject",
+                    "detail": str(exc),
+                    "returncode": 1,
+                }
+            )
+        )
+        print(root.name, "skipped", exc, flush=True)
+        return
     if result.exists():
         old = json.loads(result.read_text())
+        if old.get("body") != body:
+            raise ValueError("stale physical subject, start a new bank")
         if old["verified"] or not retry:
             return
         saved = root / ("failed-" + str(len(list(root.glob("failed-*")))))
@@ -79,7 +102,9 @@ def generate(root, c, retry=False):
         r = subprocess.run(
             [
                 "bash",
-                "scripts/lifters_generate.sh",
+                "-c",
+                Path("scripts/lifters_generate.sh").read_text(),
+                "lifters_generate",
                 str(attempt),
                 f"{c['mm']}-{c['toe']}",
                 str(c["style"]),
@@ -87,11 +112,24 @@ def generate(root, c, retry=False):
                 str(c["down"] + c["hold"] + c["up"]),
                 c["arms"],
             ],
+            env={
+                **os.environ,
+                "MOTIONLAB_WEB_BODY": str(clip),
+                "GEOMETRY": "",
+                "BC_SOURCE": "",
+            },
             stdout=f,
             stderr=subprocess.STDOUT,
             check=False,
         )
     ok = r.returncode == 0 and (attempt / "bc/verified.npz").is_file()
+    if ok:
+        import numpy as np
+        from web_body import verified_subject
+
+        with np.load(attempt / "bc/verified.npz") as data:
+            if tag(verified_subject(data)) != body:
+                raise ValueError("verified body differs from requested Web subject")
     lines = (attempt / "log").read_text().splitlines()
     stages = [
         l.split()[1]
@@ -102,6 +140,7 @@ def generate(root, c, retry=False):
         json.dumps(
             {
                 "verified": ok,
+                "body": body,
                 "returncode": r.returncode,
                 "stage": stages[-1] if stages else None,
                 "detail": lines[-1][:200] if lines else "",
@@ -116,15 +155,20 @@ if __name__ == "__main__":
     cli.add_argument("root", type=Path)
     cli.add_argument("--count", type=int, default=80)
     cli.add_argument("--seed", type=int, default=27)
+    cli.add_argument(
+        "--spec", type=Path, help="explicit array of Web designs, selected by row"
+    )
     cli.add_argument("--run", type=int, nargs="*", default=[])
     cli.add_argument("--jobs", type=int, default=1)
     cli.add_argument("--retry-failed", action="store_true")
     a = cli.parse_args()
+    bank = json.loads(a.spec.read_text()) if a.spec else list(design(a.count, a.seed))
+    if a.spec:
+        a.count = len(bank)
     if a.count < 1 or a.jobs < 1 or any(i < 0 or i >= a.count for i in a.run):
         cli.error("invalid batch")
-    bank = list(design(a.count, a.seed))
-    for c in bank:
-        stage(a.root / str(c["index"]), c)
+    for i, c in enumerate(bank):
+        stage(a.root / str(i), c)
     with ThreadPoolExecutor(a.jobs) as workers:
         list(
             workers.map(

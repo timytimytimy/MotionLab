@@ -48,9 +48,16 @@ def athlete_rom():
 
 
 def model_id():
+    if (
+        os.getenv("MOTIONLAB_WEB_BODY")
+        and os.getenv("MOTIONLAB_ATHLETE_ROM") != "lifters"
+    ):
+        raise ValueError("Web proportions require lifters physics")
     if athlete_rom():
         if os.getenv("MOTIONLAB_ATHLETE_ROM") == "lifters":
-            return "lai140-glmax2-lifters-v1"
+            from web_body import subject, tag
+
+            return "lai140-glmax2-lifters-v1" + tag(subject())
         return "lai140-glmax2-athlete135-33-v2"
     if os.getenv("MOTIONLAB_GLUTE_WRAP"):
         if not os.getenv("MOTIONLAB_KNEE_2023"):
@@ -189,6 +196,10 @@ def install(ex, path):
             for x, y in zip(grid, values, strict=True):
                 f.addPoint(float(x), float(y))
             ex.curves["knee_angle_" + name + "_" + side] = (master, f)
+    if os.getenv("MOTIONLAB_WEB_BODY"):
+        from web_body import rebuild
+
+        rebuild(ex)
     mj.mj_setConst(m, mj.MjData(m))
 
 

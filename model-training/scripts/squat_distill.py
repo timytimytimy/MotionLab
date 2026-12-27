@@ -9,6 +9,7 @@ import numpy as np
 import torch
 from high_knee import model_id
 from squat_sampling import Episode, Skills, trial
+from web_body import record as body_record
 from whole_body_ab import update
 
 
@@ -38,7 +39,7 @@ def begin(t, rng=None):
 
 
 @torch.no_grad()
-def simulate(t, u, path):
+def simulate(t, u, path, *, pulse=None, student=None):
     if (
         u.ndim != 2
         or u.shape[1] != 438
@@ -48,14 +49,29 @@ def simulate(t, u, path):
         raise ValueError("excitation")
     ep = begin(t)
     e = t.env
+    if pulse is not None:
+        e.session.live.knee.test_push = pulse
+    physical = []
+    extra = {}
+    if hasattr(e.session.cache["reset"][1], "web_ratio"):
+        from web_ppo import body_context
+
+        extra["context"] = body_context(e, t.depth_mm)[0].numpy()
     if hasattr(t, "reset_pose"):
         np.testing.assert_allclose(t.reset_pose, e.fk.qpos, atol=1e-7, rtol=0)
     x = []
     peak = 0
     if not e.hard_contact or e.action_map == "quadratic":
         raise ValueError("expected native linear excitation interface")
-    for command in u:
+    metrics = []
+    if student:
+        u = np.vstack([u, np.zeros((e.horizon - len(u), 438))])
+    for i, command in enumerate(u):
         x.append(ep.features()[0])
+        if "context" in extra:
+            physical.append(t.br.measured[0].clone())
+        if student and i >= student[0]:
+            command[:] = student[1](x[-1], extra["context"])
         _, _, end, cut, info = e.step(command.astype(float) - e.bias)
         if not info["valid_transition"]:
             raise RuntimeError(info)
@@ -64,6 +80,28 @@ def simulate(t, u, path):
         ep.poses.append(e.fk.qpos.copy())
         ep.act.append(e.session.live.drive.history[-1].copy())
         peak = max(peak, e.lock)
+        if "context" in extra:
+            q = e.fk
+            asym = np.mean(
+                [
+                    abs(q.joint(j + "_r").qpos[0] - q.joint(j + "_l").qpos[0])
+                    for j in ("hip_flexion", "knee_angle", "ankle_angle")
+                ]
+            )
+            metrics.append(
+                [
+                    ep.depth[-1],
+                    e.vcom[2],
+                    info["terms"]["feet"] > 0,
+                    min(info["rib_gap_mm"]),
+                    asym,
+                    e.lock,
+                    1000 * info["slip_m"],
+                    info["reason"] == "fall",
+                    info["success"],
+                    True,
+                ]
+            )
         if end or cut:
             break
     reason = info["reason"] or "sequence_end"
@@ -77,9 +115,14 @@ def simulate(t, u, path):
         "lock": peak,
     }
     if path is not None:
+        if physical:
+            extra["metrics"] = np.array(metrics)
+            extra["physical"] = torch.stack(physical).numpy()
         np.savez(
             path,
             knee_model=model_id(),
+            **body_record(e),
+            **extra,
             tissue=e.session.live.knee.tissue.history
             if e.session.live.knee.tissue is not None
             else [],

@@ -13,6 +13,7 @@ from high_knee import check_model, model_id
 from mechanics import arms
 from rib_backward import DiscreteTrial
 from squat_bank import configure
+from web_body import record as body_record
 
 
 def solve(A, y, prior, reg, margins=None):
@@ -254,7 +255,7 @@ def plan(
     return cmd
 
 
-def run(a):
+def run(a, *, branch=None, pulse=None):
     if a.window < 1 or a.reg <= 0 or not np.isfinite(a.reg):
         raise ValueError("invalid optimization settings")
     from squat_distill import stance_pose
@@ -320,6 +321,16 @@ def run(a):
         # Reuse the search result up to the end of motion. At rest the
         # terminal target has zero velocity, not the final finite difference.
         ref[1][-1] = 0
+    if branch is not None:
+        if (
+            a.refine is not None
+            or not 0 < len(branch) < len(seq)
+            or branch.shape[1:] != (438,)
+            or not np.all((branch >= 0) & (branch <= 1))
+        ):
+            raise ValueError("invalid recovery prefix")
+        prefix = branch
+        e.session.live.knee.test_push = pulse
     course = None
     if a.pressure:
         from web_pressure import targets
@@ -386,6 +397,7 @@ def run(a):
         np.savez(
             a.out,
             knee_model=model_id(),
+            **body_record(e),
             tissue=e.session.live.knee.tissue.history
             if e.session.live.knee.tissue is not None
             else [],
