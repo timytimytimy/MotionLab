@@ -11,6 +11,20 @@ from web_widths import corpus
 
 
 @torch.no_grad()
+def precise_rows(x):
+    model = fixture(False).compile()
+    geo = PreciseMuscles(model)
+    ids = torch.tensor(geo.geo.kin.info.indep_ids) - 1
+    n = model.njnt - 1
+    offset = 11 + 2 * n
+    width = model.nu
+    length, velocity = geo.length_velocity(x[:, 5 + ids], x[:, 11 + n + ids])
+    force = geo.force(length, velocity, x[:, offset + 4 * width : offset + 5 * width])
+    x[:, offset : offset + 3 * width] = torch.cat([length, velocity, force], 1).float()
+    return x
+
+
+@torch.no_grad()
 def rebase(source, demos, dest):
     torch.set_num_threads(1)
     ck = load(source)
@@ -39,15 +53,7 @@ def rebase(source, demos, dest):
     torch.testing.assert_close(
         p(torch.cat([x, ctx], 1))[0].mean, targets, atol=1e-10, rtol=0
     )
-    model = fixture(False).compile()
-    geo = PreciseMuscles(model)
-    ids = torch.tensor(geo.geo.kin.info.indep_ids) - 1
-    n = model.njnt - 1
-    offset = 11 + 2 * n
-    width = model.nu
-    length, velocity = geo.length_velocity(x[:, 5 + ids], x[:, 11 + n + ids])
-    force = geo.force(length, velocity, x[:, offset + 4 * width : offset + 5 * width])
-    x[:, offset : offset + 3 * width] = torch.cat([length, velocity, force], 1).float()
+    precise_rows(x)
     state["centers"] = embed()
     ck["observation"] = "wrap64"
     torch.testing.assert_close(

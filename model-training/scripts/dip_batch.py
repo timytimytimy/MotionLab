@@ -200,7 +200,7 @@ class Batch:
         self.q, self.v, self.act, self.fiber, self.warm, self.shoulder = [
             x.repeat(self.n, 1) for x in self.init
         ]
-        self.push = self.q.new_zeros(self.n)
+        self.push = self.q.new_zeros((self.n, 2) if self.lifters else self.n)
         self.errors = self.q.new_zeros(self.n, 6)
         self.range_first = self.q.new_zeros(self.n, dtype=torch.bool)
 
@@ -250,10 +250,11 @@ class Batch:
             )
             tau += internal
         t = self.support.torso
-        tau += (
-            self.rig.point(axis, com[:, t : t + 1], self.rig.anc[t : t + 1])[:, 0, 0]
-            * self.push[:, None]
-        )
+        jt = self.rig.point(axis, com[:, t : t + 1], self.rig.anc[t : t + 1])[:, 0]
+        if self.push.ndim == 2:
+            tau += mv(jt[:, :2].mT, self.push)
+        else:
+            tau += jt[:, 0] * self.push[:, None]
         P, c, outside = self.chart.project(q, v)
         if project:
             mass, A, system = project(self.rig, mass, P, h)
@@ -295,7 +296,11 @@ class Batch:
         initial_bad = bad | invalid | outside | (gap <= 0).any(1)
         bad = initial_bad
         if self.lifters and not static:
-            refinements = refinements if screen else max(refinements, 262)
+            refinements = (
+                refinements
+                if screen
+                else getattr(self, "retry_limit", max(refinements, 262))
+            )
             previous = None
             weight = torch.full_like(gap, 0.6)
         for i in range(refinements + 1):
@@ -308,7 +313,13 @@ class Batch:
             rounds = 1 if warm is not None else corrections
             if self.lifters:
                 planes = self.stops.rows(q, v, P, h, normal, gap)
-                a, _, res, info = projected_step(
+                coupled = getattr(self, "coupled", None)
+                project_step = (
+                    coupled
+                    if not static and self.n == 1 and coupled is not None
+                    else projected_step
+                )
+                a, _, res, info = project_step(
                     data,
                     None,
                     None,
@@ -326,6 +337,16 @@ class Batch:
             else:
                 a, info = block.advance(data, warm, rounds)
             status = status | info
+            if static and i == 1 and self.lifters and refinements == 1:
+                # batch_solve reads warm only through these two active flags.
+                # Once these and the secant planes are fixed, repeating the
+                # same 3 Newton steps has exactly the same inputs.
+                tissue = data[:, -3:-1]
+
+                def active(x, tissue=tissue):
+                    return tissue[:, :, N:] > tissue[:, :, :N] @ x[:, None, :].mT
+
+                self.fixed_contact = (active(self.warm) == active(a)).all((1, 2))
             self.warm = a
             vel = v + h * mv(advance, a)
             delta = h * vel
@@ -471,7 +492,12 @@ class Batch:
                 setattr(work, name, getattr(self, name).clone())
             # Speculative pass. replay() restores and solves unconverged
             # worlds from the original state with the full iteration budget.
-            work.tick(self.command, corrections, 3 if self.lifters else 1, static=True)
+            work.tick(
+                self.command,
+                corrections,
+                getattr(self, "speculative_refinements", 3) if self.lifters else 1,
+                static=True,
+            )
             return (work.errors < self.limits).all(1)
 
         stream = torch.cuda.Stream()
@@ -482,6 +508,8 @@ class Batch:
         torch.cuda.current_stream().wait_stream(stream)
         with torch.cuda.graph(self.graph, stream=stream):
             self.valid = step()
+            if hasattr(work, "fixed_contact"):
+                self.valid &= work.fixed_contact
             self.needs_retry = ~self.valid
             if self.lifters:
                 # A failed earlier substep already disqualifies this lane.
@@ -489,13 +517,41 @@ class Batch:
                 self.needs_retry &= (self.errors < self.limits).all(1)
         self.work = work
 
+    def enable_fast(self, command):
+        import copy
+
+        if not self.lifters or not hasattr(self, "graph"):
+            raise ValueError("requires captured lifters physics")
+        fast = copy.copy(self)
+        fast.speculative_refinements = 1
+        fast.capture(command)
+        self.fast = fast
+        self.backoff = 0
+        self.fast_misses = 0
+
     def replay(self, u):
         import copy
 
+        if hasattr(self, "fast"):
+            if self.backoff:
+                self.backoff -= 1
+            else:
+                fast = self.fast
+                fast.command.copy_(u)
+                fast.graph.replay()
+                if not fast.needs_retry.any().item():
+                    for name in self.state:
+                        getattr(self, name).copy_(getattr(fast.work, name))
+                    return
+                self.fast_misses += 1
+                self.backoff = 9
         self.command.copy_(u)
         self.graph.replay()
         ids = torch.where(self.needs_retry)[0]
         self.retry_count += len(ids)
+        profile = getattr(self, "profile", None)
+        if len(ids) and profile is not None:
+            profile.begin(self, ids)
         # Recompute difficult lanes from the original state. Never mix
         # partial Newton iterates or commit an unverified screen result.
         for screen in (True, False) if self.lifters and len(ids) > 16 else (False,):
@@ -510,6 +566,8 @@ class Batch:
                 getattr(self.work, name)[ids] = getattr(retry, name)
             if screen:
                 ids = ids[~(retry.errors < self.limits).all(1)]
+        if profile is not None:
+            profile.finish()
         for name in self.state:
             getattr(self, name).copy_(getattr(self.work, name))
 

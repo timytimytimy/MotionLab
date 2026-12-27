@@ -35,7 +35,7 @@ def rollout(w, p, reps, train, save=None):
     acts = [b.act[0].clone()]
     for i in range(300 * reps):
         x = w.observe()
-        dist, v = p(x)
+        dist, v = w.infer.distribution(p, x) if hasattr(w, "infer") else p(x)
         raw = dist.sample() if train else dist.mean
         enabled = ~w.done
         report = w.step(raw, reps)
@@ -150,7 +150,9 @@ def run(a):
     ck = load(a.source)
     if ck.get("observation") != "wrap64":
         raise ValueError("use rebased BC")
-    p = EndToEnd(ck["state"], a.noise).to(a.device)
+    from lifters_direct import Direct
+
+    p = (Direct if a.direct else EndToEnd)(ck["state"], a.noise).to(a.device)
     if not all(v.requires_grad for v in p.parameters()):
         raise ValueError("expected all policy parameters trainable")
     source_hash = fingerprint(a.source)
@@ -158,7 +160,16 @@ def run(a):
         saved = torch.load(a.checkpoint, map_location="cpu", weights_only=True)
         if saved.get("source") != source_hash:
             raise ValueError("checkpoint uses different BC centers")
-        restore_policy(p, a.checkpoint)
+        if a.direct:
+            if (
+                saved.get("kind") != "direct"
+                or saved["knee_model"] != model_id()
+                or a.budget
+            ):
+                raise ValueError("direct checkpoint evaluation only")
+            p.load_state_dict(saved["policy"])
+        else:
+            restore_policy(p, a.checkpoint)
     opt = torch.optim.Adam(p.parameters(), lr=1e-5, eps=1e-5)
     a.out.mkdir(parents=True, exist_ok=False)
     total = 0
@@ -195,6 +206,11 @@ def run(a):
                     a.muscle,
                     a.device == "cuda",
                 )
+                if a.accelerate:
+                    from lifters_inference import GraphInference
+
+                    w.accelerate()
+                    w.infer = GraphInference(p, w.observe())
                 w.names = list(e.session.names)
                 cache[task] = w
             finally:
@@ -249,6 +265,7 @@ if __name__ == "__main__":
     parser.add_argument("--geometry", type=Path, required=True)
     parser.add_argument("--muscle", type=Path)
     parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--direct", action="store_true")
     parser.add_argument("--worlds", type=int, default=16)
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
     parser.add_argument("--budget", type=int, default=0)
@@ -259,7 +276,12 @@ if __name__ == "__main__":
     parser.add_argument(
         "--hip-spacing-pct", type=int, choices=(95, 100, 105), default=100
     )
+    parser.add_argument("--accelerate", action="store_true")
     args = parser.parse_args()
+    if args.accelerate and (args.device != "cuda" or not args.direct):
+        parser.error("accelerated replay needs a CUDA direct policy")
+    if args.direct and not args.checkpoint:
+        parser.error("missing direct checkpoint")
     if args.hip_spacing_pct != 100 and args.budget:
         parser.error("hold-out proportions are for evaluation only")
     token = HIP_SPACING.set(args.hip_spacing_pct)

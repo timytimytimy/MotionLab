@@ -78,6 +78,7 @@ class Worlds:
         def ids(x):
             return torch.as_tensor(x, device=device, dtype=torch.long)
 
+        self.touch_ids = ids([6, 8, 7, 9])
         self.ind = [ids(x) for x in t.br.ind]
         self.cols = [ids(x) for x in t.br.cols]
         self.local = [(ids(q), ids(v)) for q, v in t.br.local]
@@ -103,9 +104,53 @@ class Worlds:
         self.count = torch.zeros_like(self.lock)
         self.done = torch.zeros_like(self.bottom)
 
-    def observe(self):
+    def reset_lanes(self, mask):
+        """Keep graph storage fixed. No changes to continuing trajectories."""
         b = self.b
-        q, v, a, prev = [x.float() for x in (b.q, b.v, b.act, self.prev)]
+        for key, initial in zip(b.state[:6], b.init, strict=True):
+            z = getattr(b, key)
+            z.copy_(torch.where(mask[:, None], initial, z))
+        for z in (b.errors, b.window):
+            z.masked_fill_(mask[:, None], 0)
+        b.window[:, [6, 8, 7, 9]] = torch.where(
+            mask[:, None], self.initial_touch, b.window[:, [6, 8, 7, 9]]
+        )
+        self.prev = torch.where(mask[:, None], self.initial, self.prev)
+        b.push.masked_fill_(mask.reshape(-1, *([1] * (b.push.ndim - 1))), 0)
+        for z in (b.range_first, self.lock, self.count, self.bottom, self.done):
+            z.masked_fill_(mask, 0)
+
+    def accelerate(self):
+        if not self.graph:
+            raise ValueError("requires CUDA physics")
+        self.capture_observation()
+        self.b.enable_fast(self.prev)
+
+    @torch.no_grad()
+    def capture_observation(self):
+        # prev is replaced at step/reset, whereas batch storage stays in place.
+        self._last = self.prev.clone()
+        stream = torch.cuda.Stream()
+        stream.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(stream):
+            for _ in range(3):
+                self._observe(self._last)
+        torch.cuda.current_stream().wait_stream(stream)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph, stream=stream):
+            self._observed = self._observe(self._last)
+        self._obs_graph = graph
+
+    def observe(self):
+        if hasattr(self, "_obs_graph"):
+            self._last.copy_(self.prev)
+            self._obs_graph.replay()
+            return self._observed.clone()
+        return self._observe(self.prev)
+
+    def _observe(self, command):
+        b = self.b
+        q, v, a, prev = [x.float() for x in (b.q, b.v, b.act, command)]
         R = quat_to_mat(q[:, 3:7])
         i, j = self.ind
         state = (
@@ -116,7 +161,7 @@ class Worlds:
             q[:, i],
             v[:, j],
             a[:, self.cols[0]],
-            b.window[:, [6, 8, 7, 9]].float(),
+            b.window[:, self.touch_ids].float(),
         )
         ctx = StepCtx(state, None, prev[:, self.cols[0]])
         # Use FP64 for path topology and round only at the pretrained interface.
@@ -137,13 +182,16 @@ class Worlds:
         b = self.b
         self.prev = u.clamp(0, 1).contiguous()
         b.window.zero_()
-        for _ in range(20):
-            if self.graph:
-                b.replay(self.prev)
-            else:
-                b.tick(self.prev)
-            if not self.graph and (b.errors >= self.limits).any(1).all():
-                break
+        if getattr(self, "queue", None) is not None:
+            self.queue.advance(b, self.prev, self.limits, self.graph)
+        else:
+            for _ in range(20):
+                if self.graph:
+                    b.replay(self.prev)
+                else:
+                    b.tick(self.prev)
+                if not self.graph and (b.errors >= self.limits).any(1).all():
+                    break
         valid = (b.errors < self.limits).all(1)
         com, vel, feet, head = b.support.features(b)
         p = b.geo(b.q, True)

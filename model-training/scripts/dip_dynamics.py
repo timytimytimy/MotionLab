@@ -236,6 +236,7 @@ def projected_step(
     sticking=None,
     cone_weights=None,
     unilateral=None,
+    early_exit=True,
 ):
     """FP64 reduced step for 45 equalities and isotropic unit 3D cones.
 
@@ -306,7 +307,12 @@ def projected_step(
         )
         if iteration == corrections:
             break
-        if unilateral is not None and ids is None and iteration in (3, 5, 7):
+        if (
+            early_exit
+            and unilateral is not None
+            and ids is None
+            and iteration in (3, 5, 7)
+        ):
             # On the retry path stop only when the full Newton equation
             # and complementary reactions have already converged.
             slack = ((J @ a).squeeze(-1) - rhs) * dt**2
