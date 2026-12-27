@@ -29,6 +29,10 @@ fi
 stage IK
 python scripts/web_reference.py "$D" "$root/clip.json" "$root/native" --balance --aligned --gravity --smooth --upright --pelvis "${opts[@]}" --depths "$goal"
 test -s "$root/native/$tag"
+if [[ "${7:-physical}" == reference ]]; then
+  stage reference
+  exit 0
+fi
 stage inverse
 python scripts/web_inverse.py "$D" "$root/check" "$root/native/$tag"
 stage pressure

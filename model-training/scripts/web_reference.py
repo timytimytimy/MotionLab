@@ -1,6 +1,7 @@
 """Retarget unloaded editor templates into motion references only. Never reset from IK."""
 
 import csv
+import hashlib
 import json
 from collections import Counter
 from pathlib import Path
@@ -526,7 +527,8 @@ def build(
         main = True
     from web_body import subject
 
-    spec = json.loads(src.read_text())
+    payload = src.read_bytes()
+    spec = json.loads(payload)
     person = subject()
     if person and (
         len(spec["clips"]) != 1 or spec["clips"][0].get("subject") != person
@@ -645,6 +647,7 @@ def build(
                             qacc=acc,
                             com=com,
                             goal_mm=goal,
+                            clip_sha256=hashlib.sha256(payload).hexdigest(),
                             fit_depth_mm=horizon,
                             hip_guidance=s.hip_guidance,
                             trunk=trunk,

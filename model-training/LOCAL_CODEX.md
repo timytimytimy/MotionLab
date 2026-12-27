@@ -1,6 +1,6 @@
 # 在本机用 Codex 接手 MotionLab
 
-[监督数据与纠错验收](handbook/squat-diversity.md)　本轮先看数据生成、物理验证和入库命令。旧训练入口保留为历史对照。
+[Web 动作引导的原生 PPO](handbook/web-imitation.md)　个体化小规模对照用 lifters_design.py --reference-only 与 web_imitation.py。新参考无需先求出 438 路兴奋。用于 BC 的动作标签仍须通过[物理重放验收](handbook/squat-diversity.md)。
 
 [新版人体 GPU 闭环与连续蹲起](handbook/squat-lifters-gpu.md)　新实验用 lifters_train.py。原生对照用 web_ppo.py。先用 lifters_rebase.py 从原双目标 BC 重新编码 534 个示范，保留原文件。下文旧 GPU 入口只用于历史实验。
 

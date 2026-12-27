@@ -61,10 +61,16 @@ def stage(root, c):
         )
 
 
-def generate(root, c, retry=False):
+def generate(root, c, retry=False, reference_only=False):
     from web_body import load, tag
 
-    result = root / "result.json"
+    if reference_only:
+        # Never let a kinematic candidate satisfy the physical corpus contract.
+        stage_dir = "reference"
+        result = root / "reference.json"
+    else:
+        stage_dir = "attempt"
+        result = root / "result.json"
     clip = (root / "clip.json").resolve()
     try:
         body = tag(load(str(clip)))
@@ -87,13 +93,13 @@ def generate(root, c, retry=False):
         old = json.loads(result.read_text())
         if old.get("body") != body:
             raise ValueError("stale physical subject, start a new bank")
-        if old["verified"] or not retry:
+        if old["verified"] or old.get("reference_ready") or not retry:
             return
         saved = root / ("failed-" + str(len(list(root.glob("failed-*")))))
         saved.mkdir()
-        (root / "attempt").rename(saved / "attempt")
-        result.rename(saved / "result.json")
-    attempt = root / "attempt"
+        (root / stage_dir).rename(saved / stage_dir)
+        result.rename(saved / result.name)
+    attempt = root / stage_dir
     if attempt.exists():
         raise ValueError("interrupted attempt, preserve it and use a new output root")
     attempt.mkdir()
@@ -111,6 +117,7 @@ def generate(root, c, retry=False):
                 str(c["goal"]),
                 str(c["down"] + c["hold"] + c["up"]),
                 c["arms"],
+                "reference" if reference_only else "physical",
             ],
             env={
                 **os.environ,
@@ -122,7 +129,12 @@ def generate(root, c, retry=False):
             stderr=subprocess.STDOUT,
             check=False,
         )
-    ok = r.returncode == 0 and (attempt / "bc/verified.npz").is_file()
+    ok = (
+        not reference_only
+        and r.returncode == 0
+        and (attempt / "bc/verified.npz").is_file()
+    )
+    ready = reference_only and r.returncode == 0
     if ok:
         import numpy as np
         from web_body import verified_subject
@@ -140,6 +152,7 @@ def generate(root, c, retry=False):
         json.dumps(
             {
                 "verified": ok,
+                "reference_ready": ready,
                 "body": body,
                 "returncode": r.returncode,
                 "stage": stages[-1] if stages else None,
@@ -147,7 +160,7 @@ def generate(root, c, retry=False):
             }
         )
     )
-    print(root.name, ok, flush=True)
+    print(root.name, "reference" if ready else ok, flush=True)
 
 
 if __name__ == "__main__":
@@ -161,6 +174,11 @@ if __name__ == "__main__":
     cli.add_argument("--run", type=int, nargs="*", default=[])
     cli.add_argument("--jobs", type=int, default=1)
     cli.add_argument("--retry-failed", action="store_true")
+    cli.add_argument(
+        "--reference-only",
+        action="store_true",
+        help="Web and IK only, no action labels",
+    )
     a = cli.parse_args()
     bank = json.loads(a.spec.read_text()) if a.spec else list(design(a.count, a.seed))
     if a.spec:
@@ -172,7 +190,9 @@ if __name__ == "__main__":
     with ThreadPoolExecutor(a.jobs) as workers:
         list(
             workers.map(
-                lambda i: generate(a.root / str(i), bank[i], a.retry_failed),
+                lambda i: generate(
+                    a.root / str(i), bank[i], a.retry_failed, a.reference_only
+                ),
                 dict.fromkeys(a.run),
             )
         )
