@@ -1,0 +1,8 @@
+procedure,noise_seed,trials,passed,controlled,strict_hits,gained_vs_ppo,lost_vs_ppo,independent_over
+ppo,81379,32,10,4,1,0,0,27
+margin,81379,32,6,6,6,5,0,20
+hold,81379,32,15,20,13,13,1,11
+ppo,111017,64,18,19,4,0,0,45
+margin,111017,64,7,10,7,5,2,31
+hold,111017,64,29,41,27,23,0,22
+without_state,111017,64,12,17,10,6,0,22

@@ -28,11 +28,16 @@ def update(net, opt, d, web, aux, rng, targets=None):
         ratio, kl, h = policy_stats(net, d, old_std, mu)
         actor = -torch.minimum(ratio * adv, ratio.clamp(0.8, 1.2) * adv).mean()
         critic = F.smooth_l1_loss(value, d["ret"])
-        ix = torch.randint(len(web["train_x"]), (256,), generator=rng)
-        intent = F.smooth_l1_loss(
-            net.desired(web["train_x"][ix]), web["train_y"][ix], beta=0.25
-        )
-        real = forecast_loss(net.realized(z, d["raw"].clip(0, 1)), d["y"], d["mask"])
+        if web is None:
+            if aux:
+                raise ValueError("Auxiliary losses require forecast data")
+            real = intent = actor.new_zeros(())
+        else:
+            ix = torch.randint(len(web["train_x"]), (256,), generator=rng)
+            intent = F.smooth_l1_loss(
+                net.desired(web["train_x"][ix]), web["train_y"][ix], beta=0.25
+            )
+            real = forecast_loss(net.realized(z, d["raw"].clip(0, 1)), d["y"], d["mask"])
         loss = actor + 0.5 * critic - 0.001 * h
         if aux:
             loss = loss + 0.2 * real + 0.1 * intent

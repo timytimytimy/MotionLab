@@ -2,9 +2,21 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　实验 13 在原版 354 路人体上完成了 120 mm 浅蹲。三个随机种子的最终网络都从站立连续通过三次，未重置。种子 7 的第一蹲下降 122.55 mm，回站末半秒高度误差最大 0.37 mm。网络只读身体状态和足底支撑，直接给出肌肉兴奋。训练使用旧教师的物理示范及纠正标签，本轮未做 PPO。固定身材、站姿与深度，尚未验证 ATG 或按口令改变幅度。
+**当前结果**　第一阶段完成。全网络 PPO 冷启动后保住 120 mm 连续三蹲。第二阶段同一份神经网络已通过 120、140、160、180、200 mm 首蹲。巩固回站后每隔 5 mm 的 17 档全过。细化到 1 mm，81 档通过 76 档。200 mm 实测 202.31 mm，最低点髋中心仍比膝中心高约 21 厘米。当前是固定身材、固定站姿的蹲幅控制，尚未达到完整深蹲。
 
-[训练设计与路线图](docs/EXPERIMENT_PLAN.md) · [独立复验与消融](docs/EXPERIMENT_TRACKER.md) · [训练曲线](docs/results/feedback.png) · [上轮制动复盘](docs/CONTROL_REVIEW.md)
+[训练路线图](docs/EXPERIMENT_PLAN.md) · [实验记录](docs/EXPERIMENT_TRACKER.md) · [训练曲线](docs/results/goal.png) · [200 mm 训练和复验图](docs/results/course.png) · [81 档独立复验](docs/results/goal-grid.csv) · [抗扰对照](docs/results/goal-recovery.csv) · [监督基线](docs/results/feedback.png)
+
+**怎样学会加深**　把已有 120 mm 网络作为 Actor，全部解冻并加 Critic。普通逐步 PPO 维持了原有控制，但几乎没改变深度。通过真实物理回合搜索反馈权重的有效方向，清零响应幅度与曲率后，由整蹲 PPO 学习这两个系数。后续 200 mm 用额外的整蹲物理试验优化网络反馈层。推理从 533 个身体观测和一个深度口令直接输出 354 路肌肉兴奋，实时闭环，无需参考轨迹、相位或示范肌肉指令。第二阶段没有生成新的监督肌肉序列。
+
+| 本机结果 | 同一份权重 | 可直接播放的三档对照 |
+| --- | --- | --- |
+| 整蹲 PPO，120 / 140 / 160 mm | `runs/depth-rl/refined/policy.pt` | `runs/depth-rl/refined/commands.mp4` |
+| 初次 200 mm | `runs/depth-rl/sustained/policy.pt` | `runs/depth-rl/check200/commands.mp4` |
+| 再次巩固回站，120 / 160 / 200 mm | `runs/depth-rl/center200/policy.pt` | `runs/depth-rl/grid200/commands.mp4` |
+
+每个口令从同一物理状态独立起步，各口令内部测连续性时不重置。影片只展示第一蹲。命令示例及预算见[复现深度训练](#复现深度训练)。
+
+### 原 120 mm 监督基线
 
 本机的单次与连续回放分别在 `runs/distill/verified/one/squat.mp4`、`runs/distill/verified/squat.mp4`。权重为同目录的 `student.pt`。本机使用 `../../MotionLab-CPU135-Private/venv/bin/python` 和单独安装的 MuJoCo 3.16.0。下列独立复验只从 Web 文件读取站立姿态和初始激活，完整安装方式见下文。复验不需要旧训练代码。
 
@@ -23,6 +35,10 @@ python src/squat_replay.py runs/recheck-120/continuous.npz runs/recheck-120/thre
 
 | 位置 | 职责 |
 | --- | --- |
+| `src/conditional.py`、`src/goal_ppo.py` | 在原监督网络上加深度口令，全网络 PPO 对照 |
+| `src/skill_policy.py`、`src/skill_search.py`、`src/command_ppo.py` | 整蹲反馈搜索与深度系数 PPO |
+| `src/continuation.py` | 回站巩固、深度延伸与等步数对照 |
+| `src/command_eval.py`、`src/command_replay.py` | 从站立独立重载、逐子步复核与同步回放 |
 | `src/demonstrations.py`、`src/imitate.py` | 成对制样、学生偏差纠正、监督训练和检查点 |
 | `src/feedback_eval.py`、`src/squat_replay.py` | 关噪声连续复验、开环对照、分项扰动和双视角回放 |
 | `src/physics.py`、`src/omit.txt`、`src/data.py` | 加载人体，离线 IK、几何检查、数据分组与初态 |
@@ -315,3 +331,61 @@ python src/squat_replay.py "$root/eval/continuous.npz" "$root/three"
 - 教师制样只需 `make_trials "$root/teacher-only"`。对这批数据分别用 `--mix clean`、`--mix mixed`、`--mix pairs`、`--mix pairs --mode delta`。加推力的教师组即上面的 `push`，不同种子共用同一批数据。
 - 带水平扰动的纠错组用 `make_trials "$root/repair-push" --push --student "$root/collector/18000.pt"`。两批纠错数据各用 `--mix mixed` 和 `--mix pairs`，只改变差分损失开关。核对 `config.json` 中的分组、源种子、样本数和训练步数。
 - `feedback_eval.py` 默认复验连续三次和第一批 32 个随机肌肉扰动，`--count 0 --reps 10` 做连续十次挑战。每次用独立输出目录。首蹲复验在旁边有同名 NPZ 时逐项核验。无扰动、加兴奋误差、盲放肌肉指令与水平推力各自独立，首个失败后不再累计连续次数。所有回放均从已保存的仿真状态绘制，渲染不会再调用策略。
+
+
+## 复现深度训练
+
+使用相同的 MuJoCo 3.16.0、原版 354 路资源和实验 13 已验证的本地文件。训练入口拒绝覆盖现有输出目录。下面以新的本地目录复验种子 7。需要全量对照时再分别用 19、42 的同名种子权重重复。原始训练使用本地 CPU，未调用付费服务器。
+
+```bash
+web=runs/verified/web.npz
+root=runs/reproduce-depth
+seed=7
+bc=runs/distill/paired/$seed-no-push/18000.pt
+for arm in A B C; do
+  python src/goal_ppo.py "$web" "$bc" "$root/abc/$seed-$arm" --arm "$arm" --seed "$seed"
+done
+python src/skill_search.py "$web" "$root/abc/$seed-C/24.pt" "$root/fit/$seed" --seed "$seed"
+python src/command_ppo.py "$web" "$root/fit/$seed/expand.pt" "$root/latent" --seed "$seed" --threads 4
+python src/command_ppo.py "$web" "$root/latent/policy.pt" "$root/refined" --seed 8 --threads 4 --steps 32 --resume
+python src/command_eval.py "$web" "$root/refined/policy.pt" "$root/verified" --goals 120 140 160 125 130 135 145 150 155 --count 32 --noise-goals 120 140 160 --blind
+python src/command_replay.py "$root/verified"
+```
+
+- 只复验现有成品时，将 `root` 换为 `runs/depth-rl`，只执行最后两条，把其中的 `$root/verified` 改为全新目录。
+- `goal_ppo.py --arm C --recipe base` 复现未加组合的比较组。`--without` 可以单独移除 direction、coordination、descent、early、brake、rise、balance、muscle、expert、correction、pulse、pair、dynamic、memory 或 phase。其他开关保持不变，物理判定始终不变。
+- `skill_search.py` 的 `expand.pt` 是整蹲 PPO 的训练起点。`policy.pt` 是另用 21 次回合校准曲率的对照。两种来源不能混用。模型搜索用 `--skip` 分别去掉 gate、arms、modes、trust、limit、return 或 balance。整蹲 PPO 可以通过 `--skip` 去掉曲率、回站、余量或命中奖励。
+- `command_eval.py` 每个口令只从站立启动一次计分试验，首蹲失败时不把后续成功计入。另 32 次独立误差试验采用种子 81379。`--blind` 追加同一噪声下的盲放对照。每次测试保留权重 SHA-256、原始复验、连续计分及扰动结果。视频只读取复验状态。
+- `python src/command_report.py runs/depth-rl docs/results` 从实验目录重算数值表和图。曲线和汇总仅包含数值，不含肌肉兴奋序列。单一的训练片段不能代替整段闭环复验。
+
+
+### 延伸至 200 mm
+
+用前述 `root` 的整蹲 PPO 检查点。只播放或验证本机已经训练好的网络时，直接把最后两条命令的检查点换为 `runs/depth-rl/sustained/policy.pt`，测试结果写入新目录。复验会保留数值和原始状态，渲染拒绝首蹲不达标的轨迹。
+
+```bash
+python src/continuation.py "$web" "$root/refined/policy.pt" "$root/hold-proof" 160 160 --mode hold --threads 5 --steps 14
+python src/continuation.py "$web" "$root/hold-proof/policy.pt" "$root/advance-proof" 160 200 --mode advance --threads 5 --steps 14
+python src/command_eval.py "$web" "$root/advance-proof/policy.pt" "$root/check200" --reps 3 --goals 120 125 130 135 140 145 150 155 160 165 170 175 180 185 190 195 200
+python src/command_replay.py "$root/check200" --goals 120 160 200
+```
+
+- 同预算回站消融从同一个 `refined/policy.pt` 重跑第一条，指定独立输出和 `--budget-from "$root/hold-proof/log.jsonl"`，分别追加 `--skip state`、`--skip posture`、`--skip symmetry` 或 `--no-repair`。重复高层 PPO 消融时前后两程必须使用相同的 `--skip` 选择。
+- 分别给各检查点执行 `command_eval.py`，追加 `--goals 160 --reps 1 --count 64 --seed 111017` 复验留出的兴奋扰动。根目录现有的完整分支可由 `python src/course_report.py runs/depth-rl docs/results` 重新汇总。独立训练日志保留每轮实际物理步数。
+
+再做一次回站优化并检查插值。以下两套验证的检查点校验和必须完全一致。第一套每档运行三次，第二套只用于补齐未测的首蹲。
+
+```bash
+python src/continuation.py "$web" "$root/advance-proof/policy.pt" "$root/center200" 200 200 --mode hold --threads 4 --steps 14
+python src/command_eval.py "$web" "$root/center200/policy.pt" "$root/grid200" --reps 3 --goals $(seq 120 5 200)
+python src/command_replay.py "$root/grid200" --goals 120 160 200
+python src/command_eval.py "$web" "$root/center200/policy.pt" "$root/extra200" --reps 1 --goals $(seq 120 200 | awk '$1 % 5 != 0')
+```
+
+本机完整对照的汇总命令如下。只重放单个试验无需补跑其他分支。
+
+```bash
+python src/command_report.py runs/depth-rl docs/results
+python src/course_report.py runs/depth-rl docs/results --matrix check200 grid200
+python src/course_plot.py runs/depth-rl docs/results
+```
