@@ -27,11 +27,18 @@ def plot(g, x, y, w, h, data, mark, k, limit, color):
     g.line((x, y + h + 6, x + w, y + h + 6), fill=GRID, width=2)
 
 
-def frames(scene, run, goal, out):
+def frames(scene, run, goal, out, *, source="network"):
     rep = score(run, goal)
-    if not rep or not all(r["passed"] for r in rep):
+    if not rep or not all(
+        r["passed"] and r["independent_excess_deg"] == 0.0 and r["depth_mm"] <= goal + 5
+        for r in rep
+    ):
         raise ValueError("Expected an uninterrupted run of successful repetitions")
     continuous = len(rep) > 1
+    if source not in ("network", "search"):
+        raise ValueError("Unknown control source")
+    title = "浅蹲" if goal <= 220 else "深蹲"
+    label = "神经网络独立控制" if source == "network" else "肌肉兴奋序列独立复验"
     states = run["states"]
     depth = np.r_[0, run["metrics"][:, 2]]
     bottom = int(np.argmax(depth))
@@ -58,11 +65,11 @@ def frames(scene, run, goal, out):
             266,
             51,
             (
-                f"连续浅蹲  {min(i // int(run['period']) + 1, len(rep))} / {len(rep)}"
+                f"连续{title}  {min(i // int(run['period']) + 1, len(rep))} / {len(rep)}"
                 if continuous
-                else "徒手浅蹲"
+                else f"徒手{title}"
             )
-            + "    /    354 路肌肉    /    神经网络独立控制",
+            + f"    /    354 路肌肉    /    {label}",
             29,
             WHITE,
             "lm",
@@ -168,7 +175,7 @@ def frames(scene, run, goal, out):
             yield img
 
 
-def render(path, out, goal=120):
+def render(path, out, goal=120, source="network"):
     out.mkdir(exist_ok=True, parents=True)
     with np.load(path, allow_pickle=False) as data:
         run = dict(data)
@@ -188,7 +195,7 @@ def render(path, out, goal=120):
             check=True,
         )
         scene = Scene(model(), ct.CDLL(str(lib)))
-        video(out / "squat.mp4", frames(scene, run, goal, out))
+        video(out / "squat.mp4", frames(scene, run, goal, out, source=source))
 
 
 if __name__ == "__main__":
@@ -196,4 +203,5 @@ if __name__ == "__main__":
     parser.add_argument("path", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--goal", type=int, default=120)
+    parser.add_argument("--source", choices=("network", "search"), default="network")
     render(**vars(parser.parse_args()))

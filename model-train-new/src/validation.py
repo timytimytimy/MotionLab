@@ -5,7 +5,7 @@ import numpy as np
 from physics import independent, mj, model, state
 
 
-def evaluate(p, controller, reps=3, m=None, *, observe_contact=None):
+def evaluate(p, controller, reps=3, m=None, *, observe_contact=None, max_steps=None):
     if m is None:
         m = model()
     d = mj.MjData(m)
@@ -36,7 +36,13 @@ def evaluate(p, controller, reps=3, m=None, *, observe_contact=None):
     force = np.zeros(6)
     if reps < 1 or period <= 50:
         raise ValueError("evaluation settings")
-    for i in range(period * reps):
+    ticks = period * reps
+    if max_steps is not None:
+        if not 1 <= max_steps <= ticks:
+            raise ValueError("A prefix must be part of the requested evaluation")
+        # Never shorten the scoring period. A truncated final rep cannot pass.
+        ticks = max_steps
+    for i in range(ticks):
         x = state(m, d)[1:]
         traj.append(x)
         u = controller(d, x, i % period)

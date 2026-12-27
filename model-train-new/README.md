@@ -2,13 +2,17 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　原版 354 路人体，固定身材与站姿。一份网络从站立接收 120–200 mm 范围内任一整数口令，实测 81/81 首蹲通过，22/81 连续两次通过，9/81 连续三次通过。120、140、160、180、200 mm 五档都能不重置连续三次，最大下降 202.78 mm。200 mm 首蹲最低点髋中心仍比膝中心高约 21 厘米。210 mm 分支已单次通过，未达到全蹲。
+**400 mm 首次完成**　原版 354 路人体从站立下蹲，实际重心下降 404.26 mm，随后起身并站稳。4 秒运动加 0.61 秒回站观察。双侧髋中心只比膝中心低约 2 mm，刚过平行。尚未达到 ATG。单独训练的 400 mm 神经网络只读身体状态，每 40 ms 输出肌肉兴奋。它从一条经过独立验证的物理动作及分叉响应中学习，尚不能据此推断对不同站姿、身体或扰动有泛化能力。普通逐步 PPO 尚未独立学到 400 mm。
+
+[闭环曲线](docs/results/deep-control.png) · [网络对照](docs/results/deep-fitted.csv) · [物理搜索](docs/results/deep-search.csv) · [噪声复验](docs/results/deep-noise.csv) · [复现实验 23](#实验-23--400-mm-肌肉控制)
+
+**深度口令基线**　原版 354 路人体，固定身材与站姿。一份网络从站立接收 120–200 mm 范围内任一整数口令，实测 81/81 首蹲通过，22/81 连续两次通过，9/81 连续三次通过。120、140、160、180、200 mm 五档都能不重置连续三次，最大下降 202.78 mm。200 mm 首蹲最低点髋中心仍比膝中心高约 21 厘米。210 mm 分支已单次通过，未达到全蹲。
 
 [五档训练曲线](docs/results/triple200-training.png) · [81 档连续测试矩阵](docs/results/knots200-coverage.png) · [逐蹲结果](docs/results/knots200-cycles.csv) · [所有口令](docs/results/knots200-grid.csv)
 
 [训练路线图](docs/EXPERIMENT_PLAN.md) · [实验记录](docs/EXPERIMENT_TRACKER.md) · [训练曲线](docs/results/goal.png) · [200 mm 训练和复验图](docs/results/course.png) · [81 档独立复验](docs/results/goal-final.csv) · [半毫米口令](docs/results/goal-fractional.csv) · [抗扰对照](docs/results/goal-recovery.csv) · [监督基线](docs/results/feedback.png)
 
-**怎样学会加深**　把已有 120 mm 网络作为 Actor，全部解冻并加 Critic。普通逐步 PPO 维持了原有控制，但几乎没改变深度。通过真实物理回合搜索反馈权重的有效方向，清零响应幅度与曲率后，由整蹲 PPO 学习这两个系数。后续 200 mm 用额外的整蹲物理试验优化网络反馈层。推理从 533 个身体观测和一个深度口令直接输出 354 路肌肉兴奋，实时闭环，无需参考轨迹、相位或示范肌肉指令。第二阶段没有生成新的监督肌肉序列。
+**怎样学会加深**　把已有 120 mm 网络作为 Actor，全部解冻并加 Critic。普通逐步 PPO 维持了原有控制，但几乎没改变深度。通过真实物理回合搜索反馈权重的有效方向，清零响应幅度与曲率后，由整蹲 PPO 学习这两个系数。后续 200 mm 用额外的整蹲物理试验优化网络反馈层。推理从 533 个身体观测和一个深度口令直接输出 354 路肌肉兴奋，实时闭环，无需参考轨迹、相位或示范肌肉指令。120 至 200 mm 的这条路线没有生成新的监督肌肉序列。400 mm 单独使用了新生成的物理示范。
 
 | 本机结果 | 同一份权重 | 可直接播放的三档对照 |
 | --- | --- | --- |
@@ -476,3 +480,45 @@ python src/successor_report.py "$D" docs/results --name knots200
 ```
 
 从 `increase/to210` 开始，将口令改成 220，使用 `--advance-from 210` 和同一长窗口。上身平衡对照分别额外传入 `--reach-web runs/web-source --reach arms`、`torso`、`both` 或全关。使用短预算时以 6 个 261 步替代长窗口，设置 `--units 5 --probe .0005`，对比 `--focus` 和 `--responsive` 的四种组合。在 210 mm 原口令下先训练关节余量时，只对比是否加入 `--prepare-for 220`。上述实验均不得用投影或预测替换真实仿真。
+
+## 实验 23 · 400 mm 肌肉控制
+
+依赖前面安装的 MuJoCo 3.16.0、原版人体、Web 的 320 mm 数据和验证过的站立状态。所有命令都在 `model-train-new` 中执行。以下以新目录开始。不同平台的浮点与接触求解可能导致结果变化，每次生成的数据和每次载入的权重都需要独立复验。
+
+```bash
+export PYTHONPATH="$PWD/src:$PYTHONPATH"
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+d=runs/reproduce400
+w=runs/verified/web.npz
+mkdir -p "$d/results"
+python src/deep_reference.py "$w" runs/web-source "$d/smooth.npz" --smooth --freq 1
+python src/deep_search.py "$w" "$d/smooth.npz" "$d/precise" --duration 400 --hold 61 --threads 6 \
+  --inverse --refresh --shear --spatial --bounded --precision
+python src/deep_audit.py "$w" "$d/results/search.csv" "$d/precise" --save
+python src/deep_feedback.py "$w" collect "$d/precise/serial.npz" "$d/responses" --block 4 --history 5 --probe .001
+python src/deep_feedback.py "$w" train "$d/responses" "$d/training-1" --width 512 --modes nominal flat feedback
+python src/deep_feedback.py "$w" train "$d/responses" "$d/learner" --width 192 --modes responsive gated
+python src/deep_feedback.py "$w" train "$d/responses" "$d/encoder" --width 192 --modes encoded encoded_flat
+python src/deep_evaluate.py "$w" "$d/results/deep-fitted.csv" \
+  "$d/training-1"/{nominal,flat,feedback} "$d/learner"/{gated,responsive} "$d/encoder"/{encoded_flat,encoded} --save
+python src/deep_evaluate.py "$w" "$d/results/deep-noise.csv" "$d/encoder/encoded" --precisions float32 --levels 1e-7 1e-6 1e-5 1e-4 1e-3
+python src/deep_report.py "$d/smooth.npz" "$d/encoder/encoded/float32.npz" "$d/results"
+python src/squat_replay.py "$d/encoder/encoded/float32.npz" "$d/movie" --goal 400 --source network
+```
+
+**复验已有权重。** 本机首个单精度版本在 `runs/deep/encoder/encoded/policy.pt`。独立复验只需要站姿、物理人体与网络，不读取搜索动作或扰动样本。早期权重的元数据在上层目录的 `config.json`。只回放离线物理搜索结果时，必须将 `--source` 设置为 `search`。中途退出或违反安全条件的轨迹不能剪成成功动作。
+
+**复现实验对照。** 物理搜索各开关见 [对照表](docs/results/deep-search.csv)。关闭 `--inverse` 时也关闭依赖它的 `--refresh` 和 `--shear`。初始激活提议组指定 `--cap 120`。把同一组结果目录交给 `deep_audit.py`，传 `--common 120` 统一比较前 120 个控制步花费的物理搜索量。更长共同窗口见 [200 步](docs/results/deep-stance.csv) 和 [240 步](docs/results/deep-centres.csv)。单独测试 2 秒运动用 `--duration 200`。物理步数为每 10 ms 一步，每步积分五次。独立评测和各分支消耗分开记录。
+
+**部署边界。** 训练阶段从物理分叉学习短时状态响应，并离线拟合误差反馈。控制时只通过当前姿态、速度和激活推理，不读取理想姿势、相位、预存兴奋表或目标关节力矩。不把示范成功率视为网络的泛化率。每一份权重都需要关掉探索，从初始站姿自主完成全部 461 个控制步。
+
+本机另存正确处理双向试探余量的权重 `runs/deep/interior/encoded/policy.pt` 和[数值复验](docs/results/deep-interior.csv)。该版本的单精度回放为 `runs/deep/interior/encoded/movie/squat.mp4`。按以下命令训练与复验。
+
+```bash
+python src/deep_feedback.py "$w" collect "$d/precise/serial.npz" "$d/two-sided" --interior
+python src/deep_feedback.py "$w" train "$d/two-sided" "$d/interior" --width 192 --modes encoded encoded_flat
+python src/deep_evaluate.py "$w" "$d/results/deep-interior.csv" "$d/interior/encoded" --precisions float32 --levels 0 1e-7 1e-6 1e-5 1e-4 1e-3 --save
+python src/squat_replay.py "$d/interior/encoded/float32.npz" "$d/interior/movie" --goal 400 --source network
+```
+
+复现频率对照时，不传 `--interior`，两组分别指定 `--block 2` 和 `--block 4`，其余采集参数都维持 `--history 10 --probe .001`。训练采用 `--width 320 --joint-code --modes encoded`，配对打开或关闭 `--locality`。每组另测 `encoded_flat` 的无纠偏版本。对照使用 `--seeds 88 --precisions float32 --levels 0 1e-6 1e-5 1e-4 .001`。
