@@ -2,7 +2,7 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　实验 08 训练已覆盖从站立实际到达的五档分叉深度。三组最终策略共 36 次复验，15 次达到目标深度，0 次稳定回站。独立搜索中复现了 60.26 mm 下降后开始伸膝回升的片段，随即失衡。两例肌腱绕行异常在 MuJoCo 3.16.0 上复验通过。当前模型只供研究。详见[训练设计](docs/EXPERIMENT_PLAN.md)和[实验记录与下一步](docs/EXPERIMENT_TRACKER.md)。
+**当前结果**　实验 09 用相同仿真预算比较一次和四次肌肉探索，15 个起点都未找到能在 640 ms 时持续起身的合格片段。复查 24 个旧 PPO 检查点发现，14 个能穿过 60 mm，但此时仍在高速下沉。固定兴奋也能拿满下降分。下轮先验证怎样区分受控下降与失控下沉，再决定训练规模。见[训练设计](docs/EXPERIMENT_PLAN.md)、[实验记录](docs/EXPERIMENT_TRACKER.md)、[搜索曲线](docs/results/recovery.png)和[起身受力](docs/results/recovery-motion.png)。
 
 ## 工作范围
 
@@ -158,3 +158,20 @@ python src/search_replay.py runs/depth/search runs/depth/{7,19,42}
 ```
 
 `eval/replay.mp4` 为最终网络独立控制，`eval/comparison.png` 为学习曲线，`levels.csv` 记录各层采样及收录结果。`search/replay.mp4` 是从站立重新积分得到的局部搜索慢放，停在首次失稳时。`search/followup.csv` 追踪每条入选反向片段结束后的结果。这些搜索没有更新网络。
+
+## 实验 09 · 制动后的探索与恢复
+
+沿用实验 07 的 A 组检查点与实验 08 的初始文件。实验 09 只跑本机 MuJoCo 物理搜索、独立复验和旧策略评分。无需重训 08 的三个对照组。
+
+```bash
+set -e
+for seed in 7 19 42; do
+  python src/recovery.py "runs/depth/$seed" runs/recovery --seed "$seed"
+done
+python src/recovery.py runs/depth/42 runs/recovery --seed 42 --timing
+python src/recovery_eval.py runs/branch runs/depth runs/recovery runs/recovery/eval
+```
+
+`--count N --shard I` 可将某个种子的起点拆成 N 份，I 从 0 到 N−1，每份运行一次。汇总前应完成全部分片和时机对照。汇总程序会检查每种方法在每个起点都完成了 8 × 16 个候选。分片会重复执行站立起点采集，不能增加分叉样本数。
+
+`eval/recovery.png` 展示搜索预算与有效时长，`eval/recovery-motion.png` 对照重心和双脚合力。`eval/replay.mp4` 为种子 42 从站立重新执行搜索指令的 0.25 倍速慢放。三列在分叉之前完全相同，录制指令结束后由网络继续控制，首次违规后停帧。原始指令、物理状态和视频保存在本地。

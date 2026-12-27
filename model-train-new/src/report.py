@@ -125,7 +125,16 @@ def progress(r, i):
     )
 
 
-def frames(scene, runs, snapshot, names=NAMES, *, search=False):
+def frames(
+    scene,
+    runs,
+    snapshot,
+    names=NAMES,
+    *,
+    search=False,
+    caption=None,
+    snapshot_step=None,
+):
     stride = 1 if search else 4
     total = max(r.n for r in runs)
     indices = [*range(0, total, stride), total]
@@ -136,6 +145,8 @@ def frames(scene, runs, snapshot, names=NAMES, *, search=False):
     ].argmax()
     if not bottom:
         bottom = min(ref.n, ref.period // 3)
+    if snapshot_step is not None:
+        bottom = snapshot_step
     snap = min(indices[1:], key=lambda i: abs(i - bottom))
     low = min(r.values[:, 2].min() for r in runs)
     high = max(max(r.values[:, 2].max(), r.goal) for r in runs)
@@ -214,7 +225,8 @@ def frames(scene, runs, snapshot, names=NAMES, *, search=False):
             g,
             800,
             967,
-            "百分比为分叉深度    /    只在分叉后的前 80 ms 探索    /    虚线为目标深度    /    每列在首次失稳时停帧"
+            caption
+            or "百分比为分叉深度    /    只在分叉后的前 80 ms 探索    /    虚线为目标深度    /    每列在首次失稳时停帧"
             if search
             else "虚线为目标深度    /    深度在目标至目标 +5 mm 间计入区间    /    红色为首次违规后的轨迹    /    支撑力取 10 ms 均值，逐 2 ms 检查",
             19,
@@ -255,7 +267,7 @@ def frames(scene, runs, snapshot, names=NAMES, *, search=False):
         yield image
 
 
-def replay(runs, out, names=NAMES, *, search=False):
+def replay(runs, out, names=NAMES, *, search=False, caption=None, snapshot_step=None):
     if search:
         import copy
 
@@ -281,7 +293,15 @@ def replay(runs, out, names=NAMES, *, search=False):
         scene = Scene(model(), ct.CDLL(str(lib)))
         video(
             out / "replay.mp4",
-            frames(scene, runs, out / "replay.png", names, search=search),
+            frames(
+                scene,
+                runs,
+                out / "replay.png",
+                names,
+                search=search,
+                caption=caption,
+                snapshot_step=snapshot_step,
+            ),
         )
 
 

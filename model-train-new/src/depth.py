@@ -143,7 +143,9 @@ def rank(trial):
 
 
 @torch.no_grad()
-def paired_search(net, env, root, seed, captures=None):
+def paired_search(
+    net, env, root, seed, captures=None, *, proposals=None, modes=("random", "cem")
+):
     """Equal draw count, same initial signed muscle directions and random streams."""
     from branches import simulate, winner
     from exploration import pose_frame
@@ -151,7 +153,7 @@ def paired_search(net, env, root, seed, captures=None):
     frame = torch.from_numpy(pose_frame(env.m, root.d, False))
     width = frame.shape[1]
     a, b = net.sigmas()
-    for mode in ("random", "cem"):
+    for mode in modes:
         rng = torch.Generator().manual_seed(seed)
         center, spread = torch.zeros(width), torch.ones(width)
         for j in range(3):
@@ -164,6 +166,10 @@ def paired_search(net, env, root, seed, captures=None):
             noise = torch.cat([torch.zeros(1, env.m.nu), pulse])
             history = [] if captures is not None else None
             trials, _, _ = simulate(net, env, root, noise, record=history)
+            if proposals is not None:
+                proposals.extend(
+                    (item, offset.clone()) for item, offset in zip(trials, noise)
+                )
             pick = winner(trials)
             if captures is not None and pick and trials[pick]["turn"]:
                 captures[mode, j + 1] = (
