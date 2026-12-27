@@ -2,14 +2,29 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　实验 12 已接入分脚合力观测、按实际进度对齐的方向与协调奖励、站立路径存档分叉和可切换的原生并行积分。同一脉冲策略 40,960 步从 70.97 秒缩至 30.10 秒，八个检查点权重与物理轨迹逐项相等。三项全开的独立 10 线程训练用时 37.92 秒。八组共 96 次关噪声站立复验，26 次达深，制动、受控反向、完整蹲起均为零。保留实验 10 C 训练基线，使用并行后端加快实验。[设计](docs/EXPERIMENT_PLAN.md) · [结果](docs/EXPERIMENT_TRACKER.md) · [曲线](docs/results/cycle.png)
+**当前结果**　实验 13 在原版 354 路人体上完成了 120 mm 浅蹲。三个随机种子的最终网络都从站立连续通过三次，未重置。种子 7 的第一蹲下降 122.55 mm，回站末半秒高度误差最大 0.37 mm。网络只读身体状态和足底支撑，直接给出肌肉兴奋。训练使用旧教师的物理示范及纠正标签，本轮未做 PPO。固定身材、站姿与深度，尚未验证 ATG 或按口令改变幅度。
+
+[训练设计与路线图](docs/EXPERIMENT_PLAN.md) · [独立复验与消融](docs/EXPERIMENT_TRACKER.md) · [训练曲线](docs/results/feedback.png) · [上轮制动复盘](docs/CONTROL_REVIEW.md)
+
+本机的单次与连续回放分别在 `runs/distill/verified/one/squat.mp4`、`runs/distill/verified/squat.mp4`。权重为同目录的 `student.pt`。本机使用 `../../MotionLab-CPU135-Private/venv/bin/python` 和单独安装的 MuJoCo 3.16.0。下列独立复验只从 Web 文件读取站立姿态和初始激活，完整安装方式见下文。复验不需要旧训练代码。
+
+```bash
+# 本机已有专用 3.16 包。新环境按 requirements.txt 安装后无需此目录。
+export PYTHONPATH="$PWD/runs/accel-check/checked316:$PWD/src" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+python -c 'import mujoco as m; assert m.__version__ == "3.16.0", m.__version__'
+python src/feedback_eval.py runs/distill/verified/student.pt runs/verified/web.npz runs/recheck-120 --count 0
+python src/squat_replay.py runs/recheck-120/solo.npz runs/recheck-120/one
+python src/squat_replay.py runs/recheck-120/continuous.npz runs/recheck-120/three
+```
 
 ## 工作范围
 
-后续设计、数据处理、训练、验收和报告均在 `model-train-new/` 下开展。代码独立运行，保留原版 354 路人体资产接口、离线几何处理与物理复验方法。新网络不读取历史策略权重、教师、成功动作的肌肉标签或旧训练模块。原始 Web 几何仅用于生成运动学监督和训练初态。
+后续设计、数据处理、训练、验收和报告均在 `model-train-new/` 下开展。代码独立运行，保留原版 354 路人体资产接口、离线几何处理与物理复验方法。实验 01–12 的主网络未用旧肌肉控制标签。实验 13 单独验证能否从成功控制中学会反馈，只有离线制样入口读取原教师。原始 Web 几何用于运动学监督和训练初态。
 
 | 位置 | 职责 |
 | --- | --- |
+| `src/demonstrations.py`、`src/imitate.py` | 成对制样、学生偏差纠正、监督训练和检查点 |
+| `src/feedback_eval.py`、`src/squat_replay.py` | 关噪声连续复验、开环对照、分项扰动和双视角回放 |
 | `src/physics.py`、`src/omit.txt`、`src/data.py` | 加载人体，离线 IK、几何检查、数据分组与初态 |
 | `src/network.py`、`src/learn.py` | 多时距预测、神经策略、采样和预训练 |
 | `src/environment.py`、`src/reward.py`、`src/ppo.py` | MuJoCo 闭环环境、分项奖励和在线训练 |
@@ -25,7 +40,9 @@
 在本目录执行。新实验使用 MuJoCo 3.16.0，在独立环境安装。实验 01 至 04 及实验 05 首轮的精确复现使用 3.6.0。训练和复验的 MuJoCo 版本应一致，勿混用同一输出目录。首轮使用 Python 3.12.11 和 CPU，需有权访问 MyoFullBody 模型与三个 Web 运动学导出。已有项目环境可直接激活。新环境可用 `python -m pip install -r requirements.txt`。回放还需 C 编译器、FFmpeg 和中文字体，可用 `MOTIONLAB_FONT` 指定字体路径。
 
 ```bash
-export PYTHONPATH="$PWD/src" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+# 本机已有专用 3.16 包。新环境按 requirements.txt 安装后无需此目录。
+export PYTHONPATH="$PWD/runs/accel-check/checked316:$PWD/src" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+python -c 'import mujoco as m; assert m.__version__ == "3.16.0", m.__version__'
 export MPLBACKEND=Agg MPLCONFIGDIR="$PWD/runs/mpl" XDG_CACHE_HOME="$PWD/runs/.cache"
 mkdir -p runs/web-source
 # 首次准备时从获授权的私有目录复制同名文件。本机已准备完成。
@@ -267,3 +284,34 @@ python tests/test_phase_reference.py
 ```
 
 `cycle-summary.csv` 是各组的站立复验，`cycle-pairs.csv` 按相同口令和种子配对。`cycle-audit.csv` 和 `cycle-archive.csv` 将训练时的站立、其他起点和分支记录分开。分支属于其他起点的子集。末批可能包含未结束分支，按总步数除以启动次数估算可用时长。可视化保存在输出目录的 `ablation.png` 和 `replay.mp4`。
+
+## 实验 13 · 从成功制动示范训练独立肌肉网络
+
+在本目录使用前述 MuJoCo 3.16.0 环境。需要有权使用本机原 120 mm 教师和同一人体的站姿文件。先用含推力的教师数据训练一个收集偏差用的学生，再与教师交替控制采集纠正数据。最终网络从对应随机种子重新训练。请使用空输出目录。下列命令复现视频中的种子 7，另两份网络只需用种子 19、42 重复最后一次训练及复验，三份共用相同纠正数据。
+
+```bash
+set -e
+# 本机已有专用 3.16 包。新环境按 requirements.txt 安装后无需此目录。
+export PYTHONPATH="$PWD/runs/accel-check/checked316:$PWD/src" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+python -c 'import mujoco as m; assert m.__version__ == "3.16.0", m.__version__'
+root=runs/replicate-13
+private=../../MotionLab-CPU135-Private
+teacher="$private/kit-squat-training/verified/policy.npz"
+web=runs/verified/web.npz
+make_trials() {
+  PYTHONPATH="$PYTHONPATH:../model-training/scripts:$private/ppo" \
+    python src/demonstrations.py "$teacher" "$web" "$@"
+}
+make_trials "$root/push" --push
+python src/imitate.py "$root/push" "$root/collector" --seed 7
+make_trials "$root/repair" --student "$root/collector/18000.pt"
+python src/imitate.py "$root/repair" "$root/student" --mix pairs --seed 7
+python src/feedback_eval.py "$root/student/18000.pt" "$web" "$root/eval" \
+  --count 96 --seed 884203 --contrast --stress 32
+python src/squat_replay.py "$root/eval/solo.npz" "$root/one"
+python src/squat_replay.py "$root/eval/continuous.npz" "$root/three"
+```
+
+- 教师制样只需 `make_trials "$root/teacher-only"`。对这批数据分别用 `--mix clean`、`--mix mixed`、`--mix pairs`、`--mix pairs --mode delta`。加推力的教师组即上面的 `push`，不同种子共用同一批数据。
+- 带水平扰动的纠错组用 `make_trials "$root/repair-push" --push --student "$root/collector/18000.pt"`。两批纠错数据各用 `--mix mixed` 和 `--mix pairs`，只改变差分损失开关。核对 `config.json` 中的分组、源种子、样本数和训练步数。
+- `feedback_eval.py` 默认复验连续三次和第一批 32 个随机肌肉扰动，`--count 0 --reps 10` 做连续十次挑战。每次用独立输出目录。首蹲复验在旁边有同名 NPZ 时逐项核验。无扰动、加兴奋误差、盲放肌肉指令与水平推力各自独立，首个失败后不再累计连续次数。所有回放均从已保存的仿真状态绘制，渲染不会再调用策略。
