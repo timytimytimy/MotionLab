@@ -2,9 +2,9 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　同一份神经网络接受 120、140、160、180、200 mm 五个口令，各自连续完成三蹲，重心最大下降 202.78 mm。每档重载后从固定站姿连续运行 7.83 秒。200 mm 首蹲髋中心仍比膝中心高约 21 厘米，未达到全蹲。加密至 81 个整数口令后，这份权重有 80 个完成首蹲、21 个连续完成两蹲、9 个连续完成三蹲。上一版 81 档首蹲全通过的权重单独保留。尚未验证多身材、多站距或抗扰。
+**当前结果**　原版 354 路人体，固定身材与站姿。一份网络从站立接收 120–200 mm 范围内任一整数口令，实测 81/81 首蹲通过，22/81 连续两次通过，9/81 连续三次通过。120、140、160、180、200 mm 五档都能不重置连续三次，最大下降 202.78 mm。200 mm 首蹲最低点髋中心仍比膝中心高约 21 厘米。210 mm 分支已单次通过，未达到全蹲。
 
-[五档训练曲线](docs/results/triple200-training.png) · [81 档连续测试矩阵](docs/results/triple200-coverage.png) · [逐蹲结果](docs/results/triple200-cycles.csv) · [所有口令](docs/results/triple200-grid.csv)
+[五档训练曲线](docs/results/triple200-training.png) · [81 档连续测试矩阵](docs/results/knots200-coverage.png) · [逐蹲结果](docs/results/knots200-cycles.csv) · [所有口令](docs/results/knots200-grid.csv)
 
 [训练路线图](docs/EXPERIMENT_PLAN.md) · [实验记录](docs/EXPERIMENT_TRACKER.md) · [训练曲线](docs/results/goal.png) · [200 mm 训练和复验图](docs/results/course.png) · [81 档独立复验](docs/results/goal-final.csv) · [半毫米口令](docs/results/goal-fractional.csv) · [抗扰对照](docs/results/goal-recovery.csv) · [监督基线](docs/results/feedback.png)
 
@@ -18,6 +18,7 @@
 | 联合训练，81 档首蹲通过 | `runs/depth-rl/group-fixed/policy.pt` | `runs/depth-rl/group-fixed/grid/commands.mp4` |
 | 120 / 140 / 160 mm 各连续三次 | `runs/depth-rl/triple160/policy.pt` | `runs/depth-rl/triple160/check/commands-x3.mp4` |
 | 120 至 200 mm 每 20 mm 各连续三次 | `runs/depth-rl/triple200/policy.pt` | `runs/depth-rl/triple200/check/commands-x3.mp4` |
+| 五档连续三次并保留 81 档首蹲 | `runs/depth-rl/knots200/policy.pt` | `runs/depth-rl/knots200/check/commands-x3.mp4` |
 
 每个口令从同一物理状态独立起步，各口令内部测连续性时不重置。`commands-x3.mp4` 展示三蹲，`commands.mp4` 展示第一蹲。命令示例及预算见[复现深度训练](#复现深度训练)。
 
@@ -456,3 +457,22 @@ python src/command_eval.py "$web" "$D/merged220/policy.pt" "$D/merged220/window"
 ```
 
 加深对照复用 `growth220` 的起始权重、预算及参数，新目录分别打开 `--web-coord runs/web-source`、`--toes` 和两者，另一组分别打开 `--anticipate`、`--center` 和两者。另测 `--rebase` 的影响。未启用参数的物理行为与基线一致。若终点未达到目标，但在双脚稳定承重下完整返回站立，允许在相同目标上继续优化。例 `--advance-from 220` 加 220 mm 口令。使用 5 个状态特征、步长探测 .0005、窗口 118 138 160 185 211 236 261 261 261，按 `--focus` 和 `--rebase` 做四组对照。只拟合状态特征和优化激活网络，不从失败片段提取兴奋标签。
+
+### 邻近口令与 210 mm 之后的探索
+
+复用上文 `D`、`web`、`long` 和 `windows`。运行四个中间档对照并汇总全部已完成的物理试验。
+
+```bash
+for arm in middle pooled varying all; do
+    flags=()
+    case "$arm" in pooled|all) flags+=(--pool) ;; esac
+    case "$arm" in varying|all) flags+=(--vary) ;; esac
+    out="$D/neighborhood/130-$arm"
+    python src/successor.py "$web" "$D/knots200/policy.pt" "$out" 130 "${windows[@]}" --band 10 --span 5 "${flags[@]}"
+    python src/command_eval.py "$web" "$out/policy.pt" "$out/check" --goals 130 125 135 122 138 127 133 129 131 --reps 3
+done
+python src/successor.py "$web" "$D/group-fixed/policy.pt" "$D/increase/to210" 210 "${long[@]}" --advance-from 200 --probe .003 --units 8
+python src/successor_report.py "$D" docs/results --name knots200
+```
+
+从 `increase/to210` 开始，将口令改成 220，使用 `--advance-from 210` 和同一长窗口。上身平衡对照分别额外传入 `--reach-web runs/web-source --reach arms`、`torso`、`both` 或全关。使用短预算时以 6 个 261 步替代长窗口，设置 `--units 5 --probe .0005`，对比 `--focus` 和 `--responsive` 的四种组合。在 210 mm 原口令下先训练关节余量时，只对比是否加入 `--prepare-for 220`。上述实验均不得用投影或预测替换真实仿真。

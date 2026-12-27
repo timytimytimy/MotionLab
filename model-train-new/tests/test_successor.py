@@ -13,13 +13,54 @@ from environment import PERIOD
 from imitate import test as evaluate
 from physics import model
 from skill_policy import SkillPolicy
-from successor import collect, features, focus_layer, reserve, stop_risk
+from successor import (
+    collect,
+    features,
+    focus_layer,
+    progression_risk,
+    reserve,
+    responsive_directions,
+    stop_risk,
+    training_goal,
+)
 
 ROOT = Path(__file__).resolve().parents[1] / "runs"
 WEIGHT = ROOT / "depth-rl/group-fixed/policy.pt"
 
 
 class RecoveryTest(unittest.TestCase):
+    def test_progression_estimate_extrapolates_both_directions_from_standing(self):
+        start = np.radians([10, -5, 24])
+        movement = np.radians([29, -28, 24])
+        before = movement.copy()
+        estimate = progression_risk(start, movement, -np.pi / 6, np.pi / 6, 1.2)
+        np.testing.assert_allclose(estimate, [2.8, 2.6, -6])
+        np.testing.assert_array_equal(movement, before)
+
+    def test_neighbouring_windows_use_separate_progress_and_finish_at_centre(self):
+        rng = np.random.default_rng(781)
+        states = rng.normal(size=(57, 531))
+        guard = rng.normal(size=(29, 531))
+        sy = torch.eye(354, 2)
+        pooled = features(guard, states, 130, sy, 4, 5.0, 3)
+        reversed_windows = features(
+            guard, states.reshape(3, 19, -1)[::-1].reshape(57, -1), 130, sy, 4, 5.0, 3
+        )
+        torch.testing.assert_close(pooled.embed, reversed_windows.embed)
+        visits = [training_goal(130, 5, True, k, 12) for k in range(12)]
+        self.assertEqual(visits, [130, 125, 135] * 3 + [130] * 3)
+        with self.assertRaisesRegex(ValueError, "complete"):
+            features(guard, states[:-1], 130, sy, 4, 5.0, 3)
+
+    def test_state_dependent_probe_basis_prefers_the_unsaturated_muscle(self):
+        activity = np.repeat(np.eye(2), 8, axis=0)
+        delivered = 0.4 * activity
+        basis = np.ones((2, 1)) / np.sqrt(2)
+        q = responsive_directions(activity, delivered, basis)
+        np.testing.assert_allclose(q[:, :, 0], np.array([[9, 1], [1, 9]]) / np.sqrt(82))
+        shared = responsive_directions(activity, 0.1 + delivered, basis)
+        np.testing.assert_allclose(shared, np.stack([basis, basis]))
+
     def test_local_training_projection_leaves_shallow_states_unchanged(self):
         rng = np.random.default_rng(602)
         traj = np.zeros((56, 1, 531))

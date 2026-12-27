@@ -231,6 +231,11 @@ class PolicyTest(unittest.TestCase):
         )
         candidate = Candidate(self.net, layer, 200)
         w = torch.randn_like(layer.w) * 0.05
+        layer.release = 220
+        for g in (201, 205, 210, 215, 220):
+            direct = candidate.for_goal(self.obs, g, w.expand(len(self.obs), -1, -1))
+            converted = candidate.apply(w).act(self.obs, code(g))
+            self.assertTrue(torch.equal(direct, converted))
         trial = candidate.decode(self.obs, None, w.expand(len(self.obs), -1, -1))
         self.assertFalse(
             torch.equal(
@@ -238,6 +243,48 @@ class PolicyTest(unittest.TestCase):
             )
         )
         self.assertTrue(torch.equal(trial, candidate.apply(w).act(self.obs, code(210))))
+
+    @torch.no_grad()
+    def test_responsive_directions_equal_explicit_feature_sum_after_save(self):
+        layer = DepthLayer(
+            torch.zeros(177), torch.randn(177, 3), torch.randn(4, 354, 5), 200, 220
+        )
+        layer.w.normal_(0, 0.1)
+        self.net.extra.append(layer)
+        feat = layer.features(self.obs)
+        w = torch.randn(6, 4, 5)
+        expected = torch.einsum("bf,bfk,fmk->bm", feat, w, layer.sy)
+        torch.testing.assert_close(layer.direction(self.obs, w), expected)
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "feature.pt"
+            torch.save(self.net.checkpoint(), path)
+            loaded = SkillPolicy.load(path)
+            cmd = code(220)
+            torch.testing.assert_close(
+                loaded.act(self.obs, cmd), self.net.act(self.obs, cmd)
+            )
+            torch.testing.assert_close(
+                loaded.act(self.obs[:1], cmd)[0], loaded.act(self.obs[0], cmd)
+            )
+
+    @torch.no_grad()
+    def test_frontier_keeps_quadratic_gain_without_relabelling_commands(self):
+        layer = DepthLayer(
+            torch.zeros(177), torch.randn(177, 3), torch.randn(354, 3), 200, 220
+        )
+        layer.w.normal_(0, 0.1)
+        layer.gain.fill_(0.87)
+        layer.curvature.fill_(0.23)
+        self.net.extra.append(layer)
+        restricted = self.net.frontier(213)
+        self.assertEqual(self.net.extra[-1].high, 220)
+        self.assertEqual(restricted.extra[-1].high, 213)
+        for g in (120, 160, 200, 201, 205, 212, 213):
+            torch.testing.assert_close(
+                self.net.act(self.obs, code(g)), restricted.act(self.obs, code(g))
+            )
+        with self.assertRaises(ValueError):
+            self.net.frontier(222)
 
     @torch.no_grad()
     def test_recovery_band_and_new_depth_share_the_same_trunk(self):

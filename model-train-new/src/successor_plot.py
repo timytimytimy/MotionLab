@@ -65,8 +65,8 @@ def coverage(out, name):
     b.axhspan(0, 5, color="#edf6fb")
     b.plot(goals, first, color="#3078b0", lw=1.6)
     for idx, label, color, marker in (
-        (goals % 20 != 0, "中间口令", "#3078b0", "o"),
-        (goals % 20 == 0, "直接训练口令", "#23405e", "D"),
+        (goals % 20 != 0, "其余口令", "#3078b0", "o"),
+        (goals % 20 == 0, "最初五档", "#23405e", "D"),
     ):
         b.scatter(
             goals[idx],

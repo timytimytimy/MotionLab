@@ -144,9 +144,60 @@ def actuator_report(root, out, name):
     save(out / f"{name}-excitation.csv", rows)
 
 
+def paired_trials(cfg, records):
+    """A cost signature also counting every physically simulated prefix."""
+    horizons = [int(r["horizon"]) for r in records]
+    if cfg["schedule"] != horizons:
+        raise ValueError("Schedule mismatch")
+    per_step = 16 * cfg["units"] + 18
+    if any(r["trials"] != per_step for r in records):
+        raise ValueError("Missing policy probe or repair")
+    if cfg.get("advance_from"):
+        prefix = PERIOD * 2
+    else:
+        branches = 3 if cfg.get("span") else 1
+        other = sum(
+            1 + cfg.get("protect", []).count(a)
+            for a in (120, 140, 160, 180, 200)
+            if a != cfg["goal"]
+        )
+        prefix = (cfg["periods"] * PERIOD + 115) * branches + PERIOD * other
+    expected = prefix + np.cumsum(horizons) * per_step
+    if not np.array_equal(expected, [r["steps"] for r in records]):
+        raise ValueError("Incomplete physics budget")
+    return (
+        cfg["initial_sha256"],
+        cfg.get("web_sha256"),
+        cfg.get("mujoco"),
+        cfg["seed"],
+        cfg["goal"],
+        cfg.get("advance_from"),
+        cfg["periods"],
+        cfg["units"],
+        cfg["probe"],
+        cfg.get("band"),
+        cfg.get("span"),
+        tuple(sorted(horizons)),
+        prefix,
+    )
+
+
+def arm_group(tag, cfg):
+    if tag.startswith(("repeat-ablation/", "recovery/no-pos-")):
+        return f"repeat{cfg['goal']}"
+    if tag in ("recur160", "recur180", "recur200"):
+        return f"repeat{cfg['goal']}"
+    if tag.startswith("neighborhood/"):
+        return tag.rsplit("-", 1)[0]
+    if cfg.get("advance_from"):
+        return f"{cfg['advance_from']}to{cfg['goal']}-{cfg['units']}x{len(cfg['schedule'])}"
+    return None
+
+
 def progress(root, out):
     rows = []
     completed = []
+    signatures = {}
     paths = [
         root / name
         for name in (
@@ -161,7 +212,14 @@ def progress(root, out):
             "growth220",
         )
     ]
-    for sub in ("repeat-ablation", "coord", "increase", "recovery"):
+    for sub in (
+        "repeat-ablation",
+        "coord",
+        "increase",
+        "recovery",
+        "neighborhood",
+        "midpoint",
+    ):
         paths.extend(sorted((root / sub).glob("*")))
     for path in paths:
         if not (path / "results.json").exists():
@@ -170,9 +228,13 @@ def progress(root, out):
         if "schedule" not in cfg or not cfg["schedule"]:
             continue
         records = log(path)
-        if cfg["schedule"] != [int(r["horizon"]) for r in records]:
-            raise ValueError("Schedule mismatch")
         tag = str(path.relative_to(root))
+        key = arm_group(tag, cfg)
+        if key and not all(cfg.get(k) for k in ("web_sha256", "mujoco")):
+            raise ValueError(f"Missing environment identity for paired trial {tag}")
+        signature = paired_trials(cfg, records)
+        if key and signatures.setdefault(key, signature) != signature:
+            raise ValueError(f"Incompatible paired trials in {key} for {tag}")
         goal = cfg["goal"]
         for item in records:
             rows.append(
@@ -181,6 +243,7 @@ def progress(root, out):
                     "goal_mm": goal,
                     "rep": 1 if cfg.get("advance_from") else cfg["periods"] + 1,
                     "iteration": item["iteration"],
+                    "training_goal_mm": item.get("training_goal", goal),
                     "control_steps": item["steps"],
                     "horizon_ms": item["horizon"] * 10,
                     "valid_prefix_ms": item["valid"] * 10,
@@ -224,9 +287,58 @@ def progress(root, out):
     save(out / "successor-results.csv", completed)
 
 
+def neighbourhood(root, out):
+    """Compare neighbouring commands using the same window and the same parent."""
+    data = []
+    folders = sorted((root / "neighborhood").glob("*/check/nominal.csv"))
+    for csv in folders:
+        folder = csv.parent.parent
+        cfg = read_json(folder / "config.json")
+        g, s = cfg["goal"], cfg["span"]
+        verify = read_json(csv.parent / "verified.json")
+        if (
+            verify["reps"] != 3
+            or verify["sha256"]
+            != hashlib.sha256((folder / "policy.pt").read_bytes()).hexdigest()
+        ):
+            raise ValueError("Verify all participating policies for three full cycles")
+        parent = root / "knots200"
+        if (
+            cfg["initial_sha256"]
+            != hashlib.sha256((parent / "policy.pt").read_bytes()).hexdigest()
+        ):
+            raise ValueError(
+                "Choose the correct common parent for the neighbourhood comparison"
+            )
+        earlier = {r["goal_mm"]: r["consecutive"] for r in table(parent / "other")}
+        rows = table(csv.parent)
+        if [r["goal_mm"] - g for r in rows] != [-8, -5, -3, -1, 0, 1, 3, 5, 8]:
+            raise ValueError("Compare the same nine test commands")
+        for row in rows:
+            sample = int(row["goal_mm"])
+            data.append(
+                {
+                    "trial": folder.name,
+                    "steps": log(folder)[-1]["steps"],
+                    "pool": int(cfg["pool"]),
+                    "vary": int(cfg["vary"]),
+                    "goal_mm": sample,
+                    "training_branch": int(abs(sample - g) in (0, s)),
+                    "used_for_updates": int(
+                        sample == g or (cfg["vary"] and abs(sample - g) == s)
+                    ),
+                    "count_before": int(earlier[sample]),
+                    "count_after": int(row["consecutive"]),
+                }
+            )
+    if data:
+        save(out / "neighborhood.csv", data)
+
+
 def report(root, out, name=None, top=200):
     out.mkdir(exist_ok=True, parents=True)
     progress(root, out)
+    neighbourhood(root, out)
     if name:
         policy_report(root, out, name, top)
         if (root / name / "check/200.npz").exists():

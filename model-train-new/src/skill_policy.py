@@ -64,9 +64,10 @@ class DepthLayer(nn.Module):
         self.register_buffer(
             "shift", torch.zeros(embed.shape[1]) if localized else None
         )
-        self.w = nn.Parameter(
-            torch.zeros(int(not localized) + embed.shape[1], sy.shape[1])
-        )
+        hidden = int(not localized) + embed.shape[1]
+        if sy.ndim not in (2, 3) or (sy.ndim == 3 and sy.shape[0] != hidden):
+            raise ValueError("Expected a shared matrix or a matrix per feature")
+        self.w = nn.Parameter(torch.zeros(hidden, sy.shape[-1]))
         self.curvature = nn.Parameter(torch.zeros(()))
         self.gain = nn.Parameter(torch.ones(()))
 
@@ -90,7 +91,12 @@ class DepthLayer(nn.Module):
         return torch.cat([z, torch.ones_like(z[..., :1]) * 0.32], -1)
 
     def direction(self, obs, w):
-        return (self.features(obs).unsqueeze(-1) * w).sum(-2) @ self.sy.T
+        z = self.features(obs).unsqueeze(-1) * w
+        if self.sy.ndim == 3:
+            return z.flatten(-2) @ self.sy.permute(0, 2, 1).reshape(
+                -1, self.sy.shape[1]
+            )
+        return z.sum(-2) @ self.sy.T
 
     def local(self, c):
         rising = ((c - code(self.low)) / (code(self.high) - code(self.low))).clamp(0, 1)
@@ -206,6 +212,30 @@ class SkillPolicy(GaussianPolicy):
             raise ValueError("No bounded feedback at this command")
         for layer in layers:
             layer.low, layer.release = target - half, target + half
+        return net
+
+    def frontier(self, target):
+        """Keep a verified partial interval for the next policy search.
+
+        Only the parameterization of the last command response changes.
+        Endpoints are in millimetres, never joint coordinates. A trained
+        quadratic response can be restricted without refitting the actor.
+        """
+        net = copy.deepcopy(self)
+        if not net.extra:
+            raise ValueError("No extension to restrict")
+        layer = net.extra[-1]
+        if (
+            layer.release is not None
+            or not layer.low < target < layer.high
+            or any((a.release or a.high) > target for a in net.extra[:-1])
+        ):
+            raise ValueError("Choose an interior point above the previous frontier")
+        f = (target - layer.low) / (layer.high - layer.low)
+        with torch.no_grad():
+            layer.gain.copy_(f * layer.command_gain(f))
+            layer.curvature.mul_(f * f)
+        layer.high = float(target)
         return net
 
     def extend_from(self, branch):
@@ -325,9 +355,10 @@ def assemble():
     parser.add_argument("out", type=Path)
     parser.add_argument("--spacing", type=int, nargs=2, metavar=("GOAL", "HALF"))
     parser.add_argument("--extension", type=Path)
+    parser.add_argument("--frontier", type=int)
     args = parser.parse_args()
-    if not args.extension and not args.spacing:
-        parser.error("Choose a spacing or an extension")
+    if not args.extension and not args.spacing and args.frontier is None:
+        parser.error("Choose a spacing, an extension or a frontier")
     torch.set_num_threads(1)
     net = SkillPolicy.load(args.weight)
     sources = [args.weight]
@@ -336,6 +367,8 @@ def assemble():
     if args.extension:
         net = net.extend_from(SkillPolicy.load(args.extension))
         sources.append(args.extension)
+    if args.frontier is not None:
+        net = net.frontier(args.frontier)
     args.out.mkdir(parents=True, exist_ok=False)
     torch.save(net.checkpoint(), args.out / "policy.pt")
     (args.out / "config.json").write_text(
@@ -345,6 +378,7 @@ def assemble():
                     hashlib.sha256(p.read_bytes()).hexdigest() for p in sources
                 ],
                 "spacing": args.spacing,
+                "frontier": args.frontier,
                 "mujoco": mj.__version__,
             },
             indent=2,

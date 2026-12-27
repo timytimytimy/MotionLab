@@ -14,6 +14,7 @@ from continuation import Candidate, basis_probes, build, training_path
 from demonstrations import judge, rollout, stand_state
 from environment import PERIOD
 from physics import independent, mj, model, retarget
+from segment_balance import ReachObjective
 from skill_policy import DepthLayer, SkillPolicy
 from skill_search import solve_soft_qp
 
@@ -40,7 +41,7 @@ def collect(m, x, net, g, reps=1, branch=None, steps=None):
     )
 
 
-def fit_filters(guard, novel, units, reg):
+def fit_filters(guard, novel, units, reg, windows=1):
     # Find directions that distinguish actual deviations from previously
     # accepted states. Never input elapsed time to the actor.
     origin = guard[0]
@@ -51,7 +52,12 @@ def fit_filters(guard, novel, units, reg):
     a = (guard - origin) / scale
     x = (novel - origin) / scale
     b = np.r_[a, x]
-    y = np.arange(len(x))[:, None] / len(x) * units - (np.arange(units) + 0.5)
+    if windows < 1 or not len(x) or len(x) % windows:
+        raise ValueError("Use complete, equally sampled windows")
+    count = len(x) // windows
+    y = np.tile(np.arange(count), windows)[:, None] / count * units - (
+        np.arange(units) + 0.5
+    )
     modes = 2 * np.exp(-0.5 * (y / 0.65) ** 2) - 0.3
     target = np.r_[np.zeros((len(a), units)) - 0.25, modes]
     center = b.mean(0)
@@ -62,8 +68,8 @@ def fit_filters(guard, novel, units, reg):
     return origin, proj / scale[:, None] / mag, -thresh / mag - 0.01
 
 
-def features(guard, visited, g, sy, units, reg):
-    vals = fit_filters(guard, visited, units, reg)
+def features(guard, visited, g, sy, units, reg, windows=1):
+    vals = fit_filters(guard, visited, units, reg, windows)
     x, mat, offset = [torch.tensor(v, dtype=torch.float32) for v in vals]
     layer = DepthLayer(x, mat, sy, 120, g, localized=True)
     layer.shift.copy_(offset)
@@ -72,7 +78,7 @@ def features(guard, visited, g, sy, units, reg):
     return layer
 
 
-def initialize(m, x, p, g, other, units, reg, periods=1, protect=()):
+def checked_prefix(m, x, p, g, periods):
     prefix = collect(m, x, p, g, periods)
     # A failed partial movement is useful for learning but may not become a
     # protected repetition. The scalar evaluator checks every physics substep.
@@ -86,6 +92,13 @@ def initialize(m, x, p, g, other, units, reg, periods=1, protect=()):
         or (q > bounds[:, 1]).any()
     ):
         raise ValueError("The proposed training prefix contains a failed squat")
+    return prefix
+
+
+def initialize(
+    m, x, p, g, other, units, reg, periods=1, protect=(), span=None, pool=False
+):
+    prefix = checked_prefix(m, x, p, g, periods)
     records = [prefix["states"][:-1, 0]]
     steps = len(records[0])
     for a in other:
@@ -96,9 +109,23 @@ def initialize(m, x, p, g, other, units, reg, periods=1, protect=()):
     n = 115
     visited = collect(m, x, p, g, branch=prefix["end"], steps=n)["states"][:-1, 0]
     steps += n
+    windows = 1
+    if span:
+        # Charge every arm the same preparation cost and protect all physical
+        # branch points even if only the centre changes the learned features.
+        prefix["nearby"] = {}
+        for b in (g - span, g + span):
+            anchor = checked_prefix(m, x, p, b, periods)
+            records.append(anchor["states"][:-1, 0])
+            trial = collect(m, x, p, b, branch=anchor["end"], steps=n)["states"][:-1, 0]
+            steps += periods * PERIOD + n
+            prefix["nearby"][b] = anchor
+            if pool:
+                windows += 1
+                visited = np.vstack((visited, trial))
     guard = np.vstack(records)
     sy = p.extra[0].sy
-    layer = features(guard, visited, g, sy, units, reg)
+    layer = features(guard, visited, g, sy, units, reg, windows)
     a = layer.features(torch.from_numpy(visited).float()).numpy()
     print(
         g,
@@ -113,6 +140,12 @@ def initialize(m, x, p, g, other, units, reg, periods=1, protect=()):
         flush=True,
     )
     return Candidate(p, layer, g), prefix, steps
+
+
+def training_goal(goal, span, vary, index, steps):
+    if not vary or index >= steps - 3:
+        return goal
+    return goal + (0, -1, 1)[index % 3] * span
 
 
 def coordination(m, folder, goal, depth):
@@ -160,6 +193,39 @@ def stop_risk(angle, velocity, lo, hi, lookahead=0.05):
     return np.degrees(np.maximum(lo - predicted, predicted - hi))
 
 
+def progression_risk(stand, current, lo, hi, ratio):
+    """Estimate which excursions would run out of room on the next task.
+
+    The linear extrapolation is a training heuristic for a preparatory
+    movement. Never use this to decide if a deeper movement is possible.
+    """
+    projected = stand + (current - stand) * ratio
+    return np.degrees(np.maximum(lo - projected, projected - hi))
+
+
+def responsive_directions(activity, sent, basis):
+    """Allocate probes to responsive muscles on each learned state feature.
+
+    Every channel remains available. One unmasked pseudo-observation keeps
+    rare and saturated directions in the search. The physical actuator still
+    receives exactly the clipped network output at every step.
+    """
+    if (
+        activity.ndim != 2
+        or sent.ndim != 2
+        or basis.ndim != 2
+        or len(activity) != len(sent)
+        or sent.shape[1] != len(basis)
+    ):
+        raise ValueError("One execution trace and a shared muscle basis required")
+    weight = activity.T.astype(np.float64) ** 2
+    active = ((sent > 0) & (sent < 1)).astype(float)
+    response = (1 + weight @ active) / (1 + weight.sum(1, keepdims=True))
+    q, r = np.linalg.qr(response[:, :, None] * basis[None])
+    # Preserve the sign convention of the original directions.
+    return q * np.where(np.diagonal(r, axis1=1, axis2=2)[:, None, :] < 0, -1.0, 1.0)
+
+
 def focus_layer(ref, g, layer):
     """Fit local state features on the actor's own descent, braking and rise.
 
@@ -177,7 +243,17 @@ def focus_layer(ref, g, layer):
 
 
 def extension(
-    m, x, p, start, goal, units, web_coord=None, toes=False, center=False, focus=False
+    m,
+    x,
+    p,
+    start,
+    goal,
+    units,
+    web_coord=None,
+    toes=False,
+    center=False,
+    focus=False,
+    responsive=False,
 ):
     """Shape a depth reward from the actor's own previous successful cycle."""
     net = build(m, x, p, start, goal, width=units - 1, features="local", toes=toes)
@@ -188,7 +264,7 @@ def extension(
         h = ref["metrics"][:, 0]
         l = ref["loads"][:, 0]
         if (
-            min(l[:, :, :2].flat) <= 0
+            l[:, :, :2].min() <= 0
             or l[:, :, 2].max() >= 1
             or h[:, 3].max() >= 30
             or abs(h[:, :2]).max() >= 30
@@ -198,7 +274,20 @@ def extension(
             raise ValueError("Refine only a balanced full return, never a fall")
     if focus:
         net.layer = focus_layer(ref, goal, net.layer)
+    if responsive:
+        obs = torch.from_numpy(ref["states"][:-1, 0]).float()
+        net.layer.sy = torch.as_tensor(
+            responsive_directions(
+                net.layer.features(obs).numpy(),
+                ref["action"][:, 0],
+                net.layer.sy.numpy(),
+            ),
+            dtype=net.layer.sy.dtype,
+        )
     # These arrays are used in the loss only. Every trial starts at standing.
+    ref["retained"] = bool(
+        judge(ref, start).all() and ref["metrics"][:, 0, 2].max() <= start + 5
+    )
     ref["end"] = None
     z = ref["metrics"][:, :, 2]
     z *= (goal + 2.5) / z.max()
@@ -238,7 +327,7 @@ def step(
 
         def act(states, contact, _):
             ob = torch.tensor(np.column_stack((states, contact)), dtype=torch.float32)
-            return net.decode(ob, None, u).clamp(0, 1).numpy()
+            return net.for_goal(ob, g, u).clamp(0, 1).numpy()
 
         r = rollout(
             m,
@@ -281,6 +370,8 @@ def step(
                 delta = j[ti] - prefix["joints"][:1]
                 diff = delta[:, :, ::3] - delta[:, :, 1::3] - target[ti, None, :]
                 eq.append(flat(diff * weight[ti, None, None] / 4.0))
+            if "reach" in prefix:
+                eq.append(flat(prefix["reach"].residual(r["states"], ti)))
         for i, key in enumerate(("position", "velocity", "joints", "posture", "loads")):
             if omit in (key, "tracking"):
                 eq[i].fill(0.0)
@@ -294,6 +385,9 @@ def step(
             qdot = r["states"][ti + 1, :, m.nq :][:, :, m.jnt_dofadr[ids]]
             risk = stop_risk(q[ti + 1], qdot, lo, hi)
             iq.append(flat((risk + 0.5) / 0.35))
+        if "prepare_for" in prefix:
+            risk = progression_risk(q[:1], q[ti + 1], lo, hi, prefix["prepare_for"] / g)
+            iq.append(flat(risk / 0.35))
         if H > 211:
             tj = np.arange(211, H)
             eq += [
@@ -399,6 +493,13 @@ def train(
     anticipate=False,
     rebase=False,
     focus=False,
+    responsive=False,
+    span=None,
+    pool=False,
+    vary=False,
+    reach=None,
+    reach_web=None,
+    prepare_for=None,
 ):
     torch.set_num_threads(1)
     if (
@@ -409,6 +510,21 @@ def train(
         or units < 1
         or periods < 1
         or not 0 < probe < 1
+        or ((pool or vary) and not span)
+        or (bool(reach) != bool(reach_web))
+        or (reach and advance_from is None)
+        or (
+            prepare_for is not None
+            and (
+                advance_from != goal
+                or prepare_for <= goal
+                or any(h != PERIOD for h in schedule)
+            )
+        )
+        or (
+            span is not None
+            and (advance_from is not None or not band or not 0 < span < band)
+        )
     ):
         raise ValueError("Invalid goal, prefix schedule or sampling options")
     if omit == "progress":
@@ -423,10 +539,20 @@ def train(
     p = SkillPolicy.load(weight)
     out.mkdir(parents=True, exist_ok=False)
     if advance_from is None:
-        if web_coord is not None or toes or center or rebase or focus:
+        if web_coord is not None or toes or center or rebase or focus or responsive:
             raise ValueError("Use alternate progression options only when advancing")
         net, prefix, steps = initialize(
-            m, x, p, goal, [120, 140, 160, 180, 200], units, 5.0, periods, protect
+            m,
+            x,
+            p,
+            goal,
+            [120, 140, 160, 180, 200],
+            units,
+            5.0,
+            periods,
+            protect,
+            span,
+            pool,
         )
         if band is not None:
             if not 0 < band <= goal - 120:
@@ -443,9 +569,27 @@ def train(
         ):
             raise ValueError("Use a lower command or refine one standing return")
         net, prefix, steps = extension(
-            m, x, p, advance_from, goal, units, web_coord, toes, center, focus
+            m,
+            x,
+            p,
+            advance_from,
+            goal,
+            units,
+            web_coord,
+            toes,
+            center,
+            focus,
+            responsive,
         )
         net.layer.rebase = rebase
+        if prepare_for is not None:
+            if not prefix["retained"]:
+                raise ValueError("Start preparation at an already achieved goal")
+            prefix["prepare_for"] = prepare_for
+        if reach:
+            prefix["reach"] = ReachObjective(
+                m, x, reach_web, goal, prefix["metrics"][:, 0, 2], reach
+            )
     t = time.monotonic()
     (out / "config.json").write_text(
         json.dumps(
@@ -462,7 +606,21 @@ def train(
                 "anticipate": anticipate,
                 "rebase": rebase,
                 "focus": focus,
+                "responsive": responsive,
+                "span": span,
+                "pool": pool,
+                "vary": vary,
                 "center": center,
+                "prepare_for": prepare_for,
+                "reach": reach,
+                "reach_web": (
+                    {
+                        f.name: hashlib.sha256(f.read_bytes()).hexdigest()
+                        for f in (reach_web / "web-40.npz", reach_web / "web-320.npz")
+                    }
+                    if reach_web
+                    else None
+                ),
                 "schedule": schedule,
                 "isolated": isolated,
                 "advance_from": advance_from,
@@ -479,12 +637,13 @@ def train(
     stall = 0
     with (out / "log.jsonl").open("w") as log:
         for i, H in enumerate(schedule):
+            current = training_goal(goal, span, vary, i, len(schedule))
             theta, row = step(
                 m,
                 x,
                 net,
-                prefix,
-                goal,
+                prefix if current == goal else prefix["nearby"][current],
+                current,
                 theta,
                 H,
                 rng,
@@ -498,7 +657,12 @@ def train(
             n = net.apply(theta)
             torch.save(n.checkpoint(), out / "policy.pt")
             steps += row["trials"] * H
-            row.update(iteration=i + 1, steps=steps, seconds=time.monotonic() - t)
+            row.update(
+                iteration=i + 1,
+                steps=steps,
+                seconds=time.monotonic() - t,
+                training_goal=current,
+            )
             print(json.dumps(row, allow_nan=False), file=log, flush=True)
             print(
                 i + 1,
@@ -549,6 +713,33 @@ if __name__ == "__main__":
     a.add_argument("--isolated", action="store_true")
     a.add_argument("--probe", type=float, default=0.002)
     a.add_argument("--advance-from", type=int)
+    a.add_argument(
+        "--prepare-for",
+        type=int,
+        help="Compare available range at the next depth while retaining the present task",
+    )
+    a.add_argument("--reach", choices=("arms", "torso", "both"))
+    a.add_argument(
+        "--reach-web", type=Path, help="Web folder for mass-weighted balance scores"
+    )
+    a.add_argument(
+        "--span", type=int, help="Collect adjacent physical branches at this spacing"
+    )
+    a.add_argument(
+        "--pool",
+        action="store_true",
+        help="Fit state features using all three visited windows",
+    )
+    a.add_argument(
+        "--vary",
+        action="store_true",
+        help="Alternate neighbouring goals during optimization",
+    )
+    a.add_argument(
+        "--responsive",
+        action="store_true",
+        help="Whiten feature-specific probes using measured excitation saturation",
+    )
     a.add_argument(
         "--focus",
         action="store_true",

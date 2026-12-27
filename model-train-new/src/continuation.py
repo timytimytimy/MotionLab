@@ -33,8 +33,14 @@ class Candidate:
         self.start = start
 
     def decode(self, obs, c, w):
+        return self.for_goal(obs, self.layer.high, w)
+
+    def for_goal(self, obs, goal, w):
+        cmd = torch.as_tensor(code(goal), dtype=obs.dtype, device=obs.device)
+        local = self.layer.local(cmd)
+        gate = local * self.layer.command_gain(local)
         return self.layer.combine(
-            self.prior.act(obs, code(self.layer.high)), self.layer.direction(obs, w)
+            self.prior.act(obs, cmd), gate * self.layer.direction(obs, w)
         )
 
     @torch.no_grad()
@@ -175,9 +181,10 @@ def build(
                 "Use the 11 shared mechanical directions and 1–6 learned ones"
             )
         sy = expand(ref, torch.from_numpy(sy[:, :11])).numpy()[:, :nsy]
+    previous = max([goal - 20, *(e.low for e in prior.extra if e.high == goal)])
     layer = DepthLayer(
         *[torch.tensor(p, dtype=torch.float32) for p in (x[: len(embed)], embed, sy)],
-        start if goal > start else goal - 20,
+        start if goal > start else previous,
         goal,
         localized=shift is not None,
     )
