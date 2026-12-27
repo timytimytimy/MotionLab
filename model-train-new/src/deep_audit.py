@@ -14,11 +14,14 @@ from report import first_violation
 from validation import evaluate, score
 
 
-def check(m, run, goal):
+def check(m, run, goal, *, verdict=None):
     h = run["metrics"]
     if not len(h):
         raise ValueError("Empty evaluation")
-    verdict = score(run, goal)[0]
+    if len(h) > run["period"]:
+        raise ValueError("Audit repeated movements one cycle at a time")
+    if verdict is None:
+        verdict = score(run, goal)[0]
     fail, reason = first_violation(h, run["loads"])
     ok = (fail - 1) // 5
     clips = np.flatnonzero(run["excess_deg"] > 0)
@@ -85,6 +88,25 @@ def check(m, run, goal):
     }
 
 
+def cycles(m, run, goal):
+    """Score only the uninterrupted prefix, keeping the original standing baseline."""
+    period = int(run["period"])
+    rows = []
+    alive = True
+    for i, verdict in enumerate(score(run, goal)):
+        t = i * period
+        sub = {
+            k: v[t : t + period + int(k == "states")]
+            for k, v in run.items()
+            if k != "period"
+        }
+        sub["period"] = period
+        report = check(m, sub, goal, verdict=verdict)
+        alive = alive and bool(report["pass"])
+        rows.append({"rep": i + 1, **report, "pass": int(alive)})
+    return rows
+
+
 def count_steps(cfg, ticks, nu=31):
     """One advance for each control tick plus every complete trial branch."""
     block, windows = cfg["block"], cfg["windows"]
@@ -108,12 +130,23 @@ def replay(m, x, path, *, save=False, common=None):
         expected = f["metrics"]
     if len(actions) != meta["ticks"] or actions.shape != (len(expected), m.nu):
         raise ValueError("Incomplete trial log")
-    if count_steps(cfg, len(actions)) != meta["steps"]:
+    prefix = cfg.get("prefix_ticks", 0)
+    if (
+        prefix
+        and cfg["prefix_hash"] != hashlib.sha256(actions[:prefix].tobytes()).hexdigest()
+    ):
+        raise ValueError("The optimization modified a previous repetition")
+    period = cfg["duration"] + cfg["hold"]
+    if (
+        prefix % period
+        or prefix + count_steps(cfg, len(actions) - prefix) != meta["steps"]
+    ):
         raise ValueError("Unaccounted physical trials")
+    indices = iter(actions)
     r = evaluate(
-        {"initial": x, "period": cfg["duration"] + cfg["hold"]},
-        lambda d, state, i: actions[i],
-        1,
+        {"initial": x, "period": period},
+        lambda d, state, i: next(indices),
+        1 + prefix // period,
         m,
         max_steps=len(actions),
     )
@@ -124,17 +157,29 @@ def replay(m, x, path, *, save=False, common=None):
         )
     if save:
         np.savez_compressed(path / "serial.npz", **r)
-    report = check(m, r, cfg["goal"])
+    if prefix:
+        attempts = cycles(m, r, cfg["goal"])
+        if len(attempts) != 1 + prefix // period or not all(
+            a["pass"] for a in attempts[:-1]
+        ):
+            raise ValueError("Continuation did not reproduce the successful prefix")
+        report = attempts[-1]
+    else:
+        report = {"rep": 1, **check(m, r, cfg["goal"])}
     paired = {}
     if common:
-        if common > len(r["metrics"]) or common % cfg["block"]:
+        if common > len(r["metrics"]) - prefix or common % cfg["block"]:
             raise ValueError("Compare complete windows with a shared budget")
         kept = min(common, report["uninterrupted_ticks"])
         paired = {
-            "common_budget": count_steps(cfg, common),
+            "common_budget": prefix + count_steps(cfg, common),
             "common_valid_ticks": kept,
-            "common_peak_mm": float(r["metrics"][:kept, 2].max(initial=0)),
-            "common_foot_mm": float(r["metrics"][:kept, 3].max(initial=0)),
+            "common_peak_mm": float(
+                r["metrics"][prefix : prefix + kept, 2].max(initial=0)
+            ),
+            "common_foot_mm": float(
+                r["metrics"][prefix : prefix + kept, 3].max(initial=0)
+            ),
         }
     print(
         path.name,
@@ -150,6 +195,12 @@ def replay(m, x, path, *, save=False, common=None):
         "seconds": meta["seconds"],
         "duration": cfg["duration"],
         "inverse": int(cfg.get("inverse", False)),
+        "previous_proposal": int(cfg.get("previous_proposal", False)),
+        "anticipate": int(cfg.get("anticipate", False)),
+        "band_scale": int(cfg.get("band_scale", False)),
+        "geometry": int(cfg.get("geometry", False)),
+        "upper": int(cfg.get("upper", False)),
+        "previous_hash": cfg.get("prefix_hash", ""),
         "refresh": int(cfg.get("refresh", False)),
         "balance": int(cfg.get("balance", False)),
         "shear": int(cfg.get("shear", False)),
@@ -191,6 +242,7 @@ if __name__ == "__main__":
             {
                 (
                     r["initial"],
+                    r["previous_hash"],
                     r["motion"],
                     r["period_ticks"],
                     r["duration"],

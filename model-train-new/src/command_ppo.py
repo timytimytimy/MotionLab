@@ -28,7 +28,7 @@ def clearance(m, run):
     return np.rad2deg(np.minimum(q.min(0) - lo, hi - q.max(0)).min(1))
 
 
-def value(s, goal, margin, *, skip=None):
+def value(s, goal, margin, *, skip=None, period=PERIOD):
     # Terminal return, in addition to the step-wise PPO experiment.
     r = -np.sqrt(1 + ((s["depth"] - goal - 2.5) / 2) ** 2)
     if skip != "control":
@@ -39,7 +39,7 @@ def value(s, goal, margin, *, skip=None):
     if skip != "success":
         r += 1.5 * (s["hit"] & (margin > 0))
     return np.where(
-        s["valid"] == PERIOD, r, np.minimum(r, -30 - 20 * (1 - s["valid"] / PERIOD))
+        s["valid"] == period, r, np.minimum(r, -30 - 20 * (1 - s["valid"] / period))
     )
 
 

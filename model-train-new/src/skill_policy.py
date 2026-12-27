@@ -307,7 +307,7 @@ def explore(m, initial, net, goals, params, threads, *, errors=None):
     return rollout(m, initial, act, errors, threads)
 
 
-def summary(run, goals):
+def summary(run, goals, *, period=PERIOD):
     h = run["metrics"]
     w = run["loads"]
     z = h[:, :, 2]
@@ -326,7 +326,7 @@ def summary(run, goals):
     drift = abs(h[:, :, :2]).max((0, 2))
     slip = h[:, :, 3].max(0)
     maxank = joints[:, :, 2::3].max((0, 2))
-    stood = judge(run, 0.01)[:, 0]
+    stood = judge(run, 0.01, period=period)[:, 0]
     hit = stood & (depth >= goals) & (depth <= goals + 5)
     return {
         "depth": depth,

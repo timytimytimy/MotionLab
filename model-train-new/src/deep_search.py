@@ -99,6 +99,22 @@ def bounded_step(seq, basis_now, trial, probe, e, v, reg):
     return result.x.reshape(seq.shape)
 
 
+def relative_height(centres):
+    """Signed vertical difference per side. Coordinates are in metres."""
+    if centres.shape[-2:] != (6, 3):
+        raise ValueError("Expected paired hip, knee and heel positions")
+    return centres[..., :2, 2] - centres[..., 2:4, 2]
+
+
+def upper_shape(centres):
+    """Local shoulder-to-hip and wrist-to-shoulder offsets in world axes."""
+    if centres.shape[-2:] != (10, 3):
+        raise ValueError("Expected lower centres followed by shoulders and wrists")
+    return centres[..., 6:10, :] - np.concatenate(
+        (centres[..., :2, :], centres[..., 6:8, :]), axis=-2
+    )
+
+
 class Search:
     def __init__(
         self,
@@ -112,11 +128,25 @@ class Search:
         bounded=False,
         spatial=False,
         ceiling=None,
+        anticipate=False,
+        band_scale=False,
+        geometry=False,
+        upper=False,
     ):
         self.balance = balance
         self.bounded = bounded
         self.spatial = spatial
+        self.geometry = geometry
+        self.upper = upper
+        if (geometry or upper) and not spatial:
+            raise ValueError("Relative posture needs joint centre measurements")
         self.ceiling = ceiling
+        if anticipate and ceiling is None:
+            raise ValueError("Projected depth needs the accuracy objective")
+        self.anticipate = anticipate
+        # Match the tracking loss (metres) to half the permitted 5 mm band.
+        # This is a cost on candidate muscle excitations only.
+        self.tracking_scale = (0.007, 0.005, 0.0025 if band_scale else 0.008)
         self.m, self.d = m, initial(m, x)
         self.ref = ref
         self.block = block
@@ -124,11 +154,10 @@ class Search:
         self.steps = 0
         self.feet = [m.body(f).id for f in FEET]
         if self.spatial:
-            self.centres = [
-                m.body(f"{name}_{s}").id
-                for name in ("femur", "tibia", "calcn")
-                for s in "rl"
-            ]
+            names = ("femur", "tibia", "calcn")
+            if self.upper:
+                names += ("humerus", "lunate")
+            self.centres = [m.body(f"{name}_{s}").id for name in names for s in "rl"]
             scratch = mj.MjData(m)
             points = []
             for q in ref[0]:
@@ -165,6 +194,10 @@ class Search:
         eq = []
         iq = []
         k = 0
+        if self.geometry:
+            previous = relative_height(self.d.xpos[self.centres[:6]]) - relative_height(
+                self.points[t, :6]
+            )
         for w in range(self.windows):
             loads = []
             for _ in range(self.block):
@@ -186,7 +219,7 @@ class Search:
             # All measurements are losses. They do not change a body's motion.
             eq.extend(
                 [
-                    dst / [0.007, 0.005, 0.008],
+                    dst / self.tracking_scale,
                     speed / [0.045, 0.035, 0.060],
                     (q[:, :3] - self.ref[0][a, :3]) / 0.03,
                     (q[:, 3:7] - self.ref[0][a, 3:7]) / 0.043,
@@ -203,12 +236,35 @@ class Search:
                 eq.append((dst[:, :2] + time_scale * speed[:, :2]) / 0.004)
             if self.spatial:
                 pos = np.stack([d.xpos[self.centres] for d in pool.ds])
-                eq.append((pos - self.points[a]).reshape(n, -1) / 0.01)
+                eq.append((pos[:, :6] - self.points[a, :6]).reshape(n, -1) / 0.01)
+                if self.upper:
+                    body = upper_shape(pos) - upper_shape(self.points[a])
+                    eq.append(body.reshape(n, -1) / 0.01)
+                if self.geometry:
+                    # The COM alone can fall by lowering the arms and chest.
+                    # Score relative leg depth and project its measured error
+                    # by one horizon. No joint target is sent to the engine.
+                    height = relative_height(pos[:, :6]) - relative_height(
+                        self.points[a, :6]
+                    )
+                    predicted = height + self.windows * (height - previous)
+                    eq.extend((height / 0.005, predicted / 0.005))
+                    previous = height
             if self.ceiling is not None:
                 # Soft cost within the upper edge of the five-mm accuracy band.
                 # Neither contacts nor acceptance thresholds are changed.
                 excess = 1000 * (self.com0[2] - c[:, 2]) - self.ceiling
                 iq.append(excess[:, None])
+                if self.anticipate:
+                    # Keep the current vertical velocity error for one more
+                    # horizon, measured against the upcoming reference. Used
+                    # solely to score simulated muscle candidates.
+                    b = min(a + self.windows * self.block, len(self.ref[2]) - 1)
+                    expected = (
+                        self.ref[2][b, 2] + dst[:, 2] + (b - a) * 0.01 * speed[:, 2]
+                    )
+                    forecast = 1000 * (self.com0[2] - expected) - self.ceiling
+                    iq.append(forecast[:, None])
             iq.extend(
                 [
                     (abs(c[:, :2] - self.com0[:2]) - 0.022) / 0.002,
@@ -312,16 +368,43 @@ def train(
     bounded=False,
     spatial=False,
     precision=False,
+    prefix=None,
+    previous_proposal=False,
+    anticipate=False,
+    band_scale=False,
+    geometry=False,
+    upper=False,
 ):
     torch_config()
     m = model()
     r = reference(ref, m, duration, hold)
     with np.load(web) as a:
         x = stand_state(m, a)
-    if (refresh or shear) and not inverse:
-        raise ValueError("A refreshed proposal needs inverse dynamics")
+    if previous_proposal and (prefix is None or inverse or shear):
+        raise ValueError(
+            "Reuse only the last verified trial, without a second proposal"
+        )
+    if (refresh and not (inverse or previous_proposal)) or (shear and not inverse):
+        raise ValueError("Invalid proposal settings")
     with np.load(ref, allow_pickle=False) as f:
         goal = float(f["goal"]) if "goal" in f else 400.0
+    sent = []
+    period = duration + hold
+    if prefix is not None:
+        from deep_audit import cycles
+
+        with np.load(prefix, allow_pickle=False) as archive:
+            previous = dict(archive)
+        if (
+            int(previous["period"]) != period
+            or not np.array_equal(previous["states"][0], x)
+            or not len(previous["u"])
+            or len(previous["u"]) % period
+            or not all(r["pass"] for r in cycles(m, previous, goal))
+        ):
+            raise ValueError("Continuation needs a complete verified prefix")
+        sent.extend(previous["u"])
+    start = len(sent)
     solver = Search(
         m,
         x,
@@ -333,6 +416,10 @@ def train(
         bounded,
         spatial,
         goal + 4.0 if precision else None,
+        anticipate,
+        band_scale,
+        geometry,
+        upper,
     )
     out.mkdir(exist_ok=False, parents=True)
     cfg = {
@@ -351,6 +438,15 @@ def train(
         "bounded": bounded,
         "spatial": spatial,
         "precision": precision,
+        "previous_proposal": previous_proposal,
+        "anticipate": anticipate,
+        "band_scale": band_scale,
+        "geometry": geometry,
+        "upper": upper,
+        "prefix_ticks": start,
+        "prefix_hash": hashlib.sha256(np.asarray(sent).tobytes()).hexdigest()
+        if start
+        else None,
         "source": hashlib.sha256(ref.read_bytes()).hexdigest(),
         "initial": hashlib.sha256(x.tobytes()).hexdigest(),
         "mujoco": mj.__version__,
@@ -360,10 +456,24 @@ def train(
     sequence = np.tile(x[-m.na :], (windows, 1))
     if inverse:
         proposals = initial_guess(m, r, x, block, windows, shear)
+    if previous_proposal:
+        # This is only an initial guess for offline optimization. All probes and
+        # line searches are re-simulated from the actual end of the previous rep.
+        proposals = np.pad(
+            previous["u"][-period::block], ((0, windows), (0, 0)), mode="edge"
+        )
+    if inverse or previous_proposal:
         sequence = proposals[:windows].copy()
-    sent = []
     metrics = []
     try:
+        # Carry forward the actual velocity, activation, contacts and warm start.
+        # No state is restored from a tape, even at a repetition boundary.
+        for i in range(start):
+            metrics.append(solver.execute(sent[i]))
+            if not np.allclose(
+                metrics[-1][:4], previous["metrics"][i, :4], atol=1.0e-7, rtol=0
+            ):
+                raise ValueError("Starting prefix was not physically reproducible")
         for t in range(0, duration + hold, block):
             for _ in range(iterations):
                 sequence, alpha, cost = solver.optimize(sequence, t)
@@ -372,7 +482,7 @@ def train(
                 sent.append(u)
                 metrics.append(solver.execute(u))
             tail = sequence[-1]
-            if inverse:
+            if inverse or previous_proposal:
                 k = t // block + windows
                 tail = (
                     proposals[k]
@@ -380,8 +490,8 @@ def train(
                     else (tail + proposals[k] - proposals[k - 1]).clip(0, 1)
                 )
             sequence = np.concatenate([sequence[1:], tail[None]])
-            k = len(sent)
-            y = np.array(metrics)
+            k = len(sent) - start
+            y = np.array(metrics[start:])
             if t // block % 4 == 0 or k == duration + hold:
                 print(
                     k,
@@ -409,11 +519,15 @@ def train(
     finally:
         solver.close()
     np.savez(out / "search.npz", u=sent, metrics=metrics)
+    ordered = iter(sent)
     trace = (
         evaluate(
-            {"initial": x, "period": duration + hold}, lambda d, x, i: sent[i], 1, m
+            {"initial": x, "period": period},
+            lambda d, x, i: next(ordered),
+            1 + start // period,
+            m,
         )
-        if len(sent) == duration + hold
+        if len(sent) - start == period
         else None
     )
     result = {
@@ -448,6 +562,12 @@ if __name__ == "__main__":
     p.add_argument("--bounded", action="store_true")
     p.add_argument("--spatial", action="store_true")
     p.add_argument("--precision", action="store_true")
+    p.add_argument("--prefix", type=Path)
+    p.add_argument("--previous-proposal", action="store_true")
+    p.add_argument("--anticipate", action="store_true")
+    p.add_argument("--band-scale", action="store_true")
+    p.add_argument("--geometry", action="store_true")
+    p.add_argument("--upper", action="store_true")
     for k, v in {
         "duration": 400,
         "hold": 61,

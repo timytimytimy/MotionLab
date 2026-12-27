@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from deep_audit import check, write_csv
+from deep_audit import cycles, write_csv
 from deep_feedback import MotorNet, simulate
 from demonstrations import stand_state
 from physics import model
@@ -27,7 +27,17 @@ def motor_noise(frames, channels, level, seed):
     return np.random.default_rng(seed).standard_normal((frames, channels)) * level
 
 
-def assess(m, x, path, precisions, levels, seeds, save=False):
+def assess(
+    m,
+    x,
+    path,
+    precisions,
+    levels,
+    seeds,
+    save=False,
+    repetitions=None,
+    save_noisy=False,
+):
     file = path / "policy.pt"
     digest = hashlib.sha256(file.read_bytes()).hexdigest()
     rows = []
@@ -48,13 +58,20 @@ def assess(m, x, path, precisions, levels, seeds, save=False):
         policy.eval().requires_grad_(False).to(dtype=getattr(torch, precision))
         for sigma in levels:
             for seed in seeds if sigma else [0]:
-                noise = motor_noise(cfg["period"], m.nu, sigma, seed)
+                reps = cfg.get("reps", 1) if repetitions is None else repetitions
+                noise = motor_noise(cfg["period"] * reps, m.nu, sigma, seed)
                 start = time.monotonic()
-                trace = simulate(m, x, policy, cfg["block"], cfg["period"], error=noise)
+                trace = simulate(
+                    m, x, policy, cfg["block"], cfg["period"], error=noise, reps=reps
+                )
                 seconds = time.monotonic() - start
-                result = check(m, trace, cfg["goal"])
-                if save and not sigma:
-                    np.savez_compressed(path / f"{precision}.npz", **trace)
+                reports = cycles(m, trace, cfg["goal"])
+                result = reports[-1]
+                if (save and not sigma) or (save_noisy and sigma):
+                    suffix = "" if repetitions is None else f"-x{reps}"
+                    if sigma:
+                        suffix += f"-s{sigma:g}-seed{seed}"
+                    np.savez_compressed(path / f"{precision}{suffix}.npz", **trace)
                 row = dict(
                     group=path.parent.name,
                     policy=path.name,
@@ -71,6 +88,9 @@ def assess(m, x, path, precisions, levels, seeds, save=False):
                     locality=int(cfg.get("locality", False)),
                     interior=int(cfg.get("interior", False)),
                     measurement_steps=cfg["steps"],
+                    visit_steps=cfg.get("visit_steps", 0),
+                    adapt_encoder=int(cfg.get("adapt_encoder", False)),
+                    adapt_transition=int(cfg.get("adapt_transition", False)),
                     teacher_hash=cfg["actions"],
                     network=digest,
                     **result,
@@ -80,13 +100,13 @@ def assess(m, x, path, precisions, levels, seeds, save=False):
                     precision,
                     sigma,
                     seed,
-                    result["pass"],
+                    f"{sum(a['pass'] for a in reports)}/{reps}",
                     result["uninterrupted_ticks"],
                     round(result["physical_prefix_peak_mm"], 3),
                     result["first_failure"],
                     flush=True,
                 )
-                rows.append(row)
+                rows.extend({**row, **part, "requested": reps} for part in reports)
     return rows
 
 
@@ -105,6 +125,8 @@ def main():
     p.add_argument("--levels", nargs="+", type=float, default=[0])
     p.add_argument("--seeds", nargs="+", type=int, default=[7, 19, 42, 73, 101])
     p.add_argument("--save", action="store_true")
+    p.add_argument("--save-noisy", action="store_true")
+    p.add_argument("--repetitions", type=int)
     args = p.parse_args()
     m = model()
     with np.load(args.web, allow_pickle=False) as data:
@@ -112,7 +134,17 @@ def main():
     rows = []
     for path in args.paths:
         rows.extend(
-            assess(m, x, path, args.precisions, args.levels, args.seeds, args.save)
+            assess(
+                m,
+                x,
+                path,
+                args.precisions,
+                args.levels,
+                args.seeds,
+                args.save,
+                args.repetitions,
+                args.save_noisy,
+            )
         )
     write_csv(args.output, rows)
 

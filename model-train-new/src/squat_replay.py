@@ -27,7 +27,7 @@ def plot(g, x, y, w, h, data, mark, k, limit, color):
     g.line((x, y + h + 6, x + w, y + h + 6), fill=GRID, width=2)
 
 
-def frames(scene, run, goal, out, *, source="network"):
+def frames(scene, run, goal, out, *, source="network", noise=0.0):
     rep = score(run, goal)
     if not rep or not all(
         r["passed"] and r["independent_excess_deg"] == 0.0 and r["depth_mm"] <= goal + 5
@@ -51,6 +51,17 @@ def frames(scene, run, goal, out, *, source="network"):
     hip = np.degrees(
         states[:, [scene.m.joint("hip_flexion_" + s).qposadr[0] for s in "rl"]]
     )
+    ankle = np.degrees(
+        states[:, [scene.m.joint("ankle_angle_" + s).qposadr[0] for s in "rl"]]
+    )
+    period = int(run["period"])
+    if not 0 <= noise <= 1 or (noise and source != "network"):
+        raise ValueError("Invalid network noise annotation")
+    note = "肌肉颜色反映模拟激活    /    金点为全身重心    /    双脚支撑力取 10 ms 均值"
+    if noise:
+        note += f"    /    肌肉兴奋噪声 σ = {noise:g}"
+    elif continuous:
+        note += "    /    全程未重置"
     n = len(depth) - 1
     scene.size = (472, 766)
     scene.scale = 369.0
@@ -65,7 +76,7 @@ def frames(scene, run, goal, out, *, source="network"):
             266,
             51,
             (
-                f"连续{title}  {min(i // int(run['period']) + 1, len(rep))} / {len(rep)}"
+                f"连续{title}  {min(max(i - 1, 0) // period + 1, len(rep))} / {len(rep)}"
                 if continuous
                 else f"徒手{title}"
             )
@@ -118,7 +129,16 @@ def frames(scene, run, goal, out, *, source="network"):
             TEAL,
         )
         text(g, left, 389, f"目标 {goal} mm  ·  虚线", 20, GREY, "lm")
-        text(g, right, 389, f"最大 {depth[: i + 1].max():.1f} mm", 20, TEAL, "rm")
+        first = max(i - 1, 0) // period * period
+        text(
+            g,
+            right,
+            389,
+            f"本次最深 {depth[first : i + 1].max():.1f} mm",
+            20,
+            TEAL,
+            "rm",
+        )
         text(g, left, 462, "双脚竖直支撑力", 25, WHITE, "lm")
         text(g, right, 462, f"{total[i - 1]:.0f} N" if i else "—", 32, BLUE, "rm")
         plot(
@@ -137,10 +157,13 @@ def frames(scene, run, goal, out, *, source="network"):
         if i:
             text(g, right, 667, f"{bw[i - 1]:.2f} 倍体重", 20, BLUE, "rm")
         g.line((left, 712, right, 712), fill=GRID, width=2)
-        text(g, left, 760, "双侧平均髋屈角", 23, GREY, "lm")
-        text(g, right, 760, f"{hip[i].mean():.1f}°", 28, WHITE, "rm")
-        text(g, left, 817, "双侧平均膝屈角", 23, GREY, "lm")
-        text(g, right, 817, f"{knees[i].mean():.1f}°", 28, WHITE, "rm")
+        for y, name, angle in [
+            (742, "髋屈", hip),
+            (786, "膝屈", knees),
+            (830, "踝背屈", ankle),
+        ]:
+            text(g, left, y, f"双侧平均{name}角", 23, GREY, "lm")
+            text(g, right, y, f"{angle[i].mean():.1f}°", 28, WHITE, "rm")
         text(g, left, 874, "足部最大水平位移", 23, GREY, "lm")
         text(
             g,
@@ -156,7 +179,7 @@ def frames(scene, run, goal, out, *, source="network"):
             g,
             40,
             959,
-            "肌肉颜色反映模拟激活    /    金色圆点为全身重心    /    双脚支撑力取 10 ms 均值",
+            note,
             21,
             GREY,
             "lm",
@@ -175,7 +198,7 @@ def frames(scene, run, goal, out, *, source="network"):
             yield img
 
 
-def render(path, out, goal=120, source="network"):
+def render(path, out, goal=120, source="network", noise=0.0):
     out.mkdir(exist_ok=True, parents=True)
     with np.load(path, allow_pickle=False) as data:
         run = dict(data)
@@ -195,7 +218,9 @@ def render(path, out, goal=120, source="network"):
             check=True,
         )
         scene = Scene(model(), ct.CDLL(str(lib)))
-        video(out / "squat.mp4", frames(scene, run, goal, out, source=source))
+        video(
+            out / "squat.mp4", frames(scene, run, goal, out, source=source, noise=noise)
+        )
 
 
 if __name__ == "__main__":
@@ -204,4 +229,10 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     parser.add_argument("--goal", type=int, default=120)
     parser.add_argument("--source", choices=("network", "search"), default="network")
+    parser.add_argument(
+        "--noise",
+        type=float,
+        default=0.0,
+        help="Standard deviation used when recording the loaded trajectory",
+    )
     render(**vars(parser.parse_args()))

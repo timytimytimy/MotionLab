@@ -2,7 +2,11 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**400 mm 首次完成**　原版 354 路人体从站立下蹲，实际重心下降 404.26 mm，随后起身并站稳。4 秒运动加 0.61 秒回站观察。双侧髋中心只比膝中心低约 2 mm，刚过平行。尚未达到 ATG。单独训练的 400 mm 神经网络只读身体状态，每 40 ms 输出肌肉兴奋。它从一条经过独立验证的物理动作及分叉响应中学习，尚不能据此推断对不同站姿、身体或扰动有泛化能力。普通逐步 PPO 尚未独立学到 400 mm。
+**连续三次 400 mm**　原版 354 路人体，13.83 秒全程不重置。重心下降 404.26、404.25、404.93 mm 后都能起身。第三蹲躯干前倾更多，髋中心高于膝 31–34 mm，回站上身也有后仰。未达到三次过平行或 ATG。双精度网络直接通过，单精度网络补充一次真实偏差采样后也通过。MuJoCo 物理始终双精度。先用物理搜索和真实分叉响应学会动作，再检验 PPO 能否增强抗误差能力。
+
+[三次连续曲线及几何差异](docs/results/deep-triple.png) · [逐蹲指标](docs/results/deep-triple.csv) · [重心分解](docs/results/deep-triple-geometry.csv) · [两蹲预测对照](docs/results/deep-forecast-held.csv) · [PPO 训练曲线](docs/results/deep-ppo.png) · [同一网络的 300 和 400 mm 口令](docs/results/deep-commands.csv)
+
+**能力边界**　连续动作网络在同一身材和起始站姿上学习。用上一决策的身体编码预测下一步，单精度连续两蹲在每路兴奋误差标准差 0.001 的独立验证中，三个初始化分别从 0/6 提升到 6/6。更大的指令误差下，首轮单蹲 PPO 的提升在复核时大幅缩小。另一个共享权重模型能接收 300 或 400 mm 目标，中间口令未通过。下面的 120 至 200 mm 权重尚未与它合并。
 
 [闭环曲线](docs/results/deep-control.png) · [网络对照](docs/results/deep-fitted.csv) · [物理搜索](docs/results/deep-search.csv) · [噪声复验](docs/results/deep-noise.csv) · [复现实验 23](#实验-23--400-mm-肌肉控制)
 
@@ -522,3 +526,91 @@ python src/squat_replay.py "$d/interior/encoded/float32.npz" "$d/interior/movie"
 ```
 
 复现频率对照时，不传 `--interior`，两组分别指定 `--block 2` 和 `--block 4`，其余采集参数都维持 `--history 10 --probe .001`。训练采用 `--width 320 --joint-code --modes encoded`，配对打开或关闭 `--locality`。每组另测 `encoded_flat` 的无纠偏版本。对照使用 `--seeds 88 --precisions float32 --levels 0 1e-6 1e-5 1e-4 .001`。
+
+## 实验 24 至 30 · 400 mm 连续控制与强化学习
+
+延续上节的 `$w`、`$d`、`$d/precise/serial.npz` 和 `$d/two-sided`，命令中输出目录须为新目录。每个阶段先用 `deep_audit.py` 从站立独立复演。任何不达标的动作均不能进入反馈训练。训练使用实际状态的分叉副本，计分一次跑完。回放只读取已复验的身体状态。
+
+### 复现单次网络的两轮纠错数据
+
+```bash
+python src/deep_visits.py "$w" "$d/two-sided" "$d/interior/encoded/policy.pt" "$d/v1" --seed 239
+python src/deep_feedback.py "$w" train "$d/two-sided" "$d/one1" --width 192 --modes encoded \
+  --visits "$d/v1" --adapt-encoder --adapt-transition
+python src/deep_visits.py "$w" "$d/two-sided" "$d/one1/encoded/policy.pt" "$d/v2" --seed 541 --low .0001 --high .002
+python src/deep_feedback.py "$w" train "$d/two-sided" "$d/one2" --width 192 --modes encoded \
+  --visits "$d/v1" "$d/v2" --adapt-encoder --adapt-transition
+python src/deep_evaluate.py "$w" "$d/results/one2.csv" "$d/one2/encoded" --precisions float32 \
+  --levels 0 .0001 .001 --seeds 123 543 667 1009 1303 1571 3319 6931 8327 9601
+```
+
+四组消融共用相同采集文件，训练时分别保留两项、去掉 `--adapt-encoder`、去掉 `--adapt-transition` 或两者都去掉。两项分别学习抵抗身体特征误差和估计短程动力学，不拿失败操作当作正确肌肉兴奋。报告分开统计采样、独立复验和 PPO 步数。
+
+### 复现连续蹲起
+
+```bash
+search=(--inverse --shear --refresh --spatial --bounded --precision)
+python src/deep_search.py "$w" "$d/smooth.npz" "$d/second" "${search[@]}" --prefix "$d/precise/serial.npz"
+python src/deep_audit.py "$w" "$d/results/second.csv" "$d/second" --save
+python src/deep_search.py "$w" "$d/smooth.npz" "$d/third" "${search[@]}" --balance --band-scale --prefix "$d/second/serial.npz"
+python src/deep_audit.py "$w" "$d/results/third.csv" "$d/third" --save
+p="$d/second"
+width=384
+python src/deep_feedback.py "$w" collect "$p/serial.npz" "$p/interior" --interior
+python src/deep_feedback.py "$w" train "$p/interior" "$p/actor" --width "$width" --joint-code --modes encoded encoded_flat
+python src/deep_evaluate.py "$w" "$d/results/initial.csv" "$p/actor/encoded" "$p/actor/encoded_flat" --save
+python src/deep_visits.py "$w" "$p/interior" "$p/actor/encoded/policy.pt" "$p/v1" --seed 239
+python src/deep_feedback.py "$w" train "$p/interior" "$p/round1" --width "$width" --joint-code \
+  --modes encoded --visits "$p/v1" --adapt-encoder --adapt-transition
+python src/deep_visits.py "$w" "$p/interior" "$p/round1/encoded/policy.pt" "$p/v2" --seed 541 --low .0001 --high .002
+python src/deep_feedback.py "$w" train "$p/interior" "$p/final" --width "$width" --joint-code \
+  --modes encoded encoded_flat --visits "$p/v1" "$p/v2" --adapt-encoder --adapt-transition --predictive
+python src/deep_evaluate.py "$w" "$d/results/continuous.csv" "$p/final/encoded" --precisions float32 \
+  --levels 0 .0001 .001 --seeds 1117 2251 3229 4657 5807 6337 --save
+python src/deep_summary.py repeated "$p/final/encoded/float32.npz" "$d/results/continuous-curve"
+python src/squat_replay.py "$p/final/encoded/float32.npz" "$p/movie" --goal 400
+```
+
+复现三蹲时使用 `p="$d/third"` 与 `width=512`，另选独立结果文件名。第二次与第三次都重跑前面已经验证的肌肉指令，在到达的物理状态继续搜索。完整网络验收只在起步时初始化。训练的 `--predictive` 让上一决策时的身体编码预测当前编码，`--lagged` 额外读取上一决策的实际身体，`--whiten` 用实测偏差协方差改变编码特征。这些都是可单独移除的消融项。关闭实时纠偏用 `encoded_flat`。使用 `--save-noisy` 时保留误差强度和种子对应的完整仿真，以相同的 `--noise` 值渲染。
+
+### 深度口令与 400 mm 单蹲 PPO
+
+```bash
+python src/deep_reference.py "$w" runs/web-source "$d/portion300.npz" --goal 300 --source "$d/smooth.npz" --freq 1
+python src/deep_search.py "$w" "$d/portion300.npz" "$d/common300" "${search[@]}"
+python src/deep_audit.py "$w" "$d/results/common300.csv" "$d/common300" --save
+python src/deep_feedback.py "$w" collect "$d/common300/serial.npz" "$d/common300/interior" --goal 300 --interior
+python src/deep_commands.py train "$d/common300/interior" "$d/two-sided" "$d/shared"
+python src/deep_commands.py verify "$w" "$d/shared/policy.pt" "$d/results/shared.csv" --goals 400 300 301 325 350 375 399
+rl="$d/rl"
+seeds=(1117 2251 3229 4657 5807 6337)
+for s in 7 19 42; do
+  for interval in episode window; do
+    for axis in scalar vector; do
+      opts=()
+      if [[ "$axis" == scalar ]]; then opts+=(--scalar); fi
+      if [[ "$interval" == episode ]]; then opts+=(--episode); fi
+      python src/deep_ppo.py "$w" train "$d/one2/encoded/policy.pt" "$d/two-sided" "$rl/$s-$interval-$axis" \
+        --updates 16 --pairs 8 --seed "$s" --threads 5 "${opts[@]}"
+    done
+  done
+  python src/deep_ppo.py "$w" verify "$rl/test-$s.csv" "$rl/$s-"{episode,window}-{scalar,vector}/policy.pt --seeds "${seeds[@]}"
+done
+python src/deep_ppo.py "$w" verify "$rl/starting.csv" "$rl/7-episode-scalar/policy.pt" --baseline --seeds "${seeds[@]}"
+python src/deep_summary.py ppo "$rl" "$d/results"
+```
+
+以上命令用 Bash 数组。PPO 对数概率在兴奋解码之前计算。策略学的是整蹲或每 160 ms 的反馈调节，使用真实 MuJoCo 控制步和整蹲回报。基础反馈网络保持不变。每次载入先验证零更新时发力和所有身体状态逐元素一致。独立结果只查最后权重，原策略单列。表中有效步截到首次物理违例前，训练预算包含之后的填充步。训练批次通过率用于观察趋势，最终成绩以独立高频验收为准。
+
+独立复核使用原来的 4 × 3 份最终权重。生成新增误差复核后重新运行上一节的制图命令，右下角面板将显示更换误差流的效果。
+
+```bash
+extra=(17183 18181 18419 19213 20233 22307 23911 25391 27017 28057 29101 31013)
+python src/deep_ppo.py "$w" verify "$rl/extra-baseline.csv" "$rl/7-episode-scalar/policy.pt" --baseline --levels .0015 --seeds "${extra[@]}"
+for s in 7 19 42; do
+  python src/deep_ppo.py "$w" verify "$rl/extra-$s.csv" "$rl/$s-"{episode,window}-{scalar,vector}/policy.pt --levels .0015 --seeds "${extra[@]}"
+done
+python src/deep_summary.py ppo "$rl" "$d/results"
+```
+
+本机三次连续回放在 `runs/deep/third-band/actor/encoded/movie/squat.mp4`，权重为上一级的 `policy.pt`。同路径下的 `serial.npz` 来自网络重载后的仿真。独立复验的两种精度分别保存在 `float64.npz` 和 `float32.npz`。初始单精度失败的情况与再次训练后的 `runs/deep/third-band/round1/encoded/float32.npz` 分开保存。只提交训练程序、公开统计和图表，私有模型、分叉数据、权重和视频保留在本机。

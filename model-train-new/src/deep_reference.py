@@ -224,27 +224,71 @@ def smooth_path(body, q, target, total=200, lim=2.0, count=25, reserve=19.0):
     return CubicSpline(t, V, bc_type="clamped")
 
 
+def portion(body, path, goal, phase):
+    """Follow a shorter part of the same offline kinematic path and turn smoothly."""
+    from scipy.optimize import brentq
+
+    with np.load(path, allow_pickle=False) as f:
+        count = int(f["duration"]) // 2
+        poses = f["qpos"][: count + 1]
+        if np.max(abs(body.flat(poses[0]) - body.start)) > 1e-8:
+            raise ValueError("Source path has a different standing posture")
+        if goal >= float(f["goal"]):
+            raise ValueError("A portion must be shallower than its source")
+    grid = np.linspace(0.0, 1.0, len(poses))
+    spline = CubicSpline(
+        grid, np.stack([body.flat(q) for q in poses]), bc_type="clamped"
+    )
+
+    def residual(value):
+        body.set(spline(value))
+        return body.measure()[0][2] - goal - 2.5
+
+    cutoff = brentq(residual, 0.0, 1.0)
+    # Map a complete down-up excursion to a shorter one while making
+    # the path velocity continuous at the new turning point.
+    return spline(
+        2 / np.pi * np.arcsin(np.sin(np.pi * phase / 2) * np.sin(np.pi * cutoff / 2))
+    )
+
+
 def make_reference(
-    m, stand, folder, goal=400.0, duration=200, margin=2.0, smooth=False, reserve=19.0
+    m,
+    stand,
+    folder,
+    goal=400.0,
+    duration=200,
+    margin=2.0,
+    smooth=False,
+    reserve=19.0,
+    source=None,
 ):
     if not 0 < goal <= 450 or not 140 <= duration <= 210 or duration % 2:
         raise ValueError("Use a full movement within the evaluation horizon")
     key = Posture(m, stand)
-    raw = retarget(m, folder, 320)["qpos"]
-    spline = key.shape(raw, goal + 2.5, margin, reserve=reserve)
     phase = np.minimum(np.arange(262) * 2.0 / duration, 2.0)
     a = np.minimum(phase, 2.0 - phase)
-    # Smooth turn-around, zero initial and final velocity and acceleration.
-    progress = a**3 * (10 + a * (-15 + 6 * a))
-    if smooth:
-        raw = []
-        for y in spline(progress[: duration // 2 + 1]):
-            key.set(y)
-            raw.append(key.d.qpos.copy())
-        spline = smooth_path(key, raw, goal + 2.5, duration, margin, reserve=reserve)
-        progress = a
+    if source is not None:
+        if smooth:
+            raise ValueError("Use either a pre-smoothed source or a new joint fit")
+        path = portion(key, source, goal, a)
+    else:
+        raw = retarget(m, folder, 320)["qpos"]
+        spline = key.shape(raw, goal + 2.5, margin, reserve=reserve)
+        # Smooth turn-around, zero initial and final velocity and acceleration.
+        progress = a**3 * (10 + a * (-15 + 6 * a))
+        if smooth:
+            raw = []
+            for y in spline(progress[: duration // 2 + 1]):
+                key.set(y)
+                raw.append(key.d.qpos.copy())
+            spline = smooth_path(
+                key, raw, goal + 2.5, duration, margin, reserve=reserve
+            )
+            progress = a
+        path = spline(progress)
     rows = []
-    for y in spline(progress):
+    for y in path:
         key.set(y)
         com, foot, height = key.measure()
         rows.append((key.d.qpos.copy(), com, foot, height))
@@ -378,6 +422,7 @@ if __name__ == "__main__":
     p.add_argument("--margin", type=float, default=2.0)
     p.add_argument("--reserve", type=float, default=19.0)
     p.add_argument("--smooth", action="store_true")
+    p.add_argument("--source", type=Path)
     p.add_argument("--freq", type=int, default=5)
     a = p.parse_args()
     m = model()
@@ -391,6 +436,7 @@ if __name__ == "__main__":
             a.margin,
             a.smooth,
             a.reserve,
+            a.source,
         )
     print("reference only, no forward motion", flush=True)
     out = audit(m, ref, a.freq)

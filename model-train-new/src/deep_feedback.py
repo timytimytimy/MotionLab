@@ -16,7 +16,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from deep_audit import check
+from deep_audit import cycles
 from deep_search import initial, mechanics
 from demonstrations import stand_state
 from environment import Sensors
@@ -49,16 +49,26 @@ def excitation_basis(directions, control, probe):
     return basis
 
 
+def schedule(period, block, reps):
+    """Short final decision at each period without resetting the body."""
+    if min(period, block, reps) < 1:
+        raise ValueError("Invalid decision schedule")
+    dt = np.tile(np.diff(np.r_[np.arange(0, period, block), period]), reps)
+    return np.r_[0, np.cumsum(dt)[:-1]], dt
+
+
 def collect(m, x, tape, block, history, probe, threads, out, goal=400, interior=False):
     """Advance cohorts of physical replicas without splicing the main rollout."""
     if history < 2 or probe <= 0 or block < 1 or threads < 1:
         raise ValueError("Invalid branch configuration")
-    if not check(m, tape, goal)["pass"]:
+    if not all(r["pass"] for r in cycles(m, tape, goal)):
         raise ValueError("Require a verified movement for feedback training")
     k = len(tape["u"])
-    if k != tape["period"] or not np.array_equal(tape["states"][0], x):
+    period = int(tape["period"])
+    if k % period or not np.array_equal(tape["states"][0], x):
         raise ValueError("Unverified initial condition")
-    if not np.array_equal(np.repeat(tape["u"][::block], block, axis=0)[:k], tape["u"]):
+    times, intervals = schedule(period, block, k // period)
+    if not np.array_equal(np.repeat(tape["u"][times], intervals, axis=0), tape["u"]):
         raise ValueError("Decision interval does not match the learned muscle commands")
     out.mkdir(exist_ok=False, parents=True)
     d = initial(m, x)
@@ -102,7 +112,7 @@ def collect(m, x, tape, block, history, probe, threads, out, goal=400, interior=
     Z = working_basis(0)
     load = Sensors(m, x[: m.nq]).initial_contact(d)
     try:
-        for i, t in enumerate(range(0, k, block)):
+        for i, t in enumerate(times):
             u = tape["u"][t]
             fresh = groups[i % history]
             for fork in ds[fresh]:
@@ -120,7 +130,7 @@ def collect(m, x, tape, block, history, probe, threads, out, goal=400, interior=
                 raise ValueError("A paired excitation would have been clipped")
             actions = np.clip(actions, 0, 1)
             directions.append(Z)
-            n = min(block, k - t)
+            n = int(intervals[i])
             for _ in range(n):
                 forces = pool.integrate(actions)
             ticks.append(n)
@@ -149,7 +159,8 @@ def collect(m, x, tape, block, history, probe, threads, out, goal=400, interior=
         "history": history,
         "block": block,
         "goal": goal,
-        "period": k,
+        "period": period,
+        "reps": k // period,
         "mujoco": mj.__version__,
         "steps": k * lanes,
         "seconds": time.monotonic() - start,
@@ -165,7 +176,7 @@ def collect(m, x, tape, block, history, probe, threads, out, goal=400, interior=
         Z=directions,
         obs=obs,
         ticks=ticks,
-        action=tape["u"][::block],
+        action=tape["u"][times],
     )
     (out / "config.json").write_text(json.dumps(cfg, indent=2))
     print(cfg, flush=True)
@@ -269,6 +280,7 @@ class ResponsiveMotor(nn.Module):
         response,
         projection=None,
         phase=None,
+        forecast=None,
     ):
         super().__init__()
         if (projection is None) != (phase is None):
@@ -284,6 +296,7 @@ class ResponsiveMotor(nn.Module):
             ("response", response),
             ("projection", projection),
             ("phase", phase),
+            ("forecast", forecast),
         ]:
             if key in ("indices", "center", "scale"):
                 self.register_buffer(key, torch.as_tensor(val))
@@ -292,12 +305,55 @@ class ResponsiveMotor(nn.Module):
                     key, None if val is None else nn.Parameter(torch.as_tensor(val))
                 )
 
-    def forward(self, state):
+    @property
+    def lagged(self):
+        return self.projection is not None and self.projection.shape[0] == 2 * len(
+            self.center
+        )
+
+    def observe(self, state, previous=None, memory=None):
         z = (state[..., self.indices].to(self.center) - self.center) / self.scale
-        features = z
+        signal = z
+        if self.lagged:
+            previous_z = (
+                z
+                if previous is None
+                else (previous[..., self.indices].to(self.center) - self.center)
+                / self.scale
+            )
+            signal = torch.cat((z, previous_z), dim=-1)
+        return z, self.hidden(signal, memory)
+
+    def forward(self, state, previous=None):
+        z, h = self.observe(state, previous)
+        return self.readout(z, h)
+
+    def controller(self):
+        """Create a stream for one episode, including all its repetitions."""
+        previous = None
+        memory = None
+
+        def forward(state):
+            nonlocal previous, memory
+            z, h = self.observe(state, previous, memory)
+            if self.lagged:
+                previous = state.clone()
+            if self.forecast is not None:
+                memory = h
+            return self.readout(z, h)
+
+        return forward
+
+    def hidden(self, features, memory=None):
         if self.projection is not None:
-            features = torch.cos(z @ self.projection + self.phase)
-        h = torch.tanh(features @ self.encoder + self.bias)
+            features = torch.cos(features @ self.projection + self.phase)
+        signal = features @ self.encoder + self.bias
+        if memory is not None:
+            # Equal-weight evidence from live measurements and next-state prediction.
+            signal = (signal + memory @ self.forecast) * 0.5
+        return torch.tanh(signal)
+
+    def readout(self, z, h):
         u = h @ self.base
         n = u.shape[-1]
         basis = (h @ self.axes).view(*h.shape[:-1], n, -1)
@@ -310,8 +366,122 @@ class ResponsiveMotor(nn.Module):
         return (u + (basis * delta[..., None, :]).sum(-1)).clamp(0, 1)
 
 
+def noise_filter(raw, idx, scale):
+    """Noise-whiten only the encoder, with isotropic shrinkage at mean variance."""
+    gram = np.zeros((len(idx), len(idx)))
+    for part in range(0, len(raw), 16):
+        dx = (
+            raw[part : part + 16][:, :, idx].reshape(-1, len(idx)).astype(float) / scale
+        )
+        gram += dx.T @ dx
+    s, basis = np.linalg.eigh(gram)
+    average = np.trace(gram) / len(gram)
+    if average <= 0:
+        return np.eye(len(gram))
+    weight = 1.0 / np.sqrt(1.0 + np.maximum(s, 0.0) / average)
+    return (basis * weight) @ basis.T
+
+
+def forecast_fit(code, targets):
+    """Predict the next sensory code from the previous one, within one rollout."""
+    if len(code) < 2 or code.shape != targets.shape:
+        raise ValueError("Forecast training needs consecutive states and targets")
+    return np.linalg.pinv(code[:-1], rcond=1e-10) @ (targets[1:] * 11.0)
+
+
+def fit_context(
+    z,
+    data,
+    idx,
+    scale,
+    targets,
+    width,
+    random,
+    encoded,
+    *,
+    whiten=False,
+    lagged=False,
+    paired_smoothing=False,
+):
+    """Learn a body-state code invariant to measured deviations within each visit."""
+    projection = phase = None
+    if (lagged or whiten) and (not encoded or z.shape[1] != len(idx)):
+        raise ValueError("Observation transforms need an encoded body state")
+    if lagged:
+        z = np.column_stack((z, z[np.maximum(np.arange(len(z)) - 1, 0)]))
+    inputs = z
+    if encoded:
+        # A smooth nonlinear first layer separates nearby visits to similar
+        # poses, without a clock, recurrence or access to any saved examples.
+        projection = random.normal(size=(z.shape[1], 4 * width))
+        if whiten:
+            filt = noise_filter(data["raw"], idx, scale)
+            projection = np.vstack(
+                [filt @ p for p in np.split(projection, 1 + int(lagged))]
+            )
+        if lagged:
+            projection /= np.sqrt(2)
+        phase = random.uniform(-np.pi, np.pi, size=projection.shape[1])
+        inputs = np.cos(z @ projection + phase)
+    sensors = np.column_stack((np.ones(len(z)), inputs))
+    # Accumulate the scatter in chunks so longer histories do not materialize
+    # all perturbed first-layer features (several GiB) at the same time.
+    scatter = np.zeros((sensors.shape[1], sensors.shape[1]))
+    count = data["raw"].shape[1]
+    chunk = max(1, 30_000_000 // (count * inputs.shape[1]))
+    for start in range(0, len(z), chunk):
+        sl = slice(start, start + chunk)
+        changes = data["raw"][sl][:, :, idx].astype(float) / scale
+        if lagged:
+            past = np.maximum(np.arange(start, min(len(z), start + chunk)) - 1, 0)
+            previous = data["raw"][past][:, :, idx].astype(float) / scale
+            changes = np.concatenate((changes, previous), axis=-1)
+        elif z.shape[1] > len(idx):
+            changes = np.pad(changes, ((0, 0), (0, 0), (0, z.shape[1] - len(idx))))
+        if encoded:
+            changes = np.cos((z[sl, None, :] + changes) @ projection + phase)
+            changes -= inputs[sl, None, :]
+        diffs = np.pad(changes.reshape(-1, inputs.shape[1]), ((0, 0), (1, 0)))
+        scatter += diffs.T @ diffs
+    if paired_smoothing:
+        if not encoded or lagged or len(z) % 2:
+            raise ValueError("Expected two aligned motion sets")
+        size = len(z) // 2
+        if not np.array_equal(targets[:size], targets[size:]):
+            raise ValueError("Paired features must share their context")
+        # Penalize changes along segments in feature space. These extra
+        # points are never used as poses, actions, or training rollouts.
+        segment = np.linspace(0, 1, 17)[1:-1, None, None]
+        near = z[None, :size] + segment * (z[size:] - z[:size])[None]
+        nonlinear = np.cos(near @ projection + phase)
+        differences = np.diff(nonlinear, axis=0).reshape(-1, inputs.shape[1])
+        scatter[1:, 1:] += differences.T @ differences
+    # A depth-independent encoder sees exactly the same initial observation
+    # in both examples. Repeated equality constraints would be singular.
+    _, unique, inverse = np.unique(z, axis=0, return_index=True, return_inverse=True)
+    if len(unique) != len(z):
+        if not np.array_equal(targets[unique][inverse.reshape(-1)], targets):
+            raise ValueError("An identical body state needs different hidden states")
+        unique.sort()
+    else:
+        unique = slice(None)
+    W = equality_fit(sensors[unique], targets[unique] * 11.0, scatter, None, 1.0e-5)
+    h = np.tanh(sensors @ W)
+    return h, W, projection, phase
+
+
 def train_response(
-    m, data, gains, width, seed, correct=True, encoded=False, joint_code=False
+    m,
+    data,
+    gains,
+    width,
+    seed,
+    correct=True,
+    encoded=False,
+    joint_code=False,
+    whiten=False,
+    lagged=False,
+    predictive=False,
 ):
     # Center and scale by physical units, not by elapsed time or trajectory ID.
     idx, sc = features(m)
@@ -338,30 +508,18 @@ def train_response(
         )
     left, s, _ = np.linalg.svd(distribution, full_matrices=False)
     targets = np.sign((left * np.power(s, 0.25)) @ random.normal(size=(len(s), width)))
-    projection = phase = None
-    inputs = z
-    if encoded:
-        # A smooth nonlinear first layer separates nearby visits to similar
-        # poses, without a clock, recurrence or access to any saved examples.
-        projection = random.normal(size=(z.shape[1], 4 * width))
-        phase = random.uniform(-np.pi, np.pi, size=projection.shape[1])
-        inputs = np.cos(z @ projection + phase)
-    sensors = np.column_stack((np.ones(len(z)), inputs))
-    # Accumulate the scatter in chunks so longer histories do not materialize
-    # all perturbed first-layer features (several GiB) at the same time.
-    scatter = np.zeros((sensors.shape[1], sensors.shape[1]))
-    count = data["raw"].shape[1]
-    chunk = max(1, 30_000_000 // (count * inputs.shape[1]))
-    for start in range(0, len(z), chunk):
-        sl = slice(start, start + chunk)
-        changes = data["raw"][sl][:, :, idx].astype(float) / scale
-        if encoded:
-            changes = np.cos((z[sl, None, :] + changes) @ projection + phase)
-            changes -= inputs[sl, None, :]
-        diffs = np.pad(changes.reshape(-1, inputs.shape[1]), ((0, 0), (1, 0)))
-        scatter += diffs.T @ diffs
-    W = equality_fit(sensors, targets * 11.0, scatter, None, 1.0e-5)
-    h = np.tanh(sensors @ W)
+    h, W, projection, phase = fit_context(
+        z,
+        data,
+        idx,
+        scale,
+        targets,
+        width,
+        random,
+        encoded,
+        whiten=whiten,
+        lagged=lagged,
+    )
     inv = np.linalg.pinv(h, rcond=1.0e-10)
     if np.max(abs(h @ inv - np.eye(len(z)))) > 1.0e-5:
         raise ValueError("Insufficient hidden features for these movement states")
@@ -380,8 +538,11 @@ def train_response(
         inv @ K.reshape(len(K), -1),
         projection,
         phase,
+        forecast_fit(h, targets) if predictive else None,
     )
-    y = net(torch.from_numpy(data["obs"])).detach().numpy()
+    observations = torch.from_numpy(data["obs"])
+    preceding = torch.cat((observations[:1], observations[:-1])) if lagged else None
+    y = net(observations, preceding).detach().numpy()
     print(
         "motor max training error",
         abs(y - U).max(),
@@ -449,18 +610,49 @@ def fit_net(m, data, local, width, seed, mode="feedback", reg=1.0e-5):
 
 
 @torch.no_grad()
-def simulate(m, x, net, block, period, *, error=None):
+def simulate(m, x, net, block, period, *, error=None, reps=1):
+    if error is not None and error.shape != (period * reps, m.nu):
+        raise ValueError("Expected one error for each physical command")
+    disturbances = iter(error) if error is not None else None
     u = None
+    forward = net.controller() if isinstance(net, ResponsiveMotor) else net
 
     def controller(d, state, t):
         nonlocal u
         if t % block == 0:
-            u = net(torch.from_numpy(state)).double().numpy()
-        if error is not None:
-            return (u + error[t]).clip(0.0, 1.0)
+            obs = torch.from_numpy(state)
+            u = forward(obs).double().numpy()
+        if disturbances is not None:
+            return (u + next(disturbances)).clip(0.0, 1.0)
         return u
 
-    return evaluate({"initial": x, "period": period}, controller, 1, m)
+    return evaluate({"initial": x, "period": period}, controller, reps, m)
+
+
+def augment(data, cfg, path, use_encoder, use_transition):
+    """Reuse actual student visits without copying its predictions as labels."""
+    meta = json.loads((path / "config.json").read_text())
+    if meta["source"] != cfg["actions"] or any(
+        meta.get(k, False) != cfg.get(k, False)
+        for k in ("initial", "mujoco", "block", "interior", "history", "probe")
+    ):
+        raise ValueError("Visit dataset does not match these physics branches")
+    result = data.copy()
+    with np.load(path / "branches.npz", allow_pickle=False) as visits:
+        if use_encoder:
+            result["raw"] = np.concatenate((data["raw"], visits["raw"]), axis=1)
+        if use_transition:
+            # Limit the leverage of a large excursion on a local slope. The
+            # response of the cloned physical state is the regression target.
+            sizes = np.linalg.norm(data["X"], axis=-1)
+            radius = np.median(sizes[sizes > 0])
+            raw = visits["X"]
+            gain = radius / np.maximum(
+                radius, np.linalg.norm(raw, axis=-1, keepdims=True)
+            )
+            result["X"] = np.concatenate((data["X"], gain * raw), axis=1)
+            result["Y"] = np.concatenate((data["Y"], gain * visits["Y"]), axis=1)
+    return result, meta
 
 
 def train(
@@ -476,6 +668,12 @@ def train(
     ridge=1.0e-8,
     locality=False,
     joint_code=False,
+    visits=None,
+    adapt_encoder=False,
+    adapt_transition=False,
+    whiten=False,
+    lagged=False,
+    predictive=False,
 ):
     cfg = json.loads((folder / "config.json").read_text())
     if (
@@ -485,6 +683,30 @@ def train(
         raise ValueError("Initial state or dynamics mismatch")
     with np.load(folder / "impulses.npz", allow_pickle=False) as f:
         data = dict(f)
+    extra = {
+        "adapt_encoder": adapt_encoder,
+        "adapt_transition": adapt_transition,
+        "whiten": whiten,
+        "lagged": lagged,
+        "predictive": predictive,
+        "visit_steps": 0,
+    }
+    if (whiten or lagged or predictive) and set(modes) - {"encoded", "encoded_flat"}:
+        raise ValueError("Sensor options only apply to encoded policies")
+    if visits:
+        if set(modes) - {"encoded", "encoded_flat", "responsive", "gated"}:
+            raise ValueError("Visit augmentation requires the response network")
+        records = []
+        for entry in visits:
+            data, meta = augment(data, cfg, entry, adapt_encoder, adapt_transition)
+            records.append(meta)
+        extra.update(
+            visit_steps=sum(meta["steps"] for meta in records),
+            visitor=[meta["student"] for meta in records],
+            visit_seed=[meta["seed"] for meta in records],
+        )
+    elif adapt_encoder or adapt_transition:
+        raise ValueError("Collect student states before adaptation")
     local = local_policy(data, action_cost, ridge, locality)
     out.mkdir(exist_ok=False, parents=True)
     for mode in modes:
@@ -499,6 +721,9 @@ def train(
                 mode in ("responsive", "encoded"),
                 mode in ("encoded", "encoded_flat"),
                 joint_code,
+                whiten,
+                lagged,
+                predictive,
             )
             if mode in ("gated", "responsive", "encoded", "encoded_flat")
             else fit_net(m, data, local, width, seed, mode, reg)
@@ -512,6 +737,7 @@ def train(
             "goal": cfg["goal"],
             "block": cfg["block"],
             "period": cfg["period"],
+            "reps": cfg.get("reps", 1),
             "initial": cfg["initial"],
             "actions": cfg["actions"],
             "width": width,
@@ -522,12 +748,22 @@ def train(
             "interior": cfg.get("interior", False),
             "seed": seed,
             "model": net.state_dict(),
+            **extra,
         }
         torch.save(ck, p / "policy.pt")
         policy, meta = MotorNet.load(p / "policy.pt")
-        result = simulate(m, x, policy, meta["block"], meta["period"])
+        result = simulate(
+            m, x, policy, meta["block"], meta["period"], reps=meta["reps"]
+        )
         np.savez_compressed(p / "serial.npz", **result)
-        trial = check(m, result, cfg["goal"])
+        series = cycles(m, result, cfg["goal"])
+        trial = series[-1]
+        if meta["reps"] > 1:
+            (p / "reps.json").write_text(
+                json.dumps(
+                    series, ensure_ascii=False, indent=2, default=lambda a: a.item()
+                )
+            )
         print(
             mode,
             trial["pass"],
@@ -550,6 +786,7 @@ def train(
                 ridge=ridge,
                 locality=locality,
                 joint_code=joint_code,
+                **extra,
                 **cfg,
             ),
             indent=2,
@@ -595,6 +832,12 @@ if __name__ == "__main__":
     learn.add_argument("--ridge", type=float, default=1.0e-8)
     learn.add_argument("--locality", action="store_true")
     learn.add_argument("--joint-code", action="store_true")
+    learn.add_argument("--whiten", action="store_true")
+    learn.add_argument("--lagged", action="store_true")
+    learn.add_argument("--predictive", action="store_true")
+    learn.add_argument("--visits", type=Path, nargs="+")
+    learn.add_argument("--adapt-encoder", action="store_true")
+    learn.add_argument("--adapt-transition", action="store_true")
     a = vars(p.parse_args())
     m = model()
     with np.load(a.pop("web")) as file:

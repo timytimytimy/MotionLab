@@ -143,16 +143,16 @@ def rollout(
     return result
 
 
-def judge(r, goal):
+def judge(r, goal, *, period=PERIOD):
     """Same pass conditions as validation.score. Never count a cycle after failure."""
     nsteps, n = r["metrics"].shape[:2]
-    good = np.zeros((n, nsteps // PERIOD), bool)
+    good = np.zeros((n, nsteps // period), bool)
     for i in range(n):
         trial = {k: r[k][:, i] for k in ("metrics", "loads", "joints")}
         # Extra diagnostics are collected in the independent scalar evaluator only.
         for k in ("excess_deg", "coupled_deg", "coupled_mm"):
             trial[k] = np.full(nsteps, np.nan)
-        valid = score(dict(trial, period=PERIOD), goal)
+        valid = score(dict(trial, period=period), goal)
         for j, row in enumerate(valid):
             if not row["passed"]:
                 break
