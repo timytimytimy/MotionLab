@@ -1,0 +1,7 @@
+arm,level,crossings,eligible,searches,proposals,valid_80,valid_160,valid_320,brakes,turns,accepted,baseline_brakes,post_brakes
+first,8,78,78,90,720,720,576,242,26,0,16,6,6
+layer,20,68,62,18,144,142,106,18,5,0,4,0,0
+layer,40,58,53,18,144,135,79,6,3,0,1,0,0
+layer,60,51,46,18,144,142,87,4,0,0,0,0,0
+layer,80,47,43,21,168,144,66,2,0,0,0,0,0
+layer,100,43,32,15,120,107,37,0,0,0,0,0,0

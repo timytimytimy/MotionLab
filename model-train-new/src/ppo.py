@@ -122,6 +122,7 @@ def train(
     duration=None,
     trial=None,
     factorial=None,
+    depth=None,
 ):
     start = time.monotonic()
     torch.manual_seed(seed)
@@ -133,12 +134,14 @@ def train(
         out = root / tracking
     coach = exploration = None
     mode = "independent"
-    if factorial:
+    if factorial or depth:
         from coach import Coach
 
         tracking = "sign"
-        out = root / factorial
+        out = root / (factorial or depth)
         coach = Coach("C", 20, anticipate=factorial in ("B", "D"))
+    if depth and (updates % 5 != 0 or duration is not None):
+        raise ValueError("Depth sampling needs whole five-update blocks and all tempos")
     if trial:
         tracking = "sign"
         out = root / trial
@@ -163,6 +166,8 @@ def train(
     m = model()
     net = Agent(synergy(m, raw["stand"]))
     initial = root / ("initial.pt" if control else "warm.pt")
+    if depth:
+        initial = root / "initial.pt"
     net.load_state_dict(torch.load(initial, map_location="cpu", weights_only=True))
     if trial == "matched":
         # Only the exploration scale changes, leaving the mean and critic intact.
@@ -185,11 +190,22 @@ def train(
         from branches import BranchLearning
 
         branches = BranchLearning(m, raw, seed + 822)
+    if depth in ("first", "layer"):
+        from depth import DepthSearch
+
+        branches = DepthSearch(m, raw, seed + 822, depth)
     rng = torch.Generator().manual_seed(seed + 13)
     history = []
+    checkpoint_period = 5 if depth else 4
     for j in range(1, updates + 1):
+        horizon = branches.prepare(net, j) if depth and branches else 64
         data, metrics = collect(
-            net, env, 64, rng, exploration, branches.fork if branches else None
+            net,
+            env,
+            horizon,
+            rng,
+            exploration,
+            branches.fork if branches and not depth else None,
         )
         if branches:
             branches.search_once(net)
@@ -213,11 +229,16 @@ def train(
             metrics["branch"] = branches.check_update(net)
         policy_steps = env.physical_steps // 5
         branch_steps = branches.steps if branches else 0
-        total = policy_steps + branch_steps
-        if total != j * 1280:
+        approach = branches.approach_steps if depth and branches else 0
+        total = policy_steps + branch_steps + approach
+        # Charge all five 100-step trajectories when simulated, never later.
+        prepaid = (-j % 5) * 100 if approach else 0
+        if total != j * 1280 + prepaid:
             raise RuntimeError("Mismatched simulation budget")
         if branches:
             metrics.update(on_policy_steps=policy_steps, branch_steps=branch_steps)
+            if depth:
+                metrics["approach_steps"] = approach
         elapsed = time.monotonic() - start
         save_log(
             out,
@@ -229,7 +250,7 @@ def train(
             **stat,
             **metrics,
         )
-        if j % 4 == 0 or j == updates:
+        if j % checkpoint_period == 0 or j == updates:
             path = out / ("final.pt" if j == updates else f"step{j}.pt")
             torch.save(net.state_dict(), path)
             reload = Agent(net.q)
@@ -254,6 +275,7 @@ def train(
                 "duration": duration,
                 "trial": trial,
                 "factorial": factorial,
+                "depth": depth,
                 "exploration": mode,
                 "evals": history,
             },
@@ -272,6 +294,7 @@ if __name__ == "__main__":
         "--duration", type=int, help="Select a reset clip duration in 10 ms steps"
     )
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--depth", choices=["base", "first", "layer"])
     group.add_argument("--factorial", choices=list("ABCD"))
     group.add_argument(
         "--trial",

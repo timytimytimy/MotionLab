@@ -89,7 +89,13 @@ def outcomes(fork, trial):
             depth, speed = observed[:, 1:3].T
             peak = int(depth.argmax())
             maximum = depth[peak]
-            speed0 = max(fork.speed, speed[7], speed[15])
+            peak_knees = observed[peak, 3:5]
+            # Experiment 08 includes the crossing itself. A correct reversal
+            # at 100% must not need extra downward travel to be recognized.
+            crossing = hasattr(fork, "start_knee")
+            if crossing and fork.depth >= maximum:
+                maximum, peak_knees = fork.depth, fork.start_knee
+            speed0 = fork.speed if crossing else max(fork.speed, speed[7], speed[15])
             # Demand real deceleration while making progress. Uncontrolled
             # overshoots, stopping at the start and jumping back do not qualify.
             slowdown = (speed0 - max(speed[-1], 0)) / speed0
@@ -99,15 +105,20 @@ def outcomes(fork, trial):
                 progress >= 0.85
                 and back >= 0.03
                 and speed[-1] < 0
-                and np.all(observed[-1, 3:5] < observed[peak, 3:5])
+                and np.all(observed[-1, 3:5] < peak_knees)
             )
+            if crossing:
+                info["peak_mm"] = float(maximum)
+                turning = turning and maximum <= goal + 15
             info["turn"] = bool(turning)
             info["brake"] = bool(
-                maximum > fork.depth + 0.02 * goal
+                (maximum > fork.depth + 0.02 * goal or (crossing and turning))
                 and maximum <= goal + 15
                 and slowdown >= 0.10
                 and (depth[-1] >= fork.depth or turning)
             )
+            if crossing and fork.depth >= goal:
+                info["brake"] = bool(turning)
             # Score the whole 320 ms. Rank stable candidates by progress,
             # reducing descent speed, reversal, overshoot and lateral motion.
             info["score"] = float(
@@ -136,7 +147,7 @@ def winner(results):
 
 
 @torch.no_grad()
-def simulate(net, env, fork, noise):
+def simulate(net, env, fork, noise, *, record=None):
     """Follow the actor throughout. A paired offset lasts only the first 80 ms."""
     fork.restore(env)
     live = np.ones(len(env.ds), bool)
@@ -150,6 +161,8 @@ def simulate(net, env, fork, noise):
         if t < min(HORIZONS):
             xlist.append(x)
             ulist.append(u)
+        if record is not None:
+            record.append(u.clone())
         _, done, *_ = env.step(u.numpy())
         live &= ~done
         s = env.current

@@ -2,7 +2,7 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　实验 07 共四组同预算训练。关噪声后从站立出发 48 次，达到目标深度 9 次，稳定回站 0 次。另测到从站立即加入探索噪声会减少可用于局部探索的下降起点。两例肌腱绕行异常在 MuJoCo 3.16.0 上复验通过。当前模型只供研究。详见[训练设计](docs/EXPERIMENT_PLAN.md)和[实验记录与下一步](docs/EXPERIMENT_TRACKER.md)。
+**当前结果**　实验 08 训练已覆盖从站立实际到达的五档分叉深度。三组最终策略共 36 次复验，15 次达到目标深度，0 次稳定回站。独立搜索中复现了 60.26 mm 下降后开始伸膝回升的片段，随即失衡。两例肌腱绕行异常在 MuJoCo 3.16.0 上复验通过。当前模型只供研究。详见[训练设计](docs/EXPERIMENT_PLAN.md)和[实验记录与下一步](docs/EXPERIMENT_TRACKER.md)。
 
 ## 工作范围
 
@@ -131,3 +131,30 @@ python src/branch_probe.py runs/branch/approach.csv runs/branch/{7,19,42}
 ```
 
 `src/branches.py` 负责从站立实际到达的状态分叉、筛选短程样本和计算辅助模仿损失。四组在实验 07 各自的输出目录中独立运行，请勿与实验 06 同名组混用。训练后 `budget.csv` 核对在线采样和分叉步数，`forks.csv` 的 0 号是更新前的策略均值，1–8 号为探索候选，9 号为更新后的策略均值。最终复验输出 `comparison.png`、`replay.mp4` 和各项 CSV。最后一条命令只用 A 组最终权重检查探索幅度对起点和局部动作的影响，不更新网络。
+
+## 实验 08 · 策略先下降，再分层探索
+
+使用实验 07 中各个种子的 A 组最终权重作为共同起点。各组重新建立优化器。训练不读取留出动作。每 5 次更新核对物理预算。以下前两个命令块分别执行三组训练复验和冻结权重的独立搜索诊断。
+
+```bash
+set -e
+for seed in 7 19 42; do
+  dest="runs/depth/$seed"
+  mkdir -p "$dest"
+  cp "runs/branch/$seed/web.npz" "$dest/"
+  cp "runs/branch/$seed/A/final.pt" "$dest/initial.pt"
+  for arm in base first layer; do
+    python src/ppo.py "$dest" --seed "$seed" --depth "$arm" --updates 40
+  done
+done
+python src/branch_eval.py --depth runs/depth/eval runs/depth/{7,19,42}
+```
+
+```bash
+for seed in 7 19 42; do
+  python src/depth.py "runs/depth/$seed" --seed "$seed"
+done
+python src/search_replay.py runs/depth/search runs/depth/{7,19,42}
+```
+
+`eval/replay.mp4` 为最终网络独立控制，`eval/comparison.png` 为学习曲线，`levels.csv` 记录各层采样及收录结果。`search/replay.mp4` 是从站立重新积分得到的局部搜索慢放，停在首次失稳时。`search/followup.csv` 追踪每条入选反向片段结束后的结果。这些搜索没有更新网络。

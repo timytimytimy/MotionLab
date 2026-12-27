@@ -125,9 +125,10 @@ def progress(r, i):
     )
 
 
-def frames(scene, runs, snapshot, names=NAMES):
+def frames(scene, runs, snapshot, names=NAMES, *, search=False):
+    stride = 1 if search else 4
     total = max(r.n for r in runs)
-    indices = [*range(0, total, 4), total]
+    indices = [*range(0, total, stride), total]
     origins = cameras(scene, runs, indices)
     ref = runs[-1]
     bottom = ref.values[
@@ -146,7 +147,9 @@ def frames(scene, runs, snapshot, names=NAMES):
             g,
             40,
             42,
-            "MotionLab    /    徒手蹲起    /    354 路肌肉闭环复验",
+            "MotionLab    /    肌肉指令搜索    /    局部反向慢放"
+            if search
+            else "MotionLab    /    徒手蹲起    /    354 路肌肉闭环复验",
             31,
             WHITE,
             "lm",
@@ -155,7 +158,7 @@ def frames(scene, runs, snapshot, names=NAMES):
             g,
             1555,
             42,
-            f"1×    {tick / 100:.2f}  /  {total / 100:.2f} s",
+            f"{stride / 4:g}×    {tick / 100:.2f}  /  {total / 100:.2f} s",
             24,
             GREY,
             "rm",
@@ -173,7 +176,7 @@ def frames(scene, runs, snapshot, names=NAMES):
                 f"{r.n / 100:.2f} s 末帧保持" if tick > r.n else f"目标 {r.goal:g} mm"
             )
             text(g, left + 480, 116, label, 21, WHITE, "rm")
-            if last[k] is None or tick - 4 < r.n:
+            if last[k] is None or tick - stride < r.n:
                 last[k] = views(scene, r.states[i], origins)
             image.paste(last[k], (left - 10, 136))
             depth, foot = r.values[i, 2:4]
@@ -211,7 +214,9 @@ def frames(scene, runs, snapshot, names=NAMES):
             g,
             800,
             967,
-            "虚线为目标深度    /    深度在目标至目标 +5 mm 间计入区间    /    红色为首次违规后的轨迹    /    支撑力取 10 ms 均值，逐 2 ms 检查",
+            "百分比为分叉深度    /    只在分叉后的前 80 ms 探索    /    虚线为目标深度    /    每列在首次失稳时停帧"
+            if search
+            else "虚线为目标深度    /    深度在目标至目标 +5 mm 间计入区间    /    红色为首次违规后的轨迹    /    支撑力取 10 ms 均值，逐 2 ms 检查",
             19,
             GREY,
             "mm",
@@ -250,7 +255,14 @@ def frames(scene, runs, snapshot, names=NAMES):
         yield image
 
 
-def replay(runs, out, names=NAMES):
+def replay(runs, out, names=NAMES, *, search=False):
+    if search:
+        import copy
+
+        runs = [copy.copy(r) for r in runs]
+        for r in runs:
+            r.n = min(r.n, (r.violation + 4) // 5)
+            r.values = r.values[: r.n + 1]
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         lib = Path(tmp) / "raster.so"
         subprocess.run(
@@ -267,7 +279,10 @@ def replay(runs, out, names=NAMES):
             check=True,
         )
         scene = Scene(model(), ct.CDLL(str(lib)))
-        video(out / "replay.mp4", frames(scene, runs, out / "replay.png", names))
+        video(
+            out / "replay.mp4",
+            frames(scene, runs, out / "replay.png", names, search=search),
+        )
 
 
 def training(source, out, runs):

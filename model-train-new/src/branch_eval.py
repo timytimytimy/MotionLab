@@ -1,4 +1,4 @@
-"""Experiment 07. Re-evaluate final neural policies without noise or reference."""
+"""Experiments 07 and 08. Evaluate final policies without noise or reference."""
 
 import argparse
 import csv
@@ -20,6 +20,7 @@ NAMES = {
     "C": "C 分叉与模仿",
     "D": "D 制动、分叉与模仿",
 }
+DEPTH_NAMES = {"base": "继续 PPO", "first": "起步分叉", "layer": "分层分叉"}
 
 
 def analyze(depth, knees, goal):
@@ -138,7 +139,7 @@ def audit(out, summary):
     return rows
 
 
-def chart(out, summary, curves, seeds, budget, rows):
+def chart(out, summary, curves, seeds, budget, rows, *, depth=False):
     """Raw validation curves and paired changes before the first depth crossing."""
     from matplotlib import font_manager
     from matplotlib import pyplot as plt
@@ -153,7 +154,8 @@ def chart(out, summary, curves, seeds, budget, rows):
         }
     )
     ink, muted, teal, warm = "#193344", "#526E82", "#00776D", "#B14F22"
-    fig, axes = plt.subplots(2, 4, figsize=(14, 10), sharey="row")
+    names = DEPTH_NAMES if depth else NAMES
+    fig, axes = plt.subplots(2, len(names), figsize=(14, 10), sharey="row")
     fig.subplots_adjust(
         left=0.076, right=0.946, top=0.816, bottom=0.427, wspace=0.23, hspace=0.98
     )
@@ -164,7 +166,9 @@ def chart(out, summary, curves, seeds, budget, rows):
 
     title(
         0.937,
-        "徒手深蹲    /    提前制动与分叉采样",
+        "徒手深蹲    /    起步分叉与分层分叉"
+        if depth
+        else "徒手深蹲    /    提前制动与分叉采样",
         f"每组 {seeds} 个种子   ·   每种子 {budget:,} 个物理控制步   ·   无噪声复验",
         True,
     )
@@ -186,7 +190,7 @@ def chart(out, summary, curves, seeds, budget, rows):
     for i, r in enumerate(summary):
         arm = r["arm"]
         ax, paired = axes[:, i]
-        ax.set_title(NAMES[arm], pad=8, color=ink, fontsize=12)
+        ax.set_title(names[arm], pad=8, color=ink, fontsize=12)
         obs = [p for p in curves if p["arm"] == arm]
         lines = []
         x = None
@@ -252,7 +256,7 @@ def chart(out, summary, curves, seeds, budget, rows):
         v = r["median_entry_down_mm_s"]
         data.append(
             [
-                NAMES[r["arm"]],
+                names[r["arm"]],
                 counts("reached"),
                 f"{r['braked']}/{r['speed_pairs']}" if r["speed_pairs"] else "—",
                 f"{v:.0f}" if v is not None else "—",
@@ -298,23 +302,38 @@ def chart(out, summary, curves, seeds, budget, rows):
     plt.close(fig)
 
 
-def audit_budgets(out, roots):
+def audit_budgets(out, roots, *, depth=False):
     """Check all simulation costs, including masked tails and post-update reruns."""
-    totals, details = [], []
+    totals, details, coverage = [], [], []
     for root in roots:
-        for arm in NAMES:
+        for arm in DEPTH_NAMES if depth else NAMES:
             info = read_info(root, arm)
             with (root / arm / "train.jsonl").open() as f:
                 logs = [json.loads(line) for line in f]
-            expected = 0
+            approach = expected = 0
             on_policy = 0
             reward = 0.0
             count = 0
             for step, row in enumerate(logs, 1):
                 b = row.get("branch", {})
-                if bool(b) != (arm in ("C", "D")):
+                if bool(b) != (arm in ("C", "D", "first", "layer")):
                     raise ValueError("Wrong exploration arm")
+                if depth and b and (step - 1) % 5 == 0:
+                    approach += 500
+                    sources = set()
+                    for state in b["crossings"]:
+                        if state["usable"]:
+                            sources.add((state["level"], state["goal"], state["ms"]))
+                        coverage.append(
+                            {"arm": arm, "seed": info["seed"], "update": step, **state}
+                        )
                 if b.get("forked"):
+                    if (
+                        depth
+                        and (b["level"], b["start"]["goal"], 10 * b["start"]["age"])
+                        not in sources
+                    ):
+                        raise ValueError("No matching live crossing")
                     trials = b["trials"]
                     if len(trials) != 9:
                         raise ValueError("Incomplete search")
@@ -336,20 +355,35 @@ def audit_budgets(out, roots):
                                 "down_mm_s": b["initial_down"],
                                 "trial": j,
                                 "selected": int(k == j),
+                                **(
+                                    {
+                                        "requested": b["requested"],
+                                        "level": b["level"],
+                                        "block_age": b["block_age"],
+                                        "peak_mm": r.get("peak_mm"),
+                                    }
+                                    if depth
+                                    else {}
+                                ),
                                 **r,
                             }
                         )
                     expected += 32 * (len(trials) + 1)
                 current = row.get("on_policy_steps", row["step"])
                 if (
-                    current + expected != row["step"]
-                    or row["step"] != 1280 * step
+                    current + expected + approach != row["step"]
+                    or row.get("approach_steps", 0) != approach
+                    or row["step"]
+                    != 1280 * step + ((-step % 5) * 100 if approach else 0)
                     or row.get("branch_steps", 0) != expected
                 ):
                     raise ValueError("Unbalanced physical budget")
                 reward += (current - on_policy) * row["terms"]["deceleration"]
                 on_policy = current
-            if len(logs) != info["updates"] or on_policy + expected != info["steps"]:
+            if (
+                len(logs) != info["updates"]
+                or on_policy + expected + approach != info["steps"]
+            ):
                 raise ValueError("Incomplete training budget")
             totals.append(
                 {
@@ -357,7 +391,8 @@ def audit_budgets(out, roots):
                     "seed": info["seed"],
                     "on_policy": on_policy,
                     "branch": expected,
-                    "total": on_policy + expected,
+                    **({"approach": approach} if depth else {}),
+                    "total": on_policy + expected + approach,
                     "forks": count,
                     "accepted": sum(
                         r.get("branch", {}).get("selected") is not None for r in logs
@@ -368,26 +403,59 @@ def audit_budgets(out, roots):
                 }
             )
     save(out / "budget.csv", totals)
+    if coverage:
+        save(out / "crossings.csv", coverage)
+        levels = []
+        for mode, level in [("first", 8)] + [
+            ("layer", l) for l in (20, 40, 60, 80, 100)
+        ]:
+            entry = [r for r in coverage if r["arm"] == mode and r["level"] == level]
+            trials = [r for r in details if r["arm"] == mode and r["level"] == level]
+            draws = [r for r in trials if 1 <= r["trial"] <= 8]
+            levels.append(
+                {
+                    "arm": mode,
+                    "level": level,
+                    "crossings": len(entry),
+                    "eligible": sum(r["usable"] for r in entry),
+                    "searches": len(draws) // 8,
+                    "proposals": len(draws),
+                    **{
+                        f"valid_{h * 10}": sum(r["valid_steps"] >= h for r in draws)
+                        for h in (8, 16, 32)
+                    },
+                    "brakes": sum(r["brake"] for r in draws),
+                    "turns": sum(r["turn"] for r in draws),
+                    "accepted": sum(r["selected"] for r in draws),
+                    "baseline_brakes": sum(
+                        r["brake"] for r in trials if r["trial"] == 0
+                    ),
+                    "post_brakes": sum(r["brake"] for r in trials if r["trial"] == 9),
+                }
+            )
+        save(out / "levels.csv", levels)
     if details:
         save(out / "forks.csv", details)
 
 
-def main(out, roots):
+def main(out, roots, depth=False):
     torch.set_num_threads(1)
+    names = DEPTH_NAMES if depth else NAMES
+    field = "depth" if depth else "factorial"
     for root in roots:
-        for arm in NAMES:
+        for arm in names:
             info = read_info(root, arm)
-            if info.get("factorial") != arm:
-                raise ValueError(f"Unexpected factorial arm in {root / arm}")
-    summary, curves, seeds, budget = compare(out, roots, list(NAMES))
-    audit_budgets(out, roots)
+            if info.get(field) != arm:
+                raise ValueError(f"Unexpected {field} arm in {root / arm}")
+    summary, curves, seeds, budget = compare(out, roots, list(names))
+    audit_budgets(out, roots, depth=depth)
     rows = audit(out, summary)
-    chart(out, summary, curves, seeds, budget, rows)
-    arms = "ABD"
+    chart(out, summary, curves, seeds, budget, rows, depth=depth)
+    arms = list(names) if depth else list("ABD")
     replay(
         [Attempt(out / f"7_{arm}_160.npz", 160) for arm in arms],
         out,
-        [NAMES["A"], NAMES["B"], "D 制动和分叉"],
+        list(names.values()) if depth else [NAMES["A"], NAMES["B"], "D 制动和分叉"],
     )
 
 
@@ -395,4 +463,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("out", type=Path)
     p.add_argument("roots", type=Path, nargs="+")
+    p.add_argument(
+        "--depth", action="store_true", help="Experiment 08: base / first / layer"
+    )
     main(**vars(p.parse_args()))
