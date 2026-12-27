@@ -55,7 +55,7 @@ def act(p, x, t):
     return (p["prior"] + f @ p["offset"] + p["Q"] @ y).clip(0, 1)
 
 
-def evaluate(p, reps=3, seed=0, noise=0.0, m=None):
+def evaluate(p, reps=3, seed=0, noise=0.0, m=None, *, controller=None):
     if m is None:
         m = model()
     d = mj.MjData(m)
@@ -90,7 +90,13 @@ def evaluate(p, reps=3, seed=0, noise=0.0, m=None):
     for i in range(period * reps):
         x = state(m, d)[1:]
         traj.append(x)
-        u = act(p, x, (i % period) / period)
+        u = (
+            act(p, x, (i % period) / period)
+            if controller is None
+            else controller(d, x, i % period)
+        )
+        if u.shape != (m.nu,) or np.any((u < 0) | (u > 1)):
+            raise ValueError("excitation range")
         if noise:
             u = (u + noise * rng.standard_normal(m.nu)).clip(0, 1)
         if not np.isfinite(u).all():

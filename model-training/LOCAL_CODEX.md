@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+最新实训见[354 路三组 PPO](handbook/squat-354-ppo.md)。kit-squat-training/abc 和 abc-long 存放短测与长测。复现实验另建目录。原有 160 mm 基线不覆盖，200 mm 不提供成功示范。
+
 先读[354 路连续蹲起](handbook/squat-354.md)。固定原版人体先做深蹲、再做硬拉，随后扩展骨骼比例。本机 kit-squat-training/final160 为当前固定节拍基线。先重载验收，再比较更深幅度。kit-squat-audit 保留 Web 参考和原权重零更新诊断。不要混用 438 路 PPO 与这次的结果。
 
 ## 历史实验与原有工具
