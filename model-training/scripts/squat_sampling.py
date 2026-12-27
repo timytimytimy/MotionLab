@@ -145,6 +145,8 @@ class Episode:
         self.rewards = []
         self.clip = 0
         self.peak_lock = 0
+        self.locks = []
+        self.slips_mm = []
         self.impulse_error = 0.0
         self.start_depth = 1000 * (e.z0 - e.com[2])
         if state:
@@ -225,6 +227,8 @@ class Episode:
             self.support.append(bool(info["terms"]["feet"] > 0))
             self.rewards.append(float(r))
             self.peak_lock = max(self.peak_lock, e.lock)
+            self.locks.append(int(e.lock))
+            self.slips_mm.append(1000 * info["slip_m"])
             if self.record:
                 self.poses.append(e.fk.qpos.copy())
                 self.act.append(e.session.live.drive.history[-1].copy())

@@ -302,6 +302,10 @@ def update(policy, opt, batches):
     with torch.no_grad():
         batched = policy(x)[0]
         use_batch = torch.equal(batched.loc, mu) and torch.equal(batched.scale, std)
+        if not use_batch and getattr(policy, "batch_log_check", False):
+            # Cross-device FP64 rollouts can differ by round-off. Verify the
+            # actual old log density before accepting vectorized evaluation.
+            use_batch = bool((batched.log_prob(a).sum(1) - logs).abs().max() <= 1e-5)
 
     def evaluate():
         return policy(x) if use_batch else evaluate_rows(policy, x)

@@ -57,6 +57,22 @@ class Sampling(unittest.TestCase):
         )
         np.testing.assert_allclose(sol.x, [1], atol=1e-12, rtol=0)
 
+        surface.J[:] = 0.0
+        checked = []
+        fast, _ = solve_geometry(
+            surface,
+            None,
+            None,
+            None,
+            np.zeros(1),
+            refine,
+            lambda a: a - surface.J[0],
+            lambda s: checked.append(s) or s,
+            inner=lambda seed: SimpleNamespace(x=surface.J[0].copy()),
+        )
+        self.assertGreater(len(checked), 1)
+        np.testing.assert_allclose(fast.x, sol.x, atol=1e-12, rtol=0)
+
     def test_narrow_gaussian_uses_collector_shape_and_rejects_stale(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -111,6 +127,7 @@ class Sampling(unittest.TestCase):
             done = env.com[2] < 0.9885
             info = {
                 "reason": "fall" if done else "running",
+                "slip_m": 0.001,
                 "terms": {"feet": 1},
                 "valid_transition": True,
                 "momentum_error_Ns": 0,
@@ -132,6 +149,7 @@ class Sampling(unittest.TestCase):
             ep = Episode(trial, {}, 0, np.random.default_rng(3))
             ep.progress = SimpleNamespace(reward=lambda *args: 0)
             a, end = ep.take(policy, 7)
+            self.assertEqual(ep.slips_mm, [1.0] * 7)
             self.assertIsNone(end)
             self.assertAlmostEqual(float(a[-1][-1]), 1.98, places=5)
             b, end = ep.take(policy, 10)

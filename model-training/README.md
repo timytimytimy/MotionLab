@@ -1,5 +1,7 @@
 # MotionLab 模型训练开发手册
 
+[运动员版端到端 PPO](handbook/squat-lifters-ppo.md)。现行无参考主实验从双深度 BC 直接训练编码器、解码器、手肩分支和肌肉输出层。冻结主干仅供对照。
+
 [举重与力量举活动度实验](handbook/squat-lifters.md)双侧髋外旋 53.6°、内旋 46.4°、踝背屈 39.2°，包含同权重双目标 BC 复现与站距留出对照。
 
 [运动员活动度实验版](handbook/squat-athlete.md)髋屈 135°、踝背屈 33°，包含肌肉路径修正、双站距实测与复现命令。

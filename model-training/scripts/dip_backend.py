@@ -9,6 +9,16 @@ GPU_MODES = ("cuda", "cones", "hybrid")
 CPU_MODES = ("reference", "direct", "newton")
 
 
+def require_legacy_body(body=None):
+    """The original tensor solver lacks high-flexion tissue and end stops."""
+    from high_knee import model_id
+
+    if model_id() != "legacy" or getattr(body, "high_flexion", False):
+        raise ValueError(
+            "legacy tensor physics cannot simulate high-flexion bodies; use web_ppo.py with CPU physics and --device cuda for PPO updates"
+        )
+
+
 def resolve(backend, physics=None):
     if backend not in (None, "cpu", "cuda"):
         raise ValueError("backend must be cpu or cuda")
@@ -84,6 +94,7 @@ class Simulation(Dip):
         self.fiber_step = None
         self.solver = None
         if self.backend == "cuda":
+            require_legacy_body()
             if channels is None:
                 self.solver = LocalCUDA(self.physics, fiber_cuda, ms * 0.001)
                 self.fiber_step = self.solver.fibers

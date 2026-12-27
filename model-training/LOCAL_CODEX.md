@@ -1,5 +1,7 @@
 # 在本机用 Codex 接手 MotionLab
 
+[运动员版端到端 PPO](handbook/squat-lifters-ppo.md)。新版人体请用 web_ppo.py。默认训练完整主干与监督输出层。--ppo-device cuda 仅指定优化器和 PPO 反向传播设备。
+
 [举重与力量举活动度实验](handbook/squat-lifters.md)新实验用 MOTIONLAB_ATHLETE_ROM=lifters，复现前版仍用 1。按模型版本隔离参考和已验证示范。
 
 [运动员活动度实验版](handbook/squat-athlete.md)新实验在高屈膝和臀肌绕行环境上启用 `MOTIONLAB_ATHLETE_ROM=1`。旧版复现需取消该变量。

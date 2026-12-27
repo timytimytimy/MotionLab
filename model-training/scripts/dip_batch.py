@@ -92,6 +92,9 @@ class Batch:
                 "expected positive batch size, CPU or CUDA with muscle library"
             )
 
+        from dip_backend import require_legacy_body
+
+        require_legacy_body(env.body)
         self.n = n
         self.device = device
         m = env.body.m

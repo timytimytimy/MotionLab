@@ -10,6 +10,24 @@ from muscle_qp import allocate
 
 
 class BatchTest(unittest.TestCase):
+    def test_refuse_incompatible_tensor_body_before_cuda(self):
+        from unittest.mock import patch
+
+        from dip_backend import Simulation
+        from dip_batch import Batch
+
+        env = SimpleNamespace(body=SimpleNamespace(high_flexion=True))
+        with (
+            patch("high_knee.model_id", return_value="legacy"),
+            self.assertRaisesRegex(ValueError, "high-flexion"),
+        ):
+            Batch(env, 1, None, device="cpu", support_factory=None)
+        with patch("high_knee.model_id", return_value="lai140-glmax2-lifters-v1"):
+            with self.assertRaisesRegex(ValueError, "high-flexion"):
+                Simulation({}, backend="cuda")
+            with self.assertRaisesRegex(ValueError, "high-flexion"):
+                Batch(env, 1, None, muscle=True, device="cuda", support_factory=None)
+
     def test_sparse_elimination_with_fill(self):
         from dip_sparse import plan
 

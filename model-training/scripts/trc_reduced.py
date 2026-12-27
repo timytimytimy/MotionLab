@@ -17,7 +17,7 @@ class ContactConvergenceError(ValueError):
     """The next geometric state has not passed the normal consistency check."""
 
 
-def solve_geometry(surface, m, d, P, seed, refine, residual, checked):
+def solve_geometry(surface, m, d, P, seed, refine, residual, checked, *, inner=None):
     # Fixed-point iteration can oscillate at a closest-feature switch.
     # Solve the same discrete-gradient equation jointly on the two
     # local charts. Never accept the optimizer status as a physics check.
@@ -28,7 +28,11 @@ def solve_geometry(surface, m, d, P, seed, refine, residual, checked):
     def update(normal):
         surface.J[rows, cols] = normal
         surface.linearize(m, d, P)
-        return checked(root(residual, initial, tol=1e-10))
+        # Keep the exact residual and unilateral acceptance checks. The
+        # accelerated inner solve already falls back to the generic root.
+        return checked(
+            inner(initial) if inner is not None else root(residual, initial, tol=1e-10)
+        )
 
     def defect(normal):
         current = update(normal)
@@ -293,7 +297,15 @@ class Knee:
                 sol = constrained(solve(sol.x))
             else:
                 sol, count = solve_geometry(
-                    surface, m, d, P, sol.x, refine, residual, constrained
+                    surface,
+                    m,
+                    d,
+                    P,
+                    sol.x,
+                    refine,
+                    residual,
+                    constrained,
+                    inner=solve if getattr(self, "fast_geometry", False) else None,
                 )
                 self.geometry_retries.append((len(self.rows), count))
         self.last = sol.x

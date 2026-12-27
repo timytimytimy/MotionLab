@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from dip_backend import make_env
+from dip_backend import make_env, require_legacy_body
 from dip_batch import Batch
 from dip_batch_task import Support, VectorDip
 from dip_train import TEST, actor_weights, conditions, update
@@ -39,6 +39,7 @@ def run(a):
     from stable_baselines3 import PPO
     from stable_baselines3.common.logger import configure
 
+    require_legacy_body()
     torch.set_num_threads(1)
     start = time.monotonic()
     out = a.folder
