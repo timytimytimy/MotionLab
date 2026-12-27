@@ -61,6 +61,8 @@ def collect(agent, env, steps, rng, exploration=None, fork=None):
         else:
             raw, rho, frame = exploration.sample(agent, env, mu, rng, prev)
             prev = raw - mu
+            if hasattr(exploration, "current"):
+                prev = prev - exploration.current
             rhos.append(rho)
             if frame is not None:
                 frames.append(frame)
@@ -101,7 +103,19 @@ def collect(agent, env, steps, rng, exploration=None, fork=None):
         data.update(rho=torch.cat(rhos), width=len(env.ds))
     if frames:
         data["frames"] = torch.cat(frames)
+    diagnostics = {}
+    if hasattr(exploration, "finish"):
+        exploration.finish(data)
+        executed = raw.clip(0, 1) - mu.clip(0, 1)
+        diagnostics = {
+            "exploration_rms": float(executed.square().mean().sqrt()),
+            "exploration_bias": float(executed.mean()),
+            "innovation_scale": float(data["innovation_scale"].mean()),
+        }
+    if "pulse" in data:
+        diagnostics["pulse_steps"] = int(data["pulse"].abs().any(1).sum())
     return data, {
+        **diagnostics,
         "reward": float(r.mean()),
         "terms": terms,
         "failures": fails,

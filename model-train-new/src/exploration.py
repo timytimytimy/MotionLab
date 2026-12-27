@@ -62,6 +62,29 @@ def policy_stats(net, d, old_std, mu):
     if "rho" not in d:
         return net.stats(d["raw"], d["mu"], old_std, mu)
     rho, n = d["rho"], d["width"]
-    cmd, old, new = [conditional(x, rho, n) for x in (d["raw"], d["mu"], mu)]
+    raw = d["raw"] - d["pulse"] if "pulse" in d else d["raw"]
+    cmd, old, new = [conditional(x, rho, n) for x in (raw, d["mu"], mu)]
+    log_scale = 0.0
+    if "innovation_scale" in d:
+        scale = d["innovation_scale"]
+        log_scale = scale.log().mean()
+        axis = d.get("pair_axis")
+        stretch = d.get("pair_stretch", 1.0)
+
+        # Use residuals to avoid dividing the (large) mean and action separately.
+        def whiten(residual):
+            residual = residual / scale
+            if axis is not None:
+                residual = (
+                    residual
+                    + (1.0 / stretch - 1)
+                    * (residual * axis).sum(1, keepdim=True)
+                    * axis
+                )
+            return residual
+
+        cmd, new = whiten(cmd - old), whiten(new - old)
+        old = torch.zeros_like(cmd)
+        log_scale += math.log(stretch) / cmd.shape[1]
     ratio, kl, entropy = net.stats(cmd, old, old_std, new, d.get("frames"))
-    return ratio, kl, entropy + 0.5 * torch.log1p(-rho.square()).mean()
+    return ratio, kl, entropy + 0.5 * torch.log1p(-rho.square()).mean() + log_scale

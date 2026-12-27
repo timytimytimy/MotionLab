@@ -124,6 +124,7 @@ def train(
     factorial=None,
     depth=None,
     skill=None,
+    mix=None,
 ):
     start = time.monotonic()
     torch.manual_seed(seed)
@@ -141,6 +142,19 @@ def train(
         tracking = "sign"
         out = root / (factorial or depth or skill)
         coach = Coach("C", 20, anticipate=factorial in ("B", "D"))
+    if mix:
+        from mix_plan import RECIPES, manifest
+        from recipe import MixCoach, sampler
+
+        if duration is not None or goal != 160:
+            raise ValueError(
+                "Paired ablations require all training tempos and the 160 mm checkpoint test"
+            )
+        out = root / mix
+        config = RECIPES[mix]
+        coach = MixCoach(config, 20)
+        tracking = "sign"
+        mode = "mixture" if mix != "base" else "independent"
     if depth and (updates % 5 != 0 or duration is not None):
         raise ValueError("Depth sampling needs whole five-update blocks and all tempos")
     if trial:
@@ -174,7 +188,7 @@ def train(
         # Only the exploration scale changes, leaving the mean and critic intact.
         with torch.no_grad():
             net.log_std.add_(np.log(matched_scale()))
-    shared = skill in ("C", "D")
+    shared = skill in ("C", "D") or mix is not None
     if shared:
         from bilateral import SharedAgent
 
@@ -191,6 +205,13 @@ def train(
         from credit import DescentCredit
 
         credit = DescentCredit(20)
+    if mix:
+        if config.expert:
+            from braking_credit import BrakingCredit
+
+            credit = BrakingCredit(m, 20)
+        exploration = sampler(m, mix, seed + 107, 20)
+        (out / "recipe.json").write_text(json.dumps(manifest(mix), indent=2))
     env = Batch(
         m,
         reset_pool(raw, duration),
@@ -224,6 +245,9 @@ def train(
         if branches:
             branches.search_once(net)
         if coach is not None:
+            if mix and coach.turn_events:
+                metrics["standing_events"] = coach.turn_events.copy()
+                coach.turn_events.clear()
             next_roles = coach.roles()
             if next_roles is not None:
                 env.role[:] = next_roles
@@ -293,6 +317,7 @@ def train(
                 "factorial": factorial,
                 "depth": depth,
                 "skill": skill,
+                "recipe": manifest(mix) if mix else None,
                 "parameters": sum(p.numel() for p in net.parameters()),
                 "exploration": mode,
                 "evals": history,
@@ -313,6 +338,9 @@ if __name__ == "__main__":
     )
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--depth", choices=["base", "first", "layer"])
+    from mix_plan import RECIPES
+
+    group.add_argument("--mix", choices=tuple(RECIPES))
     group.add_argument("--skill", choices=list("ABCD"))
     group.add_argument("--factorial", choices=list("ABCD"))
     group.add_argument(

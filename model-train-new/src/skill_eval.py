@@ -109,10 +109,10 @@ def response(m, raw, net, seed, arm):
         }
 
 
-def paired(tests):
+def paired(tests, comparisons=("AC", "BD", "AB", "CD")):
     """Compare like conditions only, including the matched-depth denominator."""
     by_key = {(r["arm"], r["seed"], r["goal_mm"]): r for r in tests}
-    for a, b in ("AC", "BD", "AB", "CD"):
+    for a, b in comparisons:
         for metric in (
             "gap_400_deg",
             "gap_24mm_deg",

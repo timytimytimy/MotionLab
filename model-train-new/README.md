@@ -2,7 +2,7 @@
 
 目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
 
-**当前结果**　实验 10 已跑完四组、每组三个种子的 PPO 对照。共享腿部网络可减少双膝屈曲差异，配原奖励时有效时长最长。推迟下降奖励能在离线评分时区分下坠和减速，未转化成自主制动或起身。48 次从站立复验均未完成整次蹲起。见[训练方案](docs/EXPERIMENT_PLAN.md)、[结果](docs/EXPERIMENT_TRACKER.md)与[训练曲线](docs/results/skill.png)。
+**当前结果**　实验 11 完成 10 组、每组三种子的 PPO 对照。完整组合达到目标深度 5/12，去掉肌群配对或动态协同均为 0/12。加随机脉冲后训练时出现两次从站立开始的短时反向。关掉探索后，所有组合在达深前仍在加速下降，120 次复验没有一次完整蹲起。保留实验 10 C 作为基线。见[消融结果](docs/EXPERIMENT_TRACKER.md#实验-11--奖励与探索组合)、[曲线](docs/results/ablation.png)与[训练计划](docs/EXPERIMENT_PLAN.md)。
 
 ## 工作范围
 
@@ -14,6 +14,7 @@
 | `src/network.py`、`src/learn.py` | 多时距预测、神经策略、采样和预训练 |
 | `src/environment.py`、`src/reward.py`、`src/ppo.py` | MuJoCo 闭环环境、分项奖励和在线训练 |
 | `src/coach.py`、`src/exploration.py`、`src/coach_eval.py` | 分阶段反馈、相关探索、关噪声复验与反向得分追踪 |
+| `src/mix_plan.py`、`src/recipe.py`、`src/braking_credit.py`、`src/run_mix.py`、`src/mix_eval.py` | 组合开关、在线奖励及扰动、批量消融与独立复验 |
 | `src/validation.py`、`src/compare.py`、`src/intervention.py` | 无参考连续复验、同预算对照、同状态不同动作测试 |
 | `src/report.py`、`src/graphics.py`、`src/raster.c` | 从保存的物理状态绘制 3D 回放和训练曲线 |
 | `docs/results/` | 可公开的数值汇总 |
@@ -197,3 +198,24 @@ python src/credit_check.py runs "$dest/eval/skill-credit.csv" --evaluation "$des
 ```
 
 A/B 使用原网络，C/D 使用共享腿部网络，B/D 使用延迟结算。评估时校验 A 与对应种子 07 A 的权重逐张量一致，需保持相同本机环境。训练中的 `partial_success` 可能来自中间阶段的起点。最终结果以 `skill-standing.csv` 和 `skill-pairs.csv` 为准。`skill.png` 展示训练各检查点关噪声后的 160 mm 试验，`replay.mp4` 为种子 7 的 60 mm 四组同屏慢放，首次违规即停帧。
+
+## 实验 11 · 固定基线与逐项消融
+
+实验 10 C 的预测预训练、全身网络、共享腿部控制、基础得分和训练数据保持不变。更新策略前先看[组合配置](src/mix_plan.py)和[实验计划](docs/EXPERIMENT_PLAN.md)。给候选加一个开关时，在 `Recipe` 和 `FEATURES` 中登记，接入实现并验证开关实际生效。系统据此生成 `full` 和每个 `no_*`。另有追加的 `pulse` 组，比较只给完整组合增加 50 ms 随机肌群脉冲后的变化。已发表实验的配置按版本保留。
+
+在同一环境准备好实验 10 的 C 组及各个种子的预训练权重后执行以下命令。使用新目录。批处理只跳过已完成的训练，遇到未完成的同名目录会提醒检查。
+
+```bash
+set -e
+python src/run_mix.py runs/skill runs/mix --jobs 4
+python src/mix_eval.py runs/mix runs/skill runs/mix/eval
+python src/mix_probe.py runs/mix runs/skill runs/mix/eval/mix-probe.csv
+```
+
+单独诊断某一组的入口为 `python src/ppo.py runs/mix/7 --seed 7 --mix full --updates 32`，使用已准备好 warm.pt 与 web.npz 的新输出路径。单组不能代替完整对照。每个训练目录保存 recipe.json、逐批日志、检查点和 summary.json。汇总要求预训练文件、步数、版本、起点槽位和奖励项符合设计，缺组不输出正式结论。
+
+- `ablation.png` 展示检查点曲线和各组去掉单项后的变化。`mix-pairs.csv` 按相同种子和口令配对。
+- `mix-audit.csv` 记录实际开关、各奖励总额、每批平均 KL、实际兴奋变化和按起点统计的局部反向。旧基线没有采集的字段留空。
+- `mix-standing.csv` 是从站立出发的独立复验。`replay.mp4` 展示同一口令、同一种子的原 C、完整组合、去肌群配对和额外加入随机脉冲。
+- `mix-probe.csv` 重放第一批在线采样并核对原始日志，统计裁剪后 50 ms 的肌肉兴奋变化。只用于确认探索实际发生，不进入训练。
+- `mix-events.csv` 分开记录带噪声训练时从站立开始首次得到反向奖励的时刻，以及后续 200 ms 或更早结束时的身体状态。没有事件则不导出。新训练直接记录，早期仅有计数的日志须与同种子重放的逐次记录完全相符，耗时除外。
