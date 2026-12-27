@@ -120,7 +120,14 @@ class Worlds:
         for z in (b.range_first, self.lock, self.count, self.bottom, self.done):
             z.masked_fill_(mask, 0)
 
-    def accelerate(self):
+    def accelerate(self, contact_graph=False):
+        """Capture observation and physics together so step() uses the graph."""
+        if contact_graph:
+            self.b.capture_direct(self.prev)
+            self.b.capture_recovery(min(96, self.b.n))
+            self.graph = True
+            self.capture_observation()
+            return
         if not self.graph:
             raise ValueError("requires CUDA physics")
         self.capture_observation()

@@ -69,7 +69,7 @@ class Stream:
         self.infer = GraphInference(policy, self.x) if policy is not None else None
 
     @torch.no_grad()
-    def collect(self, p, length, noise):
+    def collect(self, p, length, noise, progress=None):
         w = self.w
         results = []
         retry = getattr(w.b, "retry_count", 0)
@@ -100,6 +100,8 @@ class Stream:
             if self.x.is_cuda:
                 torch.cuda.current_stream().synchronize()
             latency.append(time.monotonic() - tick)
+            if progress is not None:
+                progress(len(latency), sum(latency))
         x, a, logs, mu, std, v, r, done, valid, report = [
             torch.stack(col) for col in zip(*results, strict=True)
         ]
@@ -240,11 +242,17 @@ def run(a):
         configure(e)
         np.testing.assert_array_equal(e.session.names, ck["names"])
         w = Worlds(
-            t, a.goal, a.worlds, a.device, a.geometry, a.muscle, a.device == "cuda"
+            t,
+            a.goal,
+            a.worlds,
+            a.device,
+            a.geometry,
+            a.muscle,
+            a.device == "cuda" and not a.contact_graph,
         )
         w.b.retry_limit = a.retry_limit
         if a.accelerate:
-            w.accelerate()
+            w.accelerate(contact_graph=a.contact_graph)
     finally:
         e.close()
     for arm in a.arms:
@@ -336,7 +344,14 @@ if __name__ == "__main__":
     cli.add_argument("--noise", type=float, default=0.001)
     cli.add_argument("--retry-limit", type=int, default=262)
     cli.add_argument("--accelerate", action="store_true")
+    cli.add_argument(
+        "--contact-graph",
+        action="store_true",
+        help="experimental coupled acceleration and reaction warm start",
+    )
     args = cli.parse_args()
+    if args.contact_graph:
+        args.accelerate = True
     if args.accelerate and args.device != "cuda":
         cli.error("--accelerate requires CUDA")
     if (

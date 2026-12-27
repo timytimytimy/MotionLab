@@ -69,11 +69,68 @@ def run(a):
         e.reset(seed=7)
         configure(e)
         np.testing.assert_array_equal(e.session.names, ck["names"])
-        w = Worlds(t, 400, a.worlds, "cuda", a.geometry, a.muscle, True)
+        w = Worlds(
+            t,
+            400,
+            a.worlds,
+            "cuda",
+            a.geometry,
+            a.muscle,
+            not (a.contact_graph and a.collect),
+        )
     finally:
         e.close()
     b = w.b
     x = w.observe()
+    if a.collect:
+        from lifters_stream import Stream
+
+        w.accelerate(contact_graph=a.contact_graph)
+        stream = Stream(w, 1, p)
+        if a.profile:
+            b.profile = RetryProfile()
+        torch.manual_seed(7)
+        torch.cuda.synchronize()
+        start = time.perf_counter()
+        noise = (
+            torch.randn(a.steps, b.n, 438, device="cuda", dtype=torch.double)
+            * a.explore
+        )
+
+        def progress(i, elapsed):
+            if i % 4 == 0:
+                print(
+                    i,
+                    round(i * b.n / elapsed, 1),
+                    b.retry_count,
+                    getattr(b, "recovered", 0),
+                    b.profile.reasons.tolist() if a.profile else None,
+                    b.work.errors.amax(0).tolist(),
+                    flush=True,
+                )
+
+        _, stats = stream.collect(p, a.steps, noise, progress)
+        torch.cuda.synchronize()
+        elapsed = time.perf_counter() - start
+        print(
+            json.dumps(
+                dict(
+                    stats,
+                    worlds=b.n,
+                    steps=a.steps,
+                    explore=a.explore,
+                    contact_graph=a.contact_graph,
+                    recovered=getattr(b, "recovered", 0),
+                    recovery_calls=getattr(b, "recovery_calls", 0),
+                    elapsed_s=elapsed,
+                    fps=stats["used"] / elapsed,
+                    profile=b.profile.report() if a.profile else None,
+                    errors=b.errors.amax(0).tolist(),
+                )
+            ),
+            flush=True,
+        )
+        return
     g = GraphInference(p, x)
     if a.phases:
         from lifters_phases import profile
@@ -164,7 +221,9 @@ def run(a):
         if a.schur and (not fast or a.shadow):
             b.enable_fast(w.prev)
         if fast:
-            if a.schur:
+            if a.contact_graph:
+                w.accelerate(contact_graph=True)
+            elif a.schur:
                 from dip_schur import enable_schur
 
                 enable_schur(b)
@@ -296,7 +355,15 @@ if __name__ == "__main__":
     cli.add_argument("--schur", action="store_true")
     cli.add_argument("--shadow", action="store_true")
     cli.add_argument("--isolate", action="store_true")
+    cli.add_argument("--contact-graph", action="store_true")
+    cli.add_argument("--collect", action="store_true")
     args = cli.parse_args()
+    if (args.contact_graph or args.collect) and (
+        args.isolate or args.shadow or args.schur or args.phases or args.hard
+    ):
+        cli.error("contact graph and collection need a plain comparison")
+    if min(args.steps, args.worlds) < 1:
+        cli.error("invalid dimensions")
     if args.isolate and args.shadow:
         cli.error("choose either isolation or shadow mode")
     if args.isolate:

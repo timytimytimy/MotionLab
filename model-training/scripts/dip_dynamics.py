@@ -252,6 +252,7 @@ def projected_step(
     prefix=None,
     shoulder=None,
     initial_lam=None,
+    reaction_history=None,
     regime=None,
 ):
     """FP64 reduced step for 45 equalities and isotropic unit 3D cones.
@@ -380,6 +381,8 @@ def projected_step(
             status | ((free != regime[0]) | (sliding != regime[1])).any((1, 2)).int()
         )
     if unilateral is not None:
+        if reaction_history is not None:
+            reaction_history.append(lam)
         r, status = contact_residual(J, rhs, a, lam, dt, r, status)
     if damping is None:
         return a.squeeze(-1), None, r.squeeze(-1), status

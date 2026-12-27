@@ -204,12 +204,12 @@ def run(a):
                     a.device,
                     a.geometry,
                     a.muscle,
-                    a.device == "cuda",
+                    a.device == "cuda" and not a.contact_graph,
                 )
                 if a.accelerate:
                     from lifters_inference import GraphInference
 
-                    w.accelerate()
+                    w.accelerate(contact_graph=a.contact_graph)
                     w.infer = GraphInference(p, w.observe())
                 w.names = list(e.session.names)
                 cache[task] = w
@@ -277,7 +277,14 @@ if __name__ == "__main__":
         "--hip-spacing-pct", type=int, choices=(95, 100, 105), default=100
     )
     parser.add_argument("--accelerate", action="store_true")
+    parser.add_argument(
+        "--contact-graph",
+        action="store_true",
+        help="experimental coupled acceleration and reaction warm start",
+    )
     args = parser.parse_args()
+    if args.contact_graph:
+        args.accelerate = True
     if args.accelerate and (args.device != "cuda" or not args.direct):
         parser.error("accelerated replay needs a CUDA direct policy")
     if args.direct and not args.checkpoint:

@@ -317,7 +317,15 @@ class Batch:
             from dip_schur import ShoulderUpdate
 
             local = ShoulderUpdate(self.schur_stats, v[:, self.chart.keep])
-        prefix = [] if static and self.lifters and refinements == 1 else None
+        prefix = (
+            []
+            if static
+            and self.lifters
+            and refinements == 1
+            and not hasattr(self, "first_rounds")
+            else None
+        )
+        reactions = [] if static and hasattr(self, "first_rounds") else None
         for i in range(refinements + 1):
             data[:, -1, :N] = self.warm
             data[:, -5:-3, :N] = normal @ P
@@ -346,18 +354,35 @@ class Batch:
                 else:
                     if local is not None:
                         project_step = projected_step
+                    solve_args = {}
+                    guess = None
+                    budget = max(10, corrections)
+                    if static:
+                        budget = 3 if i else 6
+                        if reactions is not None:
+                            budget = 1 if i else self.first_rounds
+                            guess = (
+                                self.warm
+                                if i or getattr(self, "predict", False)
+                                else None
+                            )
+                            # The active set depends on the reaction even at
+                            # zero penetration. Reuse both Newton variables
+                            # within this tick only, never across lane resets.
+                            solve_args["reaction_history"] = reactions
+                            if i:
+                                solve_args["initial_lam"] = reactions[-1]
                     a, _, res, info = project_step(
                         data,
                         None,
                         None,
                         None,
-                        (3 if warm is not None else 6)
-                        if static
-                        else max(10, corrections),
+                        budget,
                         self.solve,
-                        None,
+                        guess,
                         sticking,
                         unilateral=(*planes, h, self.stops.ids if static else None),
+                        **solve_args,
                         **({"shoulder": local} if local is not None else {}),
                         **({"prefix": prefix} if prefix is not None else {}),
                     )
@@ -555,6 +580,57 @@ class Batch:
                 self.needs_retry &= (self.errors < self.limits).all(1)
         self.work = work
 
+    def capture_direct(self, command):
+        """Capture a warm start with two discrete-normal refinements."""
+        if not self.lifters or self.device != "cuda" or hasattr(self, "fast"):
+            raise ValueError("requires plain lifters CUDA physics")
+        self.predict = True
+        self.first_rounds = 5
+        self.speculative_refinements = 2
+        self.capture(command)
+
+    def capture_recovery(self, width):
+        """Retry compacted worlds in a fixed graph before the pivoted fallback."""
+        import copy
+
+        if (
+            not hasattr(self, "first_rounds")
+            or not 1 <= width <= self.n
+            or hasattr(self, "recovery")
+        ):
+            raise ValueError("invalid recovery graph")
+        small = copy.copy(self)
+        small.n = width
+        for name in self.state:
+            setattr(small, name, getattr(self, name)[:width].clone())
+        small.speculative_refinements = 7
+        small.first_rounds = 7
+        small.predict = False
+        small.capture(self.command[:width])
+        self.recovery = small
+        self.recovered = self.recovery_calls = 0
+
+    def recover(self, ids, u, work):
+        small = self.recovery
+        pending = []
+        for group in ids.split(small.n):
+            # Inactive padding lanes retain their previous input. They cannot
+            # affect another world's equations or be copied into the output.
+            n = len(group)
+            for name in self.state:
+                getattr(small, name)[:n].copy_(
+                    getattr(self, name).index_select(0, group)
+                )
+            small.command[:n].copy_(u.index_select(0, group))
+            small.graph.replay()
+            self.recovery_calls += 1
+            for name in self.state:
+                getattr(work, name).index_copy_(0, group, getattr(small.work, name)[:n])
+            pending.append(~small.valid[:n].clone())
+        failed = ids[torch.cat(pending)]
+        self.recovered += len(ids) - len(failed)
+        return failed
+
     def enable_fast(self, command):
         import copy
 
@@ -592,6 +668,8 @@ class Batch:
         profile = getattr(self, "profile", None)
         if len(ids) and profile is not None:
             profile.begin(candidate, ids)
+        if len(ids) and hasattr(self, "recovery"):
+            ids = self.recover(ids, u, work)
         # Recompute difficult lanes from the original state. Never mix
         # partial Newton iterates or commit an unverified screen result.
         for screen in (True, False) if self.lifters and len(ids) > 16 else (False,):
