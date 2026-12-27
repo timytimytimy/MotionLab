@@ -84,3 +84,11 @@ python src/compare_tracking.py runs/direction/eval runs/direction/{7,19,42} --si
 ```
 
 五组对照另加 `--tracking`、`--broad-tracking` 和 `--direction` 三次独立训练，将比较命令中的 `--sign-only` 改为 `--all-profiles`。输出的 `tracking.csv` 为站立起步测试，`bottom.csv` 为单独从底部起步 100 和 200 ms 的测试。已保存的旧实验使用原本的物理引擎复验。私有回归测试可用 `MOTIONLAB_WRAP_CASES` 指向含原始异常状态及指令的目录。
+
+## 训练设计与噪声诊断
+
+[教练式反馈、四组训练对照与探索假设](docs/EXPERIMENT_PLAN.md)已记录。对已完成的纯方向策略复验[底部肌肉短时扰动](docs/results/bottom-pulses.csv)时，在与训练一致的 MuJoCo 环境下运行以下命令。只做局部诊断，不更新策略。输出逐条件记录与同名的 `-summary.csv` 汇总。
+
+```bash
+python src/intervention.py runs/direction/bottom-pulses.csv runs/direction/{7,19,42} --bottom-pulses
+```
