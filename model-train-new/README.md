@@ -24,7 +24,7 @@
 
 ## 当前训练设计 · 从零学习一次深蹲
 
-首版从随机初始化开始，用成功示范给运动打分，让 PPO 自己学会下蹲、制动和回站。先对照有无示范评分。只有专项策略能从学生实际遇到的偏差中恢复，才评估 Arnold 的在线模仿与再次蒸馏。新方案尚未训练，现有命令仍复现历史实验。
+首版从随机初始化开始，用成功示范给运动打分，让 PPO 自己学会下蹲、制动和回站。运行 `python train.py scratch --help` 查看新入口。只有专项策略能从学生实际遇到的偏差中恢复，才评估 Arnold 的在线模仿与再次蒸馏。已有的学生与训练命令保留供复现。[第 57 组对照结果](docs/results/study57.md) · [运行说明](docs/TRAINING_ARCHITECTURE.md#从零启动标准人体)
 
 [首版训练方案](docs/SQUAT_FROM_SCRATCH.md) · [肌肉控制调研与 Arnold 对照](docs/MUSCLE_CONTROL_RESEARCH.md) · [计划](docs/EXPERIMENT_PLAN.md) · [进度](docs/EXPERIMENT_TRACKER.md)
 
