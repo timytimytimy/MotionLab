@@ -1,0 +1,33 @@
+# MotionLab 354. CLI overrides apply to new runs. Resumes use the saved schedule.
+[train]
+count = 256
+pairs = 1024
+updates = 64
+seed = 7
+epochs = 2
+threads = 6
+lr = 1.0e-8
+sigma = 0.0006
+max_kl = 0.025
+error = 0.0
+device = "native"
+save_every = 8
+
+[phase]
+count = 512
+pairs = 256
+updates = 16
+seed = 7
+epochs = 2
+threads = 6
+lr = 1.0e-6
+sigma = 0.0006
+max_kl = 0.025
+error = 0.0
+device = "cuda:0"
+save_every = 4
+arms = ["full", "raw", "terminal", "free"]
+
+[native]
+workers = 22
+batch_size = 7

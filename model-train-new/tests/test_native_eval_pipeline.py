@@ -10,9 +10,9 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace as NS
 from unittest.mock import patch
 
-from native_eval import scheduling_costs, plan_groups
-import native_eval_pipeline as pipeline
-from native_eval_pipeline import pb
+from motionlab.evaluation.native_eval import plan_groups, scheduling_costs
+from motionlab.experiments import pipeline
+from motionlab.experiments.pipeline import pb
 
 
 class ScheduleTests(unittest.TestCase):

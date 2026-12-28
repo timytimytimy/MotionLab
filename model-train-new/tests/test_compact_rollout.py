@@ -4,15 +4,16 @@ import unittest
 
 import numpy as np
 import torch
-from test_native_batch import fixture
 
-from compact_rollout import CompactWorld
-from family_cohort import labels, original, training
-from family_scale import layout, tiled_layout
-from motor_ppo import advantages, collect
-from native_batch import NativeBatch
-from physics import mj
-from rollout_pool import PhysicsPool
+from motionlab.body.physics import mj
+from motionlab.data.cohort import labels, original, training
+from motionlab.infra.compact import CompactWorld, PhysicsPool
+from motionlab.infra.layout import layout, tiled_layout
+from motionlab.infra.native_batch import NativeBatch
+from motionlab.tasks import squat
+from motionlab.training.ppo import advantages
+from motionlab.training.sampling import collect
+from tests.test_native_batch import fixture
 
 
 class Scripted:
@@ -122,6 +123,7 @@ class TestCompact(unittest.TestCase):
                 0.002,
                 None,
                 noise_tile=[torch.Generator().manual_seed(10 + i) for i in range(3)],
+                task=squat,
             )
 
         baseline = run(Scripted())
@@ -163,7 +165,7 @@ class TestCompact(unittest.TestCase):
 
     def test_terminal_decision_and_rng(self):
         env = Scripted()
-        packed = CompactWorld(env)
+        packed = CompactWorld(env, terminal=squat.strict_terminal)
 
         def sample(world, n=61):
             gen = torch.Generator().manual_seed(123)
@@ -175,6 +177,7 @@ class TestCompact(unittest.TestCase):
                 torch.zeros((6, 4)),
                 0.002,
                 gen,
+                task=squat,
             )
             return b, gen.get_state()
 
@@ -207,7 +210,7 @@ class TestCompact(unittest.TestCase):
         self.assertEqual(int(batch.outcome["hit"].sum()), 0)
         env.joint_trace = torch.empty(1)
         with self.assertRaises(ValueError):
-            CompactWorld(env)
+            CompactWorld(env, terminal=squat.strict_terminal)
 
     def test_native_stops_integration_without_restarting_survivors(self):
         m = fixture()

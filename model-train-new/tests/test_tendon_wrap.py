@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from physics import mj, model
+from motionlab.body.physics import mj, model
 
 
 class TendonWrapping(unittest.TestCase):

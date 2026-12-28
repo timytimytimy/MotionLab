@@ -36,7 +36,7 @@
 恢复与历史测速相同的数据和目录后，用下列入口重放。输出目录须为空缺路径。此处固定第 53 组的学生、保护表、种子和条件顺序。正式训练接入见[训练分层](TRAINING_ARCHITECTURE.md)，原生服务与回退见[CPU 复验](NATIVE_EVAL.md)。
 
 ```bash
-python src/train.py benchmark exp/new-timing --groups 3 --fast-physics \
+python train.py benchmark exp/new-timing --groups 3 --fast-physics \
   --reference exp/53-full --qualify analysis53/full-development.csv \
   --history speed54/cpu3/full-16.csv --workers 22 --batch-size 7 \
   --native-group --pack-rows --balance
@@ -138,12 +138,14 @@ python src/train.py benchmark exp/new-timing --groups 3 --fast-physics \
 
 在已按[第 53 批恢复说明](PAUSE_53.md)准备好的数据盘目录下使用本批的源码。初始网络为 68 条示范版，冻结配置来自 `exp/53-full`，评估只用 development 面板。每次新建输出目录。运行 GPU 算子核对需要 CUDA、nvcc 和同版 Warp 依赖。
 
+以下历史探针使用完整仓库的可选实验目录。正式离线包使用 `python train.py benchmark`。
+
 ```bash
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-"$PY" -u src/warp_equivalence.py check-new.json \
+"$PY" -u -m motionlab.experiments.studies warp_equivalence check-new.json \
     --parallel-paths --fused-mass --profile --rollouts
-"$PY" -u src/pipeline_benchmark.py exp/bench-new \
-    --native src/native_eval.py --workers 18 --batch-size 8 --compile-rows \
+"$PY" -u -m motionlab.experiments.studies pipeline_benchmark exp/bench-new \
+    --workers 18 --batch-size 8 --compile-rows \
     --compact --dynamics-only --parallel-paths --fused-mass
 ```
 
@@ -153,7 +155,7 @@ export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 
 ### 完整三组复现和存储
 
-先按第 53 批说明在数据盘恢复，使用新的空目录。以下命令复用本轮实际测试的 GPU、CPU 与调度代码。压缩包只含源码、配置、日志、复验表与回执，不含临时权重。先在单独的目录核对清单，以免覆盖正在使用的源文件和数据。将已验证的参考表及两组代码目录用于新实验。原版按 `code53/speed54` 运行，最终版优先加载 `code53/speed55`。CPU 版本为本批冻结的 `code53/cpu4`。
+先按第 53 批说明恢复输入，使用全新输出目录。下方通过统一入口读取历史清单、几何表和资格复验表，保留早期执行开关。若要逐字节复现当时的源码，在独立目录使用原封存包及其环境。避免将旧模块目录混入当前进程。
 
 ```bash
 set -euo pipefail
@@ -165,12 +167,9 @@ tar -C "$P" -xzf "$D/measurements.tar.gz" --no-same-owner
 cd "$R"
 cmp exp/53-full/config.json "$P/exp/53-full/config.json"
 cmp exp/53-full/curve.jsonl "$P/exp/53-full/curve.jsonl"
-# 354 路人体的关节清单由基础还原包提供，物理模块按自身目录加载。
-cp "$R/src/omit.txt" "$P/src/omit.txt"
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-export PYTHONPATH="$P/code53/speed55:$P/code53/speed54:$P/src:$PYTHONPATH"
-"$PY" -u "$P/code53/cpu4/native_eval_pipeline.py" exp/replay-54 \
-  --native "$P/code53/cpu4/native_eval.py" --workers 18 --batch-size 8 --groups 3 \
+"$PY" -u train.py benchmark exp/replay-54 \
+  --workers 18 --batch-size 8 --groups 3 \
   --qualify "$P/analysis53/full-development.csv" --history "$P/speed54/cpu3/full-16.csv" \
   --certificates "$P/analysis53/baseline256.csv" --geometry "$P/geometric-only.csv" \
   --compact --dynamics-only --parallel-paths --fused-mass --no-native-group --no-balance

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from student_data import (
+from motionlab.data.student_data import (
     accumulated_folders,
     audit,
     check_index,
@@ -18,7 +18,7 @@ from student_data import (
     require_history,
     source_map,
 )
-from verified_visits import selected
+from motionlab.data.visits import selected
 
 
 def metadata(index, count=None):

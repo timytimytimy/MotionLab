@@ -24,7 +24,7 @@
 
 ## 连续三组与 CPU 常驻
 
-[连续实验入口](../src/native_eval_pipeline.py)复用 [GPU 联测代码](../src/motionlab/experiments/benchmark.py) 的训练配置、物理环境、PPO 循环和 CPU 通信接口。原来的单组入口在最后一批复验后关闭服务。连续入口只在全部组完成派发后关闭服务。CPU 在核查上一组末轮时，GPU 可以开始下一组。每组重读同一个学生，重新建立优化器及随机流，分别保存权重与复验目录。三个重复组使用相同训练工作量和种子，检验吞吐与复现性，不增加独立模型训练种子的数量。
+[连续实验入口](../motionlab/experiments/pipeline.py)复用 [GPU 联测代码](../motionlab/experiments/benchmark.py) 的训练配置、物理环境、PPO 循环和 CPU 通信接口。原来的单组入口在最后一批复验后关闭服务。连续入口只在全部组完成派发后关闭服务。CPU 在核查上一组末轮时，GPU 可以开始下一组。每组重读同一个学生，重新建立优化器及随机流，分别保存权重与复验目录。三个重复组使用相同训练工作量和种子，检验吞吐与复现性，不增加独立模型训练种子的数量。
 
 每组固定 16 轮、每轮 512 次尝试、每轮两次 PPO 优化机会。核对 65 种身体、509 个组合、每轮的条件顺序及 8,192 次尝试。每次第 4、8、16 轮权重写完后再将路径交给 CPU。复验按组检查 1,584 行，组首的 `reset=true` 清空上一组的相对判分基准。每个检查点都重新创建控制器和人体物理状态。
 
@@ -37,8 +37,8 @@
 以下命令使用已恢复的数据盘工作目录和与单组联测相同的依赖。GPU 侧四个开关只用于已通过物理核对的后端。输出目录必须未使用。默认复用 CPU 服务和历史排队，底层执行保留通过完整核验的 cpu3 路径。
 
 ```bash
-"$PY" -u src/native_eval_pipeline.py exp/54-series-new \
-  --native src/native_eval.py --groups 3 --workers 18 --batch-size 8 \
+"$PY" -u train.py benchmark exp/54-series-new \
+  --groups 3 --workers 18 --batch-size 8 \
   --qualify analysis53/full-development.csv --history speed54/cpu3/full-16.csv \
   --no-native-group --no-balance \
   --compact --dynamics-only --fused-mass --parallel-paths
@@ -80,13 +80,13 @@ set -euo pipefail
 test ! -e audit54
 mkdir audit54
 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 \
-  "$PY" -u src/native_eval.py web development --workers 18 --cache reset \
+  "$PY" -u train.py native-eval web development --workers 18 --cache reset \
   --batch-size 8 --compile-rows --serve <<'REQUESTS' | tee audit54/events.log
 {"name":"full-4","checkpoint":"exp/53-full/step4.pt","output":"audit54/full-4.csv","reset":true}
 {"name":"full-8","checkpoint":"exp/53-full/step8.pt","output":"audit54/full-8.csv"}
 {"name":"full-16","checkpoint":"exp/53-full/policy.pt","output":"audit54/full-16.csv"}
 REQUESTS
-"$PY" src/native_eval_check.py analysis53/full-development.csv audit54/full-*.csv
+"$PY" train.py native-check analysis53/full-development.csv audit54/full-*.csv
 ```
 
 - 长驻运行时保持标准输入打开。收到 `ready` 后，训练端在每份检查点原子发布后发送一行 JSON。每个请求有一个 `done` 事件和一张表。首份权重指定 `reset=true`，将本组的 `delta` 基准设为该权重。更换组时再重置。收到 `error` 或进程异常退出，整组标记为不完整。输入流关闭后服务退出。
@@ -95,14 +95,14 @@ REQUESTS
 
 ## 物理与模型边界
 
-- [原生循环](../src/native_eval.c)每个 10 ms 刻度仍执行五次完整 `mj_step`。每个子步采集接触力及关节偏差。仅精简刻度末额外的读数计算，重新计算位姿、质心和碰撞。该读数路径适用于当前传感器集合，新增依赖其他动力学量的传感器时须重新核验。
-- [执行服务](../src/native_eval.py)复用编译人体和校验后的站姿，独立分配每条轨迹的物理状态及控制器记忆。历史长度只用于排序，不使用动作、分数或成功缓存。沿用原版每四个刻度决策、最多 461 个刻度，保留原有安全停止和首次违规后的诊断记录。已安全停止的行不再推进物理。
-- [批量推理](../src/native_eval_batches.py)保留单行矩阵乘法的归约维度，按输出列分块。第二轮将重复推理录入只读图，每次换权重重新建图，并对照合批实现校验输出和记忆。未激活的填充行不执行物理，也不计作样本。保持原有肌肉网络、奖励、探索、优化器和评分逻辑。
+- [原生循环](../motionlab/infra/native_eval.c)每个 10 ms 刻度仍执行五次完整 `mj_step`。每个子步采集接触力及关节偏差。仅精简刻度末额外的读数计算，重新计算位姿、质心和碰撞。该读数路径适用于当前传感器集合，新增依赖其他动力学量的传感器时须重新核验。
+- [执行服务](../motionlab/evaluation/native_eval.py)复用编译人体和校验后的站姿，独立分配每条轨迹的物理状态及控制器记忆。历史长度只用于排序，不使用动作、分数或成功缓存。沿用原版每四个刻度决策、最多 461 个刻度，保留原有安全停止和首次违规后的诊断记录。已安全停止的行不再推进物理。
+- [批量推理](../motionlab/evaluation/native_eval_batches.py)保留单行矩阵乘法的归约维度，按输出列分块。第二轮将重复推理录入只读图，每次换权重重新建图，并对照合批实现校验输出和记忆。未激活的填充行不执行物理，也不计作样本。保持原有肌肉网络、奖励、探索、优化器和评分逻辑。
 - [回归测试](../tests/test_native_eval.py)包含传感读数、安全停止、文件发布和分组检查。设置 `MOTIONLAB_AUDIT_POLICY` 与 `MOTIONLAB_AUDIT_WEB` 后还会逐刻度比较真实策略的状态、指令、载荷及判分，检查权重没有被修改。
 
 ```bash
 MOTIONLAB_AUDIT_POLICY=exp/53-full/step4.pt MOTIONLAB_AUDIT_WEB=web \
-  PYTHONPATH="src:${PYTHONPATH:-}" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+  PYTHONPATH="$PWD:${PYTHONPATH:-}" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
   "$PY" -m unittest discover -s tests -p 'test_native_eval*.py' -v
 ```
 

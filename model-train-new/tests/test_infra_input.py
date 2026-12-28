@@ -11,9 +11,9 @@ from unittest.mock import patch
 import torch
 
 from motionlab.experiments import cli, study
+from motionlab.experiments.pipeline import main as benchmark
+from motionlab.experiments.pipeline import native_defaults, parser
 from motionlab.experiments.runtime import KERNELS, WARP_OPTIONS, backend_options
-from native_eval_pipeline import main as benchmark
-from native_eval_pipeline import native_defaults, parser
 
 
 class Controls(unittest.TestCase):
@@ -43,7 +43,7 @@ class Controls(unittest.TestCase):
                 acceleration=dict.fromkeys(KERNELS, True),
             ),
         )
-        with patch("native_eval_pipeline.main") as call:
+        with patch("motionlab.experiments.pipeline.main") as call:
             cli.main(["benchmark", "out", "--fast-physics"])
             parsed = call.call_args.args[0]
         self.assertTrue(parsed.native.is_file())
@@ -160,7 +160,7 @@ class Controls(unittest.TestCase):
                 )
 
     def test_qualified_benchmark_and_manual_cpu_paths(self):
-        with patch("native_eval_pipeline.verified_native", return_value=True):
+        with patch("motionlab.experiments.pipeline.verified_native", return_value=True):
             for flags, expected in (
                 ([], (22, 7, True, True)),
                 (["--no-fast-native"], (18, 1, False, False)),
@@ -179,13 +179,13 @@ class Controls(unittest.TestCase):
                 )
 
     def test_auto_panel_only_admits_ppo_and_can_repeat_scalar(self):
-        from native_eval_batches import InferenceMismatch
+        from motionlab.evaluation.native_eval_batches import InferenceMismatch
 
         with (
             TemporaryDirectory() as td,
             patch.object(cli, "verified_native", return_value=True),
             patch.object(cli, "evaluate_panel") as regular,
-            patch("native_eval.fast_panel") as fast,
+            patch("motionlab.evaluation.native_eval.fast_panel") as fast,
         ):
             weights = Path(td) / "model.pt"
             cmd = [
@@ -220,7 +220,7 @@ class Controls(unittest.TestCase):
         cmd = ["panel", "web", "development", "out.csv", "--model", "full", "policy.pt"]
         with (
             patch.object(cli, "evaluate_panel") as regular,
-            patch("native_eval.fast_panel") as fast,
+            patch("motionlab.evaluation.native_eval.fast_panel") as fast,
         ):
             cli.main(cmd)
             regular.assert_called_once()

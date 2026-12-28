@@ -1,0 +1,1 @@
+"""Deep squat study."""

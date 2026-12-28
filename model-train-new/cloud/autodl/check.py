@@ -4,22 +4,26 @@ import hashlib
 import sys
 from pathlib import Path
 
+import motionlab
 import mujoco
 import mujoco_warp
 import torch
 import warp
 
-from family_cohort import digest, labels, original, training
+from motionlab.data.cohort import digest, labels, original, training
 from motionlab.experiments.checkpoints import phase_inputs, read_resume
 from motionlab.infra.native import NativeWorld
-from motionlab.policies import load_policy
-from motionlab.resets import load_starts
-from subjects import Shape, build
+from motionlab.models.policies import load_policy
+from motionlab.body.resets import load_starts
+from motionlab.body.subjects import Shape, build
 
 
 def verify():
     torch.set_num_threads(1)
     root = Path.cwd()
+    if (Path(motionlab.__file__).resolve().parent != root / "motionlab"
+            or not (root / "train.py").is_file()):
+        raise RuntimeError("Expected the recovered MotionLab project")
     runtime = (root / "runtime").resolve()
     if Path(sys.prefix).resolve() != runtime or any(
         p.startswith("/root/miniconda3") for p in sys.path

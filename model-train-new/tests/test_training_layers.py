@@ -2,7 +2,6 @@
 
 import ast
 import csv
-import inspect
 import json
 import tempfile
 import unittest
@@ -11,21 +10,20 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import torch
-from test_family import synthetic
-from test_student_data import metadata
 
-from family_cohort import labels, original, partitions, training
-from motionlab.anatomy import stand_state
-from motionlab.artifacts import save
-from motionlab.evidence import clean_results, training_baseline
+from motionlab.body.physics import mj
+from motionlab.data.artifacts import save
+from motionlab.data.cohort import labels, original, partitions, training
+from motionlab.data.student_data import ledger
+from motionlab.evaluation.evidence import clean_results, training_baseline
 from motionlab.experiments.checkpoints import extension, publish, read_resume, restore
 from motionlab.experiments.cli import main
 from motionlab.training.loop import initialize
 from motionlab.training.ppo import trainable
-from physics import mj
-from student_data import ledger
+from tests.test_family import synthetic
+from tests.test_student_data import metadata
 
-SRC = Path(__file__).resolve().parents[1] / "src"
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def imports(path):
@@ -41,32 +39,22 @@ def imports(path):
 
 class Dependencies(unittest.TestCase):
     def test_physics_and_evaluation_never_import_the_trainer(self):
-        package = SRC / "motionlab"
+        package = ROOT / "motionlab"
         for path in [
             *(package / "infra").glob("*.py"),
-            SRC / "native_eval.py",
-            SRC / "native_eval_batches.py",
-            SRC / "native_eval_engine.py",
-            package / "anatomy.py",
-            package / "evaluation.py",
-            package / "panels.py",
-            package / "resets.py",
-            package / "models.py",
-            package / "policies.py",
+            *(package / "models").glob("*.py"),
+            *(package / "body").glob("*.py"),
+            *(package / "evaluation").glob("native_eval*.py"),
+            package / "evaluation" / "metrics.py",
+            package / "evaluation" / "panels.py",
+            package / "evaluation" / "validation.py",
         ]:
             with self.subTest(file=path.name):
                 blocked = (
                     "motionlab.training",
                     "motionlab.experiments",
-                    "motionlab.teacher",
+                    "motionlab.data.teacher",
                     "motionlab.tasks",
-                    "demonstrations",
-                    "family_ppo",
-                    "motor_ppo",
-                    "phase_ppo",
-                    "family_study",
-                    "conditioned_motor",
-                    "reward",
                 )
                 self.assertEqual(
                     [name for name in imports(path) if name.startswith(blocked)], []
@@ -78,34 +66,16 @@ class Dependencies(unittest.TestCase):
                         (
                             "motionlab.infra",
                             "motionlab.tasks",
-                            "physics",
+                            "motionlab.body.physics",
                             "mujoco",
-                            "family_scale",
+                            "motionlab.experiments",
                         )
                     )
                     for name in imports(package / "training" / file)
                 )
             )
 
-    def test_legacy_reset_key_still_covers_the_same_standing_state(self):
-        self.assertIn(
-            inspect.getsource(stand_state), (SRC / "demonstrations.py").read_text()
-        )
-
-    def test_compatibility_entrypoints_route_to_the_same_objects(self):
-        import family_scale
-        import family_study
-        import motor_ppo
-        import phase_ppo
-        from motionlab.evaluation import result
-        from motionlab.experiments.runner import run
-        from motionlab.models import MusclePolicy
-        from motionlab.training.objective import Objective
-
-        self.assertIs(family_scale.run, run)
-        self.assertIs(family_study.result, result)
-        self.assertIs(phase_ppo.Objective, Objective)
-        self.assertIs(motor_ppo.MusclePolicy, MusclePolicy)
+    def test_phase_routes_through_the_experiment_runner(self):
         with patch("motionlab.experiments.cli.study") as study:
             main(
                 [
@@ -368,6 +338,56 @@ class Resume(unittest.TestCase):
         args.fast_physics = False
         with self.assertRaisesRegex(ValueError, "dispatch"):
             backend_options(args)
+
+    def test_pre_selection_adam_requires_the_original_layout(self):
+        # Earlier 354-channel snapshots stored the full ordered Adam group
+        # without a parameter selection manifest. Never infer it from count alone.
+        names = (
+            "encoder",
+            "readout",
+            "expected",
+            "nominal",
+            "response_context",
+            "response_map",
+            "body.encoder",
+            "body.bias",
+            "body.axes",
+            "body.response",
+            "body.projection",
+            "body.phase",
+            "body.forecast",
+        )
+        publish(self.teacher, self.args, self.meta, self.config, 1)
+        record = read_resume(self.path)
+        record.pop("sensor_origin", None)
+        settings = record["settings"]
+        settings["task"] = "train"
+        for k in ("context_only", "trainable", "recenter", "layerwise", "objective"):
+            settings.pop(k, None)
+        record["state"] = {key: torch.zeros(i + 1) for i, key in enumerate(names)}
+        record["optimizer"] = {
+            "param_groups": [dict(params=list(range(len(names))), weight_decay=0.0)],
+            "state": {
+                i: dict(
+                    step=torch.tensor(64.0), exp_avg=t.clone(), exp_avg_sq=t.clone()
+                )
+                for i, t in enumerate(record["state"].values())
+            },
+        }
+        original = self.out / "early.pt"
+        torch.save(record, original)
+        derived = read_resume(original, metadata_only=True)["settings"]
+        self.assertFalse(derived["context_only"])
+        self.assertEqual(
+            derived["trainable"], {"motor." + k: i + 1 for i, k in enumerate(names)}
+        )
+        self.assertNotIn(
+            "context_only", torch.load(original, weights_only=True)["settings"]
+        )
+        record["optimizer"]["state"][1]["exp_avg_sq"] = torch.zeros(1)
+        torch.save(record, original)
+        with self.assertRaisesRegex(ValueError, "Adam state"):
+            read_resume(original)
 
     def test_changed_update_and_missing_stream_are_rejected(self):
         publish(self.teacher, self.args, self.meta, self.config, 1)

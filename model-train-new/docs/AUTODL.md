@@ -2,6 +2,12 @@
 
 北京 B 区的 `/root/autodl-fs/MotionLab` 保存私有训练环境、学生网络、完整 PPO 断点和实验记录。开机后把环境恢复到当前实例的数据盘，在数据盘上训练。换同区机器也从这个目录恢复。无需从 Mac 搬运数据或重装 Python 包。
 
+## 工作目录
+
+新版离线包把 `train.py`、`configs/`、`motionlab/`、原生 C、CUDA 算子和数据清单一起恢复到工作目录。激活后运行 `"$PY" train.py --help`。新发布保留原有数据盘和文件存储约定。旧发布包是冻结快照，不会随 Git 更新。换版本时使用新目录，避免覆盖现有作业与权重。发布分组实验断点前按[训练手册](TRAINING_ARCHITECTURE.md)提供原几何表和基线表。
+
+正式包只收录根入口、通用层和所需资源。历史脚本、绘图和测试留在完整仓库中。云盘上名为 `studies/` 的结果备份与仓库实验源码分开。切换到此版后站姿缓存首次可能重建。旧断点恢复前核对原 Student、数据清单和物理选项。
+
 ## 进入环境
 
 选择挂有同一份文件存储的 Linux x86-64 GPU 实例。需要可运行 CUDA 12.8 的 NVIDIA 驱动、Bash、GNU 工具和 C 编译器。已在 RTX 5090 上验证。使用新实验名以免覆盖现有训练。
@@ -23,8 +29,8 @@ source /root/autodl-tmp/motionlab/squat-next/env.sh
 以下命令会使用 GPU，只有在费用授权范围内运行。先估算训练时间并预留备份时间。`extend` 沿用原来的条件表、优化器、探索随机数、误差随机数、策略和已完成的轮数。指定新输出目录。单独的 `student.pt` 用于重做监督基线，`resume.pt` 是上次已保存的训练状态。
 
 ```bash
-"$PY" -u src/family_scale.py extend exp/next --more 16 >logs/next.log 2>&1
-"$PY" src/family_scale.py validate web dev-next.csv dev --workers 4 \
+"$PY" -u train.py extend exp/next --more 16 >logs/next.log 2>&1
+"$PY" train.py validate web dev-next.csv dev --workers 4 \
   --model before resume.pt --model after exp/next/policy.pt
 ```
 
@@ -35,11 +41,11 @@ source /root/autodl-tmp/motionlab/squat-next/env.sh
 使用 `family52-original` 里的原学生，或用恢复出的新学生直接进行 PPO。以下为可独立运行的起点。命令中的 `"$PY"` 由上面的激活脚本指定。原始实验配置保存在各自的 `config.json`，缩短的命令不代表已完成全部预算。
 
 ```bash
-"$PY" src/family_scale.py prepare web reset --count 256
-"$PY" -u src/family_scale.py train student.pt web exp/trial \
+"$PY" train.py prepare web reset --count 256
+"$PY" -u train.py train student.pt web exp/trial \
     --device cuda:0 --count 256 --pairs 256 --updates 16 --recenter \
     --cache reset --optimizer --save-every 4
-"$PY" src/family_scale.py validate web trial.csv dev --workers 4 \
+"$PY" train.py validate web trial.csv dev --workers 4 \
     --model student student.pt --model trial exp/trial/policy.pt
 ```
 
@@ -50,15 +56,15 @@ source /root/autodl-tmp/motionlab/squat-next/env.sh
 ```bash
 common=(--device cuda:0 --warm resume.pt --seed 31 --pairs 256 --updates 16
         --cache reset --optimizer --save-every 4 --recenter)
-"$PY" -u src/family_scale.py train student.pt web exp/inner80 "${common[@]}" --count 256
-"$PY" -u src/family_scale.py train student.pt web exp/broad80 "${common[@]}" \
+"$PY" -u train.py train student.pt web exp/inner80 "${common[@]}" --count 256
+"$PY" -u train.py train student.pt web exp/broad80 "${common[@]}" \
     --count 512 --geometry geometric-only.csv
 ```
 
 重新生成新示范需从原学生开始。脚跟间距 270 和 350 mm 分目录运行 `teach`。每个身体先由 Web 参考完成重定向、逆动力学和募集，再用真实仿真搜索发力。训练和复演分开。检查各目录的 `admission.json`，将全部通过的示范目录作为 `expand` 的位置参数。原始示范与拟合参数通过存储的源哈希追溯。以下命令展示一个站距的独立小批次，已有数据不需要重复生成。
 
 ```bash
-"$PY" src/family_scale.py teach web batch350 --after 64 --count 80 --width 350
+"$PY" train.py teach web batch350 --after 64 --count 80 --width 350
 mapfile -t valid < <("$PY" - <<'PY'
 from pathlib import Path
 import json
@@ -68,7 +74,7 @@ for path in sorted(Path('batch350').glob('*/admission.json')):
 PY
 )
 if (( ${#valid[@]} )); then
-    "$PY" src/family_scale.py expand student.pt web students/new.pt "${valid[@]}" --cache reset
+    "$PY" train.py expand student.pt web students/new.pt "${valid[@]}" --cache reset
 fi
 ```
 

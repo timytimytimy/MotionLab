@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import numpy as np
 import torch
 
+from motionlab.evaluation.native_eval_batches import _panel_width
 from motionlab.infra.acceleration import Acceleration, _Remap
 from motionlab.infra.tree import schedule
-from native_eval_batches import _panel_width
 
 
 class AccelerationTests(unittest.TestCase):

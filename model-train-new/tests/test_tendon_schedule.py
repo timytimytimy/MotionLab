@@ -3,7 +3,7 @@
 import unittest
 from types import SimpleNamespace
 
-from tendon_schedule import paths
+from motionlab.infra.tendon_schedule import paths
 
 
 def geometry():

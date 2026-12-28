@@ -50,19 +50,22 @@ def bundle(
 ):
     # All data is private. Do not include a home directory, caches or logs.
     assets = (
-        "src/motionlab/infra/tree.cu",
-        "src/student_data.json",
-        "src/warp_factor.cu",
-        "src/native_eval.c",
-        "src/native_batch.c",
-        "src/omit.txt",
+        "train.py",
+        "configs/defaults.toml",
+        "motionlab/infra/tree.cu",
+        "motionlab/infra/warp_factor.cu",
+        "motionlab/infra/native_eval.c",
+        "motionlab/infra/native_batch.c",
+        "motionlab/data/student_data.json",
+        "motionlab/body/omit.txt",
     )
     for filename in (
         *assets,
-        "src/train.py",
-        "src/motionlab/experiments/benchmark.py",
-        "src/native_eval_pipeline.py",
-        "src/native_eval.py",
+        "motionlab/experiments/benchmark.py",
+        "motionlab/experiments/pipeline.py",
+        "motionlab/experiments/cli.py",
+        "motionlab/experiments/settings.py",
+        "motionlab/evaluation/native_eval.py",
     ):
         if not Path(filename).is_file() or Path(filename).is_symlink():
             raise ValueError(f"Missing deployment source {filename}")
@@ -93,8 +96,8 @@ def bundle(
         for name in assets:
             add(Path(name), name)
         for pat in [
-            "src/*.py",
-            "src/motionlab/**/*.py",
+            "motionlab/*.py",
+            "motionlab/*/*.py",
             "web/web-*.npz",
             "reset/*.npz",
         ]:

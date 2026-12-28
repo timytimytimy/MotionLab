@@ -1,8 +1,10 @@
 """Instrumentation belongs to a dedicated diagnostic run; never changes a task."""
 
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
+
 import torch
+
 from motionlab.infra.profiling import PhysicalProfile, TickEvents
 
 

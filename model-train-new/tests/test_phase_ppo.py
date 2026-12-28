@@ -1,12 +1,14 @@
 import unittest
 
 import torch
-from test_family import synthetic
 
-from family_transfer import interpolation_matrix, response_directions
-from motor_ppo import MusclePolicy, Rollout, optimize, replay, trainable
-from muscle_batch import credit
-from phase_ppo import attach, temporal_credit, terminal
+from motionlab.models import MusclePolicy
+from motionlab.tasks.squat import credit, temporal_credit, terminal
+from motionlab.training.objective import attach
+from motionlab.training.ppo import optimize, replay, trainable
+from motionlab.training.sampling import Rollout
+from motionlab.training.transfer import interpolation_matrix, response_directions
+from tests.test_family import synthetic
 
 
 class Learning(unittest.TestCase):

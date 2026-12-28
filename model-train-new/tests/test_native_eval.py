@@ -4,21 +4,21 @@ import csv
 import io
 import json
 import os
-from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
 
-import torch
 import numpy as np
+import torch
 
-import native_eval
-from native_eval_check import compare
-from native_eval_engine import Body, Lane, LaneGroup
-from family_cohort import digest, labels, partitions
-from family_study import build, result
-from validation import evaluate
+from motionlab.body.subjects import build
+from motionlab.data.cohort import digest, labels, partitions
+from motionlab.evaluation import native_eval, result
+from motionlab.evaluation.native_eval_check import compare
+from motionlab.evaluation.validation import evaluate
+from motionlab.infra.native_eval_engine import Body, Lane, LaneGroup
 
 
 class PhysicsContract(unittest.TestCase):
@@ -223,10 +223,12 @@ class ServiceContract(unittest.TestCase):
 )
 class TrainedController(unittest.TestCase):
     def test_closed_loop_replay(self):
-        from native_eval_batches import CompiledRows, tile
-        from family_study import load_policy, simulate
-        from subjects import Shape
         from copy import deepcopy
+
+        from motionlab.body.subjects import Shape
+        from motionlab.evaluation import simulate
+        from motionlab.evaluation.native_eval_batches import CompiledRows, tile
+        from motionlab.models.policies import load_policy
 
         checkpoint = Path(os.environ["MOTIONLAB_AUDIT_POLICY"])
         web = Path(os.environ.get("MOTIONLAB_AUDIT_WEB", "runs/web-source"))

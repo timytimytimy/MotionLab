@@ -6,10 +6,12 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from test_family import synthetic
 
-from conditioned_motor import extend_conditions
-from family_cohort import (
+from motionlab.body.physics import mj, project
+from motionlab.body.resets import portable_model_digest
+from motionlab.body.subjects import Shape, build
+from motionlab.data.artifacts import save
+from motionlab.data.cohort import (
     BANDS,
     evaluation,
     labels,
@@ -17,33 +19,30 @@ from family_cohort import (
     partitions,
     training,
 )
-from family_ppo import portable_model_digest
-from family_scale import geometric_exclusions, layout, save, validation_partition
-from family_study import load_policy
-from limit_audit import excursion
-from motor_ppo import (
-    LayerwiseAdam,
-    MusclePolicy,
-    Rollout,
-    advantages,
-    fit_origin,
-    initial_shift,
-    optimize,
-    replay,
-    surrogate,
-    trainable,
-)
-from muscle_batch import (
-    NativeWorld,
+from motionlab.evaluation.panels import validation_partition
+from motionlab.experiments.runtime import geometric_exclusions
+from motionlab.infra.layout import layout
+from motionlab.infra.native import NativeWorld
+from motionlab.models import MusclePolicy, fit_origin, initial_shift
+from motionlab.models.policies import load_policy
+from motionlab.tasks.squat import (
     control_intact,
     credit,
     limit_scales,
     recovered_ticks,
     substep_clearance,
 )
-from physics import mj, project
-from squat_reach import Posture, objective
-from subjects import Shape, build
+from motionlab.training.conditioning import extend_conditions
+from motionlab.training.ppo import (
+    LayerwiseAdam,
+    advantages,
+    optimize,
+    replay,
+    surrogate,
+    trainable,
+)
+from motionlab.training.sampling import Rollout
+from tests.test_family import synthetic
 
 
 class Conditions(unittest.TestCase):
@@ -150,17 +149,6 @@ class Conditions(unittest.TestCase):
 
 
 class JointEvents(unittest.TestCase):
-    def test_duration_peak_and_complete_recovery(self):
-        q = np.zeros((8, 2))
-        q[1, 0] = -np.deg2rad(0.003)
-        q[2, 0] = -np.deg2rad(0.27)
-        q[3, 1] = np.deg2rad(1.1)
-        a = excursion(q, np.zeros(2), np.full(2, np.deg2rad(1)))
-        self.assertEqual(a[:3], (1, 0, "min"))
-        self.assertAlmostEqual(a[3], 0.003)
-        self.assertEqual(a[4], 3)
-        self.assertAlmostEqual(a[5], 0.27)
-
     def test_micro_recovery_never_awards_a_success(self):
         # Simulated detector inputs only. The raw physics arrays are untouched.
         measures = torch.zeros(80, 6, 12, dtype=torch.float64)
@@ -225,22 +213,6 @@ class JointEvents(unittest.TestCase):
                 )
         finally:
             env.close()
-
-    def test_analytic_kinematic_jacobian(self):
-        m = build(Shape(1.02, 1.01, 0.96))
-        p = Posture(m, m.qpos0)
-        rng = np.random.default_rng(11)
-        y = p.start + rng.normal(size=len(p.start)) * 0.06
-        vec = rng.normal(size=len(y))
-        eps = 1e-6
-        for loose in (False, True):
-
-            def value(v, task=loose):
-                return objective(p, v, p.start, 1, task_only=task)
-
-            predicted = objective(p, y, p.start, 1, True, task_only=loose) @ vec
-            actual = (value(y + eps * vec) - value(y - eps * vec)) / (2 * eps)
-            np.testing.assert_allclose(predicted, actual, rtol=2e-6, atol=1e-5)
 
 
 class MusclePPO(unittest.TestCase):

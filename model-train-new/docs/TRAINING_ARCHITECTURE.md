@@ -1,20 +1,48 @@
 # 354 路肌肉控制的训练工程
 
-入口是 [src/train.py](../src/train.py)。工作目录为 `model-train-new`。先运行 `python src/train.py --help` 查看可用步骤，单步参数用 `python src/train.py <步骤> --help`。旧命令和权重格式继续可用。
+入口是 [train.py](../train.py)。工作目录为 `model-train-new`。先运行 `python train.py --help` 查看可用步骤，单步参数用 `python train.py <步骤> --help`。保留原命令参数、数据划分和权重格式，启动前缀按下表替换。
 
-本次整理覆盖当前单次徒手深蹲训练路径。早期单关节、三次连续、搜索和诊断实验保留在原处。负重、硬拉、卧推和引体向上的任务、人体接触和独立验收仍待开发。
+本次整理覆盖当前单次徒手深蹲训练路径。历史脚本集中在 [历史实验](../motionlab/experiments/studies/)，正式入口、站姿缓存和云端发布均可脱离历史实验运行。负重、硬拉、卧推和引体向上的任务、人体接触和独立验收仍待开发。
+
+## 命令迁移
+
+| 原脚本 | 新命令，后接原参数 |
+|---|---|
+| `train.py` 或 `family_scale.py` | `python train.py` |
+| `phase_ppo.py` | `python train.py phase` |
+| `family_panels.py` | `python train.py panel` |
+| `native_eval.py`、`native_eval_check.py` | `python train.py native-eval`、`python train.py native-check` |
+| `native_eval_pipeline.py` | `python train.py benchmark` |
+| `pipeline_benchmark.py` 等单组历史程序 | `python -m motionlab.experiments.studies pipeline_benchmark` |
+
+演示及脚本使用 Python 3.12。在工程根目录执行，无需为仓库源码设置 PYTHONPATH。原文件路径已移除，复制旧命令时请替换前缀。兼容入口接受文件名或不带扩展名的模块名，不执行任意路径。旧的已冻结发布包可继续使用其自带启动脚本。
+
+[默认参数](../configs/defaults.toml)按普通训练、分组实验和已核验的 CPU 配置分开。命令行可覆盖已有参数。断点恢复和固定计时对照仍按保存的条件检查。正式训练不会继承计时任务的奖励或预设学生。
+
+## 如何隔离实验
+
+`train.py` 只注册通用工作流。`configs/defaults.toml` 提供新任务默认值。`train`、`phase` 和固定预算的 `benchmark` 仍使用同一个物理后端。独立复验从 `panel`、`native-eval` 和 `native-check` 进入。延长旧训练用 `extend`，沿用断点记录的物理选项。
+
+专用配置、消融、启动脚本、分析、绘图、回放和专用测试放进 [studies 下的同一子目录](../motionlab/experiments/studies/README.md)。实验之间用已有文件格式交换数据。正式模块、入口注册、包初始化、缓存键和发布脚本均不得读取实验源码。跨实验的通用能力提到对应业务层，仅历史实验复用的部分放在 `studies/_shared/`。正式发布时只带通用工作流和运行资产。旧命令更换启动前缀后仍接受原参数。
+
+```bash
+python -m unittest discover -s tests
+python -m unittest discover -s motionlab/experiments/studies -t .
+```
+
+[边界检查](../tests/test_layout.py)覆盖延迟导入、相对导入和源码路径。删除某个实验应不影响主线及其余实验，任何排查均在独立临时副本完成。站姿缓存按当前构造函数、模型、依赖、人体代码和 Web 输入计算。旧缓存首次可能重建，已有文件留在原处。更早的 Adam 断点仅在参数组、顺序和两份动量形状可核对时补齐缺少的配置，原文件只读。
 
 ## 一次实验经过哪些模块
 
 | 边界 | 负责内容 | 主要代码 |
 | --- | --- | --- |
-| 仿真和并行调度 | 原生双精度 MuJoCo、Warp、异构人体排布、物理槽位和有效前缀。返还状态与测量量。 | [infra](../src/motionlab/infra/)、[native_batch](../src/native_batch.py)、[肌腱与力臂](../src/warp_paths.py) |
-| 人体 | 编译肌骨、接触与坐标，按比例生成身体，求自然站姿并测量实际跟距和骨段长度。 | [physics](../src/physics.py)、[subjects](../src/subjects.py)、[anatomy](../src/motionlab/anatomy.py)、[resets](../src/motionlab/resets.py) |
-| 数据 | Web 参考、Teacher 搜索、闭环重放、示范准入、累计来源与反馈数据。 | [teacher](../src/motionlab/teacher.py)、[examples](../src/motionlab/examples.py)、[visits](../src/motionlab/visits.py)、[student_data](../src/student_data.py) |
-| 神经网络 | 身体编码、循环记忆、预测和主动反馈，输出 354 路兴奋。推理只需模型、身体条件与当前状态。 | [models](../src/motionlab/models.py)、[policies](../src/motionlab/policies.py) |
-| 任务与学习 | 动作成功、失败、奖励和恢复规则在任务中定义。监督拟合、探索、采样、配对优势与 PPO 分开实现。 | [squat](../src/motionlab/tasks/squat.py)、[training](../src/motionlab/training/)、[单轮更新](../src/motionlab/training/loop.py) |
-| 独立评估 | 原生 MuJoCo 从站立复验、同条件配对、按完整面板测新增和遗忘。 | [validation](../src/validation.py)、[evaluation](../src/motionlab/evaluation.py)、[panels](../src/motionlab/panels.py)、[evidence](../src/motionlab/evidence.py) |
-| 实验管理 | 解析参数、组装环境、保存配置、日志、断点和评估通知，分离私有云端资产。 | [experiments](../src/motionlab/experiments/)、[artifacts](../src/motionlab/artifacts.py)、[AutoDL](../cloud/autodl/publish.py) |
+| 仿真和并行调度 | 原生双精度 MuJoCo、Warp、异构人体排布、物理槽位和有效前缀。返还状态与测量量。 | [infra](../motionlab/infra/)、[native_batch](../motionlab/infra/native_batch.py)、[肌腱与力臂](../motionlab/infra/warp_paths.py) |
+| 人体 | 编译肌骨、接触与坐标，按比例生成身体，求自然站姿并测量实际跟距和骨段长度。 | [physics](../motionlab/body/physics.py)、[subjects](../motionlab/body/subjects.py)、[anatomy](../motionlab/body/anatomy.py)、[resets](../motionlab/body/resets.py) |
+| 数据 | Web 参考、Teacher 搜索、闭环重放、示范准入、累计来源与反馈数据。 | [teacher](../motionlab/data/teacher.py)、[examples](../motionlab/data/examples.py)、[visits](../motionlab/data/visits.py)、[student_data](../motionlab/data/student_data.py) |
+| 神经网络 | 身体编码、循环记忆、预测和主动反馈，输出 354 路兴奋。推理只需模型、身体条件与当前状态。 | [models](../motionlab/models/network.py)、[policies](../motionlab/models/policies.py) |
+| 任务与学习 | 动作成功、失败、奖励和恢复规则在任务中定义。监督拟合、探索、采样、配对优势与 PPO 分开实现。 | [squat](../motionlab/tasks/squat.py)、[training](../motionlab/training/)、[单轮更新](../motionlab/training/loop.py) |
+| 独立评估 | 原生 MuJoCo 从站立复验、同条件配对、按完整面板测新增和遗忘。 | [validation](../motionlab/evaluation/validation.py)、[evaluation](../motionlab/evaluation/metrics.py)、[panels](../motionlab/evaluation/panels.py)、[evidence](../motionlab/evaluation/evidence.py) |
+| 实验管理 | 解析参数、组装环境、保存配置、日志、断点和评估通知，分离私有云端资产。 | [experiments](../motionlab/experiments/)、[artifacts](../motionlab/data/artifacts.py)、[AutoDL](../cloud/autodl/publish.py) |
 
 原来的 `family_scale.py` 在同一处处理环境创建、优化、恢复、评估和命令行。原来的 `motor_ppo` 与 `rollout_pool` 双向引用，`family_ppo`、`family_study` 和 `warp_batch` 也有反向引用。现保留兼容入口，由上表的模块执行主线代码。推理加载旧版潜变量策略时只引入兼容网络。仿真层无需导入训练算法，复验也无需加载 Teacher。
 
@@ -24,7 +52,7 @@
 - **调整探索**时改 `training/exploration.py`。采样必须保留真实抽样值、均值、标准差和有效决策掩码，动作截断与执行误差分开处理。PPO 概率和存档中的随机流必须与实际采样一致。
 - **更换后端**时通过 `experiments.runner.run(..., setup=...)` 提供上下文管理器，返回 `(env, initial, conditions, schedule)`。默认由 `runtime.worlds` 创建。任务提供终止判断。相同初态的正负探索对、致败指令、时间步、有效前缀和回报均需对齐。允许恢复的关节事件不能提前释放槽位。
 - **更换动作**时先定义任务、可用的测量量和独立验收，再从实验入口传递同一个任务给环境和采样器。当前默认深蹲的深度、时长、双髋与回站规则不适用于硬拉等动作。复用网络、PPO 和调度不代表新动作已具备物理条件。
-- **增加体型和站距**时从 `family_cohort.py` 声明训练、开发和盲测名单。新数据按整条动作和条件归类，避免相邻帧跨集合。已披露的历史测试不能当作全新盲测。
+- **增加体型和站距**时从 [cohort](../motionlab/data/cohort.py) 声明训练、开发和盲测名单。新数据按整条动作和条件归类，避免相邻帧跨集合。已披露的历史测试不能当作全新盲测。
 
 ## 如何运行
 
@@ -38,8 +66,8 @@
 4. `transfer` 可选 `--smooth` 或 `--feedback`，用于同示范集的独立对照。拟合完成后须做独立复验。校验运行只能说明代码可用，正式模型按完整面板选择。
 
 ```bash
-python src/train.py audit inputs53/originals/record16 . inputs53/expanded.json audit102.json
-python src/train.py harvest web inputs53/expanded.json visits-next --count 304 --preview \
+python train.py audit inputs53/originals/record16 . inputs53/expanded.json audit102.json
+python train.py harvest web inputs53/expanded.json visits-next --count 304 --preview \
   --source grownB exp/53-grown-B/policy.pt analysis53/grown.csv \
   --source grownA inputs53/expanded.pt analysis53/grown.csv \
   --source B exp/53-transfer-B/policy.pt analysis53/BD-transfer.csv
@@ -50,24 +78,24 @@ python src/train.py harvest web inputs53/expanded.json visits-next --count 304 -
 `train` 运行单个配置。`--device native` 使用 CPU 原生仿真，`--device cuda:0` 使用 Warp 及 CUDA。新训练可以切换设备，中断续训需沿用原设备与配置。启用可选后端优化前要重做对应环境的一致性检查。
 
 ```bash
-python src/train.py train student.pt web exp/check --cache reset --count 256 \
+python train.py train student.pt web exp/check --cache reset --count 256 \
   --device native --pairs 33 --updates 2 --epochs 2 --threads 3 \
   --seed 7 --sigma 0.0006 --error 0 --layerwise --lr 1e-6 --optimizer --keep 1
-python src/train.py extend exp/continued --checkpoint exp/check/policy.pt \
+python train.py extend exp/continued --checkpoint exp/check/policy.pt \
   --student student.pt --web web --cache reset --more 1
-python src/train.py validate web analysis/check.csv train256 \
+python train.py validate web analysis/check.csv train256 \
   --model student student.pt --model policy exp/continued/policy.pt
 ```
 
 上例假定使用只含原 256 个条件内示范的学生。102 条学生含两个更宽范围的条件，训练时应让范围覆盖全部来源。第 53 组的固定任务使用 `phase`，必须有同一个初始 Student 对应的 256 条无扰动原生复验。组名由 `--arms` 明确选择。每个组各用一份初始化和随机流。新实验需重新生成与所用学生匹配的保护表。
 
 ```bash
-python src/train.py phase student.pt exp/paired analysis53/baseline256.csv \
+python train.py phase student.pt exp/paired analysis53/baseline256.csv \
   --arms legacy full raw terminal free --device cuda:0 --pairs 256 --updates 16
-python src/train.py panel web development analysis/full.csv --workers 4 \
+python train.py panel web development analysis/full.csv --workers 4 \
   --model full-4 exp/paired-full/step4.pt --model full-8 exp/paired-full/step8.pt \
   --model full-16 exp/paired-full/policy.pt
-python src/train.py compare analysis53/baseline256.csv analysis/full.csv development \
+python train.py compare analysis53/baseline256.csv analysis/full.csv development \
   --policy full-4 --policy full-8 --policy full-16
 ```
 
@@ -75,7 +103,7 @@ python src/train.py compare analysis53/baseline256.csv analysis/full.csv develop
 
 ### 选择已验证的加速路径
 
-新任务从 `src/train.py` 进入。`train`、`phase` 和 `benchmark` 共用 [runtime](../src/motionlab/experiments/runtime.py) 的物理配置、同一套世界创建和训练循环。只有测速固定第 53 组的学生、目标和样本预算。旧单组测速入口和 `family_panels.py` 转发到同一执行逻辑。
+新任务从 `train.py` 进入。`train`、`phase` 和 `benchmark` 共用 [runtime](../motionlab/experiments/runtime.py) 的物理配置、同一套世界创建和训练循环。只有测速固定第 53 组的学生、目标和样本预算。旧单组测速入口和 `family_panels.py` 转发到同一执行逻辑。
 
 - 对使用 `--device cuda:0 --pairs 256` 的原版 354 路深蹲，已核验平台自动使用紧凑批次和五项 CUDA 优化。核验范围为 Linux x86-64、RTX PRO 6000 Blackwell Server Edition、Torch 2.8.0+cu128、MuJoCo 和 MuJoCo Warp 3.16.0、Warp 1.18.0、可用 nvcc。CPU、其他批量、可恢复终止和槽位队列不会自动开启。手动指定部分算子时按原组合执行。
 - `--no-fast-physics` 关闭自动优化，`--fast-physics` 显式选择完整方案。两个开关均保留物理兼容性检查。训练配置记录展开后的具体算子。续训从断点恢复原配置，冲突时停止。不能用新默认值升级旧断点。
@@ -84,14 +112,14 @@ python src/train.py compare analysis53/baseline256.csv analysis/full.csv develop
 以下命令展示新实验的用法。先备齐本次 Student、它自己的原生保护表、几何表、Web 文件和重置缓存。使用全新输出目录。
 
 ```bash
-python src/train.py phase student.pt exp/new baseline256.csv \
+python train.py phase student.pt exp/new baseline256.csv \
   --arms full --device cuda:0 --pairs 256 --updates 16
-python src/train.py panel web development analysis/new.csv \
+python train.py panel web development analysis/new.csv \
   --model full-4 exp/new-full/step4.pt --model full-8 exp/new-full/step8.pt \
   --model full-16 exp/new-full/policy.pt
 ```
 
-`panel --fast-native` 用同一个原生 CPU 进程复验多份配套 PPO 权重。可用 `--history` 传同一面板的单份历史 CSV，只读条件名和时长。线程数和批宽来自本次机器实测。原始 Student 仍用通用评估。更换计算平台后先用同权重、同条件标量结果运行 `python src/native_eval_check.py 原表.csv 新表.csv`，除用时外必须相同。
+`panel --fast-native` 用同一个原生 CPU 进程复验多份配套 PPO 权重。可用 `--history` 传同一面板的单份历史 CSV，只读条件名和时长。线程数和批宽来自本次机器实测。原始 Student 仍用通用评估。更换计算平台后先用同权重、同条件标量结果运行 `python train.py native-check 原表.csv 新表.csv`，除用时外必须相同。
 
 上面两个命令串行运行。[连续测速](GPU_SIMULATION.md)用 `benchmark` 把冻结任务的训练和复验重叠，复用资源并独立重置各组。不同模型的正式研究请用 `train` 或 `phase`，避免沿用测速任务固定的学生和目标。
 
@@ -101,7 +129,7 @@ python src/train.py panel web development analysis/new.csv \
 - 配置需匹配来源、体型名单、任务、动作表示、探索、学习率、物理后端和学习目标。不同输出目录和运行时间允许变化。每次新训练使用独立目录。独立复验和结论齐备后再处理输出，保护上游示范、已发布权重和仍需恢复的断点。
 - AutoDL 发布包检查原生和 CUDA 源码。发布带学习目标的断点时传入 `--geometry geometric-only.csv --certificates analysis53/baseline256.csv`，文件须匹配断点的哈希。恢复包内对应为 `geometric-only.csv`、`certificates.csv`。运行和临时缓存落实例数据盘，保留的私有资产和结果归档到同区文件存储。Git 只收代码、文档和允许公开的数值结果。
 
-## 迁移验证
+## 早期分层验证
 
 使用旧版 `25bb17e`、同一份 16 条 Student 和种子 7 做本机回归，原生 MuJoCo 3.16.0、PyTorch 2.6.0、3 对并行条件、两轮各两次优化。另一路从旧版第一轮断点恢复，最后从空目录解包再做一次恢复。
 
@@ -113,3 +141,7 @@ python src/train.py panel web development analysis/new.csv \
 | 打包 | 从 Git 提交独立导出，包内 35 个模块齐全。旧入口和新入口能加载 16 条模型、读取 102 条台账并复算新版学生的对照结果。 |
 
 本次云端补跑按暂停记录使用冻结的实验 53 源码。此次工程迁移尚未在 CUDA 上重新做数值对照。再次用云机开展新训练时，先在同一设备重放相同输入，核对权重加载、肌肉指令、物理前缀、成功判定和一次更新，再使用新入口。
+
+## 目录迁移核对
+
+以 `2da9c82` 为基线。移除全部历史实验的临时副本通过 77 项主线检查。第 64 轮旧断点在首次更新前恢复 23 份模型状态、13 组 Adam 状态和两个随机流。两种体型共四个站距的八类逐步数组及判定与原版逐项相同。对照既有原生表 1,584 行，非计时字段全部一致。另移除 `tracking` 后其余 151 项中 147 项通过，4 项缺少历史私有录制文件。此轮只验证工程迁移，没有新增训练或 GPU 测速。

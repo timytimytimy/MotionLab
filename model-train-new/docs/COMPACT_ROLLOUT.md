@@ -18,9 +18,9 @@
 # 从独立的 68 条示范学生环境运行。使用数据盘工作副本及实验 52 的几何筛查表。
 common=(student.pt web)
 flags=(--count 512 --tile-pairs 256 --budget 8192 --cache reset --geometry geometric-only.csv --layerwise)
-"$PY" src/compact_benchmark.py "${common[@]}" results/trace --lanes 512 --trace "${flags[@]}"
+"$PY" -m motionlab.experiments.studies compact_benchmark "${common[@]}" results/trace --lanes 512 --trace "${flags[@]}"
 for n in 512 2048 4096; do
-  "$PY" src/compact_benchmark.py "${common[@]}" "results/$n" --lanes "$n" "${flags[@]}"
+  "$PY" -m motionlab.experiments.studies compact_benchmark "${common[@]}" "results/$n" --lanes "$n" "${flags[@]}"
 done
 ```
 

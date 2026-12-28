@@ -47,17 +47,17 @@ done
 sha256sum -c <(printf '%s  %s\n' 55f5f65ca33b496054eacc8acb2509ac34bad5c0f13cb41a542203970ede941e exp/53-free/policy.pt)
 ```
 
-先复原被暂停的第 5 组。使用冻结源码，载入第 12 轮状态，只跑第 13–16 轮。原生复验把未汇总的面板整组重跑，避免把缺行的部分表算作完整对照。硬件、并行归约次序和库差异可能使 GPU 轨迹不逐位相同。
+先复原被暂停的第 5 组。下列命令适用于新目录。按原配置载入第 12 轮状态，只跑第 13–16 轮。原生复验把未汇总的面板整组重跑，避免把缺行的部分表算作完整对照。硬件、并行归约次序和库差异可能使 GPU 轨迹不逐位相同。
 
 ```bash
-export PYTHONPATH="$R/code53/src:$R/src:$R/runtime/linux:$R/runtime/pkgs"
-"$PY" -u code53/src/phase_ppo.py student.pt exp/53-resumed analysis53/baseline256.csv \
+source "$R/env.sh"
+"$PY" -u train.py phase student.pt exp/53-resumed analysis53/baseline256.csv \
   --arms free --resume exp/53-free/policy.pt --updates 16
 bash inputs53/eval-ppo.sh terminal
-"$PY" -u src/family_panels.py web development analysis53/free-development.csv --workers 17 \
+"$PY" -u train.py panel web development analysis53/free-development.csv --workers 17 \
   --model free-4 exp/53-free/step4.pt --model free-8 exp/53-free/step8.pt \
   --model free-16 exp/53-resumed-free/policy.pt
-"$PY" -u code53/student53/family_panels.py web transfer analysis53/grown.csv --workers 17 \
+"$PY" -u train.py panel --no-fast-native web transfer analysis53/grown.csv --workers 17 \
   --model grownA inputs53/expanded.pt --model grownB exp/53-grown-B/policy.pt
 ```
 
@@ -65,7 +65,7 @@ bash inputs53/eval-ppo.sh terminal
 
 ```bash
 cp -r "$D/continuation" "$R/continuation"
-"$PY" continuation/student_data.py inputs53/originals/record16 . inputs53/expanded.json audit102.json
+"$PY" train.py audit inputs53/originals/record16 . inputs53/expanded.json audit102.json
 ```
 
 重新启动训练前再核对 `paused53/checkpoints.json`、已保存的每组 `config.json`、`curve.jsonl`、独立结果和费用授权。暂停期间的临时测速产物不得参与补标签或模型选择。

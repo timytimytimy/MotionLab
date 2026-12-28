@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from deep_audit import write_csv
-from pipeline_benchmark import AuditStream, verified_rows
+from motionlab.evaluation.replay import write_csv
+from motionlab.experiments.benchmark import AuditStream, verified_rows
 
 
 def case(name, **kw):
