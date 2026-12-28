@@ -162,6 +162,7 @@ class WarpWorld(Anatomy):
         capture=True,
         subjects=None,
         trace_solver=False,
+        trace_limits=False,
         dynamics_only=False,
     ):
         super().__init__(m)
@@ -221,6 +222,11 @@ class WarpWorld(Anatomy):
         )
         self.lo, self.hi = torch.tensor(
             m.jnt_range[self.idx].T, dtype=self.dtype, device=device
+        )
+        self.joint_trace = (
+            torch.empty((lanes, 5, len(self.idx)), device=device, dtype=self.dtype)
+            if trace_limits
+            else None
         )
         # No list->CUDA tensor conversions are allowed inside graph capture.
         for name in ("feet", "knees", "hips", "shins"):
@@ -300,6 +306,8 @@ class WarpWorld(Anatomy):
             failed.bitwise_or_(self.overflow)
             loads.append(self._contact())
             q = self.q[:, self.qidx]
+            if self.joint_trace is not None:
+                self.joint_trace[:, i].copy_(q)
             margins.append(torch.minimum(q - self.lo, self.hi - q).amin(1))
         if self.dynamics_only:
             # The post-integration measurement reads only body poses and COM.
@@ -372,6 +380,7 @@ def compare(
     all_subjects=False,
     start_cache=None,
     dynamics_only=False,
+    cohort_size=None,
 ):
     from deep_audit import write_csv
     from family_ppo import load_starts, subject_groups
@@ -380,13 +389,20 @@ def compare(
     from subjects import Shape, build
 
     meta = load_policy(weights)[1]
-    plan = subject_groups(
-        meta["conditions"],
-        widths,
-        Shape().values(),
-        len(meta["conditions"]),
-        all_subjects,
-    )
+    if cohort_size is not None:
+        from family_cohort import training
+
+        if widths or all_subjects:
+            raise ValueError("Choose one comparison plan")
+        plan = [(s, ww, len(ww)) for s, ww in training(meta["conditions"], cohort_size)]
+    else:
+        plan = subject_groups(
+            meta["conditions"],
+            widths,
+            Shape().values(),
+            len(meta["conditions"]),
+            all_subjects,
+        )
     models = [build(s) for s, _, _ in plan]
     ids = [i for i, (_, ww, _) in enumerate(plan) for _ in ww]
     labels = [key(w, s) for s, ww, _ in plan for w in ww]
@@ -406,8 +422,11 @@ def compare(
         net, cfg = load_policy(weights)
         net = net.to(world.device).eval().requires_grad_(False)
         is_ppo = hasattr(net, "student")
-        context = net.context(c) if is_ppo else net.encode(c)
         z = world.start(x.to(device=world.device, dtype=world.dtype))
+        if hasattr(net, "motor"):
+            context = net.context(c, z)
+        else:
+            context = net.context(c) if is_ppo else net.encode(c)
         states, controls, records = [], [], []
         block = cfg["block"]
         memory = None
@@ -508,11 +527,19 @@ def compare(
             "excitation_abs": ctrl.max().item(),
         }
         if n == period:
+            prefix = min(int(cpu["valid"][i]), int(other["valid"][i]))
             row.update(
                 native_pass=int(cpu["hit"][i]),
                 warp_pass=int(other["hit"][i]),
                 valid_native=int(cpu["valid"][i]),
                 valid_warp=int(other["valid"][i]),
+                shared_ticks=prefix,
+                prefix_com_abs_mm=delta[:prefix, :3].max().item() if prefix else "",
+                prefix_knee_abs_deg=delta[:prefix, 4:6].max().item() if prefix else "",
+                prefix_margin_abs_deg=delta[:prefix, 8].max().item() if prefix else "",
+                prefix_support_rms_N=delta[:prefix, 10].square().mean().sqrt().item()
+                if prefix
+                else "",
             )
         rows.append(row)
         print(row, flush=True)
@@ -531,6 +558,7 @@ if __name__ == "__main__":
     parser.add_argument("--device", required=True)
     parser.add_argument("--widths", type=int, nargs="+")
     parser.add_argument("--all-subjects", action="store_true")
+    parser.add_argument("--cohort-size", type=int)
     parser.add_argument("--start-cache", type=Path)
     parser.add_argument("--dynamics-only", action="store_true")
     parser.add_argument("--ticks", type=int)

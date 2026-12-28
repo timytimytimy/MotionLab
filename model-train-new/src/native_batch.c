@@ -14,11 +14,12 @@ typedef struct {
 
 int header_version(void) { return mjVERSION_HEADER; }
 
-int integrate(const Physics *api, const mjModel *m, mjData *const *ds,
+int integrate(const Physics *api, const mjModel *const *models, mjData *const *ds,
               const int *groups, int floor_id, const double *commands,
               double *loads, int begin, int end, const int *joints,
-              int count, double *margin) {
+              int count, double *margin, double *joint_trace) {
   for (int i = begin; i < end; ++i) {
+    const mjModel *m = models[i];
     mjData *d = ds[i];
     const double before = d->time;
     double clearance = INFINITY;
@@ -28,6 +29,7 @@ int integrate(const Physics *api, const mjModel *m, mjData *const *ds,
       for (int k = 0; k < count; ++k) {
         const int j = joints[k];
         const double q = d->qpos[m->jnt_qposadr[j]];
+        if (joint_trace) joint_trace[(5*i+t)*count+k] = q;
         const double lo = q - m->jnt_range[2*j];
         const double hi = m->jnt_range[2*j+1] - q;
         if (lo < clearance) clearance = lo;

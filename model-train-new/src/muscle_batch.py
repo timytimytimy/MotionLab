@@ -1,6 +1,6 @@
 """Single-movement rollouts on native MuJoCo and MuJoCo Warp.
 
-One model per batch, individual initial states for all lanes. The native
+One topology per batch, individual bodies and initial states per lane. The native
 implementation also measures clearance at every 2 ms integration step.
 Only start() can write initial positions, speeds and activations. A policy
 only receives body state and only delivers muscle excitations.
@@ -32,11 +32,36 @@ class NativeWorld(Anatomy):
     dtype = torch.float64
     engine = "native"
 
-    def __init__(self, m, lanes, threads):
+    def __init__(self, m, lanes, threads, *, subjects=None, trace_limits=False):
         super().__init__(m)
         self.lanes = lanes
-        self.ds = [mj.MjData(m) for _ in range(lanes)]
-        self.pool = NativeBatch(m, self.ds, threads, clearance_ids=self.idx)
+        models, ids = subjects if subjects is not None else ([m], [0] * lanes)
+        if (
+            models[0] is not m
+            or len(ids) != lanes
+            or set(ids) != set(range(len(models)))
+        ):
+            raise ValueError("Mismatched models and lanes")
+        for other in models[1:]:
+            a = Anatomy(other)
+            if (m.nq, m.nv) != (other.nq, other.nv) or any(
+                not np.array_equal(getattr(a, k), getattr(self, k))
+                for k in ("head", "knees", "feet", "hips", "shins", "idx")
+            ):
+                raise ValueError("Different observation layout")
+        self.models = [models[i] for i in ids]
+        self.ds = [mj.MjData(model) for model in self.models]
+        self.pool = NativeBatch(
+            m,
+            self.ds,
+            threads,
+            clearance_ids=self.idx,
+            models=self.models,
+            trace_limits=trace_limits,
+        )
+        self.joint_trace = (
+            torch.from_numpy(self.pool.joint_trace) if trace_limits else None
+        )
         self.x = np.empty((lanes, m.nq + m.nv + m.na))
         self.state = torch.from_numpy(self.x)
         self.points = np.array([*self.feet, *self.hips, *self.shins, self.head])
@@ -45,10 +70,10 @@ class NativeWorld(Anatomy):
         if tuple(initial.shape) != self.x.shape:
             raise ValueError("One initial physical state per world")
         self.x[:] = np.asarray(initial)
-        for d, row in zip(self.ds, self.x, strict=True):
-            mj.mj_resetData(self.m, d)
-            mj.mj_setState(self.m, d, np.r_[0.0, row], mj.mjtState.mjSTATE_FULLPHYSICS)
-            mj.mj_forward(self.m, d)
+        for m, d, row in zip(self.models, self.ds, self.x, strict=True):
+            mj.mj_resetData(m, d)
+            mj.mj_setState(m, d, np.r_[0.0, row], mj.mjtState.mjSTATE_FULLPHYSICS)
+            mj.mj_forward(m, d)
         self.c0 = np.array([d.subtree_com[1] for d in self.ds])
         self.f0 = np.array([d.xpos[self.feet, :2] for d in self.ds])
         return self.state
@@ -90,7 +115,78 @@ def backend(m, lanes, threads, device):
     return WarpWorld(m, lanes, device)
 
 
-def credit(measures, goal):
+def control_intact(measures):
+    """Unchanged task and support gates, independent of the joint residual."""
+    ok = (measures[:, :, :2].abs().amax(2) < 30) & (measures[:, :, 3] < 30)
+    ok &= (measures[:, :, 9] >= 0.7) & (measures[:, :, 10] > 0)
+    return ok & (measures[:, :, 11] < 1)
+
+
+def limit_scales(m):
+    """Conservative diagnostic scales, not an anatomical or numerical allowance."""
+    ids = independent(m)
+    dt = m.opt.timestep
+    tau, width = m.jnt_solref[ids, 0], m.jnt_solimp[ids, 2]
+    if (
+        not np.all(m.jnt_type[ids] == mj.mjtJoint.mjJNT_HINGE)
+        or not np.all(m.jnt_limited[ids])
+        or np.any(m.jnt_margin[ids] != 0)
+        or min(tau) < dt
+        or min(width) <= 0
+    ):
+        raise ValueError("Expected limited hinges with positive solver time constants")
+    return float(np.rad2deg(min(width))), int(np.floor(min(tau) / dt))
+
+
+def substep_clearance(world):
+    trace = world.joint_trace
+    if trace is None:
+        raise ValueError("Enable per-substep monitoring")
+    if world.engine == "native":
+        lo, hi = torch.from_numpy(world.m.jnt_range[world.idx].T)
+    else:
+        lo, hi = world.lo, world.hi
+    return torch.rad2deg(torch.minimum(trace - lo, hi - trace).amin(-1))
+
+
+def recovered_ticks(clearance, intact, width_deg, max_steps):
+    """Only retain short, fully re-entered excursions for *learning*.
+
+    clearance is (ticks, lanes, five substeps) in degrees. Every contiguous
+    excursion must return inside before another task failure. A sustained or
+    large violation vetoes the entire event, including a small first sample.
+    A new event in the same tick must independently qualify.
+    """
+    if (
+        clearance.shape != (*intact.shape, 5)
+        or intact.ndim != 2
+        or intact.dtype != torch.bool
+        or width_deg <= 0
+        or max_steps < 1
+    ):
+        raise ValueError("Invalid joint event history")
+    n, lanes = intact.shape
+    residual = clearance.transpose(1, 2).reshape(n * 5, lanes)
+    live = intact.repeat_interleave(5, dim=0)
+    index = torch.arange(n * 5, device=residual.device)[:, None]
+    over = residual < 0
+    begin = torch.where(~over, index + 1, 0).cummax(0).values
+
+    def upcoming(mask):
+        t = torch.where(mask, index, n * 5)
+        return t.flip(0).cummin(0).values.flip(0)
+
+    end = upcoming(~over)
+    bad = (residual < -width_deg) | ~live | ~torch.isfinite(residual)
+    previous = torch.where(bad, index, -1).cummax(0).values
+    micro = (
+        over & (previous < begin) & (end < upcoming(bad)) & (end - begin <= max_steps)
+    )
+    admissible = (~over | micro).reshape(n, 5, lanes).all(1)
+    return admissible & (clearance.amin(2) < 0)
+
+
+def credit(measures, goal, *, recovered=None):
     """Terminal return of the original PPO experiment, respecting failure masks.
 
     Column order: COM delta XYZ (mm), foot drift (mm), both knee angles
@@ -103,9 +199,13 @@ def credit(measures, goal):
         raise ValueError("Incomplete episode measurements")
     z = measures[:, :, 2]
     knees = measures[:, :, 4:6]
-    valid = (measures[:, :, :2].abs().amax(2) < 30) & (measures[:, :, 3] < 30)
-    valid &= (measures[:, :, 8] >= 0) & (measures[:, :, 9] >= 0.7)
-    valid &= (measures[:, :, 10] > 0) & (measures[:, :, 11] < 1)
+    intact = control_intact(measures)
+    joint = measures[:, :, 8] >= 0
+    if recovered is not None:
+        if recovered.shape != joint.shape or recovered.dtype != torch.bool:
+            raise ValueError("Invalid recovery mask")
+        joint = joint | recovered
+    valid = intact & joint
     live = valid.to(torch.int32).cummin(0).values.bool()
     length = live.sum(0)
     depth, peak = z.masked_fill(~live, -torch.inf).max(0)
@@ -118,8 +218,9 @@ def credit(measures, goal):
     return_ok = (tail <= 10) & (speed < 60) & (error < 5)
     stood = (length == period) & (peak > 0) & (peak < period - 50) & return_ok
     stood &= ((low[:, 4:6] - knees[0]) > 15).all(1)
-    hit = stood & (depth >= goal) & (depth <= goal + 5.0) & (bottom < 0)
     margin = measures[:, :, 8].amin(0)
+    # Never turn a recovered episode into a certified success.
+    hit = stood & (depth >= goal) & (depth <= goal + 5.0) & (bottom < 0) & (margin >= 0)
     value = -torch.sqrt(1 + ((depth - goal - 2.5) / 2).square())
     value = value - (tail / 12 + speed / 100 + error / 7).clamp_max(25) + 3 * stood
     value = value - ((0.12 - margin) * 6).clamp(0, 15) + 1.5 * (hit & (margin > 0))

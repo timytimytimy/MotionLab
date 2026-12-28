@@ -66,6 +66,7 @@ def _library():
         ptr,
         integer,
         ptr,
+        ptr,
     ]
     lib.integrate.restype = integer
     api = _Physics(
@@ -75,15 +76,32 @@ def _library():
 
 
 class NativeBatch:
-    """Share a read-only model, partitioning exclusive mjData instances by lane."""
+    """One immutable model and exclusive mjData per lane. Models can repeat."""
 
-    def __init__(self, m, ds, threads, *, clearance_ids=()):
+    def __init__(
+        self, m, ds, threads, *, clearance_ids=(), models=None, trace_limits=False
+    ):
         self.m, self.ds = m, tuple(ds)
         n = len(self.ds)
         if not n or threads <= 0 or len({d._address for d in self.ds}) != n:
             raise ValueError("Use positive threads and distinct data for each lane")
-        if any(d.model is not m for d in self.ds) or m.opt.timestep != 0.002:
+        self.models = (m,) * n if models is None else tuple(models)
+        if len(self.models) != n or any(
+            d.model is not model or model.opt.timestep != 0.002
+            for d, model in zip(self.ds, self.models, strict=True)
+        ):
             raise ValueError("Expected data from this model at 2 ms physics steps")
+        for model in {id(a): a for a in self.models}.values():
+            if model is not m and (
+                (model.nu, model.nbody, model.njnt) != (m.nu, m.nbody, m.njnt)
+                or model.geom("floor").id != m.geom("floor").id
+                or any(model.body(k).id != m.body(k).id for k in FEET)
+                or not np.array_equal(model.jnt_limited, m.jnt_limited)
+            ):
+                raise ValueError(
+                    "Contact groups or joint layout differ across subjects"
+                )
+        self.model_ptrs = (ct.c_void_p * n)(*[model._address for model in self.models])
         self.lib, self.engine, self.api = _library()
         self._lock = threading.Lock()
         self.ptrs = (ct.c_void_p * n)(*[d._address for d in self.ds])
@@ -104,6 +122,9 @@ class NativeBatch:
             raise ValueError("Expected valid limited joint indices")
         self.clearance_ids = ids.astype(np.int32, order="C", copy=True)
         self.margin = np.full(n, np.inf)
+        self.joint_trace = (
+            np.empty((n, 5, len(self.clearance_ids))) if trace_limits else None
+        )
         self.threads = min(threads, n)
         self.pool = ThreadPoolExecutor(self.threads) if self.threads > 1 else None
         self.parts = [
@@ -123,7 +144,7 @@ class NativeBatch:
         loads = np.zeros((n, 5, 3))
         args = (
             ct.byref(self.api),
-            self.m._address,
+            self.model_ptrs,
             self.ptrs,
             self.groups.ctypes.data,
             self.floor,
@@ -140,6 +161,7 @@ class NativeBatch:
                 self.clearance_ids.ctypes.data,
                 len(self.clearance_ids),
                 self.margin.ctypes.data,
+                self.joint_trace.ctypes.data if self.joint_trace is not None else None,
             )
 
         if self.pool is None:

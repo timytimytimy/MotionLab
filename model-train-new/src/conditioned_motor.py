@@ -231,6 +231,67 @@ def context_basis(features, *, cutoff=1e-8):
 
 
 @torch.no_grad()
+def extend_conditions(model, protected, memory, examples):
+    """Learn new condition directions without re-fitting the original responses.
+
+    Project new features off the span of the original conditions, then fit
+    residual sensory offsets and excitations against recurrent features.
+    Neither a demonstration nor a time index is available to the policy.
+    The caller validates that every source passed the physical task.
+    """
+    if not examples or model.nominal is None or model.expected is None:
+        raise ValueError("Expected new examples and the full conditional student")
+    net = model
+    body = net.body
+    protected = torch.as_tensor(
+        protected, device=net.origin.device, dtype=net.origin.dtype
+    )
+    memory = memory.to(net.origin)
+    conditions, states, actions = [
+        torch.as_tensor(np.stack(x), device=net.origin.device, dtype=net.origin.dtype)
+        for x in zip(*examples, strict=True)
+    ]
+    if (
+        states.shape[1] != len(memory)
+        or memory.shape[1] != net.expected.shape[0]
+        or len(actions) != len(conditions)
+        or not torch.isfinite(actions).all()
+        or not ((actions >= 0) & (actions <= 1)).all()
+    ):
+        raise ValueError("Invalid trajectory lengths or excitations")
+
+    def features(c):
+        return population_features(
+            (c - net.origin) / net.units, net.projection, net.phase, net.knots
+        )
+
+    old, new = features(protected), features(conditions)
+    # The anchor has exactly zero features. Only remove supported directions.
+    span, _ = context_basis(old, cutoff=1e-7)
+    free = new - (new @ span) @ span.T
+    directions, inverse = context_basis(free)
+    if directions.shape[1] != len(new) or (old @ directions).abs().max() > 1e-6:
+        raise ValueError("New inputs are duplicated or indistinguishable from anchors")
+    previous = torch.cat([torch.zeros_like(memory[:1]), memory[:-1]])
+    design = torch.cat([torch.ones_like(memory[:, :1]), previous], -1)
+    base = net.readout.view(net.encoder.shape[1], len(design[0]), -1)
+    offsets = (new @ net.encoder) @ (design @ base).flatten(1)
+    normalized = (states[..., body.indices] - body.center) / body.scale
+    target = torch.cat(
+        [normalized - memory @ net.expected, actions - memory @ net.nominal], -1
+    )
+    extra = inverse @ (target.flatten(1) - offsets)
+    weight = torch.linalg.pinv(design, rtol=1e-10) @ extra.view(-1, *target.shape[1:])
+    predicted = (new @ directions) @ (design @ weight).flatten(1)
+    error = (predicted + offsets - target.flatten(1)).abs().max()
+    if not torch.isfinite(error) or error > 1e-5:
+        raise ValueError("Supervised fit could not reproduce the new targets")
+    net.encoder = nn.Parameter(torch.cat([net.encoder, directions], dim=1))
+    net.readout = nn.Parameter(torch.cat([net.readout, weight.flatten(0, 1)], dim=0))
+    return float(error)
+
+
+@torch.no_grad()
 def fit(
     weights,
     examples,

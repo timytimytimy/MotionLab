@@ -330,6 +330,10 @@ def result(m, run, goal):
 
 def load_policy(weights):
     record = torch.load(weights, map_location="cpu", weights_only=True)
+    if record.get("architecture") == "muscle-ppo-v1":
+        from motor_ppo import MusclePolicy
+
+        return MusclePolicy.from_record(record)
     if record.get("architecture") == "family-ppo-v1":
         from family_ppo import FamilyActor
 
@@ -452,7 +456,8 @@ def evaluate_set(
     requested = [key(w, s) for s, ww in cases for w in ww]
     if not requested or len(requested) != len(set(requested)):
         raise ValueError("Duplicate or empty experiment conditions")
-    if held and set(requested).intersection(cfg["conditions"]):
+    trained = set(cfg["conditions"]).union(cfg.get("rl_conditions", []))
+    if held and set(requested).intersection(trained):
         raise ValueError("A test condition appears in training")
     rows = []
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -477,7 +482,7 @@ def evaluate_set(
                         row = dict(
                             case=label,
                             mm=width,
-                            trained=int(label in cfg["conditions"]),
+                            trained=int(label in trained),
                             actual_mm=c[0] * 1000,
                             femur_mm=c[1] * 1000,
                             tibia_mm=c[2] * 1000,
