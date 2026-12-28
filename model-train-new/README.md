@@ -4,6 +4,12 @@
 
 ## 当前主线 · Web → Teacher → Student → RL
 
+**实验 53 已完成。** 102 条示范的 B 版学生保住原有 94 项，原 256 个身材与站距组合中通过 105 项。两份新版学生在所测未直接示范扩展组合上都为 0/46。五组从原 68 条学生起跑的 PPO 未获得新增成功。下一步对照同一身材换站距时的制动与起身。
+
+[统一训练入口与分层](docs/TRAINING_ARCHITECTURE.md) · [最新学习曲线](docs/results/study53.png) · [实验结论与逐项对照](docs/results/study53.md) · [训练计划](docs/EXPERIMENT_PLAN.md)
+
+### 早期基线
+
 **实验 52 · 2026-12-28**　单张 RTX 5090 上训练 65 种体型、509 个组合。示范从 47 条补到 68 条，内层成功数从 63/256 增至 94/256。直接更新肌肉网络 64 轮后降至 84/256。学生和末轮 PPO 的原身体新站距均为 8/8，24 种新身体均为 8/144，成功的项目完全相同。保留学生，下一步验证新体型的平衡反馈和分阶段回报。[训练曲线与复验](docs/results/family-scale-outcome.png) · [独立盲测](docs/results/family-scale-blind.csv) · [实验记录](docs/EXPERIMENT_TRACKER.md#实验-52--一次深蹲的体型泛化和底层-ppo) · [云端恢复](docs/AUTODL.md)
 
 ### 上一轮对照

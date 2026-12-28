@@ -1,0 +1,7 @@
+policy,demonstrations,demonstrated_hits,inner_hits_of_256,retained_of_94,lost,gained,newly_demonstrated_gains,other_gains,inner_unshown_hits,inner_unshown_total,extension_shown_hits_of_2,extension_unshown_hits_of_46,development_hits_of_16,transfer_total_of_320
+A,70,70,93,93,1,0,0,0,25,188,2,0,0,95
+B,70,70,87,82,12,5,0,5,19,188,2,1,0,90
+C,70,70,94,93,1,1,0,1,26,188,2,0,0,96
+D,70,70,87,82,12,5,0,5,19,188,2,1,0,90
+grownA,102,102,103,94,0,9,6,3,3,156,2,0,0,105
+grownB,102,102,105,94,0,11,6,5,5,156,2,0,0,107
