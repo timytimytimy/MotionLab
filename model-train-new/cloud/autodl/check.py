@@ -10,9 +10,10 @@ import torch
 import warp
 
 from family_cohort import digest, labels, original, training
-from family_ppo import load_starts
-from family_study import load_policy
-from muscle_batch import NativeWorld
+from motionlab.experiments.checkpoints import phase_inputs, read_resume
+from motionlab.infra.native import NativeWorld
+from motionlab.policies import load_policy
+from motionlab.resets import load_starts
 from subjects import Shape, build
 
 
@@ -50,12 +51,11 @@ def verify():
     start, c = start[[i]], c[[i]]
     ckpt = Path("resume.pt")
     if ckpt.exists():
-        data = torch.load(ckpt, map_location="cpu", weights_only=True)
-        if data["meta"]["cohort"] != digest() or not all(
-            k in data for k in ("rng", "error_rng", "optimizer", "settings", "update")
-        ):
+        data = read_resume(ckpt)
+        if data["meta"]["cohort"] != digest():
             raise ValueError("Not a resumable PPO checkpoint")
         cfg = data["settings"]
+        phase_inputs(cfg, Path("geometric-only.csv"), Path("certificates.csv"))
         if (
             cfg["student"] != student_id
             or data["meta"]["source"] != student_id

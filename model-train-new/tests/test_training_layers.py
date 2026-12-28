@@ -348,6 +348,27 @@ class Resume(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "physical dispatch"):
             restore(self.teacher, args, dict(config, acceleration=None))
 
+    def test_automatic_backend_never_upgrades_an_existing_checkpoint(self):
+        from motionlab.experiments.runtime import backend_options
+
+        args = SimpleNamespace(
+            device="cuda:0", fast_physics=None, pairs=256, resume=self.path
+        )
+        saved = dict(self.config, device="cuda:0", pairs=256)
+        publish(self.teacher, self.args, self.meta, saved, 1)
+        with patch("motionlab.experiments.runtime.verified_cuda", return_value=True):
+            self.assertNotIn("acceleration", backend_options(args))
+            args.fast_physics = True
+            with self.assertRaisesRegex(ValueError, "dispatch"):
+                backend_options(args)
+        fast = backend_options(SimpleNamespace(device="cuda:0", fast_physics=True))
+        publish(self.teacher, self.args, self.meta, dict(saved, **fast), 1)
+        args.fast_physics = None
+        self.assertEqual(backend_options(args), fast)
+        args.fast_physics = False
+        with self.assertRaisesRegex(ValueError, "dispatch"):
+            backend_options(args)
+
     def test_changed_update_and_missing_stream_are_rejected(self):
         publish(self.teacher, self.args, self.meta, self.config, 1)
         data = read_resume(self.path)

@@ -125,28 +125,33 @@ def _validate(weights, web, output, split, index, workers):
     )
 
 
+def check_metadata(meta):
+    """Single eligibility and split check for scalar and resident evaluation."""
+    if (
+        meta["cohort"] != digest()
+        or meta["period"] != 461
+        or meta["block"] != 4
+        or meta["goal"] != 400
+    ):
+        raise ValueError("Wrong study checkpoint")
+    conditions = tuple(meta["conditions"])
+    rl = tuple(meta.get("rl_conditions", ()))
+    if set(labels(partitions()["dev"])).intersection(conditions + rl):
+        raise ValueError("Contaminated development split")
+    return conditions, rl
+
+
 def run_part(weights, web, path, parts):
     torch.set_num_threads(1)
     policies = []
     base = None
     for name, file in weights:
         net, info = load_policy(file)
-        if (
-            info["cohort"] != digest()
-            or info["period"] != 461
-            or info["block"] != 4
-            or info["goal"] != 400
-        ):
-            raise ValueError("Wrong study checkpoint")
-        if set(labels(partitions()["dev"])).intersection(
-            info["conditions"] + info.get("rl_conditions", [])
-        ):
-            raise ValueError("Contaminated development split")
+        signature = check_metadata(info)
         if base is None:
             base = info
-        elif base["conditions"] != info["conditions"] or base.get(
-            "rl_conditions", []
-        ) != info.get("rl_conditions", []):
+            expected = signature
+        elif expected != signature:
             raise ValueError("Compare matched training histories within a panel")
         policies.append((name, net.eval().requires_grad_(False)))
     return evaluate_set(policies, base, web, path, parts, [], 0.0)

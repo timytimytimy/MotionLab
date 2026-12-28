@@ -2,13 +2,23 @@
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from family_cohort import labels
 from motionlab.evidence import clean_results, training_baseline
 from motionlab.experiments.checkpoints import extension
 from motionlab.experiments.runner import run
-from motionlab.experiments.runtime import baseline, prepare
+from motionlab.experiments.runtime import (
+    NATIVE_BATCH,
+    NATIVE_WORKERS,
+    baseline,
+    fast_argument,
+    native_argument,
+    ppo_weights,
+    prepare,
+    verified_native,
+)
 from motionlab.experiments.study import arguments as phase_arguments
 from motionlab.experiments.study import study
 from motionlab.panels import evaluate_panel, validate
@@ -83,11 +93,7 @@ def main(argv=None):
     train.add_argument("--max-kl", type=float, default=0.025)
     train.add_argument("--error", type=float, default=0.0)
     train.add_argument("--device", default="native")
-    train.add_argument(
-        "--fast-physics",
-        action="store_true",
-        help="Use the verified compact CUDA schedule",
-    )
+    fast_argument(train)
     normalize_mode = train.add_mutually_exclusive_group()
     normalize_mode.add_argument("--relative", action="store_true")
     normalize_mode.add_argument("--recenter", action="store_true")
@@ -161,13 +167,9 @@ def main(argv=None):
         "split", choices=("axes", "other", "transfer", "development", "inner")
     )
     panel.add_argument("out", type=Path)
-    panel.add_argument("--workers", default=4, type=int)
+    panel.add_argument("--workers", type=int)
     panel.add_argument("--model", nargs=2, action="append", required=True)
-    panel.add_argument(
-        "--fast-native",
-        action="store_true",
-        help="Use the persistent batched native evaluator for PPO policies",
-    )
+    native_argument(panel)
     panel.add_argument("--cache", type=Path)
     panel.add_argument("--history", type=Path)
     panel.add_argument("--batch-size", type=int)
@@ -247,29 +249,43 @@ def main(argv=None):
     if opts.task == "phase":
         return study(opts)
     if opts.task == "panel":
-        if opts.fast_native:
+        weights = [(name, Path(f)) for name, f in opts.model]
+        auto = opts.fast_native is None and verified_native() and ppo_weights(weights)
+        if opts.fast_native or auto:
             from native_eval import fast_panel
+            from native_eval_batches import InferenceMismatch
 
-            return fast_panel(
-                opts.web,
-                [(name, Path(f)) for name, f in opts.model],
-                opts.split,
-                opts.out,
-                opts.workers,
-                cache=opts.cache,
-                history=opts.history,
-                batch_size=7 if opts.batch_size is None else opts.batch_size,
-            )
-        if any(
+            try:
+                return fast_panel(
+                    opts.web,
+                    weights,
+                    opts.split,
+                    opts.out,
+                    NATIVE_WORKERS if opts.workers is None else opts.workers,
+                    cache=opts.cache,
+                    history=opts.history,
+                    batch_size=NATIVE_BATCH
+                    if opts.batch_size is None
+                    else opts.batch_size,
+                )
+            except InferenceMismatch as exc:
+                if not auto or opts.out.exists():
+                    raise
+                print(
+                    "Native inference mismatch, repeating scalar panel",
+                    exc,
+                    file=sys.stderr,
+                )
+        elif any(
             value is not None for value in (opts.cache, opts.history, opts.batch_size)
         ):
             panel.error("--cache, --history and --batch-size require --fast-native")
         return evaluate_panel(
             opts.web,
-            [(name, Path(f)) for name, f in opts.model],
+            weights,
             opts.split,
             opts.out,
-            opts.workers,
+            4 if opts.workers is None else opts.workers,
         )
     if opts.task == "teach":
         from motionlab.teacher import teach

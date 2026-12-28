@@ -71,19 +71,22 @@ python src/train.py compare analysis53/baseline256.csv analysis/full.csv develop
   --policy full-4 --policy full-8 --policy full-16
 ```
 
-`panel` 对每组权重要求相同训练历史，`compare` 跨表逐个比较同一身材和站距，分开统计保留、丢失、新增。普通数据拆分用 `validate`。编译批量推理版本 cpu3 只适用于先前核过的 PPO 网络，原生 Student 使用通用入口。
+`panel` 对每组权重要求相同训练历史，`compare` 跨表逐个比较同一身材和站距，分开统计保留、丢失、新增。普通数据拆分用 `validate`。编译批量推理只适用于核过的 PPO 网络，原生 Student 使用通用入口。
 
 ### 选择已验证的加速路径
 
-普通训练用 `train --device cuda:0 --fast-physics`，匹配实验用 `phase --device cuda:0 --fast-physics`。两者由 [runtime](../src/motionlab/experiments/runtime.py) 在首次仿真前安装同一组后端算子。任务、条件顺序、网络、奖励、概率、优化器和验收规则保持对应实验的原配置。仅支持经过核验的 CUDA、紧凑批次、严格终止和 MuJoCo Warp 3.16 路径，需要 nvcc。可恢复关节事件或槽位队列与此路径不兼容。省略该开关可沿用原入口。断点记录展开后的执行选项，续训必须匹配，普通 `extend` 自动读取。
+新任务从 `src/train.py` 进入。`train`、`phase` 和 `benchmark` 共用 [runtime](../src/motionlab/experiments/runtime.py) 的物理配置、同一套世界创建和训练循环。只有测速固定第 53 组的学生、目标和样本预算。旧单组测速入口和 `family_panels.py` 转发到同一执行逻辑。
+
+- 对使用 `--device cuda:0 --pairs 256` 的原版 354 路深蹲，已核验平台自动使用紧凑批次和五项 CUDA 优化。核验范围为 Linux x86-64、RTX PRO 6000 Blackwell Server Edition、Torch 2.8.0+cu128、MuJoCo 和 MuJoCo Warp 3.16.0、Warp 1.18.0、可用 nvcc。CPU、其他批量、可恢复终止和槽位队列不会自动开启。手动指定部分算子时按原组合执行。
+- `--no-fast-physics` 关闭自动优化，`--fast-physics` 显式选择完整方案。两个开关均保留物理兼容性检查。训练配置记录展开后的具体算子。续训从断点恢复原配置，冲突时停止。不能用新默认值升级旧断点。
+- 同一 Linux 软件环境有 cc 时，`panel` 对纯 `muscle-ppo-v1` 权重自动选择 22 个线程、批宽 7。原始 Student、混合权重和未核验环境使用逐人复验。用 `--no-fast-native` 强制独立标量复验。显式 `--fast-native` 可用于新平台核对。自动模式的推理一致性检查失败时重做标量整表，物理计算错误仍直接上报。
 
 以下命令展示新实验的用法。先备齐本次 Student、它自己的原生保护表、几何表、Web 文件和重置缓存。使用全新输出目录。
 
 ```bash
 python src/train.py phase student.pt exp/new baseline256.csv \
-  --arms full --device cuda:0 --pairs 256 --updates 16 --fast-physics
-python src/train.py panel web development analysis/new.csv --fast-native \
-  --cache reset --workers 22 --batch-size 7 \
+  --arms full --device cuda:0 --pairs 256 --updates 16
+python src/train.py panel web development analysis/new.csv \
   --model full-4 exp/new-full/step4.pt --model full-8 exp/new-full/step8.pt \
   --model full-16 exp/new-full/policy.pt
 ```
@@ -96,7 +99,7 @@ python src/train.py panel web development analysis/new.csv --fast-native \
 
 - `stepN.pt` 是用于独立复验的权重。`policy.pt` 只有在启用 `--optimizer` 并包含优化器、迭代号和两套随机状态时才可续训。评估回调在完整断点落盘后发出。普通续训使用 `extend`，有分组目标的续训使用 `phase --resume` 和原组名。热启动单独记账。
 - 配置需匹配来源、体型名单、任务、动作表示、探索、学习率、物理后端和学习目标。不同输出目录和运行时间允许变化。每次新训练使用独立目录。独立复验和结论齐备后再处理输出，保护上游示范、已发布权重和仍需恢复的断点。
-- AutoDL 发布包递归包含 `src/motionlab`。运行和临时缓存落实例数据盘，保留的私有资产和结果归档到同区文件存储。Git 只收代码、文档和允许公开的数值结果。
+- AutoDL 发布包检查原生和 CUDA 源码。发布带学习目标的断点时传入 `--geometry geometric-only.csv --certificates analysis53/baseline256.csv`，文件须匹配断点的哈希。恢复包内对应为 `geometric-only.csv`、`certificates.csv`。运行和临时缓存落实例数据盘，保留的私有资产和结果归档到同区文件存储。Git 只收代码、文档和允许公开的数值结果。
 
 ## 迁移验证
 

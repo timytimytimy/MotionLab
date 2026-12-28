@@ -6,14 +6,19 @@ are the same as for the plain 354-channel policy.
 
 import argparse
 import time
-from contextlib import nullcontext
 from pathlib import Path
 
 import torch
 
 from family_cohort import labels, training
 from motionlab.experiments.runner import run
-from motionlab.experiments.runtime import backend_options, geometric_exclusions, worlds
+from motionlab.experiments.runtime import (
+    backend_options,
+    fast_argument,
+    geometric_exclusions,
+    shared_setup,
+    worlds,
+)
 from motionlab.policies import load_policy
 from motionlab.training.objective import ARMS, Objective
 
@@ -32,21 +37,9 @@ def study(args):
     names = [args.output.parent / (args.output.name + "-" + arm) for arm in args.arms]
     if any(p.exists() for p in names):
         raise FileExistsError("Use an unused prefix")
-    with worlds(
-        plan, args.web, args.cache, args.device, 6, args.pairs, **backend
-    ) as shared:
-
-        def reuse(cases, web, cache, device, threads, pairs, **options):
-            if (
-                labels(cases) != ids
-                or (web, cache, device, threads, pairs)
-                != (args.web, args.cache, args.device, 6, args.pairs)
-                or options
-                != dict(backend, trace_limits=False, tile_pairs=None, slots=None)
-            ):
-                raise ValueError("Shared physical layout changed")
-            return nullcontext(shared)
-
+    layout = (plan, args.web, args.cache, args.device, 6, args.pairs)
+    with worlds(*layout, **backend) as shared:
+        reuse = shared_setup(shared, *layout, **backend)
         print(
             "physical setup", len(plan), len(ids), time.monotonic() - first, flush=True
         )
@@ -102,11 +95,7 @@ def arguments(p):
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--pairs", type=int, default=256)
     p.add_argument("--device", default="cuda:0")
-    p.add_argument(
-        "--fast-physics",
-        action="store_true",
-        help="Use the verified compact CUDA schedule",
-    )
+    fast_argument(p)
     p.add_argument("--resume", type=Path)
     p.add_argument(
         "--arms", nargs="+", choices=ARMS, default=["full", "raw", "terminal", "free"]

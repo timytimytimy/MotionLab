@@ -1,16 +1,19 @@
 """The compact pipeline must accept only physical diagnostic controls."""
 
+import unittest
 from contextlib import nullcontext, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-import unittest
 from unittest.mock import patch
 
+import torch
+
 from motionlab.experiments import cli, study
-from motionlab.experiments.runtime import backend_options, KERNELS, WARP_OPTIONS
-from native_eval_pipeline import main as benchmark, parser
+from motionlab.experiments.runtime import KERNELS, WARP_OPTIONS, backend_options
+from native_eval_pipeline import main as benchmark
+from native_eval_pipeline import native_defaults, parser
 
 
 class Controls(unittest.TestCase):
@@ -50,10 +53,10 @@ class Controls(unittest.TestCase):
                 parser().parse_args(["out", "--profile-stride", "17", "--fast-physics"])
             )
         for kwargs in [
-            dict(device="native"),
-            dict(device="cpu"),
-            dict(device="cuda:0", slots=3),
-            dict(device="cuda:0", recover_limits=True),
+            {"device": "native"},
+            {"device": "cpu"},
+            {"device": "cuda:0", "slots": 3},
+            {"device": "cuda:0", "recover_limits": True},
         ]:
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 backend_options(SimpleNamespace(fast_physics=True, **kwargs))
@@ -75,9 +78,7 @@ class Controls(unittest.TestCase):
 
         with (
             TemporaryDirectory() as td,
-            patch.object(
-                study, "load_policy", return_value=(None, dict(conditions=[]))
-            ),
+            patch.object(study, "load_policy", return_value=(None, {"conditions": []})),
             patch.object(study, "geometric_exclusions", return_value=[]),
             patch.object(study, "training", return_value=cases),
             patch.object(study, "labels", return_value=["330"]),
@@ -101,11 +102,126 @@ class Controls(unittest.TestCase):
             self.assertEqual(train.call_count, 2)
             worlds.assert_called_once()
 
-    def test_batched_verification_is_opt_in(self):
+    def test_gpu_auto_respects_platform_schedule_and_overrides(self):
+        cmd = [
+            "train",
+            "student.pt",
+            "web",
+            "out",
+            "--pairs",
+            "256",
+            "--device",
+            "cuda:0",
+        ]
+        with (
+            patch.object(cli, "run") as run,
+            patch(
+                "motionlab.experiments.runtime.verified_cuda", return_value=True
+            ) as verified,
+        ):
+            cli.main(cmd)
+            opts = run.call_args.args[0]
+            auto = backend_options(opts)
+            self.assertEqual(auto["acceleration"], dict.fromkeys(KERNELS, True))
+            self.assertNotIn("acceleration", backend_options(opts, task=object()))
+            for flags in (
+                ["--no-fast-physics"],
+                ["--recover-limits"],
+                ["--slots", "64"],
+                ["--tile-pairs", "8"],
+                ["--pairs", "32"],
+                ["--device", "cpu"],
+            ):
+                cli.main(cmd + flags)
+                self.assertNotIn("acceleration", backend_options(run.call_args.args[0]))
+            cli.main(cmd + ["--compact", "--dynamics-only", "--parallel-paths"])
+            partial = backend_options(run.call_args.args[0])
+            self.assertFalse(partial["fused_mass"])
+            self.assertNotIn("acceleration", partial)
+            verified.return_value = False
+            self.assertEqual(backend_options(opts), dict.fromkeys(WARP_OPTIONS, False))
+
+    def test_reject_dispatch_without_kernel_dependencies(self):
+        for flags in (
+            {"specialize_factor": True},
+            {"concurrent": True},
+            {"unknown": True},
+            {"graph_pack": 1},
+            [],
+        ):
+            with self.subTest(flags=flags), self.assertRaises(ValueError):
+                backend_options(
+                    SimpleNamespace(
+                        device="cuda:0",
+                        compact=True,
+                        dynamics_only=True,
+                        acceleration=flags,
+                    )
+                )
+
+    def test_qualified_benchmark_and_manual_cpu_paths(self):
+        with patch("native_eval_pipeline.verified_native", return_value=True):
+            for flags, expected in (
+                ([], (22, 7, True, True)),
+                (["--no-fast-native"], (18, 1, False, False)),
+                (["--batch-size", "8", "--no-native-group"], (18, 8, True, False)),
+            ):
+                args = parser().parse_args(["out", *flags])
+                native_defaults(args)
+                self.assertEqual(
+                    (
+                        args.workers,
+                        args.batch_size,
+                        args.compile_rows,
+                        args.native_group,
+                    ),
+                    expected,
+                )
+
+    def test_auto_panel_only_admits_ppo_and_can_repeat_scalar(self):
+        from native_eval_batches import InferenceMismatch
+
+        with (
+            TemporaryDirectory() as td,
+            patch.object(cli, "verified_native", return_value=True),
+            patch.object(cli, "evaluate_panel") as regular,
+            patch("native_eval.fast_panel") as fast,
+        ):
+            weights = Path(td) / "model.pt"
+            cmd = [
+                "panel",
+                "web",
+                "development",
+                str(Path(td) / "out.csv"),
+                "--model",
+                "sample",
+                str(weights),
+            ]
+            torch.save({"architecture": "conditional-muscle-v1"}, weights)
+            cli.main(cmd)
+            regular.assert_called_once()
+            fast.assert_not_called()
+            torch.save({"architecture": "muscle-ppo-v1"}, weights)
+            cli.main(cmd)
+            self.assertEqual(fast.call_args.args[-1], 22)
+            self.assertEqual(fast.call_args.kwargs["batch_size"], 7)
+            cli.main(cmd + ["--no-fast-native"])
+            self.assertEqual(regular.call_count, 2)
+            fast.side_effect = InferenceMismatch("unsupported BLAS")
+            cli.main(cmd)
+            self.assertEqual(regular.call_count, 3)
+            with self.assertRaises(InferenceMismatch):
+                cli.main(cmd + ["--fast-native"])
+            fast.side_effect = FloatingPointError("nonfinite physics")
+            with self.assertRaisesRegex(FloatingPointError, "physics"):
+                cli.main(cmd)
+
+    def test_unverified_native_uses_scalar_unless_requested(self):
         cmd = ["panel", "web", "development", "out.csv", "--model", "full", "policy.pt"]
-        with patch.object(cli, "evaluate_panel") as regular, patch(
-            "native_eval.fast_panel"
-        ) as fast:
+        with (
+            patch.object(cli, "evaluate_panel") as regular,
+            patch("native_eval.fast_panel") as fast,
+        ):
             cli.main(cmd)
             regular.assert_called_once()
             fast.assert_not_called()

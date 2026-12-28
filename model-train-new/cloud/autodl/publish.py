@@ -39,8 +39,41 @@ def copy_verified(src, target, checksum):
     print("verified", target.name, src.stat().st_size, flush=True)
 
 
-def bundle(out, scripts, checkpoint, student):
+def bundle(
+    out,
+    scripts,
+    checkpoint,
+    student,
+    *,
+    geometry=Path("geometric-only.csv"),
+    certificates=Path("certificates.csv"),
+):
     # All data is private. Do not include a home directory, caches or logs.
+    assets = (
+        "src/motionlab/infra/tree.cu",
+        "src/student_data.json",
+        "src/warp_factor.cu",
+        "src/native_eval.c",
+        "src/native_batch.c",
+        "src/omit.txt",
+    )
+    for filename in (
+        *assets,
+        "src/train.py",
+        "src/motionlab/experiments/benchmark.py",
+        "src/native_eval_pipeline.py",
+        "src/native_eval.py",
+    ):
+        if not Path(filename).is_file() or Path(filename).is_symlink():
+            raise ValueError(f"Missing deployment source {filename}")
+    extra = {}
+    if checkpoint:
+        from motionlab.experiments.checkpoints import phase_inputs, read_resume
+
+        config = read_resume(checkpoint, metadata_only=True)["settings"]
+        if digest(student) != config["student"]:
+            raise ValueError("Checkpoint requires its original Student")
+        extra = phase_inputs(config, geometry, certificates)
     with tarfile.open(out, "x:gz", compresslevel=1) as f:
 
         def add(path, name):
@@ -55,15 +88,13 @@ def bundle(out, scripts, checkpoint, student):
             add(scripts / script, f"cloud/autodl/{script}")
         if checkpoint:
             add(checkpoint, "resume.pt")
+        for name, path in extra.items():
+            add(path, name)
+        for name in assets:
+            add(Path(name), name)
         for pat in [
             "src/*.py",
             "src/motionlab/**/*.py",
-            "src/motionlab/infra/tree.cu",
-            "src/student_data.json",
-            "src/warp_factor.cu",
-            "src/native_eval.c",
-            "src/native_batch.c",
-            "src/omit.txt",
             "web/web-*.npz",
             "reset/*.npz",
         ]:
@@ -76,6 +107,8 @@ def main():
     arg.add_argument("release")
     arg.add_argument("--checkpoint", type=Path)
     arg.add_argument("--student", type=Path, default=Path("student.pt"))
+    arg.add_argument("--geometry", type=Path, default=Path("geometric-only.csv"))
+    arg.add_argument("--certificates", type=Path, default=Path("certificates.csv"))
     arg.add_argument(
         "--current", action="store_true", help="Promote after restore test"
     )
@@ -124,7 +157,14 @@ def main():
         if not runtime.is_file() or digest(runtime) != actual:
             raise ValueError("Missing or corrupt shared runtime")
     project = root / (opts.release + ".tar.gz")
-    bundle(project, scripts, opts.checkpoint, opts.student)
+    bundle(
+        project,
+        scripts,
+        opts.checkpoint,
+        opts.student,
+        geometry=opts.geometry,
+        certificates=opts.certificates,
+    )
     contents = [(runtime, actual, "runtime"), (project, digest(project), "project")]
     for src, checksum, _ in contents:
         if src.parent == objects:

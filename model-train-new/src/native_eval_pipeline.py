@@ -1,21 +1,31 @@
 """Consecutive, independently initialized repetitions of the frozen GPU benchmark.
 
 Keep a single native service and a single set of GPU worlds. Never feed an
-audit score or a previous policy back into the learner. This driver does not
-change the one-group entry point in pipeline_benchmark.
+audit score or a previous policy back into the learner. Both file layouts use the same
+world factory, runner, service handoff and result validation.
 """
 
 import argparse
+import itertools
 import json
-from contextlib import nullcontext
 from pathlib import Path
 from statistics import mean
 from time import perf_counter, sleep
 
 import torch
 
-import pipeline_benchmark as pb
-from motionlab.experiments.runtime import KERNELS, WARP_OPTIONS, backend_options
+from motionlab.experiments import benchmark as pb
+from motionlab.experiments.runtime import (
+    KERNELS,
+    NATIVE_BATCH,
+    NATIVE_WORKERS,
+    WARP_OPTIONS,
+    backend_options,
+    fast_argument,
+    native_argument,
+    shared_setup,
+    verified_native,
+)
 from native_eval_check import compare
 
 STEPS = (4, 8, 16)
@@ -25,45 +35,15 @@ def issue(
     audit, out, step, path, *, balance, native_group, pack_rows=False, history=None
 ):
     """Tag the first request of each group. Do not wait for the preceding CSV."""
-    if audit.errors:
-        raise audit.errors[0]
-    if step != STEPS[len(audit.sent) % len(STEPS)] or not path.is_file():
-        raise ValueError("Missing or out-of-order checkpoint")
-    name = f"full-{step}"
-    output = out / (name + ".csv")
-    if output.exists() or any(item["output"] == str(output) for item in audit.sent):
-        raise ValueError("Native panel output must be fresh")
-    item = dict(
-        name=name,
-        checkpoint=str(path),
-        output=str(output),
-        reset=step == STEPS[0],
-        balance=balance,
-        native_group=native_group,
-        pack_rows=pack_rows,
-    )
+    options = {
+        "reset": step == STEPS[0],
+        "balance": balance,
+        "native_group": native_group,
+        "pack_rows": pack_rows,
+    }
     if history and not audit.sent:
-        item["history"] = str(history)
-    audit.proc.stdin.write(json.dumps(item) + "\n")
-    audit.proc.stdin.flush()
-    item["published_s"] = perf_counter() - audit.zero
-    audit.sent.append(item)
-    print("dispatch", item, flush=True)
-
-
-def finish_once(audit):
-    """Drain the queue after the final group, never between groups."""
-    audit.proc.stdin.close()
-    audit.reader.join(timeout=900)
-    if audit.reader.is_alive():
-        raise TimeoutError("Native reader stalled")
-    if audit.errors:
-        raise audit.errors[0]
-    status = audit.proc.wait(timeout=20)
-    if status != 0 or len(audit.sent) != len(audit.receipts):
-        raise RuntimeError(
-            f"Incomplete native queue, worker exit {status}, {len(audit.receipts)}/{len(audit.sent)} replies. See native.log"
-        )
+        options["history"] = str(history)
+    audit.send(step, path, out=out, **options)
 
 
 def checked_group(audit, index, out):
@@ -101,13 +81,13 @@ def checked_group(audit, index, out):
                 raise ValueError("Mismatched group baseline")
         rows.extend(panel)
     pb.write_csv(out / "evaluation.csv", rows)
-    return dict(
-        submissions=items,
-        receipts=receipts,
-        native_cases=len(rows),
-        cpu_s=sum(r["seconds"] for r in receipts),
-        last_file_s=receipts[-1]["arrived_s"],
-    )
+    return {
+        "submissions": items,
+        "receipts": receipts,
+        "native_cases": len(rows),
+        "cpu_s": sum(r["seconds"] for r in receipts),
+        "last_file_s": receipts[-1]["arrived_s"],
+    }
 
 
 def check_budget(folder, reference):
@@ -135,20 +115,56 @@ def timing(groups, hot_at):
         g["wall_s"] = g["completed_s"] - g["started_s"]
         g["tail_s"] = g["completed_s"] - g["trained_s"]
     ends = [g["completed_s"] for g in groups]
-    gaps = [b - a for a, b in zip(ends, ends[1:])]
+    gaps = [b - a for a, b in itertools.pairwise(ends)]
     if min(gaps, default=0) < 0 or any(g["train_s"] < 0 for g in groups):
         raise ValueError("Invalid group clock")
-    return dict(
-        first_s=ends[0] - hot_at,
-        gaps_s=gaps,
-        mean_interval_s=mean(gaps) if gaps else None,
-        hot_total_s=ends[-1] - hot_at,
-        amortized_s=(ends[-1] - hot_at) / len(groups),
-        mean_cpu_s=mean(g["cpu_s"] for g in groups),
+    return {
+        "first_s": ends[0] - hot_at,
+        "gaps_s": gaps,
+        "mean_interval_s": mean(gaps) if gaps else None,
+        "hot_total_s": ends[-1] - hot_at,
+        "amortized_s": (ends[-1] - hot_at) / len(groups),
+        "mean_cpu_s": mean(g["cpu_s"] for g in groups),
+    }
+
+
+def native_defaults(args, *, single=False):
+    """Retain manual ablations and the legacy single-group command's defaults."""
+    fields = ("compile_rows", "native_group", "pack_rows", "balance")
+    explicit = any(getattr(args, k) is not None for k in fields)
+    auto = (
+        not single
+        and not explicit
+        and args.batch_size in (None, NATIVE_BATCH)
+        and verified_native()
     )
+    fast = auto if args.fast_native is None else args.fast_native
+    scalar = args.fast_native is False or (
+        not fast and not explicit and args.batch_size in (None, 1)
+    )
+    if scalar and (
+        any(getattr(args, k) for k in fields) or args.batch_size not in (1, None)
+    ):
+        raise ValueError("Scalar native checking cannot use batched options")
+    if args.workers is None:
+        args.workers = NATIVE_WORKERS if fast else 18
+    if args.batch_size is None:
+        args.batch_size = NATIVE_BATCH if fast else 1 if single or scalar else 8
+    for key in fields:
+        if getattr(args, key) is None:
+            setattr(
+                args, key, fast or (key == "compile_rows" and not (single or scalar))
+            )
 
 
-def main(args):
+def main(args, *, single=False):
+    if single and args.groups != 1:
+        raise ValueError("Use train.py benchmark for multiple groups")
+    native_defaults(args, single=single)
+    if args.batch_size == 1 and (args.compile_rows or args.native_group):
+        raise ValueError("Compiled or grouped CPU rows require a batch size above one")
+    if args.pack_rows and not args.compile_rows:
+        raise ValueError("--pack-rows requires --compile-rows")
     if args.groups < 1:
         raise ValueError("At least one group is required")
     if args.profile_stride < 0 or (
@@ -157,7 +173,7 @@ def main(args):
         raise ValueError("Sample serial stages without --concurrent or --fast-physics")
     torch.set_num_threads(1)
     task, cfg = pb.workload(args)
-    task.fast_physics = args.fast_physics
+    task.fast_physics = False if args.profile_stride else args.fast_physics
     flags = {k: getattr(args, k) for k in KERNELS}
     if any(flags.values()):
         task.acceleration = flags
@@ -176,13 +192,17 @@ def main(args):
         json.loads(line)
         for line in (args.reference / "curve.jsonl").read_text().splitlines()
     ]
-    native = dict(
-        balance=args.balance,
-        native_group=args.native_group,
-        pack_rows=args.pack_rows,
-        history=args.history,
-    )
+    native = {
+        "balance": args.balance,
+        "native_group": args.native_group,
+        "pack_rows": args.pack_rows,
+        "history": args.history,
+    }
     args.out.mkdir(parents=True, exist_ok=False)
+
+    def folder_for(number):
+        return args.out if single else args.out / f"group-{number:02d}"
+
     times = list(STEPS) * (args.groups + int(bool(args.qualify)))
     start = perf_counter()
     runs = []
@@ -196,15 +216,8 @@ def main(args):
             for step in STEPS:
                 name = "policy.pt" if step == 16 else f"step{step}.pt"
                 issue(audit, pre, step, args.reference / name, **native)
-        with pb.worlds(
-            cases,
-            task.web,
-            task.cache,
-            task.device,
-            task.threads,
-            task.pairs,
-            **options,
-        ) as shared:
+        layout = (cases, task.web, task.cache, task.device, task.threads, task.pairs)
+        with pb.worlds(*layout, **options) as shared:
             env, states, context, schedule = shared
             profiler = None
             if getattr(args, "profile_stride", 0):
@@ -226,20 +239,7 @@ def main(args):
             if objective.spec != cfg["objective"]:
                 raise ValueError("Unexpected benchmark objective")
 
-            def reuse(cohort, web, cache, device, threads, pairs, **kw):
-                if (
-                    pb.labels(cohort) != ids
-                    or pairs != task.pairs
-                    or device != task.device
-                    or (web, cache, threads) != (task.web, task.cache, task.threads)
-                    or any(kw[k] != v for k, v in options.items())
-                    or kw["trace_limits"]
-                    or kw["slots"]
-                    or kw["tile_pairs"]
-                ):
-                    raise ValueError("Cannot reuse a different physical layout")
-                return nullcontext(shared)
-
+            reuse = shared_setup(shared, *layout, **options)
             torch.cuda.synchronize(env.device)
             if args.qualify:
                 while len(audit.receipts) < len(STEPS):
@@ -267,8 +267,9 @@ def main(args):
             if profiler is not None:
                 profiler.enabled = True
             for number in range(1, args.groups + 1):
-                folder = args.out / f"group-{number:02d}"
-                folder.mkdir()
+                folder = folder_for(number)
+                if not single:
+                    folder.mkdir()
                 task.out = folder / "fit"
 
                 def dispatch(step, path, dest=folder):
@@ -280,12 +281,12 @@ def main(args):
                 torch.cuda.synchronize(env.device)
                 trained = perf_counter() - audit.zero
                 runs.append(
-                    dict(
-                        group=number,
-                        started_s=started,
-                        trained_s=trained,
-                        summary=check_budget(task.out, ref),
-                    )
+                    {
+                        "group": number,
+                        "started_s": started,
+                        "trained_s": trained,
+                        "summary": check_budget(task.out, ref),
+                    }
                 )
                 print("trained", number, trained - started, flush=True)
             if profiler is not None:
@@ -294,11 +295,11 @@ def main(args):
                     if trace[field] != sum(g["summary"][field] for g in runs):
                         raise ValueError("Profile and trainer disagree on " + field)
                 pb.store(args.out / "profile.json", trace)
-            finish_once(audit)
+            audit.drain()
         if len(audit.sent) != len(times):
             raise ValueError("Missing group")
         for idx, result in enumerate(runs):
-            folder = args.out / f"group-{idx+1:02d}"
+            folder = folder_for(idx + 1)
             result.update(checked_group(audit, idx + int(bool(args.qualify)), folder))
     stats = timing(runs, hot_at)
     report = dict(
@@ -321,14 +322,17 @@ def main(args):
         groups=runs,
         **stats,
     )
-    for idx, result in enumerate(runs):
-        pb.store(args.out / f"group-{idx+1:02d}" / "timing.json", result)
+    if single:
+        report.update(runs[0])
+    else:
+        for idx, result in enumerate(runs):
+            pb.store(folder_for(idx + 1) / "timing.json", result)
     pb.store(args.out / "timing.json", report)
     print("series", json.dumps(stats), flush=True)
     return report
 
 
-def parser(p=None):
+def parser(p=None, *, single=False):
     if p is None:
         p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("out", type=Path)
@@ -337,13 +341,13 @@ def parser(p=None):
         type=Path,
         default=Path(__file__).resolve().with_name("native_eval.py"),
     )
-    p.add_argument("--groups", type=int, default=3)
-    p.add_argument("--workers", type=int, default=18)
-    p.add_argument(
-        "--fast-physics",
-        action="store_true",
-        help="Use the verified compact CUDA schedule",
-    )
+    if single:
+        p.set_defaults(groups=1)
+    else:
+        p.add_argument("--groups", type=int, default=3)
+    p.add_argument("--workers", type=int)
+    fast_argument(p)
+    native_argument(p)
     for name in KERNELS:
         p.add_argument("--" + name.replace("_", "-"), action="store_true")
     p.add_argument(
@@ -352,7 +356,7 @@ def parser(p=None):
         default=0,
         help="Diagnostic runs only. Sample CUDA stages every N active ticks.",
     )
-    p.add_argument("--batch-size", type=int, default=8)
+    p.add_argument("--batch-size", type=int)
     p.add_argument(
         "--history", type=Path, help="Prior single-panel lengths for scheduling only"
     )
@@ -361,13 +365,8 @@ def parser(p=None):
         type=Path,
         help="Require equality with a frozen reference CSV before timing",
     )
-    p.add_argument(
-        "--compile-rows", action=argparse.BooleanOptionalAction, default=True
-    )
-    for name in ("balance", "native-group", "pack-rows"):
-        p.add_argument(
-            "--" + name, action=argparse.BooleanOptionalAction, default=False
-        )
+    for name in ("compile-rows", "balance", "native-group", "pack-rows"):
+        p.add_argument("--" + name, action=argparse.BooleanOptionalAction)
     for name, value in (
         ("reference", "exp/53-full"),
         ("certificates", "analysis53/baseline256.csv"),

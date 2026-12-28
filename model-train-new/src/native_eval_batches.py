@@ -7,8 +7,8 @@ Numerical identity depends on the installed BLAS. Qualify against the full
 scalar panel before using a new build. The default native evaluator is scalar.
 """
 
-from contextlib import nullcontext
 import platform
+from contextlib import nullcontext
 from time import perf_counter
 
 import numpy as np
@@ -16,6 +16,10 @@ import torch
 from torch.utils._python_dispatch import TorchDispatchMode
 
 from native_eval_engine import Lane, LaneGroup
+
+
+class InferenceMismatch(ArithmeticError):
+    """A numerical mismatch specific to inference, never a physical failure."""
 
 
 def _panel_width(rows, item_size):
@@ -119,6 +123,7 @@ class CompiledRows:
     @torch.inference_mode()
     def __init__(self, net, sample, *, pack=False):
         import warnings
+
         from motionlab.models import MusclePolicy
 
         if type(net) is not MusclePolicy:
@@ -128,7 +133,17 @@ class CompiledRows:
         cond = torch.from_numpy(np.stack([c.condition for c in sample]))
         with RowProducts():
             ctx = net.context(cond, states)
-            _, memory = net(states, ctx)
+            first, memory = net(states, ctx)
+        # Compare with the unbatched controller's operations too. A trace and
+        # its batched reference can share the same BLAS reduction error.
+        for i, (state, condition) in enumerate(zip(states, cond, strict=True)):
+            original = net.context(condition, state)
+            action, hidden = net(state, original)
+            if not torch.equal(first[i], action) or not torch.equal(memory[i], hidden):
+                raise InferenceMismatch(
+                    "CPU row products changed the scalar decision or memory. "
+                    "Use the scalar panel on this host."
+                )
         call = _Call(net, pack)
         with warnings.catch_warnings(), _TraceRows(call):
             warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)
@@ -145,7 +160,7 @@ class CompiledRows:
             if not all(
                 torch.equal(x, y) for x, y in zip(expected, current, strict=True)
             ):
-                raise ArithmeticError(
+                raise InferenceMismatch(
                     "CPU inference graph changed a decision or memory"
                 )
             memory = expected[1]

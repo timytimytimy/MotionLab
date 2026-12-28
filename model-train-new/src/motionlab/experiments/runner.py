@@ -70,7 +70,7 @@ def summarize(args, meta, rows, start, first):
 
 def run(args, *, setup=None, objective=None, on_checkpoint=None, movement=squat):
     """A custom shared setup must use the same termination semantics as movement."""
-    backend = backend_options(args)
+    backend = backend_options(args, task=movement)
     # Training statistics and resume metadata must see the resolved schedule.
     vars(args).update(backend)
     if min(args.updates, args.threads, args.pairs, args.epochs, args.save_every) < 1:

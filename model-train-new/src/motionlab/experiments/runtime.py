@@ -1,15 +1,20 @@
 """Compose the requested physical backend and resets without owning any optimizer."""
 
+import argparse
 import csv
+import platform
+import shutil
 import time
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
+import mujoco
 import numpy as np
 import torch
 
 from family_cohort import digest, labels, original, training
 from motionlab.artifacts import save, sha
+from motionlab.experiments.checkpoints import read_resume
 from motionlab.infra.compact import CompactWorld, PhysicsPool
 from motionlab.infra.layout import tiled_layout
 from motionlab.infra.native import NativeWorld
@@ -19,18 +24,116 @@ from motionlab.resets import load_starts
 from motionlab.tasks import squat
 from subjects import build
 
-
 WARP_OPTIONS = ("compact", "dynamics_only", "fused_mass", "parallel_paths")
 KERNELS = ("graph_pack", "fused_tree", "fused_loads", "specialize_factor", "concurrent")
+NATIVE_WORKERS = 22
+NATIVE_BATCH = 7
 
 
-def backend_options(args):
-    """Resolve the opt-in CUDA schedule before world creation and recording."""
-    fast = getattr(args, "fast_physics", False)
-    options = {k: fast or getattr(args, k, False) for k in WARP_OPTIONS}
-    kernels = (
-        dict.fromkeys(KERNELS, True) if fast else getattr(args, "acceleration", None)
+def verified_linux():
+    """Host ABI used by the independent 1,584-row native comparison."""
+    return (
+        platform.system() == "Linux"
+        and platform.machine() == "x86_64"
+        and str(torch.__version__) == "2.8.0+cu128"
+        and mujoco.__version__ == "3.16.0"
     )
+
+
+def verified_cuda(device):
+    """Restrict automatic CUDA selection to the tested Warp stack and card."""
+    if not (verified_linux() and shutil.which("nvcc") and torch.cuda.is_available()):
+        return False
+    if (
+        torch.cuda.get_device_name(device)
+        != "NVIDIA RTX PRO 6000 Blackwell Server Edition"
+    ):
+        return False
+    import mujoco_warp
+    import warp
+
+    return mujoco_warp.__version__ == "3.16.0" and warp.__version__ == "1.18.0"
+
+
+def verified_native():
+    return verified_linux() and shutil.which("cc") is not None
+
+
+def ppo_weights(weights):
+    """Inspect format without materializing model or optimizer storage."""
+    for _, path in weights:
+        try:
+            meta = torch.load(path, map_location="meta", weights_only=True, mmap=True)
+        except (OSError, RuntimeError):
+            return False  # Old non-zip archives still have the ordinary loader.
+        if meta.get("architecture") != "muscle-ppo-v1":
+            return False
+    return bool(weights)
+
+
+def fast_argument(parser):
+    parser.add_argument(
+        "--fast-physics",
+        action=argparse.BooleanOptionalAction,
+        help="Override automatic CUDA selection for a new run. Resumes preserve the saved backend.",
+    )
+
+
+def native_argument(parser):
+    parser.add_argument(
+        "--fast-native",
+        action=argparse.BooleanOptionalAction,
+        help="Override automatic PPO batching. Disable for independent scalar verification.",
+    )
+
+
+def backend_options(args, *, task=squat):
+    """Resolve once before building the worlds. Explicit partial schedules win over auto."""
+    selected = getattr(args, "fast_physics", False)
+    options = {k: getattr(args, k, False) for k in WARP_OPTIONS}
+    kernels = getattr(args, "acceleration", None)
+    manual = any(options.values()) or kernels is not None
+    resume = getattr(args, "resume", None)
+    if resume and hasattr(args, "fast_physics"):
+        # CLI train/phase may lack the original switches. extend and a reused
+        # phase already carry the expanded plan and are checked again by restore.
+        saved = read_resume(resume, metadata_only=True)["settings"]
+        if saved["device"] != args.device:
+            raise ValueError("Changed resume device")
+        original = {k: saved.get(k, False) for k in WARP_OPTIONS}
+        recorded = saved.get("acceleration")
+        if selected is False and recorded:
+            raise ValueError("Cannot disable the recorded physical dispatch on resume")
+        if selected or manual:
+            requested = dict.fromkeys(KERNELS, True) if selected else kernels
+            if (
+                requested != recorded
+                or (dict.fromkeys(WARP_OPTIONS, True) if selected else options)
+                != original
+            ):
+                raise ValueError("Changed physical dispatch when resuming")
+        options, kernels = original, recorded
+    elif selected or (
+        selected is None
+        and not resume
+        and not manual
+        and task is squat
+        and args.device != "native"
+        and torch.device(args.device).type == "cuda"
+        and getattr(args, "pairs", None) == 256
+        and not getattr(args, "recover_limits", False)
+        and getattr(args, "slots", None) is None
+        and getattr(args, "tile_pairs", None) is None
+        and verified_cuda(args.device)
+    ):
+        options = dict.fromkeys(WARP_OPTIONS, True)
+        kernels = dict.fromkeys(KERNELS, True)
+    if kernels is not None and (
+        not isinstance(kernels, dict)
+        or not kernels.keys() <= set(KERNELS)
+        or not all(type(v) is bool for v in kernels.values())
+    ):
+        raise ValueError("Unknown physical dispatch options")
     if kernels:
         if (
             args.device == "native"
@@ -43,12 +146,32 @@ def backend_options(args):
             raise ValueError(
                 "Accelerated physics requires compact CUDA, strict terminals and no slot queue"
             )
-        if not kernels.keys() <= set(KERNELS) or not all(
-            type(v) is bool for v in kernels.values()
-        ):
-            raise ValueError("Unknown physical dispatch options")
-        options["acceleration"] = kernels
+        if kernels.get("concurrent") and not options["parallel_paths"]:
+            raise ValueError("Concurrent constraints require parallel paths")
+        if kernels.get("specialize_factor") and not options["fused_mass"]:
+            raise ValueError("Factor specialization requires fused mass")
+        options["acceleration"] = dict(kernels)
     return options
+
+
+def shared_setup(shared, cases, web, cache, device, threads, pairs, **backend):
+    """Lend prebuilt worlds only to runners with exactly the same layout."""
+    expected = (cases, web, cache, device, threads, pairs)
+    options = dict(backend, trace_limits=False, tile_pairs=None, slots=None)
+
+    def reuse(plan, data, resets, target, workers, size, **requested):
+        if (
+            plan,
+            data,
+            resets,
+            target,
+            workers,
+            size,
+        ) != expected or requested != options:
+            raise ValueError("Shared physical layout changed")
+        return nullcontext(shared)
+
+    return reuse
 
 
 def prepare(args):

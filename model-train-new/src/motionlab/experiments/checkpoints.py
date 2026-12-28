@@ -4,12 +4,14 @@ import argparse
 
 import torch
 
-from motionlab.artifacts import save
+from motionlab.artifacts import save, sha
 
 
-def read_resume(path):
+def read_resume(path, *, metadata_only=False):
     """Reject inference snapshots and contradictory records before changing a learner."""
-    record = torch.load(path, map_location="cpu", weights_only=True)
+    record = torch.load(
+        path, map_location="meta" if metadata_only else "cpu", weights_only=True
+    )
     required = ("settings", "state", "rng", "error_rng", "optimizer", "update", "meta")
     if record.get("architecture") != "muscle-ppo-v1" or not all(
         name in record for name in required
@@ -28,6 +30,18 @@ def read_resume(path):
     ):
         raise ValueError("Checkpoint metadata and training configuration disagree")
     return record
+
+
+def phase_inputs(settings, geometry, certificates):
+    """Only the two original training inputs may travel with a phase resume."""
+    if settings.get("objective") is None:
+        return {}
+    files = {"geometric-only.csv": geometry, "certificates.csv": certificates}
+    expected = (settings["geometry_sha256"], settings["objective"]["certificates"])
+    for path, checksum in zip(files.values(), expected, strict=True):
+        if not path.is_file() or path.is_symlink() or sha(path) != checksum:
+            raise ValueError(f"Missing or changed phase input {path}")
+    return files
 
 
 def restore(learner, args, config):

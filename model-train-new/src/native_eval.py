@@ -8,23 +8,23 @@ reset=true on the first record of the next comparison group. EOF exits.
 
 import argparse
 import csv
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 import json
 import os
-from pathlib import Path
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
 from time import perf_counter
 
-import torch
 import numpy as np
+import torch
 
-from family_cohort import digest, labels, partitions
+from family_cohort import labels
 from motionlab.anatomy import key
-from motionlab.artifacts import write_csv
+from motionlab.artifacts import sha, store, write_csv
 from motionlab.evaluation import result
-from motionlab.panels import panel
+from motionlab.panels import check_metadata, panel
 from motionlab.policies import load_policy
 from motionlab.resets import load_starts
 from native_eval_engine import Body, Lane, binding
@@ -100,22 +100,6 @@ def prepare(entry, web, cache):
     ]
 
 
-def check_metadata(meta):
-    """Same scope and leakage checks as family_panels.run_part."""
-    if (
-        meta["cohort"] != digest()
-        or meta["period"] != 461
-        or meta["block"] != 4
-        or meta["goal"] != 400
-    ):
-        raise ValueError("Wrong study checkpoint")
-    conditions = tuple(meta["conditions"])
-    rl = tuple(meta.get("rl_conditions", ()))
-    if set(labels(partitions()["dev"])).intersection(conditions + rl):
-        raise ValueError("Contaminated development split")
-    return conditions, rl
-
-
 def evaluate_trial(case, trial, goal, trained, seconds):
     """Keep official scoring, including all coupled limits and the terminal tail."""
     c = case.condition
@@ -156,17 +140,24 @@ def one(case, model, meta, full_forward):
     return [(case, trial, perf_counter() - started)], inference, physics
 
 
-def publish(output, rows):
+def publish(output, rows, *, receipt=None):
     """Never expose partial panels or overwrite an existing result."""
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as tmp:
-        tmp_path = Path(tmp.name)
-    try:
-        write_csv(tmp_path, rows)
-        os.link(tmp_path, output)
-    finally:
-        tmp_path.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        csv_path = Path(tmp) / "panel.csv"
+        write_csv(csv_path, rows)
+        sidecar = output.with_suffix(output.suffix + ".run.json")
+        if receipt is not None:
+            record = Path(tmp) / "receipt.json"
+            store(record, dict(receipt, csv_sha256=sha(csv_path)))
+            os.link(record, sidecar)
+        try:
+            os.link(csv_path, output)
+        except BaseException:
+            if receipt is not None:
+                sidecar.unlink(missing_ok=True)
+            raise
 
 
 class Evaluator:
@@ -255,14 +246,16 @@ class Evaluator:
         t0 = perf_counter()
 
         batched = net
+        pack_fallback = False
         if self.compile_rows:
-            from native_eval_batches import CompiledRows
+            from native_eval_batches import CompiledRows, InferenceMismatch
 
             try:
                 batched = CompiledRows(net, jobs[: self.batch_size], pack=pack_rows)
-            except ArithmeticError:
+            except InferenceMismatch:
                 if not pack_rows:
                     raise
+                pack_fallback = True
                 batched = CompiledRows(net, jobs[: self.batch_size])
 
         def job(group):
@@ -305,27 +298,29 @@ class Evaluator:
             [(r["attempt_ticks"] + meta["block"] - 1) // meta["block"] for r in block]
             for block, _, _ in parts
         ]
-        stats = dict(
-            event="done",
-            name=name,
-            output=str(output) if output else None,
-            cases=len(rows),
-            hits=sum(r["success"] for r in rows),
-            ticks=sum(r["attempt_ticks"] for r in rows),
-            batch_size=size,
-            compiled=self.compile_rows,
-            packed=getattr(batched, "packed", False),
-            native_group=native_group,
-            scheduled=bool(costs),
-            tiles=len(work),
-            decisions=sum(sum(g) for g in work),
-            padded_decisions=sum(len(g) * max(g) - sum(g) for g in work),
-            worker_controller_s=sum(nn for _, nn, _ in parts),
-            worker_physics_s=sum(phys for _, _, phys in parts),
-            load_s=t0 - start,
-            simulation_and_score_s=t1 - t0,
-            seconds=perf_counter() - start,
-        )
+        stats = {
+            "event": "done",
+            "name": name,
+            "output": str(output) if output else None,
+            "cases": len(rows),
+            "hits": sum(r["success"] for r in rows),
+            "ticks": sum(r["attempt_ticks"] for r in rows),
+            "batch_size": size,
+            "compiled": self.compile_rows,
+            "packed": getattr(batched, "packed", False),
+            "pack_fallback": pack_fallback,
+            "native_group": native_group,
+            "balance": balance,
+            "scheduled": bool(costs),
+            "tiles": len(work),
+            "decisions": sum(sum(g) for g in work),
+            "padded_decisions": sum(len(g) * max(g) - sum(g) for g in work),
+            "worker_controller_s": sum(nn for _, nn, _ in parts),
+            "worker_physics_s": sum(phys for _, _, phys in parts),
+            "load_s": t0 - start,
+            "simulation_and_score_s": t1 - t0,
+            "seconds": perf_counter() - start,
+        }
         return rows, stats
 
 
@@ -369,7 +364,7 @@ def serve(engine, seconds):
                 )
             _, stats = engine.run(**request)
             emit(**stats)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - send the original failure across the pipe, then exit.
             emit(event="error", message=f"{type(exc).__name__}: {exc}")
             return 1
     return 0
@@ -381,10 +376,20 @@ def fast_panel(
     """Evaluate independent PPO checkpoints without the benchmark's frozen workload."""
     if (
         out.exists()
+        or out.with_suffix(out.suffix + ".run.json").exists()
         or not weights
         or len({name for name, _ in weights}) != len(weights)
     ):
         raise ValueError("Provide distinct models and a new result file")
+    start = perf_counter()
+    receipt = {
+        "split": split,
+        "workers": workers,
+        "batch_size": batch_size,
+        "history_sha256": sha(Path(history)) if history else None,
+        "torch": str(torch.__version__),
+        "checks": [],
+    }
     torch.set_num_threads(1)
     with Evaluator(
         web,
@@ -396,6 +401,7 @@ def fast_panel(
     ) as engine:
         batches = []
         for name, checkpoint in weights:
+            weight_id = sha(Path(checkpoint))
             rows, stats = engine.run(
                 name,
                 checkpoint,
@@ -404,6 +410,7 @@ def fast_panel(
                 balance=True,
                 history=history if not batches else None,
             )
+            receipt["checks"].append(dict(stats, policy_sha256=weight_id))
             batches.append(rows)
             print(
                 "completed",
@@ -413,7 +420,12 @@ def fast_panel(
                 stats["seconds"],
                 flush=True,
             )
-        publish(out, [row for group in zip(*batches, strict=True) for row in group])
+        receipt["through_evaluation_s"] = perf_counter() - start
+        publish(
+            out,
+            [row for group in zip(*batches, strict=True) for row in group],
+            receipt=receipt,
+        )
 
 
 def main():
