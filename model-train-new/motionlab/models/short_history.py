@@ -15,6 +15,56 @@ EXTRA = 3
 MUSCLES = 354
 
 
+class Excitation:
+    """Invertible, symmetric map from a Gaussian to muscle excitation.
+
+    'tangent' follows the logistic in [0.1, 0.9], extends its tangent toward
+    each boundary, then uses a C1 reciprocal tail. Both maps admit the same
+    stance centre without placing the muscles at an absorbing hard clamp.
+    """
+
+    join = math.log(9.0)
+    slope = 0.09
+    tail = 1.0e-4
+    end = join + (0.1 - tail) / slope
+
+    def __init__(self, kind="logit"):
+        if kind not in ("logit", "tangent"):
+            raise ValueError("Unknown excitation map")
+        self.kind = kind
+
+    def inverse(self, x):
+        if self.kind == "logit":
+            return torch.logit(x, eps=1e-5)
+        p = torch.minimum(x, 1 - x).clamp_min(1e-5)
+        dist = torch.where(
+            p < self.tail,
+            self.end + (self.tail / p - 1) * (self.tail / self.slope),
+            self.join + (0.1 - p) / self.slope,
+        )
+        return torch.where(
+            p >= 0.1, torch.logit(x, eps=1e-5), torch.where(x < 0.5, -dist, dist)
+        )
+
+    def __call__(self, z):
+        if self.kind == "logit":
+            return z.sigmoid()
+        d = z.abs()
+        t = (d - self.end).clamp_min(0) * (self.slope / self.tail)
+        p = torch.where(
+            d >= self.end, self.tail / (1 + t), 0.1 - (d - self.join) * self.slope
+        )
+        return torch.where(d <= self.join, z.sigmoid(), torch.where(z < 0, p, 1 - p))
+
+    def log_jacobian(self, z):
+        base = nn.functional.logsigmoid(z) + nn.functional.logsigmoid(-z)
+        if self.kind == "logit":
+            return base
+        d = z.abs()
+        t = (d - self.end).clamp_min(0) * (self.slope / self.tail)
+        return torch.where(d <= self.join, base, math.log(self.slope) - 2 * t.log1p())
+
+
 def dense(n, m):
     return nn.Sequential(nn.Linear(n, m), nn.LayerNorm(m), nn.SiLU())
 
@@ -32,8 +82,9 @@ class Residual(nn.Module):
 class ShortHistoryActor(nn.Module):
     """No reference trajectory, phase input, muscle templates or hidden actuators."""
 
-    def __init__(self, sigma=0.1):
+    def __init__(self, sigma=0.1, *, mapping="logit"):
         super().__init__()
+        self.excite = Excitation(mapping)
         self.history = nn.Sequential(dense(HISTORY * INTERVAL, 256), dense(256, 128))
         self.body = nn.Sequential(dense(CONDITION, 64), dense(64, 32))
         self.trunk = nn.Sequential(
@@ -50,7 +101,7 @@ class ShortHistoryActor(nn.Module):
         a = torch.as_tensor(activation, dtype=self.head.bias.dtype)
         if a.shape != self.head.bias.shape or not ((a >= 0) & (a <= 1)).all():
             raise ValueError("Invalid standing activation")
-        self.head.bias.copy_(torch.logit(a, eps=1e-5))
+        self.head.bias.copy_(self.excite.inverse(a))
 
     def forward(self, obs):
         raw, body, history = obs.split([CURRENT, CONDITION, HISTORY * INTERVAL], -1)

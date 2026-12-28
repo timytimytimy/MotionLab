@@ -46,6 +46,11 @@ def main(argv=None, *, training_options=None):
     scratch_arguments(
         subs.add_parser("scratch", help="Train a new muscle actor without a checkpoint")
     )
+    from motionlab.experiments.guided import arguments as guided_arguments
+
+    guided_arguments(
+        subs.add_parser("guided", help="Muscle policy search with state scoring")
+    )
     subs.add_parser("native-eval", help="Independent native service or one-shot panel")
     subs.add_parser("native-check", help="Compare all non-timing fields of native CSVs")
     native_eval_pipeline.parser(
@@ -234,6 +239,10 @@ def main(argv=None, *, training_options=None):
     )
     audit_arguments(audit)
     opts = parser.parse_args(argv)
+    if opts.task == "guided":
+        from motionlab.experiments.guided import run as guided
+
+        return guided(opts)
     if opts.task == "scratch":
         from motionlab.experiments.scratch import run as fresh
 

@@ -35,6 +35,7 @@ def arguments(parser):
         "--reference", type=Path, help="Verified standard-body states for reward only"
     )
     parser.add_argument("--init", choices=("static", "uniform"), default="static")
+    parser.add_argument("--mapping", choices=("logit", "tangent"), default="logit")
     for name, v in defaults["scratch"].items():
         parser.add_argument("--" + name.replace("_", "-"), type=type(v), default=v)
 
@@ -90,6 +91,8 @@ def command(args):
         str(args.out),
         "--init",
         args.init,
+        "--mapping",
+        args.mapping,
     ]
     if args.reference:
         argv.extend(["--reference", str(args.reference)])
@@ -115,7 +118,7 @@ def run(args):
     np.random.seed(args.seed)
     m = build()
     x = stand_state(m, standing(m, args.web, 350))
-    actor = ShortHistoryActor(args.sigma)
+    actor = ShortHistoryActor(args.sigma, mapping=args.mapping)
     if args.init == "static":
         actor.initialize_stance(x[-m.na :])
     critic = Value()
@@ -181,8 +184,8 @@ def run(args):
     weights = {}
     times = dict(setup=0.0, sampling=0.0, ppo=0.0, evaluation=0.0, publication=0.0)
 
-    def evaluate_now(i):
-        record = certify(m, x, actor, i, stream.spent * 5)
+    def evaluate_now(i, policy):
+        record = certify(m, x, policy, i, stream.spent * 5)
         reports.append(record)
         write_csv(out / "evaluation.csv", reports)
         print(
@@ -202,7 +205,7 @@ def run(args):
     try:
         stream = SquatRollout(world, x, ref, args.seed)
         times["setup"] = time.perf_counter() - t
-        evaluate_now(0)
+        evaluate_now(0, actor)
         with (out / "curve.jsonl").open("x") as log:
             for i in range(1, args.updates + 1):
                 tic = time.perf_counter()
@@ -239,20 +242,20 @@ def run(args):
                         dict(
                             actor=actor.state_dict(),
                             architecture="short_history_v1",
+                            mapping=args.mapping,
                             update=i,
                             inputs=inputs,
                         ),
                         path,
                     )
                     weights[path.name] = sha(path)
-                    restored = ShortHistoryActor()
-                    restored.load_state_dict(
-                        torch.load(path, weights_only=True, map_location="cpu")["actor"]
-                    )
+                    saved = torch.load(path, weights_only=True, map_location="cpu")
+                    restored = ShortHistoryActor(mapping=saved.get("mapping", "logit"))
+                    restored.load_state_dict(saved["actor"])
                     if fingerprint(actor) != fingerprint(restored):
                         raise RuntimeError("Saved policy changed")
                     times["publication"] += time.perf_counter() - tic
-                    evaluate_now(i)
+                    evaluate_now(i, restored)
                 row["elapsed_s"] = time.perf_counter() - t
                 print(json.dumps(row, allow_nan=False), file=log, flush=True)
         if stream.spent != batch * args.updates:

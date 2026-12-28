@@ -47,9 +47,15 @@ def collect_visits(
     low=1e-5,
     high=1e-3,
     family=False,
+    *,
+    branch_file=None,
+    hold_error=False,
+    policy_precision=False,
 ):
     if not 0 < low <= high <= 1 or lanes < 1 or threads < 1:
         raise ValueError("Invalid sampling settings")
+    if family and policy_precision:
+        raise ValueError("Family visits require the original float32 encoder")
     if family:
         from motionlab.models import FamilyMotor
         from motionlab.body.anatomy import measurements
@@ -60,7 +66,9 @@ def collect_visits(
         net = policy.body
     else:
         net, meta = MotorNet.load(actor)
-    net.eval().float().requires_grad_(False)
+    net.eval().requires_grad_(False)
+    if not policy_precision:
+        net.float()
     cfg = json.loads((folder / "config.json").read_text())
     if (
         cfg["initial"] != hashlib.sha256(x.tobytes()).hexdigest()
@@ -72,9 +80,24 @@ def collect_visits(
         if family
         else ("actions", "initial", "period", "block", "goal")
     )
+    if branch_file is not None:
+        if (
+            family
+            or meta["inputs"]["data"] != cfg["samples"]
+            or meta["inputs"]["source"] != cfg["trace"]
+        ):
+            raise ValueError("Guided actor was trained with different branches")
+        from motionlab.data.artifacts import sha
+
+        if (
+            sha(branch_file) != cfg["samples"]
+            or meta["inputs"]["reset"] != cfg["initial"]
+        ):
+            raise ValueError("Invalid training branch source")
+        meta = dict(meta, actions=cfg["actions"], initial=meta["inputs"]["reset"])
     if any(meta[key] != cfg[key] for key in keys):
         raise ValueError("The student must use this verified demonstration")
-    with np.load(folder / "impulses.npz", allow_pickle=False) as f:
+    with np.load(branch_file or folder / "impulses.npz", allow_pickle=False) as f:
         nominal, actions, axes, ticks = (f[k] for k in ("obs", "action", "Z", "ticks"))
     if (
         sum(ticks) != cfg["period"] * cfg.get("reps", 1)
@@ -117,8 +140,8 @@ def collect_visits(
                 observe([master])[0], nominal[i, : len(x)], rtol=0, atol=1e-9
             ):
                 raise ValueError("The physical teacher deviated")
-            for l in np.flatnonzero(fresh):
-                mj.mj_copyData(students[l], m, master)
+            for lane in np.flatnonzero(fresh):
+                mj.mj_copyData(students[lane], m, master)
             for a, b in zip(test, students, strict=True):
                 mj.mj_copyData(a, m, b)
             outputs["fresh"].append(fresh)
@@ -167,12 +190,12 @@ def collect_visits(
                 predicted = net(torch.from_numpy(actual)).double().numpy()
             control = np.tile(u, (len(all_ds), 1))
             failed = np.zeros(lanes, bool)
-            for _ in range(int(n)):
-                control[1 : 1 + lanes] = np.clip(
-                    predicted + sigmas[:, None] * rng.standard_normal(predicted.shape),
-                    0.0,
-                    1.0,
-                )
+            for tick in range(int(n)):
+                # Draw in the same order for matched experiments. Only the
+                # time for which the first draw is held differs between arms.
+                error = sigmas[:, None] * rng.standard_normal(predicted.shape)
+                if tick == 0 or not hold_error:
+                    control[1 : 1 + lanes] = np.clip(predicted + error, 0.0, 1.0)
                 loads = pool.integrate(control)[1 : 1 + lanes]
                 failed |= (loads[:, :, :2].min((1, 2)) <= 0) | (
                     loads[:, :, 2].max(1) >= 1
@@ -216,6 +239,8 @@ def collect_visits(
         "lanes": lanes,
         "low": low,
         "high": high,
+        "hold_error": hold_error,
+        "visitor_dtype": str(net.center.dtype),
         "student": hashlib.sha256(actor.read_bytes()).hexdigest(),
         "source": cfg["actions"],
         "initial": cfg["initial"],

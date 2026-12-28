@@ -1,4 +1,4 @@
-"""On-policy muscle PPO. Sample in logit space and execute sigmoid excitations."""
+"""On-policy muscle PPO. Apply an invertible excitation map to Gaussian draws."""
 
 from copy import deepcopy
 import math
@@ -25,7 +25,7 @@ def gae(reward, value, duration, terminal, bootstrap, gamma=0.995, lam=0.95):
 
 
 def ratio(z, old, ls0, mean, ls):
-    # At the same z the sigmoid Jacobians cancel. Sum BEFORE exponentiating.
+    # At the same z the fixed map Jacobians cancel. Sum BEFORE exponentiating.
     eps = (z - old) * (-ls0).exp()
     eps_new = (z - mean) * (-ls).exp()
     return (0.5 * (eps.square() - eps_new.square()) + (ls0 - ls)).sum(-1).exp()
@@ -39,9 +39,13 @@ def divergence(old, ls0, mean, ls):
     ).sum(-1)
 
 
-def entropy(z, old, ls0, mean, ls):
+def entropy(z, old, ls0, mean, ls, mapping=None):
     noise = (z - old) * (-ls0).exp()
     sample = mean + ls.exp() * noise
+    if mapping is not None and mapping.kind != "logit":
+        return (
+            ls + 0.5 * math.log(2 * math.pi * math.e) + mapping.log_jacobian(sample)
+        ).mean()
     return (
         ls
         + 0.5 * math.log(2 * math.pi * math.e)
@@ -109,7 +113,9 @@ class Online:
             surrogate = torch.minimum(
                 rho * normalized, rho.clamp(0.8, 1.2) * normalized
             )
-            loss = -surrogate.mean() - 0.001 * entropy(z, old, ls0, mean, ls)
+            loss = -surrogate.mean() - 0.001 * entropy(
+                z, old, ls0, mean, ls, self.actor.excite
+            )
             regression = F.huber_loss(self.critic(obs), targets)
             loss.backward()
             regression.backward()
@@ -135,7 +141,7 @@ class Online:
             report.update(
                 kl=kl.mean().item(),
                 clipped=((rho - 1).abs() > 0.2).float().mean().item(),
-                policy_rms=(end.sigmoid() - old.sigmoid())
+                policy_rms=(self.actor.excite(end) - self.actor.excite(old))
                 .square()
                 .mean()
                 .sqrt()

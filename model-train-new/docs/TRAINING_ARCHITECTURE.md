@@ -6,6 +6,17 @@
 
 ## 从零启动标准人体
 
+当前通过单条件复验的入口是 `python train.py guided`，实测见 [58–63](results/study62.md)。[完整复现](../motionlab/experiments/studies/early_support/)按 `plan → probe → fit → visits → fit` 运行。`plan` 仅搜索候选，`probe` 核查物理连续性并测量肌肉响应。`fit` 不接受初始权重，多次指定 `--visits` 可累积纠错数据。`refine` 使用刚拟合的网络和独立价值网络运行 PPO，可选 `--reference` 计分。模型、动作数据、训练分支、评估目录分别保存。
+
+```bash
+python train.py guided check runs/web-source runs/experiments/62-hold/policy.pt \
+    --out runs/experiments/62-local-check
+```
+
+`check` 只在初始化用 Web 几何和静态肌肉募集。随后只给网络当前身体状态，执行权重中的递归预测及反馈。独立验收不用示范。`--checks 32 --seed 12501 --sigma .0015 --continuous` 追加配对执行误差测试，固定指令回放仅供诊断。每次使用新输出目录。`guided` 与 `scratch` 使用原生双精度 CPU 后端和现有物理合同，当前仅提供部署权重，不提供跨进程 PPO 续训或 GPU 路径。
+
+### 直接 PPO 对照
+
 `scratch` 接受 Web 初始站姿源和一个新输出目录，使用原生双精度 MuJoCo。按下列顺序启动两个独立进程。需要本地安装原版 354 路人体和已核对的标准体型示范。`--reference` 只用于奖励，省略时仅按任务进度计分。
 
 ```bash

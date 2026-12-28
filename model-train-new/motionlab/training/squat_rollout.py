@@ -81,7 +81,7 @@ class SquatRollout:
             mu = actor(obs)
             value = critic(full)
             z = mu + ls0.exp() * torch.randn(mu.shape, generator=self.rng)
-            duration, reward = self.advance(z.sigmoid(), selected, min(left, BLOCK))
+            duration, reward = self.advance(actor.excite(z), selected, min(left, BLOCK))
             slots += n * BLOCK
             p = self.progress
             trajectory.append(
@@ -119,7 +119,11 @@ class SquatRollout:
         valid = duration > 0
         clean = [v[valid] for v in (obs, old, z, adv, value + adv)]
         full, old, z, advantages, returns = clean
-        action = z.sigmoid()
+        action = actor.excite(z)
+        delta = action - actor.excite(old)
+        edge = torch.as_tensor(
+            (self.start[0, -354:] <= 1e-5) | (self.start[0, -354:] >= 1 - 1e-5)
+        )
         report = dict(
             steps=self.spent * 5,
             batch_steps=int(duration.sum()) * 5,
@@ -137,7 +141,12 @@ class SquatRollout:
                     strict=True,
                 )
             ),
-            noise_rms=(action - old.sigmoid()).square().mean().sqrt().item(),
+            noise_rms=delta.square().mean().sqrt().item(),
+            edge_channels=int(edge.sum()),
+            edge_noise_rms=delta[:, edge].square().mean().sqrt().item()
+            if edge.any()
+            else 0.0,
+            edge_max_delta=delta[:, edge].abs().max().item() if edge.any() else 0.0,
             boundary_fraction=((action < 0.001) | (action > 0.999))
             .float()
             .mean()

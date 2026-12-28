@@ -341,14 +341,14 @@ def noise_filter(raw, idx, scale):
     return (basis * weight) @ basis.T
 
 
-def forecast_fit(code, targets, *, measured=None):
+def forecast_fit(code, targets, *, measured=None, logit_scale=11.0):
     """Predict the next sensory code from the previous one, within one rollout."""
     if len(code) < 2 or code.shape != targets.shape:
         raise ValueError("Forecast training needs consecutive states and targets")
-    wanted = targets[1:] * 11.0
+    wanted = targets[1:] * logit_scale
     if measured is not None:
         if measured.shape != targets.shape or not np.allclose(
-            measured[0], targets[0] * 11
+            measured[0], targets[0] * logit_scale
         ):
             raise ValueError("The initial decision has no prior prediction")
         # The deployed model averages sensory and predicted logits. Fit the
@@ -391,6 +391,7 @@ def fit_context(
     paired_smoothing=False,
     residual_forecast=False,
     robust_forecast=False,
+    logit_scale=11.0,
 ):
     """Learn a body-state code invariant to measured deviations within each visit."""
     projection = phase = None
@@ -448,8 +449,10 @@ def fit_context(
     if residual_forecast:
         if paired_smoothing or not encoded:
             raise ValueError("Need one complete sequence of encoded movements")
-        W = sensory_fit(sensors, targets * 11.0, scatter, count, robust=robust_forecast)
-        return np.tanh(targets * 11.0), W, projection, phase
+        W = sensory_fit(
+            sensors, targets * logit_scale, scatter, count, robust=robust_forecast
+        )
+        return np.tanh(targets * logit_scale), W, projection, phase
     # A depth-independent encoder sees exactly the same initial observation
     # in both examples. Repeated equality constraints would be singular.
     _, unique, inverse = np.unique(z, axis=0, return_index=True, return_inverse=True)
@@ -459,7 +462,9 @@ def fit_context(
         unique.sort()
     else:
         unique = slice(None)
-    W = equality_fit(sensors[unique], targets[unique] * 11.0, scatter, None, 1.0e-5)
+    W = equality_fit(
+        sensors[unique], targets[unique] * logit_scale, scatter, None, 1.0e-5
+    )
     h = np.tanh(sensors @ W)
     return h, W, projection, phase
 
@@ -478,14 +483,17 @@ def train_response(
     predictive=False,
     residual_forecast=False,
     robust_forecast=False,
+    logit_scale=11.0,
 ):
+    if not np.isfinite(logit_scale) or logit_scale <= 0:
+        raise ValueError("Expected positive activation scale")
     # Center and scale by physical units, not by elapsed time or trajectory ID.
     idx, sc = features(m)
     idx = np.r_[idx, np.arange(m.nq + m.nv, m.nq + m.nv + m.na)]
-    O = data["obs"][:, idx]
-    center = O.mean(0)
+    observation = data["obs"][:, idx]
+    center = observation.mean(0)
     scale = np.r_[sc, np.full(m.nu, 0.18)]
-    z = (O - center) / scale
+    z = (observation - center) / scale
     random = np.random.default_rng(seed)
     # Distributed binary features of the excitation covariance. Learn the
     # encoder on visited states and make the features less sensitive along
@@ -517,6 +525,7 @@ def train_response(
         lagged=lagged,
         residual_forecast=residual_forecast,
         robust_forecast=robust_forecast,
+        logit_scale=logit_scale,
     )
     measured = None
     if residual_forecast:
@@ -546,7 +555,9 @@ def train_response(
         inv @ K.reshape(len(K), -1),
         projection,
         phase,
-        forecast_fit(h, targets, measured=measured) if predictive else None,
+        forecast_fit(h, targets, measured=measured, logit_scale=logit_scale)
+        if predictive
+        else None,
     )
     observations = torch.from_numpy(data["obs"])
     preceding = torch.cat((observations[:1], observations[:-1])) if lagged else None
@@ -590,10 +601,10 @@ def equality_fit(H, U, scatter, rhs, ridge):
 def fit_net(m, data, local, width, seed, mode="feedback", reg=1.0e-5):
     idx, sc = features(m)
     idx = np.r_[idx, np.arange(m.nq + m.nv, m.nq + m.nv + m.na)]
-    O = data["obs"][:, idx]
-    center = O.mean(0)
-    scale = np.maximum(O.std(0), np.r_[sc, np.full(m.na, 0.08)])
-    z = (O - center) / scale
+    observation = data["obs"][:, idx]
+    center = observation.mean(0)
+    scale = np.maximum(observation.std(0), np.r_[sc, np.full(m.na, 0.08)])
+    z = (observation - center) / scale
     rng = np.random.default_rng(seed)
     projection = rng.normal(size=(z.shape[1], width)) / np.sqrt(z.shape[1]) * 2.0
     phase = rng.normal(size=width) * 0.5

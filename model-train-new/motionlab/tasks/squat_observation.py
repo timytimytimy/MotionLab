@@ -130,8 +130,7 @@ class IndependentController:
             state = obs.read(x[None])
             self.observations.append(state)
             with torch.no_grad():
-                self.command = (
-                    self.model(torch.from_numpy(state)).sigmoid().numpy()[0].astype("d")
-                )
+                z = self.model(torch.from_numpy(state))
+                self.command = self.model.excite(z).numpy()[0].astype("d")
             self.commands.append(self.command)
         return self.command
