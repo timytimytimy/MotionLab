@@ -22,11 +22,15 @@
 
 [历史实验](motionlab/experiments/studies/)按研究问题分开保存，旧脚本使用 `python -m motionlab.experiments.studies 脚本名 ...`。新实验直接使用正式子命令。删除外层源码目录后，旧命令行需要替换启动前缀。
 
-## 当前主线 · Web → Teacher → Student → RL
+## 当前训练设计 · 从零学习一次深蹲
 
-**实验 53 已完成。** 102 条示范的 B 版学生保住原有 94 项，原 256 个身材与站距组合中通过 105 项。两份新版学生在所测未直接示范扩展组合上都为 0/46。五组从原 68 条学生起跑的 PPO 未获得新增成功。下一步对照同一身材换站距时的制动与起身。
+首版从随机初始化开始，用成功示范给运动打分，让 PPO 自己学会下蹲、制动和回站。先对照有无示范评分。只有专项策略能从学生实际遇到的偏差中恢复，才评估 Arnold 的在线模仿与再次蒸馏。新方案尚未训练，现有命令仍复现历史实验。
 
-[统一训练入口与分层](docs/TRAINING_ARCHITECTURE.md) · [最新学习曲线](docs/results/study53.png) · [实验结论与逐项对照](docs/results/study53.md) · [训练计划](docs/EXPERIMENT_PLAN.md)
+[首版训练方案](docs/SQUAT_FROM_SCRATCH.md) · [肌肉控制调研与 Arnold 对照](docs/MUSCLE_CONTROL_RESEARCH.md) · [计划](docs/EXPERIMENT_PLAN.md) · [进度](docs/EXPERIMENT_TRACKER.md)
+
+## 已验证的历史基线 · Web → Teacher → Student → RL
+
+[实验 53](docs/results/study53.md) 的 102 条示范 B 版学生在原 256 项中通过 105 项，未直接示范的 46 个扩展组合中通过 0 项。[实验 56](docs/results/study56.md) 的 68 条学生集中训练后新增 1 项，最多保留旧 94 项中的 92 项。保留历史示范和结果，新训练不继承这些权重。
 
 Web 提供运动学参考。Teacher 通过逆动力学、肌肉募集和真实 MuJoCo 物理搜索生成发力示范。Student 学习完整动作和在偏离名义动作之后的肌肉反应。最后用 PPO 在真实仿真里按完整动作的结果更新策略。每批保留未微调的学生作对照。只有独立复验的差异才能说明 RL 是否带来提升。
 
