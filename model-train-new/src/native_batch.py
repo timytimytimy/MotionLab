@@ -53,7 +53,20 @@ def _library():
     ):
         raise RuntimeError("MuJoCo header / runtime mismatch")
     ptr, integer = ct.c_void_p, ct.c_int
-    lib.integrate.argtypes = [ptr, ptr, ptr, ptr, integer, ptr, ptr, integer, integer]
+    lib.integrate.argtypes = [
+        ptr,
+        ptr,
+        ptr,
+        ptr,
+        integer,
+        ptr,
+        ptr,
+        integer,
+        integer,
+        ptr,
+        integer,
+        ptr,
+    ]
     lib.integrate.restype = integer
     api = _Physics(
         *[ct.cast(getattr(engine, "mj_" + name), ptr) for name, _ in _Physics._fields_]
@@ -64,7 +77,7 @@ def _library():
 class NativeBatch:
     """Share a read-only model, partitioning exclusive mjData instances by lane."""
 
-    def __init__(self, m, ds, threads):
+    def __init__(self, m, ds, threads, *, clearance_ids=()):
         self.m, self.ds = m, tuple(ds)
         n = len(self.ds)
         if not n or threads <= 0 or len({d._address for d in self.ds}) != n:
@@ -78,6 +91,19 @@ class NativeBatch:
         for i, name in enumerate(FEET):
             self.groups[m.body(name).id] = i // 2
         self.floor = m.geom("floor").id
+        ids = np.asarray(clearance_ids)
+        if ids.ndim != 1 or (
+            ids.size
+            and (
+                ids.dtype.kind not in "iu"
+                or ids.min() < 0
+                or ids.max() >= m.njnt
+                or not m.jnt_limited[ids].all()
+            )
+        ):
+            raise ValueError("Expected valid limited joint indices")
+        self.clearance_ids = ids.astype(np.int32, order="C", copy=True)
+        self.margin = np.full(n, np.inf)
         self.threads = min(threads, n)
         self.pool = ThreadPoolExecutor(self.threads) if self.threads > 1 else None
         self.parts = [
@@ -106,7 +132,15 @@ class NativeBatch:
         # CDLL releases the GIL. The closure keeps both buffers and the mjData
         # instances alive even if a KeyboardInterrupt unwinds the caller.
         def run(part):
-            return self.lib.integrate(*args, u.ctypes.data, loads.ctypes.data, *part)
+            return self.lib.integrate(
+                *args,
+                u.ctypes.data,
+                loads.ctypes.data,
+                *part,
+                self.clearance_ids.ctypes.data,
+                len(self.clearance_ids),
+                self.margin.ctypes.data,
+            )
 
         if self.pool is None:
             codes = [run((0, n))]

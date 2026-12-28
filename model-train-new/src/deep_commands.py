@@ -56,6 +56,8 @@ class CommandMotor(ResponsiveMotor):
             .unsqueeze(-1)
         )
         body_only = self.projection.shape[0] == len(self.center)
+        if memory is not None and self.forecast.shape[0] == 2 * memory.shape[-1]:
+            memory = torch.cat((memory, c * memory), dim=-1)
         h = self.hidden(z if body_only else torch.cat((z, c), dim=-1), memory)
         # Scalar command interacts with the same body features. No per-command weights.
         joint = torch.cat((h, h * c), dim=-1)
@@ -126,9 +128,38 @@ def paired_data(paths):
     return meta, examples
 
 
+def command_forecast(h, code, measured, commands):
+    """One linear time-invariant transition conditioned only on desired depth."""
+    if (
+        measured.shape != (2, *code.shape)
+        or commands.shape != (2,)
+        or commands[0] == commands[1]
+    ):
+        raise ValueError("Need distinct paired movements")
+    # Fit a common intercept and depth slope for the recurrent logits.
+    transitions = np.stack([forecast_fit(h, code, measured=row) for row in measured])
+    design = np.column_stack((np.ones(2), commands))
+    return np.linalg.solve(design, transitions.reshape(2, -1)).reshape(-1, h.shape[1])
+
+
 def train(
-    m, paths, out, width=192, seed=7, body_code=False, smooth=False, predictive=False
+    m,
+    paths,
+    out,
+    width=192,
+    seed=7,
+    body_code=False,
+    smooth=False,
+    predictive=False,
+    residual_forecast=False,
+    robust_forecast=False,
 ):
+    if (robust_forecast and not residual_forecast) or (
+        residual_forecast and (not body_code or not predictive or smooth)
+    ):
+        raise ValueError(
+            "Joint forecasts use a shared initial body code and prediction"
+        )
     meta, rows = paired_data(paths)
     goals = np.array([a["goal"] for a in meta], dtype=float)
     span = np.array([goals.mean(), np.ptp(goals) * 0.5])
@@ -159,7 +190,17 @@ def train(
         rng,
         True,
         paired_smoothing=smooth,
+        residual_forecast=residual_forecast,
+        robust_forecast=robust_forecast,
     )
+    forecast = None
+    if residual_forecast:
+        measured = np.cos(z @ projection + phase) @ W[1:] + W[0]
+        forecast = command_forecast(
+            h[:length], code, measured.reshape(2, length, -1), c[::length, 0]
+        )
+    elif predictive:
+        forecast = forecast_fit(h[:length], code)
     joint = np.column_stack((h, c * h))
     inverse = np.linalg.pinv(joint, rcond=1.0e-10)
     if np.max(abs(joint @ inverse - np.eye(len(z)))) > 1.0e-5:
@@ -177,10 +218,15 @@ def train(
         phase=phase,
         prediction=inverse @ z,
         span=span,
-        forecast=forecast_fit(h[:length], code) if predictive else None,
+        forecast=forecast,
     )
     with torch.no_grad():
-        predicted = net(torch.from_numpy(data["obs"]), torch.from_numpy(g)).numpy()
+        # Replay in order. A fit to isolated frames would bypass recurrence.
+        trials = []
+        for a, row in zip(goals, rows, strict=True):
+            forward = net.controller(float(a))
+            trials.extend(forward(state) for state in torch.from_numpy(row["obs"]))
+        predicted = torch.stack(trials).numpy()
     info = {
         "architecture": "body-depth-v1",
         "initial": meta[0]["initial"],
@@ -193,6 +239,8 @@ def train(
         "body_code": body_code,
         "smooth": smooth,
         "predictive": predictive,
+        "residual_forecast": residual_forecast,
+        "robust_forecast": robust_forecast,
         "seed": seed,
         "steps": sum(x["steps"] for x in meta),
         "max_error": float(abs(predicted - U).max()),
@@ -263,6 +311,8 @@ if __name__ == "__main__":
     t.add_argument("--body-code", action="store_true")
     t.add_argument("--smooth", action="store_true")
     t.add_argument("--predictive", action="store_true")
+    t.add_argument("--residual-forecast", action="store_true")
+    t.add_argument("--robust-forecast", action="store_true")
     v = sub.add_parser("verify")
     for name in ("web", "policy", "out"):
         v.add_argument(name, type=Path)

@@ -276,6 +276,7 @@ def make_reference(
     smooth=False,
     reserve=19.0,
     source=None,
+    width=0.31,
 ):
     if not 0 < goal <= 450 or not 140 <= duration <= 210 or duration % 2:
         raise ValueError("Use a full movement within the evaluation horizon")
@@ -287,7 +288,7 @@ def make_reference(
             raise ValueError("Use either a pre-smoothed source or a new joint fit")
         path = portion(key, source, goal, a)
     else:
-        raw = retarget(m, folder, 320)["qpos"]
+        raw = retarget(m, folder, 320, width=width)["qpos"]
         spline = key.shape(raw, goal + 2.5, margin, reserve=reserve)
         # Smooth turn-around, zero initial and final velocity and acceleration.
         progress = a**3 * (10 + a * (-15 + 6 * a))

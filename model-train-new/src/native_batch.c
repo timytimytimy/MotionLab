@@ -16,13 +16,23 @@ int header_version(void) { return mjVERSION_HEADER; }
 
 int integrate(const Physics *api, const mjModel *m, mjData *const *ds,
               const int *groups, int floor_id, const double *commands,
-              double *loads, int begin, int end) {
+              double *loads, int begin, int end, const int *joints,
+              int count, double *margin) {
   for (int i = begin; i < end; ++i) {
     mjData *d = ds[i];
     const double before = d->time;
+    double clearance = INFINITY;
     memcpy(d->ctrl, commands + i * m->nu, m->nu * sizeof(double));
     for (int t = 0; t < 5; ++t) {
       api->step(m, d);
+      for (int k = 0; k < count; ++k) {
+        const int j = joints[k];
+        const double q = d->qpos[m->jnt_qposadr[j]];
+        const double lo = q - m->jnt_range[2*j];
+        const double hi = m->jnt_range[2*j+1] - q;
+        if (lo < clearance) clearance = lo;
+        if (hi < clearance) clearance = hi;
+      }
       double *load = loads + (5 * i + t) * 3;
       for (int j = 0; j < d->ncon; ++j) {
         const mjContact *contact = d->contact + j;
@@ -37,6 +47,7 @@ int integrate(const Physics *api, const mjModel *m, mjData *const *ds,
         load[group] += a == floor_id ? z : -z;
       }
     }
+    if (count) margin[i] = clearance;
     if (!isfinite(d->time) || fabs(d->time - before - 0.01) > 1e-8) return i;
     for (int j = 0; j < mjNWARNING; ++j)
       if (d->warning[j].number) return i;

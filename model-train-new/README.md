@@ -1,8 +1,18 @@
 # MotionLab · 肌肉驱动运动控制
 
-目标是用同一个神经网络，根据身体状态和动作要求，直接控制肌肉完成连续、稳定的健身动作。先验证徒手深蹲，再扩展到身体比例、站距、负重、硬拉、卧推和引体向上。
+目标是用同一个神经网络，根据实际身体状态和任务要求，控制肌肉完成一次健身动作并稳定回到起始位置。目前训练原版 354 路人体的徒手深蹲。先扩大训练站距，随后检验未见站距、身体比例和扰动，再扩展到负重、硬拉、卧推和引体向上。
 
-**当前优先验证 400 mm 的动作质量。** 新单精度网络从站立连续下蹲、起身两次，下降 403.53 和 404.91 mm，两次最低点双髋中心均低于对应膝中心，回站侧倾偏差小于 0.1°。关闭实时身体反应后失败。肌肉兴奋加入标准差 0.0015 的独立执行误差时，三个初始化各用同样八条新序列验证。单蹲均通过 8/8，两蹲均通过 4/8。身体、站姿和节奏固定。原版软耦合偏差单列报告。尚不能证明任意身材或 ATG 的控制能力。
+## 当前主线 · Web → Teacher → Student → RL
+
+Web 提供运动学参考。Teacher 通过逆动力学、肌肉募集和真实 MuJoCo 物理搜索生成发力示范。Student 学习完整动作和在偏离名义动作之后的肌肉反应。最后用 PPO 在真实仿真里按完整动作的结果更新策略。每批保留未微调的学生作对照。只有独立复验的差异才能说明 RL 是否带来提升。
+
+**验收。** 从各自的自然站姿开始，下蹲、制动、起身，最后 0.5 秒站稳。目标是全身重心下降 400–405 mm，最低点双髋中心低于同侧膝中心。逐子步检查独立关节和支撑，检查脚部移动、平衡、回位和起身时序。保留耦合关节软约束的实测偏差。以上定义不等于解剖学上的 ATG，亦不证明实测人体的力值。
+
+[设计与路线图](docs/EXPERIMENT_PLAN.md) · [进度与实验记录](docs/EXPERIMENT_TRACKER.md) · [合成体型和站距](docs/results/family-teachers.csv) · [共享学生](docs/results/family-students.csv) · [PPO 训练](docs/results/family-ppo.csv) · [复现单次动作训练](#复现单次动作训练)
+
+## 历史结果 · 固定体型和站姿
+
+单精度网络从站立连续下蹲、起身两次，下降 403.53 和 404.91 mm，两次最低点双髋中心均低于对应膝中心，回站侧倾偏差小于 0.1°。关闭实时身体反应后失败。肌肉兴奋加入标准差 0.0015 的独立执行误差时，三个初始化各用同样八条新序列验证。单蹲均通过 8/8，两蹲均通过 4/8。身体、站姿和节奏固定。原版软耦合偏差单列报告。尚不能证明任意身材或 ATG 的控制能力。
 
 [两蹲运动曲线](docs/results/deep-clean-two.png) · [单蹲误差复验](docs/results/deep-recovery-1.png) · [连续误差复验](docs/results/deep-recovery-2.png) · [复现与回放](#复现-400-mm-的动作质量和实时反馈)
 
@@ -704,3 +714,75 @@ for seed in 7 19 42; do
   done
 done
 ```
+
+## 复现单次动作训练
+
+以下是实验 44–47 的训练入口，使用 Bash、前述 Python 环境、同版 Web 数据和原版 354 路人体。所有本地工作文件均在 `runs/` 下。每个新实验使用独立输出目录。单蹲供体是实验 35a 的 `body1-full` 结果。若按前文命令新建在 `recovery` 子目录，按实际位置修改 `donor`。
+
+```bash
+set -e
+export PYTHONPATH="$PWD/src:${PYTHONPATH:-}"
+web=runs/web-source
+stand=runs/verified/web.npz
+donor=runs/deep/body1-full/signal7/robust/encoded/policy.pt
+r=runs/reproduce-family
+p="$r/subjects"
+python src/family_study.py generate "$web" "$p" --widths 230 250 270 290 330 370 390 410 430
+python src/family_study.py generate "$web" "$p" --widths 350 --return-state
+seven=()
+for w in 270 250 390 290 330 350; do seven+=("$p/$w-1-1-1"); done
+python src/family_study.py learn "$donor" "$stand" "$r/seven.pt" "${seven[@]}"
+probes=("$p/390-1-1-1" "$p/250-1-1-1")
+python src/family_study.py visits "$r/seven.pt" "${probes[@]}"
+subjects=()
+for w in 230 250 270 290 330 350 370 390 410 430; do subjects+=("$p/$w-1-1-1"); done
+python src/family_study.py learn "$donor" "$stand" "$r/many.pt" "${subjects[@]}" \
+  --probes "${probes[@]}" --adapt-memory --adapt-response
+python src/family_study.py evaluate "$r/many.pt" "$web" "$r/known.csv" --widths 230 250 270 290 310 330 350 370 390 410 430
+```
+
+学习器先复验供体并把它计为第一个条件。其余条件的肌肉指令必须通过物理复演和双髋过膝检查。已通过的参考条件禁止重复添加。输入为跟骨间距、实测股骨和小腿长度、腰段跨度、实时关节和肌肉状态以及循环记忆。站距调整只作初始条件。更换体型时根据骨段纵向伸缩重新编译质量、惯量、附着点和中立路径长度。改变体型不改肌肉最大力。合成比例只描述模拟假设，不能代表人体标定。
+
+```bash
+python src/family_study.py visits "$r/many.pt" "$p/350-1-1-1" "$p/430-1-1-1" --inward
+python src/family_study.py visits "$r/many.pt" "$p/230-1-1-1" "$p/410-1-1-1" --inward
+python src/family_study.py generate "$web" "$r/short" --widths 270 310 350 --shape .96 1.02 1.10 --return-state
+python src/family_study.py generate "$web" "$r/long" --widths 350 --shape 1.04 .98 .9 --return-state
+python src/family_study.py generate "$web" "$r/long" --widths 310 --shape 1.04 .98 .9 --return-state --task depth
+```
+
+`--hinges` 和 `--response-hinges` 可分别打开连续分段特征。上述体型条件由不同人体独立积分，统一训练时向 `learn` 的示范路径中加入各个通过的目录。只将已采过分叉的路径传给 `--probes`。教师生成和分叉可由多进程按条件拆分，同一条件只写入一个目录。
+
+### 单次动作的 PPO 对照
+
+```bash
+widths=(250 310 350 390)
+for mode in gain active strength response; do
+  options=()
+  case "$mode" in strength|response) options=(--sigma .5);; esac
+  for pair in raw paired; do
+    opt=()
+    if [ "$pair" = paired ]; then opt=(--paired); fi
+    run="$r/ppo-$mode-$pair"
+    python src/family_ppo.py "$r/many.pt" "$web" "$run" --mode "$mode" --widths "${widths[@]}" \
+      --device native --pairs 8 --updates 16 --seed 7 "${options[@]}" "${opt[@]}"
+    python src/family_study.py evaluate "$run/policy.pt" "$web" "$run/dev.csv" \
+      --widths "${widths[@]}" --seeds 51061 52711 53593 54217
+  done
+done
+```
+
+- `gain` 和 `active` 每 160 ms 采样一次 31 维向量，分别相乘或直接改变学到的肌肉发力分量。使用剪切 PPO、独立价值网络和 Adam。
+- `strength` 和 `response` 在起始时刻采一次高层向量，分别调整体反馈大小、调节网络内从实测转移学到的反馈分量。以身体条件的正负 ReLU 及平方为特征，训练高层读出。策略使用高斯概率、剪切 PPO 和经验 Fisher 预处理。每个完整回合只有一条高层动作样本。标准体型 310 mm 在该读出上的条件特征是零，作为未改变的供体对照。两种方法都保留同一闭环学生，PPO 未全量更新整个低层网络。
+- 物理仿真为每 2 ms 一步，每 10 ms 交付一次兴奋和测量执行误差，每 40 ms 根据身体重新计算 354 路肌肉兴奋。每个动作有 461 个控制步、2,305 个物理步和 116 次低层决策。各批记录实际数量。早期失效从奖励中移除失败后数据，保留触发失效的决策。不能把仿真步数当作 PPO 更新数。
+- 全程无逐帧参考、重置、关节控制器或外部助力。执行误差是加在肌肉上的独立随机偏差，不代表外部推力。干净、训练条件受扰、陌生条件分别复验。用 `evaluate --held` 拒绝与训练集相同的条件。更换体型时向 `evaluate` 明确传入 `--shape`。
+
+### 可切换的并行仿真
+
+用 `--device native` 在原生双精度 MuJoCo 训练。可选后端采用 [MuJoCo Warp](https://mujoco.readthedocs.io/en/stable/mjwarp/index.html)。需要与 MuJoCo 对齐的 [mujoco-warp 3.16.0](https://pypi.org/project/mujoco-warp/3.16.0/) 和 warp-lang 1.18.0，GPU 环境另需具备 CUDA 支持的 PyTorch。训练前用同一份学生或 PPO 权重复核。缺少 CUDA 时显式报错。以下是复验入口，不能用 CPU 的 Warp 耗时来估计 GPU 速度。
+
+```bash
+python src/warp_batch.py "$r/ppo-response-paired/policy.pt" "$web" "$r/alignment" --device cuda:0 --widths 250 310 350 390
+```
+
+`--device cpu` 在 CPU 上跑 Warp 的功能对照。`family_ppo.py --device cuda:0` 让仿真状态、碰撞、接触力、肌肉、网络和批量记分留在同一 GPU，在每轮末汇总日志。通过 `--pairs` 调整并行宽度，环境数为两倍的对数。计时要同时报告一次性准备、仿真控制、采样和 PPO 更新。保持总样本量时，成倍增加并行度也会改变更新次数，不能仅按每秒步数判断学习能力。每种实施环境均需保留原生 MuJoCo 从站立独立复验。[CPU 上的后端核对](docs/results/family-warp-cpu.csv)

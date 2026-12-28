@@ -2,6 +2,8 @@
 
 import argparse
 import ctypes as ct
+import hashlib
+import json
 import subprocess
 import tempfile
 from pathlib import Path
@@ -198,7 +200,18 @@ def frames(scene, run, goal, out, *, source="network", noise=0.0):
             yield img
 
 
-def paired_frames(scene, old, new, goal, out):
+def failure_tick(rows, period):
+    """First failing 10 ms tick, or end of the failed target/return interval."""
+    for row in rows:
+        if not row["pass"]:
+            tick = (int(row["rep"]) - 1) * period + min(
+                int(row["uninterrupted_ticks"]) + 1, int(row["attempt_ticks"])
+            )
+            return tick, row["first_failure"]
+    return None
+
+
+def paired_frames(scene, old, new, goal, out, *, ppo=None):
     """Compare verified network recordings at the exact same simulation time."""
     from deep_audit import cycles
 
@@ -206,16 +219,19 @@ def paired_frames(scene, old, new, goal, out):
     n = len(new["u"])
     period = int(new["period"])
     if (
-        len(old["u"]) != n
+        (ppo is None and len(old["u"]) != n)
         or int(old["period"]) != period
         or not np.array_equal(old["states"][0], new["states"][0])
         or n % period
     ):
         raise ValueError("Need the same starting state, duration and repetition count")
-    for run in (old, new):
-        audits = cycles(m, run, goal)
-        if len(audits) != n // period or not all(r["pass"] for r in audits):
-            raise ValueError("Compare only uninterrupted successful network rollouts")
+    if failure_tick(cycles(m, new, goal), period) or not n:
+        raise ValueError("Second recording must complete all requested cycles")
+    stop = failure_tick(cycles(m, old, goal), period)
+    if ppo is None and stop:
+        raise ValueError("Compare only uninterrupted successful network rollouts")
+    if ppo and ((stop is None and len(old["u"]) != n) or n != period * ppo["reps"]):
+        raise ValueError("Incomplete paired PPO evaluation")
     # The level orthographic camera keeps two points at one height on one row.
     scene.elevation = 0
     scene.size = (382, 604)
@@ -264,14 +280,18 @@ def paired_frames(scene, old, new, goal, out):
             page.paste(pic, (x + 382 * j, 148))
             text(pen, x + 185 + 382 * j, 148, label, 19, GREY, "mm")
         drop = run["metrics"][tick - 1, 2] if tick else 0.0
+        third = (
+            "肩髋连线变化  前倾 / 侧倾",
+            f"{angles[0] - neutral[0]:+.1f}°  /  {angles[1] - neutral[1]:+.1f}°",
+        )
+        if ppo:
+            foot = run["metrics"][:tick, 3].max(initial=0.0)
+            third = ("足部最大水平位移  /  上限 30 mm", f"{foot:.2f} mm")
         for j, (name, value) in enumerate(
             (
                 ("重心下降", f"{drop:.1f} mm"),
                 ("髋相对膝高度  右 / 左", f"{h[0]:+.1f}  /  {h[1]:+.1f} mm"),
-                (
-                    "肩髋连线变化  前倾 / 侧倾",
-                    f"{angles[0] - neutral[0]:+.1f}°  /  {angles[1] - neutral[1]:+.1f}°",
-                ),
+                third,
             )
         ):
             y = 787 + j * 53
@@ -298,30 +318,102 @@ def paired_frames(scene, old, new, goal, out):
         g.line((40, 85, 1560, 85), fill=GRID, width=3)
         g.line((40, 85, 40 + 1520 * tick / n, 85), fill=TEAL, width=3)
         g.line((800, 110, 800, 910), fill=GRID, width=2)
-        draw_run(img, g, old, tick, 18, BLUE, "原网络")
-        draw_run(img, g, new, tick, 818, TEAL, "加入髋膝高度和上身姿态目标")
+        frozen = stop and tick >= stop[0]
+        old_title = "PPO 更新前" if ppo else "原网络"
+        new_title = (
+            f"PPO 更新后　/　{ppo['modes']} 维反馈"
+            if ppo
+            else "加入髋膝高度和上身姿态目标"
+        )
+        if frozen:
+            old_title += f"　/　{stop[0] * 0.01:.2f} s {stop[1]}，定格"
+        draw_run(
+            img,
+            g,
+            old,
+            stop[0] if frozen else tick,
+            18,
+            "#faab76" if frozen else BLUE,
+            old_title,
+        )
+        draw_run(img, g, new, tick, 818, TEAL, new_title)
         g.line((40, 931, 1560, 931), fill=GRID, width=2)
         text(
             g,
             40,
             966,
-            "两组均由神经网络驱动 354 路肌肉    /    金点为重心    /    高度差为负表示髋中心低于膝中心    /    倾角相对起步站姿",
+            (
+                f"相同肌肉兴奋误差　σ = {ppo['noise']:g}，序列 {ppo['seed']}　/　354 路肌肉　/　金点为重心　/　单个配对案例，整体效果以独立复验为准"
+                if ppo
+                else "两组均由神经网络驱动 354 路肌肉    /    金点为重心    /    高度差为负表示髋中心低于膝中心    /    倾角相对起步站姿"
+            ),
             21,
             GREY,
             "lm",
         )
         if tick == 4 * round(bottom / 4):
             img.save(out / "comparison-bottom.png")
+        if stop and stop[0] <= tick < stop[0] + 4:
+            img.save(out / "first-failure.png")
         yield img
     img.save(out / "comparison-return.png")
     for _ in range(25):
         yield img
 
 
-def render(path, out, goal=120, source="network", noise=0.0, compare=None):
+def paired_policy(m, path, web, goal, noise, seed, out):
+    """Replay the very same noise array with a saved agent and its frozen body."""
+    import torch
+
+    from deep_evaluate import motor_noise
+    from deep_feedback import simulate
+    from deep_ppo import CorrectionPolicy
+    from demonstrations import stand_state
+
+    torch.set_num_threads(1)
+    with np.load(web, allow_pickle=False) as data:
+        x = stand_state(m, data)
+    net, cfg = CorrectionPolicy.load(path)
+    if (
+        cfg["initial"] != hashlib.sha256(x.tobytes()).hexdigest()
+        or goal != cfg["goal"]
+        or noise <= 0
+    ):
+        raise ValueError("Expected matching body, depth and an execution-noise test")
+    net.eval()
+    reps = cfg.get("reps", 1)
+    e = motor_noise(reps * cfg["period"], m.nu, noise, seed)
+    info = {
+        "noise": noise,
+        "seed": seed,
+        "modes": net.modes,
+        "reps": reps,
+        "checkpoint": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "error": hashlib.sha256(e.tobytes()).hexdigest(),
+    }
+    runs = []
+    for name, policy in [("before", net.body), ("after", net.deterministic())]:
+        trial = simulate(m, x, policy, cfg["block"], cfg["period"], error=e, reps=reps)
+        np.savez_compressed(out / f"{name}.npz", **trial)
+        info[name] = hashlib.sha256(trial["u"].tobytes()).hexdigest()
+        runs.append(trial)
+    (out / "pair.json").write_text(json.dumps(info, indent=2))
+    return runs[0], runs[1], info
+
+
+def render(
+    path,
+    out,
+    goal=120,
+    source="network",
+    noise=0.0,
+    compare=None,
+    ppo_web=None,
+    noise_seed=None,
+):
     out.mkdir(exist_ok=True, parents=True)
-    with np.load(path, allow_pickle=False) as data:
-        run = dict(data)
+    if (ppo_web is None) != (noise_seed is None):
+        raise ValueError("A paired PPO replay needs both --ppo-web and --noise-seed")
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         lib = Path(tmp) / "raster.so"
         subprocess.run(
@@ -338,6 +430,21 @@ def render(path, out, goal=120, source="network", noise=0.0, compare=None):
             check=True,
         )
         scene = Scene(model(), ct.CDLL(str(lib)))
+        if ppo_web:
+            if compare or source != "network":
+                raise ValueError(
+                    "PPO replay uses the initial body in its own checkpoint"
+                )
+            old, run, info = paired_policy(
+                scene.m, path, ppo_web, goal, noise, noise_seed, out
+            )
+            video(
+                out / "comparison.mp4",
+                paired_frames(scene, old, run, goal, out, ppo=info),
+            )
+            return
+        with np.load(path, allow_pickle=False) as data:
+            run = dict(data)
         if compare is not None:
             if source != "network" or noise:
                 raise ValueError("Compare nominal network recordings only")
@@ -355,6 +462,12 @@ if __name__ == "__main__":
     parser.add_argument("path", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--goal", type=int, default=120)
+    parser.add_argument(
+        "--ppo-web",
+        type=Path,
+        help="Re-simulate a saved PPO checkpoint with this verified starting file",
+    )
+    parser.add_argument("--noise-seed", type=int)
     parser.add_argument(
         "--compare", type=Path, help="Earlier verified network recording"
     )

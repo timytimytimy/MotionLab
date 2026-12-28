@@ -158,6 +158,44 @@ def bottom_error(depth, height, ceiling, drop, dz, dh, axes):
     return np.column_stack(errors) * np.clip(drop / depth, 0.0, 1.0)
 
 
+class TaskMultipliers:
+    """Projected dual updates for offline candidate scores, never motor inputs."""
+
+    def __init__(self, windows, axes):
+        if windows < 1 or axes not in ("depth", "hips", "both"):
+            raise ValueError("Require task residuals")
+        self.values = np.zeros((windows, 4 if axes == "both" else 2))
+        self.at = None
+
+    def begin(self, t):
+        if self.at is not None and t != self.at:
+            if t < self.at:
+                raise ValueError("Cannot reuse task history for another episode")
+            self.values[:-1] = self.values[1:].copy()
+        self.at = t
+
+    def accept(self, shifted):
+        # shifted is g + lambda from the selected physical line-search trial.
+        if shifted.shape != self.values.shape or not np.isfinite(shifted).all():
+            raise ValueError("Incomplete task residuals")
+        self.values[:] = np.maximum(shifted, 0.0)
+
+
+class UntilTurn:
+    """End prospective scoring once the measured target peak has passed."""
+
+    def __init__(self, goal):
+        self.goal = goal
+        self.highest = -np.inf
+        self.completed_at = None
+
+    def record(self, tick, drop):
+        if self.completed_at is None:
+            if self.highest >= self.goal and drop < self.highest:
+                self.completed_at = tick
+            self.highest = max(drop, self.highest)
+
+
 def tracking_bias(error, block, axes, gain=(1.0, 1.0)):
     """Estimate systematic tracking error in metres, offline, over one decision."""
     from scipy.ndimage import gaussian_filter1d
@@ -278,6 +316,12 @@ def measured_error(m, path, target, sent, x, goal):
     return residual, hashlib.sha256(run["u"].tobytes()).hexdigest()
 
 
+def return_error(q_error, v_error, tick, duration, horizon):
+    """Score the projected tracking residual, in units of the return tolerance."""
+    lead = max(0.0, min(1.0, (tick - duration + 3 * horizon) / (3 * horizon)))
+    return lead * (q_error + 0.01 * horizon * v_error) / np.deg2rad(5)
+
+
 class Search:
     def __init__(
         self,
@@ -299,7 +343,11 @@ class Search:
         shape=None,
         offset=None,
         task="none",
+        dual_task=False,
+        until_turn=False,
+        return_at=None,
     ):
+        self.return_at = return_at
         self.balance = balance
         self.bounded = bounded
         self.spatial = spatial
@@ -307,6 +355,10 @@ class Search:
         self.upper = upper
         self.relative = relative
         self.task = task
+        if until_turn and (task == "none" or ceiling is None):
+            raise ValueError("A completed peak can only disable a prospective score")
+        self.turn = UntilTurn(ceiling - 4.0) if until_turn else None
+        self.dual = TaskMultipliers(windows, task) if dual_task else None
         self.bias = None
         if (geometry or upper or relative) and not spatial:
             raise ValueError("Relative posture needs joint centre measurements")
@@ -375,6 +427,8 @@ class Search:
             mj.mj_copyData(d, m, self.d)
         eq = []
         iq = []
+        if self.dual is not None:
+            self.trial_terms = []
         k = 0
         if self.geometry:
             previous = relative_height(self.d.xpos[self.centres[:6]]) - relative_height(
@@ -417,6 +471,20 @@ class Search:
                     foot.reshape(n, -1) / 0.009,
                 ]
             )
+            if (
+                self.return_at is not None
+                and a > self.return_at - 3 * self.block * self.windows
+            ):
+                dofs = self.vid[6:]
+                eq.append(
+                    return_error(
+                        joints - self.ref[0][a, self.qidx],
+                        v[:, dofs] - self.ref[1][a, dofs],
+                        a,
+                        self.return_at,
+                        self.block * self.windows,
+                    )
+                )
             minimum = np.min(np.array(loads)[:, :, :, :2], axis=(0, 2))
             if self.balance:
                 # A score for horizontal drift predicted from the COM error.
@@ -441,17 +509,21 @@ class Search:
                         height += self.bias[0][a, 1:]
                     predicted = height + self.windows * (height - previous)
                     eq.extend((height / 0.005, predicted / 0.005))
-                    if self.task != "none":
-                        iq.append(
-                            bottom_error(
-                                *self.bottom,
-                                self.ceiling,
-                                self.drops[a],
-                                dst[:, 2],
-                                height,
-                                self.task,
-                            )
+                    if self.task != "none" and (
+                        not self.turn or self.turn.completed_at is None
+                    ):
+                        terms = bottom_error(
+                            *self.bottom,
+                            self.ceiling,
+                            self.drops[a],
+                            dst[:, 2],
+                            height,
+                            self.task,
                         )
+                        if self.dual is not None:
+                            terms += self.dual.values[w]
+                            self.trial_terms.append(terms)
+                        iq.append(terms)
                     previous = height
             if self.ceiling is not None:
                 # Soft cost within the upper edge of the five-mm accuracy band.
@@ -479,6 +551,8 @@ class Search:
         return np.column_stack(eq).T, np.column_stack(iq).T
 
     def optimize(self, seq, t, probe=0.015):
+        if self.dual is not None:
+            self.dual.begin(t)
         basis_now = mechanics(self.m, self.d)
         eye = np.eye(self.size).reshape(self.size, self.windows, -1)
         U = np.clip(
@@ -503,6 +577,8 @@ class Search:
             + reg * ((cand - seq) ** 2).sum((1, 2))
         )
         j = int(cost.argmin())
+        if self.dual is not None and self.trial_terms:
+            self.dual.accept(np.stack([terms[j] for terms in self.trial_terms]))
         return cand[j], float(self.tries[j]), float(cost[j] ** 0.5)
 
     def execute(self, u):
@@ -584,9 +660,13 @@ def train(
     stance_shape=None,
     stance_origin=False,
     task="none",
+    dual_task=False,
+    until_turn=False,
+    subject=None,
+    return_state=False,
 ):
     torch_config()
-    m = model()
+    m = model() if subject is None else subject
     r = reference(ref, m, duration, hold)
     with np.load(web) as a:
         x = stand_state(m, a)
@@ -694,6 +774,9 @@ def train(
         shape,
         offset,
         task,
+        dual_task,
+        until_turn,
+        duration if return_state else None,
     )
     solver.bias = bias
     out.mkdir(exist_ok=False, parents=True)
@@ -720,6 +803,9 @@ def train(
         "geometry": geometry,
         "upper": upper,
         **({"task": task} if task != "none" else {}),
+        **({"dual_task": True} if dual_task else {}),
+        **({"until_turn": True} if until_turn else {}),
+        **({"return_state": True} if return_state else {}),
         **({"relative": True} if relative else {}),
         "prefix_ticks": start,
         "prefix_hash": hashlib.sha256(np.asarray(sent).tobytes()).hexdigest()
@@ -759,6 +845,8 @@ def train(
                 u = sequence[0].copy()
                 sent.append(u)
                 metrics.append(solver.execute(u))
+                if solver.turn:
+                    solver.turn.record(len(sent) - start, metrics[-1][2])
             tail = sequence[-1]
             if inverse or previous_proposal:
                 k = t // block + windows
@@ -812,6 +900,7 @@ def train(
         "ticks": len(sent),
         "steps": solver.steps,
         "peak": float(y[:, 2].max()),
+        **({"completed_at": solver.turn.completed_at} if solver.turn else {}),
         "seconds": time.monotonic() - begin,
     }
     if trace is not None:
@@ -849,6 +938,9 @@ if __name__ == "__main__":
     p.add_argument("--relative", action="store_true")
     p.add_argument("--stance-shape", type=Path)
     p.add_argument("--stance-origin", action="store_true")
+    p.add_argument("--dual-task", action="store_true")
+    p.add_argument("--until-turn", action="store_true")
+    p.add_argument("--return-state", action="store_true")
     p.add_argument("--task", choices=("none", "depth", "hips", "both"), default="none")
     p.add_argument("--calibration", type=Path)
     p.add_argument("--responses", type=Path, nargs=3, metavar=("DEPTH", "HIPS", "BOTH"))

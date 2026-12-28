@@ -5,13 +5,16 @@ from pathlib import Path
 
 import numpy as np
 
-from deep_compare import whole_trials
+from deep_commands import command_forecast
+from deep_compare import FRESH, HELD, matched_repetitions, whole_trials
 from deep_feedback import features, forecast_fit, sensory_fit
 from deep_ppo import episode_audit, repeated_credit
 from deep_recovery import setting
 from deep_reference import support_shift
 from deep_refine import backward, geometry
 from deep_search import (
+    TaskMultipliers,
+    UntilTurn,
     bottom_error,
     leg_offset,
     outcome_gain,
@@ -19,9 +22,95 @@ from deep_search import (
     tracking_bias,
 )
 from physics import mj, model, project, tangent
+from squat_replay import failure_tick
 
 
 class FullSequenceTest(unittest.TestCase):
+    def test_depth_conditioned_prediction_uses_shared_initial_body_and_no_phase(self):
+        code = np.array([[1.0, 1.0, -1.0], [-1.0, 1.0, 1.0], [1.0, -1.0, 1.0]])
+        h = np.tanh(code * 11)
+        commands = np.array([-1.0, 1.0])
+        signals = np.zeros((2, 3, 3))
+        signals[:, 0] = 11 * code[0]
+        signals[1, 1:] = 3.0
+        weights = command_forecast(h, code, signals, commands)
+        for c in [-1.0, -0.5, 0.0, 1.0]:
+            r = (1 + c) / 2
+            obs = signals[0] * (1 - r) + signals[1] * r
+            pred = np.column_stack((h[:-1], c * h[:-1])) @ weights
+            np.testing.assert_allclose(
+                (obs[1:] + pred) * 0.5, 11 * code[1:], atol=1e-10
+            )
+        signals[1, 0] += 0.2
+        with self.assertRaises(ValueError):
+            command_forecast(h, code, signals, commands)
+
+    def test_turn_is_causal_and_only_after_an_achieved_depth(self):
+        t = UntilTurn(400.0)
+        for i, d in enumerate([0.0, 1.0, 0.0, 398.0, 397.0, 400.0, 401.0, 401.0]):
+            t.record(i, d)
+            self.assertIsNone(t.completed_at)
+        t.record(8, 400.5)
+        self.assertEqual(t.completed_at, 8)
+        t.record(9, 403.0)
+        self.assertEqual(t.completed_at, 8)
+
+    def test_no_selection_of_test_streams_or_partial_squats(self):
+        rows = [
+            {
+                "weights": "policy",
+                "requested": "2",
+                "pass": "1",
+                "completed": "2",
+                "full_depth": "1",
+                "bilateral": "1|1",
+                "noise_seed": str(seed),
+                "motor_noise": "0.0015" if seed else "0.0",
+            }
+            for seed in (0, *HELD, *FRESH)
+        ]
+        self.assertEqual(sum(matched_repetitions(rows).values()), 21)
+        for field, value in (
+            ("noise_seed", str(HELD[0])),
+            ("completed", "1"),
+            ("bilateral", "0|1"),
+            ("motor_noise", "0.001"),
+            ("weights", "half"),
+        ):
+            with self.assertRaises(ValueError):
+                matched_repetitions([*rows[:-1], {**rows[-1], field: value}])
+
+    def test_comparison_freezes_on_first_invalid_physical_tick(self):
+        ok = {"pass": True}
+        stop = {
+            "pass": False,
+            "rep": 2,
+            "attempt_ticks": 341,
+            "uninterrupted_ticks": 316,
+            "first_failure": "foot",
+        }
+        self.assertIsNone(failure_tick([ok, ok], 461))
+        self.assertEqual(failure_tick([ok, stop], 461), (778, "foot"))
+        self.assertEqual(
+            failure_tick([ok, {**stop, "uninterrupted_ticks": 341}], 461), (802, "foot")
+        )
+
+    def test_dual_changes_only_for_accepted_candidate_and_recedes_once(self):
+        m = TaskMultipliers(3, "hips")
+        m.begin(0)
+        m.accept(np.array([[1.0, -1.0], [-2.0, 1.0], [0.0, 3.0]]))
+        m.begin(0)
+        np.testing.assert_equal(m.values, [[1.0, 0.0], [0.0, 1.0], [0.0, 3.0]])
+        m.begin(4)
+        m.begin(4)
+        np.testing.assert_equal(m.values, [[0.0, 1.0], [0.0, 3.0], [0.0, 3.0]])
+        m.accept(m.values - 2.0)
+        np.testing.assert_equal(m.values, [[0.0, 0.0], [0.0, 1.0], [0.0, 1.0]])
+        with self.assertRaises(ValueError):
+            m.begin(0)
+        with self.assertRaises(ValueError):
+            TaskMultipliers(3, "none")
+
     def test_second_ppo_cycle_does_not_credit_padding_or_reset_the_stance(self):
         m = model()
         p = 80

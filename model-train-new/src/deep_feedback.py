@@ -57,13 +57,35 @@ def schedule(period, block, reps):
     return np.r_[0, np.cumsum(dt)[:-1]], dt
 
 
-def collect(m, x, tape, block, history, probe, threads, out, goal=400, interior=False):
+def paired_excitations(u, directions, probe, *, inward=False):
+    """Preserve the measured chord if some excitations are on a box face."""
+    step = directions.T * probe
+    if not 0 < probe <= 0.5 or np.max(abs(step)) > 0.5:
+        raise ValueError("The paired perturbation must fit inside the control range")
+    center = np.clip(u, abs(step), 1.0 - abs(step)) if inward else u
+    return np.vstack((center + step, center - step))
+
+
+def collect(
+    m,
+    x,
+    tape,
+    block,
+    history,
+    probe,
+    threads,
+    out,
+    goal=400,
+    interior=False,
+    *,
+    inward=False,
+):
     """Export supervised training measurements only for accepted movements."""
     if not all(r["pass"] for r in cycles(m, tape, goal)):
         raise ValueError("Require a verified movement for feedback training")
     out.mkdir(exist_ok=False, parents=True)
     data, cfg = measure_responses(
-        m, x, tape, block, history, probe, threads, goal, interior
+        m, x, tape, block, history, probe, threads, goal, interior, inward=inward
     )
     np.savez(out / "impulses.npz", **data)
     (out / "config.json").write_text(json.dumps(cfg, indent=2))
@@ -71,7 +93,18 @@ def collect(m, x, tape, block, history, probe, threads, out, goal=400, interior=
 
 
 def measure_responses(
-    m, x, tape, block, history, probe, threads, goal, interior, *, optimization=False
+    m,
+    x,
+    tape,
+    block,
+    history,
+    probe,
+    threads,
+    goal,
+    interior,
+    *,
+    optimization=False,
+    inward=False,
 ):
     """Measure branch derivatives after advancing the original physical prefix.
 
@@ -143,10 +176,19 @@ def measure_responses(
     ticks = []
     state = measure()
 
+    shifted = set()
+    if inward and not interior:
+        raise ValueError("Shifted pairs require constrained physical probing")
+
     def working_basis(tick):
         z = mechanics(m, d)
         if interior:
-            z = excitation_basis(z, tape["u"][min(tick, k - 1)], probe)
+            try:
+                z = excitation_basis(z, tape["u"][min(tick, k - 1)], probe)
+            except ValueError:
+                if not inward:
+                    raise
+                shifted.add(tick)
         return z
 
     Z = working_basis(skip)
@@ -163,7 +205,7 @@ def measure_responses(
                 obs.append(np.r_[state[0], load])
                 raw.append((state[positions] - state[0]).astype(np.float32))
             actions = np.tile(u, (lanes, 1))
-            actions[fresh] += probe * np.vstack((Z.T, -Z.T))
+            actions[fresh] = paired_excitations(u, Z, probe, inward=t in shifted)
             if interior and (
                 np.min(actions) < -1.0e-12 or np.max(actions) > 1 + 1.0e-12
             ):
@@ -194,6 +236,8 @@ def measure_responses(
     finally:
         pool.close()
     cfg = {
+        "inward": inward,
+        "shifted_ticks": sorted(map(int, shifted)),
         "probe": probe,
         "interior": interior,
         "history": history,
@@ -384,8 +428,10 @@ class ResponsiveMotor(nn.Module):
             signal = (signal + memory @ self.forecast) * 0.5
         return torch.tanh(signal)
 
-    def readout(self, z, h):
+    def readout(self, z, h, *, offset=None):
         u = h @ self.base
+        if offset is not None:
+            u = u + offset
         n = u.shape[-1]
         basis = (h @ self.axes).view(*h.shape[:-1], n, -1)
         drive = (z[..., -n:, None] * basis).sum(-2)

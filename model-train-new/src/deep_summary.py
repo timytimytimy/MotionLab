@@ -287,7 +287,7 @@ def training_log(root, seed, group):
     ):
         raise ValueError("Training logs do not match the requested condition")
     for k, row in enumerate(run, 1):
-        total = cfg["pairs"] * 2 * cfg["period"]
+        total = cfg["pairs"] * 2 * cfg["period"] * cfg.get("reps", 1)
         if (
             row["update"] != k
             or row["steps"] != k * total

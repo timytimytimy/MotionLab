@@ -36,11 +36,29 @@ def neighborhood(positions):
 
 @torch.no_grad()
 def collect_visits(
-    m, x, folder, actor, out, lanes=96, seed=239, threads=6, low=1e-5, high=1e-3
+    m,
+    x,
+    folder,
+    actor,
+    out,
+    lanes=96,
+    seed=239,
+    threads=6,
+    low=1e-5,
+    high=1e-3,
+    family=False,
 ):
     if not 0 < low <= high <= 1 or lanes < 1 or threads < 1:
         raise ValueError("Invalid sampling settings")
-    net, meta = MotorNet.load(actor)
+    if family:
+        from conditioned_motor import FamilyMotor, measurements
+
+        policy, meta = FamilyMotor.load(actor)
+        policy.eval().float().requires_grad_(False)
+        condition = policy.encode(torch.as_tensor(measurements(m, x)))
+        net = policy.body
+    else:
+        net, meta = MotorNet.load(actor)
     net.eval().float().requires_grad_(False)
     cfg = json.loads((folder / "config.json").read_text())
     if (
@@ -48,10 +66,12 @@ def collect_visits(
         or cfg["mujoco"] != mj.__version__
     ):
         raise ValueError("Mismatched body")
-    if any(
-        meta[key] != cfg[key]
-        for key in ("actions", "initial", "period", "block", "goal")
-    ):
+    keys = (
+        ("period", "block", "goal")
+        if family
+        else ("actions", "initial", "period", "block", "goal")
+    )
+    if any(meta[key] != cfg[key] for key in keys):
         raise ValueError("The student must use this verified demonstration")
     with np.load(folder / "impulses.npz", allow_pickle=False) as f:
         nominal, actions, axes, ticks = (f[k] for k in ("obs", "action", "Z", "ticks"))
@@ -119,11 +139,26 @@ def collect_visits(
                     nominal_then = (
                         None if i == 0 else torch.from_numpy(nominal[i - 1, : len(x)])
                     )
-                    _, reference_memory = net.observe(
-                        nominal_now, nominal_then, reference_memory
-                    )
-                    sensor, memory = net.observe(torch.from_numpy(actual), past, memory)
-                    predicted = net.readout(sensor, memory).double().numpy()
+                    if family:
+                        at_center, reference_memory = policy(
+                            nominal_now, condition, reference_memory
+                        )
+                        if np.max(abs(at_center.numpy() - u)) > 1e-4:
+                            raise ValueError(
+                                "Unmatched nominal control for this subject"
+                            )
+                        output, memory = policy(
+                            torch.from_numpy(actual), condition, memory
+                        )
+                        predicted = output.double().numpy()
+                    else:
+                        _, reference_memory = net.observe(
+                            nominal_now, nominal_then, reference_memory
+                        )
+                        sensor, memory = net.observe(
+                            torch.from_numpy(actual), past, memory
+                        )
+                        predicted = net.readout(sensor, memory).double().numpy()
                 else:
                     predicted = net(torch.from_numpy(actual), past).double().numpy()
                 previous = actual.copy()
@@ -173,6 +208,7 @@ def collect_visits(
         pool.close()
     active = np.sum(~np.array(outputs["fresh"]))
     report = {
+        "family": family,
         "steps": int(sum(ticks) * (2 * lanes + 1)),
         "reps": cfg.get("reps", 1),
         "seed": seed,
@@ -204,6 +240,7 @@ if __name__ == "__main__":
     for name in ["web", "folder", "actor", "out"]:
         p.add_argument(name, type=Path)
     p.add_argument("--lanes", type=int, default=96)
+    p.add_argument("--family", action="store_true")
     p.add_argument("--threads", type=int, default=6)
     p.add_argument("--seed", type=int, default=239)
     p.add_argument("--low", type=float, default=1e-5)

@@ -12,7 +12,7 @@ from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
 
-def model():
+def body_spec():
     spec = mj.MjSpec.from_file(str(models.get_xml_path("myofullbody")))
     spec.nkey = 0
     for k in list(spec.keys):
@@ -36,6 +36,10 @@ def model():
     for j in list(spec.joints):
         if "joint " + j.name in skip:
             spec.delete(j)
+    return spec
+
+
+def compile_body(spec):
     m = spec.compile()
     if (m.nu, m.na, m.nq, m.nv, m.nsensor) != (
         354,
@@ -48,6 +52,10 @@ def model():
     m.opt.iterations = 100
     m.opt.ls_iterations = 50
     return m
+
+
+def model():
+    return compile_body(body_spec())
 
 
 def independent(m):
@@ -195,7 +203,7 @@ def state(m, d):
     return x
 
 
-def retarget(m, folder, goal, pitch=15.0, width=0.31):
+def retarget(m, folder, goal, pitch=15.0, width=0.31, *, standing_only=False):
     """Fit an offline IK seed to the Web export. Only the initial state is used at reset."""
     d = mj.MjData(m)
     orig = dict(np.load(folder / "web-40.npz", allow_pickle=False))
@@ -281,6 +289,14 @@ def retarget(m, folder, goal, pitch=15.0, width=0.31):
         for i in [23, 30]:
             delta[i + 1 : i + 3] *= 0.15
         xs.append(solve(b + delta, start - k * goal / 1000))
+        if standing_only and len(xs) == 3:
+            # The original Web clip can start slightly below the first IK
+            # node. PCHIP on its first interval only needs the first three nodes.
+            tau = np.clip(web["checks"][0, 0] / source, 0, 1)
+            if tau <= grid[1]:
+                first = PchipInterpolator(grid[:3], xs)(tau)
+                obj(first, first, None)
+                return {"stand": d.qpos.copy()}
     interpolate = PchipInterpolator
     X = interpolate(grid, xs)(np.clip(web["checks"][:, 0] / source, 0, 1))
     poses = []
@@ -290,6 +306,8 @@ def retarget(m, folder, goal, pitch=15.0, width=0.31):
         poses.append(d.qpos.copy())
         cs.append(d.subtree_com[1].copy())
 
+    if standing_only:
+        return {"stand": poses[0]}
     if abs(np.ptp(cs, axis=0)[2] * 1000 - goal) > 1:
         raise ValueError("IK depth")
     return {
