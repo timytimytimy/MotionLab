@@ -18,6 +18,8 @@ source /root/autodl-tmp/motionlab/squat-next/env.sh
 
 ## 续训和验收
 
+实验 52 完成后，默认版本为 `family52-long64`，对应 27 条示范、起始观测校正和 64 轮 Adam 的可续训对照。新监督基线可用 `bash /root/autodl-fs/MotionLab/restore.sh squat-68 family52-student68` 恢复。后者是未做 PPO 的学生，使用 `train` 启动训练。`extend` 仅适用于含优化器的断点。版本说明与从原学生重建的命令在 `/root/autodl-fs/MotionLab/studies/52/INDEX52.md`。
+
 以下命令会使用 GPU，只有在费用授权范围内运行。先估算训练时间并预留备份时间。`extend` 沿用原来的条件表、优化器、探索随机数、误差随机数、策略和已完成的轮数。指定新输出目录。单独的 `student.pt` 用于重做监督基线，`resume.pt` 是上次已保存的训练状态。
 
 ```bash
