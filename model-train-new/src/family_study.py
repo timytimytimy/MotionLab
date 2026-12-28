@@ -355,8 +355,6 @@ def evaluate(
     save=False,
     shared_feedback=False,
 ):
-    s = Shape(*shape)
-    m = build(s)
     net, cfg = load_policy(weights)
     net.eval().requires_grad_(False)
     if shared_feedback:
@@ -365,55 +363,157 @@ def evaluate(
                 "Use a conditioned Student for the shared feedback control"
             )
         net.response_context.zero_()
+    return evaluate_set(
+        [("", net)],
+        cfg,
+        web,
+        output,
+        [(Shape(*shape), widths)],
+        seeds,
+        sigma,
+        flat=flat,
+        held=held,
+        save=save,
+        shared_feedback=shared_feedback,
+    )
+
+
+def compare(
+    weights,
+    web,
+    output,
+    actors,
+    widths=None,
+    shape=(1, 1, 1),
+    seeds=(),
+    sigma=0.0015,
+    held=False,
+):
+    """Use identical starts and motor errors for the Student and its RL children."""
+    from family_ppo import FamilyActor, subject_groups
+
+    base, cfg = FamilyMotor.load(weights)
+    base.eval().requires_grad_(False)
+    models = [("student", base)]
+    for path in actors:
+        policy, meta = load_policy(path)
+        label = path.parent.name if path.name == "policy.pt" else path.stem
+        if not label or any(name == label for name, _ in models):
+            raise ValueError("Use distinct actor names")
+        if not isinstance(policy, FamilyActor) or any(
+            cfg[k] != meta[k] for k in ("period", "goal", "block", "conditions")
+        ):
+            raise ValueError("Expected children of the same Student")
+        verify_parent(base, policy)
+        models.append((label, policy.eval().requires_grad_(False)))
+    if widths:
+        cases = [(Shape(*shape), widths)]
+    else:
+        if held or Shape(*shape) != Shape():
+            raise ValueError("Specify widths for new subjects or a held test")
+        cond = cfg["conditions"]
+        cases = [
+            (s, ww) for s, ww, _ in subject_groups(cond, None, shape, len(cond), True)
+        ]
+    return evaluate_set(models, cfg, web, output, cases, seeds, sigma, held=held)
+
+
+def verify_parent(base, policy):
+    parent = base.state_dict()
+    student = policy.student.state_dict()
+    if parent.keys() != student.keys() or any(
+        not torch.equal(v, student[k]) for k, v in parent.items()
+    ):
+        raise ValueError("PPO started from different student weights")
+
+
+def evaluate_set(
+    models,
+    cfg,
+    web,
+    output,
+    cases,
+    seeds,
+    sigma,
+    *,
+    flat=False,
+    held=False,
+    save=False,
+    shared_feedback=False,
+):
+    if (
+        len(set(seeds)) != len(seeds)
+        or any(seed <= 0 for seed in seeds)
+        or (seeds and not sigma > 0)
+    ):
+        raise ValueError(
+            "Use unique positive error seeds, distinct from the clean control"
+        )
+    requested = [key(w, s) for s, ww in cases for w in ww]
+    if not requested or len(requested) != len(set(requested)):
+        raise ValueError("Duplicate or empty experiment conditions")
+    if held and set(requested).intersection(cfg["conditions"]):
+        raise ValueError("A test condition appears in training")
     rows = []
     output.parent.mkdir(parents=True, exist_ok=True)
-    if held and any(key(w, s) in cfg["conditions"] for w in widths):
-        raise ValueError("A test condition appears in training")
-    for width in widths:
-        label = key(width, s)
-        start = standing(m, web, width)
-        x = stand_state(m, start)
-        c = measurements(m, x)
-        for level, seed in [(0.0, 0), *((sigma, k) for k in seeds)]:
-            err = motor_noise(cfg["period"], m.nu, level, seed)
-            for active in (True, False) if flat else (True,):
-                policy = net.controller(c, feedback=active)
-                t0 = time.monotonic()
-                trial = simulate(m, x, policy, cfg["block"], cfg["period"], error=err)
-                elapsed = time.monotonic() - t0
-                row = dict(
-                    case=label,
-                    mm=width,
-                    trained=int(label in cfg["conditions"]),
-                    actual_mm=c[0] * 1000,
-                    femur_mm=c[1] * 1000,
-                    tibia_mm=c[2] * 1000,
-                    lumbar_span_mm=c[3] * 1000,
-                    mass=m.body_mass.sum(),
-                    sigma=level,
-                    noise_seed=seed,
-                    feedback=int(active),
-                    shared_feedback=int(shared_feedback),
-                    seconds=elapsed,
-                    **result(m, trial, cfg["goal"]),
-                )
-                print(
-                    label,
-                    level,
-                    seed,
-                    int(active),
-                    row["success"],
-                    round(row["physical_prefix_peak_mm"], 3),
-                    row["uninterrupted_ticks"],
-                    row["first_failure"],
-                    flush=True,
-                )
-                rows.append(row)
-                if save and seed == 0 and active:
-                    np.savez_compressed(
-                        output.with_name(output.stem + "-" + label + ".npz"), **trial
-                    )
-        write_csv(output, rows)
+    for s, widths in cases:
+        m = build(s)
+        for width in widths:
+            label = key(width, s)
+            start = standing(m, web, width)
+            x = stand_state(m, start)
+            c = measurements(m, x)
+            for level, seed in [(0.0, 0), *((sigma, k) for k in seeds)]:
+                err = motor_noise(cfg["period"], m.nu, level, seed)
+                baseline = None
+                for name, net in models:
+                    for active in (True, False) if flat else (True,):
+                        policy = net.controller(c, feedback=active)
+                        t0 = time.monotonic()
+                        trial = simulate(
+                            m, x, policy, cfg["block"], cfg["period"], error=err
+                        )
+                        elapsed = time.monotonic() - t0
+                        row = dict(
+                            case=label,
+                            mm=width,
+                            trained=int(label in cfg["conditions"]),
+                            actual_mm=c[0] * 1000,
+                            femur_mm=c[1] * 1000,
+                            tibia_mm=c[2] * 1000,
+                            lumbar_span_mm=c[3] * 1000,
+                            mass=m.body_mass.sum(),
+                            sigma=level,
+                            noise_seed=seed,
+                            feedback=int(active),
+                            shared_feedback=int(shared_feedback),
+                            seconds=elapsed,
+                            **result(m, trial, cfg["goal"]),
+                        )
+                        if name:
+                            if baseline is None:
+                                baseline = row["success"]
+                            row.update(policy=name, delta=row["success"] - baseline)
+                        print(
+                            label,
+                            level,
+                            seed,
+                            int(active),
+                            row["success"],
+                            round(row["physical_prefix_peak_mm"], 3),
+                            row["uninterrupted_ticks"],
+                            row["first_failure"],
+                            name,
+                            flush=True,
+                        )
+                        rows.append(row)
+                        if save and seed == 0 and active:
+                            np.savez_compressed(
+                                output.with_name(output.stem + "-" + label + ".npz"),
+                                **trial,
+                            )
+            write_csv(output, rows)
+    return rows
 
 
 if __name__ == "__main__":
@@ -442,10 +542,14 @@ if __name__ == "__main__":
     fit_p.add_argument("--response-hinges", action="store_true")
     fit_p.add_argument("--seed", type=int, default=7)
     check = task.add_parser("evaluate")
+    match = task.add_parser("compare")
+    for name in ("weights", "web", "output"):
+        match.add_argument(name, type=Path)
+    match.add_argument("actors", nargs="+", type=Path)
     for name in ("weights", "web", "output"):
         check.add_argument(name, type=Path)
-    for cmd in (gen, check):
-        cmd.add_argument("--widths", nargs="+", type=int, required=True)
+    for cmd in (gen, check, match):
+        cmd.add_argument("--widths", nargs="+", type=int, required=cmd is not match)
         cmd.add_argument(
             "--shape",
             nargs=3,
@@ -453,12 +557,13 @@ if __name__ == "__main__":
             default=(1, 1, 1),
             metavar=("FEMUR", "TIBIA", "LUMBAR"),
         )
-    check.add_argument("--held", action="store_true")
+    for cmd in (check, match):
+        cmd.add_argument("--held", action="store_true")
+        cmd.add_argument("--seeds", nargs="+", type=int, default=[])
+        cmd.add_argument("--sigma", type=float, default=0.0015)
     check.add_argument("--flat", action="store_true")
     check.add_argument("--shared-feedback", action="store_true")
     check.add_argument("--save", action="store_true")
-    check.add_argument("--seeds", nargs="+", type=int, default=[])
-    check.add_argument("--sigma", type=float, default=0.0015)
     visit = task.add_parser("visits")
     visit.add_argument("student", type=Path)
     visit.add_argument("examples", nargs="+", type=Path)
@@ -469,6 +574,10 @@ if __name__ == "__main__":
     visit.add_argument("--low", type=float, default=0.0001)
     visit.add_argument("--high", type=float, default=0.002)
     kwargs = vars(p.parse_args())
-    {"generate": generate, "learn": learn, "evaluate": evaluate, "visits": visits}[
-        kwargs.pop("mode")
-    ](**kwargs)
+    {
+        "generate": generate,
+        "learn": learn,
+        "evaluate": evaluate,
+        "compare": compare,
+        "visits": visits,
+    }[kwargs.pop("mode")](**kwargs)

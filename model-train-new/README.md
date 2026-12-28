@@ -786,3 +786,56 @@ python src/warp_batch.py "$r/ppo-response-paired/policy.pt" "$web" "$r/alignment
 ```
 
 `--device cpu` 在 CPU 上跑 Warp 的功能对照。`family_ppo.py --device cuda:0` 让仿真状态、碰撞、接触力、肌肉、网络和批量记分留在同一 GPU，在每轮末汇总日志。通过 `--pairs` 调整并行宽度，环境数为两倍的对数。计时要同时报告一次性准备、仿真控制、采样和 PPO 更新。保持总样本量时，成倍增加并行度也会改变更新次数，不能仅按每秒步数判断学习能力。每种实施环境均需保留原生 MuJoCo 从站立独立复验。[CPU 上的后端核对](docs/results/family-warp-cpu.csv)
+
+### 实验 48 · 在全部合格条件上接续 PPO
+
+沿用上面的 Web、Teacher 和实测转移命令。用相同的 16 个条件初始化各组。在同一台机器上依次执行以下命令，先确保每个目录的 `admission.json` 已通过。更改训练条件后 `--pairs` 应为合格条件总数的整数倍。每轮按体型编译的模型各自完成一批物理积分，再把同一策略收集到的有效样本合并，做一次 PPO 更新。
+
+```bash
+subjects+=("$r/long/310-1.04-0.98-0.9" "$r/long/350-1.04-0.98-0.9")
+for w in 270 310 350; do subjects+=("$r/short/$w-0.96-1.02-1.1"); done
+for w in 350 430 230 410; do probes+=("$p/$w-1-1-1"); done
+python src/family_study.py learn "$donor" "$stand" "$r/mix16.pt" "${subjects[@]}" \
+  --probes "${probes[@]}" --adapt-memory --adapt-response --hinges --response-hinges
+for name in strength response blend response-local blend-local; do
+  args=()
+  if [[ "$name" == *-local ]]; then args=(--local); fi
+  python src/family_ppo.py "$r/mix16.pt" "$web" "$r/$name" \
+    --mode "${name%-local}" --all-subjects --seed 7 --sigma .5 --paired \
+    --pairs 16 --updates 16 --threads 3 --device native "${args[@]}" \
+    --verify-seeds 51061 52711 53593 54217
+done
+```
+
+`--verify-seeds` 会自动在训练后关闭探索，从站立做独立复验。只写选项、不跟种子时只测无扰动。每个目录保留零更新、中间和末轮权重、训练参数、逐轮记录、`review.csv` 和 `review.json`。逐例比较前会检查 PPO 内的学生权重确实与传入的学生逐值一致。原生复验和训练积分分别计时。模型推理时只需对应的 `policy.pt` 和物理环境，无需加载训练样本或 Web 目标序列。
+
+`blend` 将学生在特定身体条件下学习到的反馈变化作为整体进行缩放。共享的感觉反馈保留。`--local` 让 PPO 继续使用学生已学到的连续身体特征，避免只靠少量全局多项式表达不同站距。用 `--redraw` 在实验 47b 把持续高层探索改为每 160 ms 重抽，其余高层实验均默认整次维持。
+
+对于已训练的权重，以下命令只做未见条件复验。去掉 `--widths` 和 `--held` 则遍历所有已接纳的体型与跟距。配对表中 `delta=1` 表示同一误差下原学生失败、PPO 成功，`-1` 表示原来能通过、微调后失败。
+
+```bash
+python src/family_study.py compare "$r/mix16.pt" "$web" "$r/test.csv" \
+  "$r/strength/policy.pt" "$r/response/policy.pt" \
+  --widths 245 265 285 305 325 345 365 385 405 425 --held
+```
+
+### 实验 49–51 · 一份 PPO 处理三种身材和 11 档跟距
+
+`options` 在原学生的反馈、共享反馈和已学到的六种反馈表示间选择。`transfer` 允许在选择后连续修正。`blend` 只调节条件反馈相对共享反馈的比例。`--local` 为高层加入学生已有的连续条件编码。它们都保留学生的在线肌肉控制和真实的状态记忆。分类训练每次开始时抽样，独立复验选择最高分。训练和复验均无逐帧运动参考。低层权重相同，高层 PPO 只训练反馈决策。
+
+正式批次包含 11 个标准身材站距和另外两种合成身材的 5 档站距。每轮 2,048 次尝试，16 种条件各 128 人。先核对已有完整回合的权重，再开始训练。以下示例从上节的 16 个合格起点及本地 `blend-local` 权重开始。每个训练输出目录应为新目录。
+
+```bash
+python src/warp_batch.py "$r/blend-local/policy.pt" "$web" "$r/cuda-check" \
+  --device cuda:0 --all-subjects --start-cache "$r/resets"
+python src/family_ppo.py "$r/mix16.pt" "$web" "$r/options2048" \
+  --mode options --paired --sigma 0.5 --device cuda:0 --all-subjects \
+  --pack --pairs 1024 --updates 16 --seed 7 --start-cache "$r/resets"
+python src/family_study.py compare "$r/mix16.pt" "$web" "$r/dev2048.csv" \
+  "$r/options2048/policy.pt" --seeds 51061 52711 53593 54217
+```
+
+- `--pack` 按每个人体的物理字段合批。每个小人仍有自己的关节、速度、肌肉激活、神经网络记忆和接触。禁用时每种身材分别运行。无法安全合批时显式报错。训练的正式后端不启用可选的 `--dynamics-only`。
+- `--start-cache` 只保存由 Web 求解出的站立状态。缓存键含编译模型、输入文件、站距顺序、身材、相关源文件和数值库版本。正式动作开始后不会从中取值。GPU 库默认的收敛容差在转换后重设为原模型的值。每步核对状态、时间和溢出。
+- `python src/rollout_speed.py "$r/blend-local/policy.pt" "$web" "$r/cuda-time" --device cuda:0 --lanes 512 2048 --repeat 1 --start-cache "$r/resets" --trace-solver` 只在需要重新验证环境时使用。运行完整回合时临时更新后恢复权重。可加 `--split` 比较按身材分开仿真。仅按完整回合计算每分钟尝试和成功数，数据见[实测](docs/results/family-a800-speed.csv)。
+- CPU 训练用 `--device native` 并去掉 `--pack`。训练后独立复验始终采用原生 MuJoCo。固定末轮，不按未见条件选择权重。复验施加的是肌肉兴奋误差，不能解释为外力抗推能力。

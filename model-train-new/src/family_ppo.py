@@ -11,6 +11,7 @@ import json
 import time
 from contextlib import ExitStack, nullcontext
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 import torch
@@ -19,22 +20,28 @@ from torch import nn
 from conditioned_motor import FamilyMotor, measurements
 from deep_ppo import head, update
 from demonstrations import stand_state
-from family_study import key, store
+from family_study import compare, key, store
 from muscle_batch import backend, credit
 from physics import mj
 from subjects import Shape, build, standing
 
+TRANSFER = {"options", "transfer"}
+MODES = ("gain", "active", "strength", "response", "blend", "options", "transfer")
+
 
 class FamilyActor(nn.Module):
-    def __init__(self, student, mode, sigma, interval, scale):
+    def __init__(
+        self, student, mode, sigma, interval, scale, local=False, patterns=None
+    ):
         super().__init__()
-        if (
-            mode not in {"gain", "active", "strength", "response"}
-            or min(sigma, interval, scale) <= 0
-        ):
+        if mode not in MODES or min(sigma, interval, scale) <= 0:
             raise ValueError("Invalid stochastic action settings")
         self.student = student.float().eval().requires_grad_(False)
         self.mode = mode
+        self.count = 0
+        self.local = local
+        if local and not self.episodic:
+            raise ValueError("Local body code only applies to contextual policies")
         self.modes = self.student.body.axes.shape[1] // self.student.body.base.shape[1]
         self.sigma = sigma
         self.interval = interval
@@ -44,7 +51,23 @@ class FamilyActor(nn.Module):
                 raise ValueError("Need a family with learned response factors")
             self.modes = student.response_context.shape[1]
             width = 4 * len(student.origin)
-            self.policy = nn.Linear(width, self.modes, bias=False)
+            if local:
+                width += student.encoder.shape[1]
+            outputs = self.modes
+            if mode in TRANSFER:
+                if (
+                    patterns is None
+                    or patterns.ndim != 2
+                    or patterns.shape[1] != self.modes
+                    or not len(patterns)
+                ):
+                    raise ValueError("Need measured feedback vectors")
+                self.register_buffer("patterns", patterns.detach().float())
+                # Action 0 retains the online Student, action 1 uses the shared
+                # response. All other vectors come from training, never a test.
+                self.count = 1 + len(patterns)
+                outputs = self.count * (2 if mode == "transfer" else 1)
+            self.policy = nn.Linear(width, outputs, bias=False)
             self.critic = nn.Linear(width, 1, bias=False)
             nn.init.zeros_(self.policy.weight)
             nn.init.zeros_(self.critic.weight)
@@ -63,7 +86,33 @@ class FamilyActor(nn.Module):
 
     @property
     def episodic(self):
-        return self.mode in {"strength", "response"}
+        return self.mode in {"strength", "response", "blend"} | TRANSFER
+
+    def explore(self, prediction, draw):
+        if not self.count:
+            return prediction + self.sigma * draw
+        logits = prediction[..., : self.count]
+        cdf = logits.softmax(-1).cumsum(-1)
+        chosen = (draw[..., :1] >= cdf[..., :-1]).sum(-1, keepdim=True)
+        token = torch.zeros_like(logits).scatter_(-1, chosen, 1.0)
+        if self.mode == "transfer":
+            token = torch.cat(
+                (token, prediction[..., self.count :] + self.sigma * draw[..., 1:2]), -1
+            )
+        return token
+
+    def selected(self, factors, token):
+        """Only the feedback component changes. There is no motion playback."""
+        bank = self.patterns.expand(*factors.shape[:-1], *self.patterns.shape)
+        directions = torch.cat([factors.unsqueeze(-2), bank], -2)
+        idx = token[..., : self.count].argmax(-1, keepdim=True)
+        result = directions.gather(
+            -2, idx[..., None].expand_as(factors.unsqueeze(-2))
+        ).squeeze(-2)
+        if self.mode == "transfer":
+            residual = token[..., self.count :].gather(-1, idx)
+            result = result + residual * (result - factors)
+        return result
 
     def context(self, c):
         return self.student.encode(c), (
@@ -76,6 +125,9 @@ class FamilyActor(nn.Module):
             u, h, error, base = self.student(state, latent, memory, details="response")
             signed = torch.cat((condition.relu(), (-condition).relu()), -1)
             features = torch.cat((signed, signed.square()), -1)
+            if self.local:
+                # Continuous anatomy features, not an ID of a known stance.
+                features = torch.cat((features, latent[..., : -self.modes]), -1)
             return features, u, latent[..., -self.modes :], base, error, h
         u, h, axes, projection, error = self.student(
             state, latent, memory, details=True
@@ -88,9 +140,15 @@ class FamilyActor(nn.Module):
     def decode(self, signal, choice):
         if self.episodic:
             _, u, factors, base, error, h = signal
+            if self.count:
+                return self.student.respond(
+                    h, error, base, self.selected(factors, choice)
+                )[0]
             if self.mode == "strength":
                 strength = choice.sum(-1, keepdim=True) / self.modes**0.5
                 return (u + strength * (u - base)).clamp(0.0, 1.0)
+            if self.mode == "blend":
+                choice = choice.sum(-1, keepdim=True) / self.modes**0.5
             return self.student.respond(h, error, base, factors * (1.0 + choice))[0]
         _, u, axes, projection, _ = signal
         effect = projection if self.mode == "gain" else self.scale
@@ -122,6 +180,7 @@ class FamilyActor(nn.Module):
                 "architecture": "family-ppo-v1",
                 "meta": meta,
                 "mode": self.mode,
+                "local": self.local,
                 "sigma": self.sigma,
                 "interval": self.interval,
                 "scale": self.scale,
@@ -142,22 +201,40 @@ class FamilyActor(nn.Module):
             {k[8:]: v for k, v in sd.items() if k.startswith("student.")}
         )
         actor = cls(
-            student, **{k: record[k] for k in ("mode", "sigma", "interval", "scale")}
+            student,
+            local=record.get("local", False),
+            patterns=sd.get("patterns"),
+            **{k: record[k] for k in ("mode", "sigma", "interval", "scale")},
         )
         actor.load_state_dict(sd)
         return actor, record["meta"]
 
 
 def paired_returns(values):
-    """Center within matched orientations of an antithetic exploration pair."""
+    """Center two returns from the same start and motor error stream."""
     if values.ndim != 1 or len(values) % 2:
         raise ValueError("Paired comparisons need two equal groups")
     a, b = values.chunk(2)
     return torch.cat((a - b, b - a)) * 0.5
 
 
+def option_statistics(net, current, old, actions):
+    """Log ratio of the executed option and KL(old || current) of the full law."""
+    k = net.count
+    logp = old[..., :k].log_softmax(-1)
+    change = current[..., :k].log_softmax(-1) - logp
+    divergence = -change
+    if net.mode == "transfer":
+        delta = (current[..., k:] - old[..., k:]) / net.sigma
+        epsilon = (actions[..., k:] - old[..., k:]) / net.sigma
+        drift = 0.5 * delta.square()
+        change = change + delta * epsilon - drift
+        divergence = divergence + drift
+    return (change * actions[..., :k]).sum(-1), (logp.exp() * divergence).sum(-1)
+
+
 def projected_update(net, obs, actions, returns):
-    """Clipped PPO with the empirical Fisher of a contextual Gaussian policy.
+    """Clipped PPO with an empirical feature-space preconditioner.
 
     By default one action per trajectory. Like command_ppo.command_update,
     precondition the final linear layer only on the observed span. Bound the
@@ -174,22 +251,47 @@ def projected_update(net, obs, actions, returns):
         parameter = net.policy.weight
         initial = parameter.detach().clone()
         old = net.policy(obs).double()
-        eps = (actions.double() - old) / net.sigma
+        actions = actions.double()
+        eps = (actions - old) / net.sigma
     for _ in range(4):
-        delta = (net.policy(obs).double() - old) / net.sigma
-        ratio = (delta * eps - 0.5 * delta.square()).sum(-1).clamp(-18, 18).exp()
+        current = net.policy(obs).double()
+        if net.count:
+            change, _ = option_statistics(net, current, old, actions)
+        else:
+            delta = (current - old) / net.sigma
+            change = (delta * eps - 0.5 * delta.square()).sum(-1)
+        ratio = change.clamp(-18, 18).exp()
         loss = -torch.minimum(ratio * adv, ratio.clamp(0.8, 1.2) * adv).mean()
         grad = torch.autograd.grad(loss, parameter)[0]
         with torch.no_grad():
             natural = (grad.double() @ design_inverse) @ design_inverse.T * len(obs)
-            step = parameter.double() - initial - 0.18 * net.sigma**2 * natural
-            rms = (design @ step.T / net.sigma).square().sum(-1).mean().sqrt()
-            step /= torch.clamp_min(rms / 0.42, 1.0)
+            if net.count:
+                # Initial categorical Fisher on the zero-mean logit span.
+                natural *= net.count
+                natural[net.count :] *= net.sigma**2
+                step = parameter.double() - initial - 0.18 * natural
+                for _ in range(12):
+                    _, distance = option_statistics(
+                        net, old + design @ step.T, old, actions
+                    )
+                    if distance.mean() <= 0.5 * 0.42**2:
+                        break
+                    step *= 0.5
+            else:
+                step = parameter.double() - initial - 0.18 * net.sigma**2 * natural
+                rms = (design @ step.T / net.sigma).square().sum(-1).mean().sqrt()
+                step /= torch.clamp_min(rms / 0.42, 1.0)
             parameter.copy_(initial + step)
     with torch.no_grad():
-        delta = (net.policy(obs).double() - old) / net.sigma
-        kl = 0.5 * delta.square().sum(-1)
-        ratio = ((delta * eps).sum(-1) - kl).clamp(-18, 18).exp()
+        if net.count:
+            change, kl = option_statistics(net, net.policy(obs).double(), old, actions)
+            if kl.mean() > 0.5 * 0.42**2 + 1e-5:
+                raise ValueError("Exceeded the policy update budget")
+        else:
+            delta = (net.policy(obs).double() - old) / net.sigma
+            kl = 0.5 * delta.square().sum(-1)
+            change = (delta * eps).sum(-1) - kl
+        ratio = change.clamp(-18, 18).exp()
         return {
             "kl": kl.mean().item(),
             "clip": (abs(ratio - 1) > 0.2).float().mean().item(),
@@ -202,19 +304,38 @@ def projected_update(net, obs, actions, returns):
 
 
 @torch.no_grad()
-def sample(world, net, meta, start, c, eps, noise, *, baseline=False, paired=False):
+def sample(
+    world,
+    net,
+    meta,
+    start,
+    c,
+    eps,
+    noise,
+    *,
+    baseline=False,
+    paired=False,
+    profile=None,
+    ticks=None,
+):
     period, block = meta["period"], meta["block"]
+    if ticks is not None and (profile is None or not 1 <= ticks <= period):
+        raise ValueError("Short samples are only available in profiling mode")
+    if profile is not None:
+        profile.mark("reset")
     x = world.start(start)
     context = net.context(c)
     obs, actions, magnitudes, means, times, records = [], [], [], [], [], []
     memory = None
-    for t in range(period):
+    for t in range(ticks or period):
         if t % block == 0:
+            if profile is not None:
+                profile.mark("network")
             signal = net.sense(x, context, memory)
             memory = signal[-1]
             if (t // block) % net.interval == 0:
                 mean = net.policy(signal[0])
-                token = mean + net.sigma * eps[len(times)]
+                token = net.explore(mean, eps[len(times)])
                 obs.append(signal[0])
                 actions.append(token)
                 times.append(t)
@@ -225,11 +346,17 @@ def sample(world, net, meta, start, c, eps, noise, *, baseline=False, paired=Fal
             magnitudes.append((u - signal[1]).square().mean(-1))
             means.append((net.decode(signal, mean) - signal[1]).square().mean(-1))
             u = u.to(world.dtype)
+            if profile is not None:
+                profile.mark("simulation")
         x, measurement = world.step((u + noise[t]).clamp(0.0, 1.0))
         records.append(measurement)
+    if profile is not None:
+        profile.mark("metrics")
     measures = torch.stack(records)
     if not torch.isfinite(measures).all():
         raise ValueError("Invalid physical measurement")
+    if ticks is not None and ticks < period:
+        return None, None, measures
     outcome = credit(measures, meta["goal"])
     starts = torch.as_tensor(times, device=x.device)[:, None]
     mask = starts <= outcome["valid"]
@@ -239,6 +366,8 @@ def sample(world, net, meta, start, c, eps, noise, *, baseline=False, paired=Fal
     reward = outcome["score"].float() / 50.0
     if paired:
         reward = paired_returns(reward)
+    if profile is not None:
+        profile.mark("report")
     reports = {
         "returns": outcome["score"].mean().item(),
         "valid": outcome["valid"].sum().item(),
@@ -265,16 +394,57 @@ def sample(world, net, meta, start, c, eps, noise, *, baseline=False, paired=Fal
     )
 
 
-def load_starts(m, web, widths, s, device, dtype):
-    initial = torch.as_tensor(
-        np.stack([stand_state(m, standing(m, web, w)) for w in widths])
-    )
+def reset_digest(m, web, widths, s):
+    """Bind the reset cache to exactly this model, reference and offline solver."""
+    import clarabel
+    import scipy
+
+    binary = np.empty(mj.mj_sizeModel(m), np.uint8)
+    mj.mj_saveModel(m, None, binary)
+    digest = hashlib.sha256(binary)
+    deps = [mj, np, scipy, clarabel]
+    key = [list(widths), list(s.values()), [lib.__version__ for lib in deps]]
+    digest.update(json.dumps(key).encode())
+    for name in ("physics", "subjects", "demonstrations"):
+        digest.update(Path(__file__).with_name(name + ".py").read_bytes())
+    for name in ("web-40.npz", "web-60.npz"):
+        digest.update((web / name).read_bytes())
+    return digest.hexdigest()
+
+
+def load_starts(m, web, widths, s, device, dtype, cache=None):
+    path = None
+    if cache is not None:
+        cache.mkdir(parents=True, exist_ok=True)
+        path = cache / (reset_digest(m, web, widths, s) + ".npz")
+    if path is not None and path.is_file():
+        with np.load(path, allow_pickle=False) as data:
+            states = data["initial"]
+            if hashlib.sha256(states.tobytes()).hexdigest() != str(data["digest"]):
+                raise ValueError("Corrupt standing poses")
+    else:
+        states = np.stack([stand_state(m, standing(m, web, w)) for w in widths])
+    if (
+        states.shape != (len(widths), m.nq + m.nv + m.na)
+        or states.dtype != np.float64
+        or not np.isfinite(states).all()
+        or np.any(states[:, m.nq : m.nq + m.nv])
+        or np.any((states[:, -m.na :] < 0) | (states[:, -m.na :] > 1))
+    ):
+        raise ValueError("Invalid free-standing reset")
+    initial = torch.as_tensor(states)
     condition = torch.as_tensor(
         np.stack([measurements(m, row.numpy()) for row in initial])
     )
     for w, actual in zip(widths, condition[:, 0], strict=True):
         if abs(w - actual.item() * 1000) > 0.5:
             raise ValueError("Wrong heel distance")
+    if path is not None and not path.exists():
+        with NamedTemporaryFile(dir=cache, delete=False) as tmp:
+            np.savez(
+                tmp, initial=states, digest=hashlib.sha256(states.tobytes()).hexdigest()
+            )
+        Path(tmp.name).replace(path)
     return initial.to(device=device, dtype=dtype), condition.to(device)
 
 
@@ -305,7 +475,22 @@ def training_batch(x, c, pairs, index, meta, net, generator, low, high, extra=No
         # leaves the main generator at the same offset for the next round.
         rest = torch.randn((n - 1, pairs, net.modes), generator=extra, device=x.device)
         eps = torch.cat((eps, rest), 0)
-    return x[order], c[order], torch.cat([eps, -eps], dim=1), noise
+    if net.count:
+        # Keep the main stream aligned with the matched continuous arms.
+        # Independent choices within a pair avoid a policy-dependent baseline.
+        if extra is None:
+            raise ValueError("Missing categorical exploration generator")
+        shape = (n, 2 * pairs, 1)
+        eps = torch.cat(
+            [
+                torch.rand(shape, generator=extra, device=x.device),
+                torch.randn(shape, generator=extra, device=x.device),
+            ],
+            -1,
+        )
+    else:
+        eps = torch.cat([eps, -eps], dim=1)
+    return x[order], c[order], eps, noise
 
 
 def subject_groups(conditions, widths, shape, pairs, all_subjects):
@@ -336,6 +521,21 @@ def subject_groups(conditions, widths, shape, pairs, all_subjects):
         (s, sorted(ww), len(ww) * (pairs // len(conditions)))
         for s, ww in grouped.items()
     ]
+
+
+def pack_pairs(groups):
+    """Stack the first half of every pair, then the corresponding second half."""
+    if not groups or any(len(batch[0]) % 2 for batch in groups):
+        raise ValueError("Expected complete pairs per subject")
+
+    def merge(arrays, dim):
+        first, second = zip(*(a.chunk(2, dim=dim) for a in arrays), strict=True)
+        return torch.cat(first + second, dim=dim)
+
+    return tuple(
+        merge(data, d)
+        for data, d in zip(zip(*groups, strict=True), (0, 0, 1, 1), strict=True)
+    )
 
 
 def pool_rollouts(results):
@@ -378,24 +578,48 @@ def train(
     lr=0.0001,
     redraw=False,
     all_subjects=False,
+    local=False,
+    verify_seeds=None,
+    pack=False,
+    start_cache=None,
+    dynamics_only=False,
 ):
+    if dynamics_only and not pack:
+        raise ValueError("Use --pack for the dynamics-only Warp schedule")
     if (
         min(threads, pairs, updates) < 1
         or not 0 <= low <= high <= 1
         or updates * pairs < len(widths or [])
     ):
         raise ValueError("Invalid sampling or insufficient budget for all conditions")
+    if verify_seeds is not None and (
+        len(set(verify_seeds)) != len(verify_seeds) or any(k <= 0 for k in verify_seeds)
+    ):
+        raise ValueError("Verification seeds must be unique positive integers")
     torch.manual_seed(seed)
     student, meta = FamilyMotor.load(weights)
     plan = subject_groups(meta["conditions"], widths, shape, pairs, all_subjects)
-    actor = FamilyActor(student, mode, sigma, interval, scale)
+    patterns = None
+    if mode in TRANSFER:
+        if not all_subjects or not meta.get("probes") or redraw:
+            raise ValueError(
+                "Feedback transfer requires all subjects and their measured responses"
+            )
+        patterns = torch.zeros(
+            (len(meta["probes"]) + 1, student.response_context.shape[1])
+        )
+    actor = FamilyActor(
+        student, mode, sigma, interval, scale, local=local, patterns=patterns
+    )
     if redraw and not actor.episodic:
-        raise ValueError("Redraw ablation requires response or strength")
+        raise ValueError("Redraw ablation requires a contextual policy")
     if actor.episodic and not redraw:
         actor.interval = interval = (meta["period"] + meta["block"] - 1) // meta[
             "block"
         ]
     if device == "native":
+        if pack:
+            raise ValueError("Packed subject arrays require MuJoCo Warp")
         scope = nullcontext()
     else:
         from warp_batch import warp_scope
@@ -410,7 +634,11 @@ def train(
         "high": high,
         "scale": scale,
         "paired": paired,
+        "pack": pack,
+        "dynamics_only": dynamics_only,
         "redraw": redraw,
+        "local": local,
+        "verify_seeds": verify_seeds,
         "device": device,
         "threads": threads,
         "sigma": sigma,
@@ -429,24 +657,77 @@ def train(
     }
     with scope, ExitStack() as closing:
         groups = []
-        for s, ww, n in plan:
-            m = build(s)
-            world = backend(m, 2 * n, threads, device)
+        response_vectors = {}
+        models = [build(s) for s, _, _ in plan]
+        if pack:
+            from warp_batch import WarpWorld
+
+            half = [i for i, (_, _, n) in enumerate(plan) for _ in range(n)]
+            world = WarpWorld(
+                models[0],
+                2 * pairs,
+                device,
+                subjects=(models, half * 2),
+                dynamics_only=dynamics_only,
+            )
             closing.callback(world.close)
+            setting["packed_fields"] = world.changed_fields
+        for m, (s, ww, n) in zip(models, plan, strict=True):
+            if not pack:
+                world = backend(m, 2 * n, threads, device)
+                closing.callback(world.close)
             actor = actor.to(world.device)
-            x, c = load_starts(m, web, ww, s, world.device, world.dtype)
+            x, c = load_starts(m, web, ww, s, world.device, world.dtype, start_cache)
             with torch.no_grad():
                 context = actor.context(c)
+                if actor.count:
+                    for i, w in enumerate(ww):
+                        response_vectors[key(w, s)] = context[0][i, -actor.modes :]
                 signal = actor.sense(x, context)
                 first = actor.decode(signal, actor.policy(signal[0]))
                 if not torch.equal(first, actor.student(x, context[0])[0]):
                     raise ValueError("Zero actor changes the original excitation")
             groups.append((world, x, c, n))
+        if actor.count:
+            keys = [meta["conditions"][i] for i in sorted(map(int, meta["probes"]))]
+            actor.patterns[1:].copy_(torch.stack([response_vectors[k] for k in keys]))
+            setting["patterns"] = keys
         out.mkdir(exist_ok=False, parents=True)
         store(out / "config.json", setting)
         print("started", setting, flush=True)
         actor.save(out / "zero.pt", meta)
         fit(actor, groups, meta, setting, out)
+    if verify_seeds is not None:
+        rows = compare(
+            weights,
+            web,
+            out / "review.csv",
+            [out / "policy.pt"],
+            widths=widths,
+            shape=shape,
+            seeds=verify_seeds,
+        )
+        store(out / "review.json", paired_summary(rows))
+
+
+def paired_summary(rows):
+    """Count matched gains and losses separately from clean-trial retention."""
+    result = {}
+    for scope, noise in (("clean", False), ("perturbed", True)):
+        subset = [
+            r
+            for r in rows
+            if r["policy"] != "student" and bool(r["noise_seed"]) == noise
+        ]
+        if subset:
+            result[scope] = {
+                "trials": len(subset),
+                "student": sum(r["success"] - r["delta"] for r in subset),
+                "ppo": sum(r["success"] for r in subset),
+                "gains": sum(r["delta"] > 0 for r in subset),
+                "losses": sum(r["delta"] < 0 for r in subset),
+            }
+    return result
 
 
 def fit(actor, groups, meta, settings, out):
@@ -461,7 +742,7 @@ def fit(actor, groups, meta, settings, out):
     generator = torch.Generator(device=device).manual_seed(settings["seed"] + 97)
     extra = (
         torch.Generator(device=device).manual_seed(settings["seed"] + 157)
-        if settings["redraw"]
+        if settings["redraw"] or actor.count
         else None
     )
     start = time.monotonic()
@@ -469,7 +750,7 @@ def fit(actor, groups, meta, settings, out):
     with (out / "learning.jsonl").open("w") as log:
         for i in range(settings["updates"]):
             t0 = time.monotonic()
-            results = []
+            batches = []
             for world, x, c, n in groups:
                 batch = training_batch(
                     x,
@@ -483,9 +764,14 @@ def fit(actor, groups, meta, settings, out):
                     settings["high"],
                     extra,
                 )
-                results.append(
-                    sample(world, actor, meta, *batch, paired=settings["paired"])
-                )
+                batches.append(batch)
+            if settings["pack"]:
+                inputs = [(groups[0][0], pack_pairs(batches))]
+            else:
+                inputs = [(g[0], b) for g, b in zip(groups, batches, strict=True)]
+            results = [
+                sample(w, actor, meta, *b, paired=settings["paired"]) for w, b in inputs
+            ]
             training, report, values = pool_rollouts(results)
             sampled = time.monotonic()
             stats = (
@@ -509,6 +795,10 @@ def fit(actor, groups, meta, settings, out):
             row["pass_by_lane"] = values["hit"].int().tolist()
             row["depth_by_lane"] = values["depth"].tolist()
             row["score_by_lane"] = values["score"].tolist()
+            if actor.count:
+                row["option_by_lane"] = (
+                    training[1][:, : actor.count].argmax(-1).tolist()
+                )
             if actor.episodic:
                 first = torch.cat([d[0][: r["episodes"]] for d, r, _ in results])
                 row["conditional_mean"] = actor.policy(first).detach().tolist()
@@ -553,9 +843,27 @@ if __name__ == "__main__":
     for name in ("weights", "web", "out"):
         p.add_argument(name, type=Path)
     p.add_argument(
-        "--mode", choices=["gain", "active", "strength", "response"], required=True
+        "--mode",
+        choices=MODES,
+        required=True,
     )
     p.add_argument("--paired", action="store_true")
+    p.add_argument("--start-cache", type=Path)
+    p.add_argument("--dynamics-only", action="store_true")
+    p.add_argument(
+        "--pack",
+        action="store_true",
+        help="Batch differing anatomies into one Warp launch",
+    )
+    p.add_argument(
+        "--verify-seeds",
+        nargs="*",
+        type=int,
+        help="After training, compare the final policy with its Student from standing",
+    )
+    p.add_argument(
+        "--local", action="store_true", help="Include the frozen continuous body code"
+    )
     p.add_argument(
         "--redraw",
         action="store_true",

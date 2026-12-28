@@ -8,6 +8,8 @@ is needed during the episode. Run conformance before using a new GPU build.
 
 import time
 from contextlib import contextmanager
+from dataclasses import fields, is_dataclass
+from functools import partial
 
 import mujoco_warp as mw
 import numpy as np
@@ -49,18 +51,149 @@ def warp_scope(device):
             yield
 
 
+def warp_model(m):
+    """Keep the native solver budget, including sub-1e-6 stopping thresholds."""
+    model = mw.put_model(m)
+    # MuJoCo Warp 3.16 clamps the stopping tolerance to >=1e-6 on import.
+    # Use the native input rounded to the device precision, without that clamp.
+    model.opt.tolerance.fill_(float(m.opt.tolerance))
+    if (
+        model.opt.iterations != m.opt.iterations
+        or model.opt.ls_iterations != m.opt.ls_iterations
+        or not np.all(model.opt.tolerance.numpy() == np.float32(m.opt.tolerance))
+        or not np.all(model.opt.ls_tolerance.numpy() == np.float32(m.opt.ls_tolerance))
+        or not np.all(model.opt.timestep.numpy() == np.float32(m.opt.timestep))
+    ):
+        raise ValueError("Solver settings changed in MuJoCo Warp conversion")
+    return model
+
+
+def joint_model(models, lane_ids):
+    """Batch compatible models without replacing any physical field by an average.
+
+    The model is for dynamics only. Inactive render meshes may differ, but
+    sharing an unbatchable collision mesh or sleep metric is not permitted.
+    """
+    ids = np.asarray(lane_ids, dtype=int)
+    if ids.ndim != 1 or set(ids) != set(range(len(models))) or not len(models):
+        raise ValueError("Expected one valid model id per lane")
+    for m in models:
+        mesh = np.flatnonzero(m.geom_type == mj.mjtGeom.mjGEOM_MESH)
+        if (
+            m.opt.enableflags & int(mj.mjtEnableBit.mjENBL_SLEEP)
+            or m.nflex
+            or np.any(m.sensor_type != mj.mjtSensor.mjSENS_TOUCH)
+            or np.any(m.geom_contype[mesh])
+            or np.any(m.geom_conaffinity[mesh])
+            or np.intersect1d(mesh, np.r_[m.pair_geom1, m.pair_geom2]).size
+        ):
+            raise ValueError(
+                "Mesh contacts, sleep or unsupported sensors require separate worlds"
+            )
+    # The leading axis may repeat only if the complete subject sequence repeats.
+    for size in range(1, len(ids) + 1):
+        if len(ids) % size == 0 and np.all(ids.reshape(-1, size) == ids[:size]):
+            ids = ids[:size]
+            break
+    converted = [warp_model(m) for m in models]
+    changed = []
+    inactive = {"dof_length", "mesh_vert", "mesh_normal", "mesh_pos", "mesh_quat"}
+
+    def combine(objects, prefix=""):
+        for f in fields(objects[0]):
+            name = prefix + f.name
+            src = [getattr(obj, f.name) for obj in objects]
+            item = src[0]
+            if isinstance(item, wp.array):
+                if not all(
+                    isinstance(a, wp.array)
+                    and a.shape == item.shape
+                    and a.dtype == item.dtype
+                    for a in src
+                ):
+                    raise ValueError(f"Incompatible array {name}")
+                if name in inactive:
+                    continue
+                values = [a.numpy() for a in src]
+                if all(
+                    np.array_equal(values[0], v, equal_nan=True) for v in values[1:]
+                ):
+                    continue
+                shape = getattr(f.type, "shape", ())
+                if not shape or shape[0] != "*" or item.shape[0] != 1:
+                    raise ValueError(f"Cannot pack differences in {name}")
+                packed = wp.array(
+                    np.concatenate(values, axis=0)[ids],
+                    dtype=item.dtype,
+                    device=item.device,
+                    copy=True,
+                )
+                setattr(objects[0], f.name, packed)
+                changed.append(name)
+            elif is_dataclass(item):
+                combine(src, name + ".")
+            elif isinstance(item, (int, float, str, bool, np.number)):
+                if any(v != item for v in src[1:]):
+                    raise ValueError(f"Incompatible model property {name}")
+            elif isinstance(item, (tuple, list)) and all(
+                isinstance(v, wp.array) for v in item
+            ):
+                for other in src[1:]:
+                    if len(other) != len(item) or any(
+                        not np.array_equal(a.numpy(), b.numpy())
+                        for a, b in zip(item, other, strict=True)
+                    ):
+                        raise ValueError(f"Incompatible solver topology {name}")
+
+    combine(converted)
+    return converted[0], changed
+
+
 class WarpWorld(Anatomy):
     dtype = torch.float32
     engine = "warp"
 
-    def __init__(self, m, lanes, device, *, capture=True):
+    def __init__(
+        self,
+        m,
+        lanes,
+        device,
+        *,
+        capture=True,
+        subjects=None,
+        trace_solver=False,
+        dynamics_only=False,
+    ):
         super().__init__(m)
         if lanes < 1:
             raise ValueError("No lanes")
         self.lanes = lanes
         self.device = torch.device(device)
-        self.model = mw.put_model(m)
-        d = self.data = mw.make_data(m, nworld=lanes, nconmax=32, njmax=192)
+        if subjects is None:
+            self.model = warp_model(m)
+            self.changed_fields = []
+        else:
+            models, ids = subjects
+            if models[0] is not m or len(ids) != lanes:
+                raise ValueError("Mismatched models and lanes")
+            self.model, self.changed_fields = joint_model(models, ids)
+        d = self.data = mw.make_data(m, nworld=lanes, nconmax=32, njmax=384)
+        self.dynamics_only = dynamics_only
+        if dynamics_only:
+            import warp_dynamics
+
+            warp_dynamics.check_supported(m, self.model)
+            self.points = wp.empty((d.nworld, m.nwrap), dtype=wp.spatial_vector)
+            self.integrate = partial(warp_dynamics.step, self.model, d, self.points)
+        else:
+            self.integrate = partial(mw.step, self.model, d)
+        self.solver_trace = [] if trace_solver else None
+        if trace_solver:
+            self.stats = torch.empty((5, 2, lanes), dtype=torch.int32, device=device)
+            self.niter = wp.to_torch(d.solver_niter)
+            self.nefc = wp.to_torch(d.nefc)
+        if d.ctol.shape[0]:
+            raise ValueError("Compact solver uses an independent stopping tolerance")
         self.q, self.v, self.a, self.ctrl = [
             wp.to_torch(t) for t in (d.qpos, d.qvel, d.act, d.ctrl)
         ]
@@ -114,6 +247,8 @@ class WarpWorld(Anatomy):
             raise FloatingPointError("Warp capacity exceeded at reset")
 
     def start(self, initial):
+        if self.solver_trace is not None:
+            self.solver_trace.clear()
         if tuple(initial.shape) != (self.lanes, self.m.nq + self.m.nv + self.m.na):
             raise ValueError("Expected one state per world")
         self._init(initial)
@@ -124,9 +259,17 @@ class WarpWorld(Anatomy):
             self.warmup_steps += self.lanes
             self.graph = torch.cuda.CUDAGraph()
             with torch.cuda.graph(
-                self.graph, stream=torch.cuda.current_stream(self.device)
+                self.graph,
+                stream=torch.cuda.current_stream(self.device),
+                capture_error_mode="thread_local",
             ):
-                self.output = self._step()
+                # Warp needs the enclosing graph to track solver scratch buffers
+                # and conditional nodes even when Torch owns the capture.
+                wp.capture_begin(force_module_load=False, external=True)
+                try:
+                    self.output = self._step()
+                finally:
+                    wp.capture_end()
             self._init(initial)
             self.warmup_seconds = time.monotonic() - t
         return torch.cat((self.q, self.v, self.a), dim=1)
@@ -149,13 +292,22 @@ class WarpWorld(Anatomy):
         t0 = self.time.clone()
         loads = []
         margins = []
-        for _ in range(5):
-            mw.step(self.model, self.data)
+        for i in range(5):
+            self.integrate()
+            if self.solver_trace is not None:
+                self.stats[i, 0].copy_(self.niter)
+                self.stats[i, 1].copy_(self.nefc)
             failed.bitwise_or_(self.overflow)
             loads.append(self._contact())
             q = self.q[:, self.qidx]
             margins.append(torch.minimum(q - self.lo, self.hi - q).amin(1))
-        mw.fwd_kinematics(self.model, self.data)
+        if self.dynamics_only:
+            # The post-integration measurement reads only body poses and COM.
+            # Tendons are evaluated at the start of every physical substep.
+            mw.kinematics(self.model, self.data)
+            mw.com_pos(self.model, self.data)
+        else:
+            mw.fwd_kinematics(self.model, self.data)
         drift = torch.linalg.vector_norm(
             self.xyz[:, self.feet, :2] - self.f0, dim=2
         ).amax(1)
@@ -191,11 +343,15 @@ class WarpWorld(Anatomy):
     def step(self, u):
         self.ctrl.copy_(u)
         if self.graph is None:
-            return self._step()
-        self.graph.replay()
-        state, metrics = self.output
-        # Metrics are consumed after the rollout. State is consumed before the next call.
-        return state, metrics.clone()
+            state, metrics = self._step()
+        else:
+            self.graph.replay()
+            state, metrics = self.output
+            # Metrics are consumed after the rollout. State is consumed before the next call.
+            metrics = metrics.clone()
+        if self.solver_trace is not None:
+            self.solver_trace.append(self.stats.clone())
+        return state, metrics
 
     def close(self):
         if self.device.type == "cuda":
@@ -204,24 +360,49 @@ class WarpWorld(Anatomy):
 
 
 @torch.no_grad()
-def compare(weights, web, out, widths, device, *, ticks=None, threads=3):
+def compare(
+    weights,
+    web,
+    out,
+    widths,
+    device,
+    *,
+    ticks=None,
+    threads=3,
+    all_subjects=False,
+    start_cache=None,
+    dynamics_only=False,
+):
     from deep_audit import write_csv
-    from family_ppo import load_starts
-    from family_study import load_policy, store
+    from family_ppo import load_starts, subject_groups
+    from family_study import key, load_policy, store
     from muscle_batch import NativeWorld, credit
     from subjects import Shape, build
 
-    m = build()
-    s = Shape()
-    x, c = load_starts(m, web, widths, s, "cpu", torch.float64)
     meta = load_policy(weights)[1]
+    plan = subject_groups(
+        meta["conditions"],
+        widths,
+        Shape().values(),
+        len(meta["conditions"]),
+        all_subjects,
+    )
+    models = [build(s) for s, _, _ in plan]
+    ids = [i for i, (_, ww, _) in enumerate(plan) for _ in ww]
+    labels = [key(w, s) for s, ww, _ in plan for w in ww]
+    widths = [w for _, ww, _ in plan for w in ww]
+    starts = [
+        load_starts(m, web, ww, s, "cpu", torch.float64, start_cache)
+        for m, (s, ww, _) in zip(models, plan, strict=True)
+    ]
+    m = models[0]
     period = meta["period"]
     n = ticks or period
     if not 1 <= n <= period:
         raise ValueError("Invalid rollout duration")
     out.mkdir(exist_ok=True, parents=True)
 
-    def episode(world):
+    def episode(world, x, c):
         net, cfg = load_policy(weights)
         net = net.to(world.device).eval().requires_grad_(False)
         is_ppo = hasattr(net, "student")
@@ -257,10 +438,24 @@ def compare(weights, web, out, widths, device, *, ticks=None, threads=3):
         finally:
             world.close()
 
-    ref, native_sec = episode(NativeWorld(m, len(widths), threads))
+    runs = [
+        episode(NativeWorld(body, len(x), threads), x, c)
+        for body, (x, c) in zip(models, starts, strict=True)
+    ]
+    ref = tuple(
+        torch.cat(items, dim=1) for items in zip(*(res for res, _ in runs), strict=True)
+    )
+    native_sec = sum(t for _, t in runs)
+    x, c = (torch.cat(items) for items in zip(*starts, strict=True))
     with warp_scope(device):
-        target = WarpWorld(m, len(widths), device)
-        cand, warp_sec = episode(target)
+        target = WarpWorld(
+            m,
+            len(widths),
+            device,
+            subjects=(models, ids) if len(models) > 1 else None,
+            dynamics_only=dynamics_only,
+        )
+        cand, warp_sec = episode(target, x, c)
         timing = {
             "device": device,
             "engine": mw.__version__,
@@ -270,8 +465,14 @@ def compare(weights, web, out, widths, device, *, ticks=None, threads=3):
             "native_sec": native_sec,
             "warp_sec": warp_sec,
             "graph": target.capture,
+            "dynamics_only": dynamics_only,
             "setup_ticks": target.warmup_steps,
             "warmup_sec": target.warmup_seconds,
+            "changed_fields": target.changed_fields,
+            "native_tolerance": m.opt.tolerance,
+            "device_tolerance": float(target.model.opt.tolerance.numpy()[0]),
+            "iterations": int(target.model.opt.iterations),
+            "ls_iterations": int(target.model.opt.ls_iterations),
         }
         print(timing, flush=True)
     rows = []
@@ -281,7 +482,9 @@ def compare(weights, web, out, widths, device, *, ticks=None, threads=3):
         delta, pos, ctrl = [
             (a[:, i] - b[:, i]).abs() for a, b in zip(ref, cand, strict=True)
         ]
+        t = int(delta[:, 10].argmax())
         row = {
+            "case": labels[i],
             "width": w,
             "ticks": n,
             "device": device,
@@ -291,6 +494,13 @@ def compare(weights, web, out, widths, device, *, ticks=None, threads=3):
             "foot_abs_mm": delta[:, 3].max().item(),
             "knee_abs_deg": delta[:, 4:6].max().item(),
             "support_abs_N": delta[:, 10].max().item(),
+            "support_peak_tick": t + 1,
+            "native_support_at_peak_N": ref[0][t, i, 10].item(),
+            "warp_support_at_peak_N": cand[0][t, i, 10].item(),
+            "support_rms_N": delta[:, 10].square().mean().sqrt().item(),
+            "support_dt_above_1N": int((delta[:, 10] > 1).sum()),
+            "native_min_N": ref[0][:, i, 10].min().item(),
+            "warp_min_N": cand[0][:, i, 10].min().item(),
             "other_abs_N": delta[:, 11].max().item(),
             "joint_margin_abs_deg": delta[:, 8].max().item(),
             "q_abs": pos[:, : m.nq].max().item(),
@@ -319,7 +529,10 @@ if __name__ == "__main__":
     for key in ("weights", "web", "out"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--device", required=True)
-    parser.add_argument("--widths", type=int, nargs="+", required=True)
+    parser.add_argument("--widths", type=int, nargs="+")
+    parser.add_argument("--all-subjects", action="store_true")
+    parser.add_argument("--start-cache", type=Path)
+    parser.add_argument("--dynamics-only", action="store_true")
     parser.add_argument("--ticks", type=int)
     parser.add_argument("--threads", type=int, default=3)
     compare(**vars(parser.parse_args()))
