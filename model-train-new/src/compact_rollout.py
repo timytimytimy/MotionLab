@@ -1,0 +1,193 @@
+"""Drop terminal worlds from paired PPO without resampling or changing their return.
+
+Logical rows and actor batch shape never change. Only the physical batch shrinks.
+There is one attempt per row and a fresh reset for every new PPO batch. A failed
+row's first bad tick is recorded. Zero columns afterwards are padding, never data.
+"""
+
+from copy import copy
+
+import torch
+
+from muscle_batch import strict_terminal
+
+
+def _field(obj, name):
+    for part in name.split("."):
+        obj = getattr(obj, part)
+    return obj
+
+
+class _WarpBuckets:
+    """Fixed CUDA graphs over decreasing capacities. No switch of integrator."""
+
+    def __init__(self, world):
+        import warp as wp
+
+        if world.graph is not None or world.solver_trace is not None:
+            raise ValueError("Attach compaction to a fresh standard WarpWorld")
+        m = world.m
+        if (
+            m.opt.enableflags
+            or m.nmocap
+            or m.nplugin
+            or m.nuserdata
+            or m.opt.integrator
+        ):
+            raise ValueError("Unsupported history-dependent physical state")
+        self.root = world
+        self.buckets = {world.lanes: world}
+        # MJWarp 3.16 assigns max(1, 6 // nworld) JᵀDJ reduction groups
+        # on CPU. Crossing 4 -> 3 can reorder additions along a live rollout.
+        # Preserve the starting group count, including for tiny CPU tests.
+        floor = min(4, world.lanes) if world.device.type == "cpu" else 1
+        self.sizes = sorted(
+            {max(floor, (world.lanes * i + 7) // 8) for i in (1, 2, 3, 4, 6, 8)}
+        )
+        # The source arrays may be broadcast across repeated body cohorts. Expand
+        # into writable per-world fields before capture, keeping the originals.
+        self.tables = {}
+        for name in world.changed_fields:
+            src = _field(world.model, name)
+            self.tables[name] = (src, wp.to_torch(src))
+        self._allocate_fields(world.model, world.lanes)
+
+    def _allocate_fields(self, model, size):
+        import warp as wp
+
+        for name, (src, _) in self.tables.items():
+            prefix, _, key = name.rpartition(".")
+            target = _field(model, prefix) if prefix else model
+            setattr(
+                target,
+                key,
+                wp.empty((size, *src.shape[1:]), dtype=src.dtype, device=src.device),
+            )
+
+    def _fill(self, world, logical, slots=None):
+        import warp as wp
+
+        lookup = {}
+        for name, (_, field) in self.tables.items():
+            if len(field) not in lookup:
+                lookup[len(field)] = logical % len(field)
+            target = wp.to_torch(_field(world.model, name))
+            source = field.index_select(0, lookup[len(field)])
+            if slots is None:
+                target.copy_(source)
+            else:
+                target.index_copy_(0, slots, source)
+
+    def start(self, initial):
+        self.current = self.root
+        self.initial = initial
+        self.order = torch.arange(len(initial), device=initial.device)
+        self.count = len(initial)
+        self._fill(self.root, self.order)
+        self.state = self.root.start(initial)
+        return self.state
+
+    def _pack(self, keep):
+        import warp as wp
+
+        from warp_batch import WarpWorld
+
+        old = self.current
+        k = len(keep)
+        size = next(s for s in self.sizes if s >= k)
+        # Pad with copies of surviving worlds, never previously failed worlds.
+        # Their outputs never enter the actor, the statistics or the PPO loss.
+        gather = keep[torch.arange(size, device=keep.device) % k]
+        logical = self.order.index_select(0, gather)
+        if size not in self.buckets:
+            model = copy(self.root.model)
+            model.stat = copy(model.stat)
+            self._allocate_fields(model, size)
+            new = WarpWorld(
+                old.m,
+                size,
+                old.device,
+                capture=old.capture,
+                dynamics_only=old.dynamics_only,
+                fused_mass=old.fused_mass,
+                parallel_paths=old.parallel_paths,
+                packed_model=(model, self.root.changed_fields),
+            )
+            self.buckets[size] = new
+            self._fill(new, logical)
+            # Warm up on genuine reset states only. Never integrate an extra
+            # step on a live trajectory or call forward on transferred states.
+            new.start(self.initial.index_select(0, logical))
+        else:
+            new = self.buckets[size]
+            self._fill(new, logical)
+        # Euler 354 body: no plugins, external forces, sleep, mocap, user state
+        # or changing equalities. All other work arrays are recomputed by step.
+        for name in ("q", "v", "a", "time", "c0", "f0"):
+            getattr(new, name).copy_(getattr(old, name).index_select(0, gather))
+        for key in ("qacc_warmstart", "qacc"):
+            src = wp.to_torch(getattr(old.data, key))
+            wp.to_torch(getattr(new.data, key)).copy_(src.index_select(0, gather))
+        self.current, self.count, self.order = new, k, logical
+
+    def step(self, command, terminal):
+        k, world = self.count, self.current
+        slots = self.order[:k]
+        state, score = world.step(command.index_select(0, self.order))
+        # Check even padding lanes. Never hide a failed integration or overflow.
+        full = score.new_zeros((self.root.lanes, score.shape[1]))
+        full.index_copy_(0, slots, score[:k])
+        full.masked_fill_(~torch.isfinite(score).all(), torch.nan)
+        self.state.index_copy_(0, slots, state[:k])
+        keep = (~terminal(score[:k])).nonzero().flatten()
+        if not len(keep):
+            self.count = 0
+        elif len(keep) != k:
+            self._pack(keep)
+        return self.state, full, world.lanes
+
+    def close(self):
+        for w in self.buckets.values():
+            w.close()
+
+
+class CompactWorld:
+    """Opt-in strict terminal-prefix collection, shared by CPU and Warp."""
+
+    def __init__(self, world, *, terminal=strict_terminal):
+        if world.joint_trace is not None or world.engine not in ("native", "warp"):
+            raise ValueError(
+                "Terminal compaction requires strict, non-recovering episodes"
+            )
+        self.world = world
+        self.terminal = terminal
+        self.engine, self.device, self.dtype = world.engine, world.device, world.dtype
+        self.lanes = world.lanes
+        self.changed_fields = getattr(world, "changed_fields", [])
+        self.warp = _WarpBuckets(world) if self.engine == "warp" else None
+
+    def start(self, initial):
+        self.physical_ticks = self.terminal_inclusive_ticks = 0
+        self.active = torch.ones(self.lanes, device=self.device, dtype=torch.bool)
+        self.live = self.lanes
+        self.state = (self.warp or self.world).start(initial)
+        return self.state
+
+    def step(self, command):
+        if not self.live:
+            return self.state, self.state.new_zeros((self.lanes, 12))
+        self.terminal_inclusive_ticks += self.live
+        if self.warp:
+            self.state, score, cost = self.warp.step(command, self.terminal)
+            self.live = self.warp.count
+        else:
+            cost = self.live
+            self.state, score = self.world.step(command, active=self.active.numpy())
+            score[~self.active] = 0
+            self.active &= ~self.terminal(score)
+            self.live = int(self.active.sum())
+        self.physical_ticks += cost
+        return self.state, score
+
+    def close(self):
+        (self.warp or self.world).close()

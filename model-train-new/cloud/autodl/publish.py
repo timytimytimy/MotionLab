@@ -57,6 +57,9 @@ def bundle(out, scripts, checkpoint, student):
             add(checkpoint, "resume.pt")
         for pat in [
             "src/*.py",
+            "src/student_data.json",
+            "src/warp_factor.cu",
+            "src/native_eval.c",
             "src/native_batch.c",
             "src/omit.txt",
             "web/web-*.npz",

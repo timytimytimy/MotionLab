@@ -164,13 +164,20 @@ class WarpWorld(Anatomy):
         trace_solver=False,
         trace_limits=False,
         dynamics_only=False,
+        packed_model=None,
+        fused_mass=False,
+        parallel_paths=False,
     ):
         super().__init__(m)
         if lanes < 1:
             raise ValueError("No lanes")
         self.lanes = lanes
         self.device = torch.device(device)
-        if subjects is None:
+        if packed_model is not None:
+            if subjects is not None:
+                raise ValueError("Specify only one model source")
+            self.model, self.changed_fields = packed_model
+        elif subjects is None:
             self.model = warp_model(m)
             self.changed_fields = []
         else:
@@ -180,12 +187,29 @@ class WarpWorld(Anatomy):
             self.model, self.changed_fields = joint_model(models, ids)
         d = self.data = mw.make_data(m, nworld=lanes, nconmax=32, njmax=384)
         self.dynamics_only = dynamics_only
+        self.fused_mass = fused_mass
+        self.parallel_paths = parallel_paths
+        if (fused_mass or parallel_paths) and not dynamics_only:
+            raise ValueError("Optimized kernels require the checked dynamics path")
         if dynamics_only:
             import warp_dynamics
 
             warp_dynamics.check_supported(m, self.model)
             self.points = wp.empty((d.nworld, m.nwrap), dtype=wp.spatial_vector)
-            self.integrate = partial(warp_dynamics.step, self.model, d, self.points)
+            kernels = {}
+            if fused_mass:
+                from warp_factor import SparseFactor
+
+                kernels["factor"] = SparseFactor(self.model, d)
+            if parallel_paths:
+                from warp_paths import SpatialPaths
+                from warp_transmission import plan
+
+                kernels["paths"] = SpatialPaths(self.model, d)
+                kernels["transmission"] = plan(self.model, d, self.changed_fields)
+            self.integrate = partial(
+                warp_dynamics.step, self.model, d, self.points, **kernels
+            )
         else:
             self.integrate = partial(mw.step, self.model, d)
         self.solver_trace = [] if trace_solver else None

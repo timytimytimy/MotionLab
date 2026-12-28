@@ -17,6 +17,7 @@ from muscle_batch import (
     credit,
     limit_scales,
     recovered_ticks,
+    strict_terminal,
     substep_clearance,
 )
 from physics import mj
@@ -165,9 +166,33 @@ def collect(
     paired=True,
     execution_error=0.0,
     error_rng=None,
+    keep_metrics=False,
     recover_limits=False,
+    profile=None,
+    noise_tile=None,
 ):
     period, block = meta["period"], meta["block"]
+    if hasattr(world, "start_jobs"):
+        from rollout_pool import collect_pool
+
+        if not paired or recover_limits or execution_error:
+            raise ValueError(
+                "Queued collection requires strict paired episodes with no extra disturbance"
+            )
+        return collect_pool(
+            world,
+            actor,
+            meta,
+            start,
+            condition,
+            sigma,
+            rng,
+            terminal=strict_terminal,
+            score=credit,
+            keep_metrics=keep_metrics,
+            noise_tile=noise_tile,
+            profile=profile,
+        )
     lanes = len(start)
     if paired and (
         lanes % 2
@@ -179,26 +204,55 @@ def collect(
         raise ValueError("Invalid exploration or execution scale")
     if execution_error and error_rng is None:
         raise ValueError("Execution errors require an independent generator")
+    if profile is not None:
+        profile.mark("reset")
     x = world.start(start)
+    if profile is not None:
+        profile.mark("actor")
     context = actor.context(condition, x)
     memory = None
     states, means, draws, measures, clearances = [], [], [], [], []
     size = lanes // 2 if paired else lanes
+    if noise_tile is not None and (
+        not paired or not sigma or execution_error or not noise_tile
+    ):
+        raise ValueError("Matched benchmark streams require paired exploration only")
     for t in range(period):
         if t % block == 0:
+            if profile is not None:
+                profile.mark("actor")
             # Native and graph-captured backends both reuse the state buffer.
             states.append(x.clone())
             mean, memory = actor(x, context, memory)
-            eps = (
-                torch.randn(
-                    (size, mean.shape[-1]),
-                    device=mean.device,
-                    dtype=mean.dtype,
-                    generator=rng,
+            if profile is not None:
+                profile.mark("explore")
+            if noise_tile is not None:
+                if size % len(noise_tile):
+                    raise ValueError(
+                        "Each benchmark stream must cover the same number of pairs"
+                    )
+                eps = torch.cat(
+                    [
+                        torch.randn(
+                            (size // len(noise_tile), mean.shape[-1]),
+                            device=mean.device,
+                            dtype=mean.dtype,
+                            generator=g,
+                        )
+                        for g in noise_tile
+                    ]
                 )
-                if sigma
-                else torch.zeros_like(mean[:size])
-            )
+            else:
+                eps = (
+                    torch.randn(
+                        (size, mean.shape[-1]),
+                        device=mean.device,
+                        dtype=mean.dtype,
+                        generator=rng,
+                    )
+                    if sigma
+                    else torch.zeros_like(mean[:size])
+                )
             if paired:
                 eps = torch.cat((eps, -eps))
             command = (mean + sigma * eps).clamp(0.0, 1.0).to(world.dtype)
@@ -212,14 +266,22 @@ def collect(
             if paired:
                 error = error.repeat(2, 1)
             u = (u + execution_error * error).clamp(0.0, 1.0)
+        if profile is not None:
+            profile.mark("physics")
         x, metrics = world.step(u)
         measures.append(metrics)
         if recover_limits:
             clearances.append(substep_clearance(world))
+    if profile is not None:
+        profile.mark("credit")
     values = torch.stack(measures)
     if not torch.isfinite(values).all():
         raise FloatingPointError("Nonfinite physics or world capacity overflow")
     outcome = credit(values, meta["goal"])
+    if keep_metrics:
+        if recover_limits:
+            raise ValueError("Decision-level credit needs strict physical prefixes")
+        outcome["measures"] = values
     if recover_limits:
         residual = torch.stack(clearances)
         if not torch.allclose(values[:, :, 8], residual.amin(2), atol=1e-5, rtol=1e-5):
@@ -276,12 +338,17 @@ def replay(actor, batch, *, grad, horizon=8):
     the recurrent weights now change. The current policy never consumes a
     hidden state taken from an older network.
     """
-    adv = advantages(batch.outcome["score"])
+    adv = batch.outcome.get("decision_advantage")
+    if adv is None:
+        adv = advantages(batch.outcome["score"])
+    elif adv.shape != batch.active.shape:
+        raise ValueError("One advantage per decision and rollout required")
+    anchor = batch.outcome.get("anchor")
     count = batch.active.sum().clamp_min(1)
     memory = None
     total = batch.mean.new_zeros(4)
     n = len(batch.mean)
-    horizon = min(horizon, max(1, 8192 // len(adv)))
+    horizon = min(horizon, max(1, 8192 // len(batch.active[0])))
     with torch.set_grad_enabled(grad):
         for start in range(0, n, horizon):
             stop = min(start + horizon, n)
@@ -294,7 +361,16 @@ def replay(actor, batch, *, grad, horizon=8):
             sl = slice(start, stop)
             mask = batch.active[sl]
             old = batch.mean[sl]
-            loss, kl, clip = surrogate(current, old, batch.noise[sl], batch.sigma, adv)
+            weights = adv if adv.ndim == 1 else adv[sl]
+            loss, kl, clip = surrogate(
+                current, old, batch.noise[sl], batch.sigma, weights
+            )
+            if anchor is not None:
+                # Keep old skills on actual visits. No control is added to the simulator.
+                drift = (current - anchor[sl]) / batch.sigma
+                loss = (
+                    loss + 0.5 * drift.square().sum(-1) * batch.outcome["anchor_weight"]
+                )
             change = (current - old).square().mean(-1)
             metrics = torch.stack(
                 [(x * mask).sum() / count for x in (loss, kl, clip, change)]

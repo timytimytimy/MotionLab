@@ -67,6 +67,7 @@ def _library():
         integer,
         ptr,
         ptr,
+        ptr,
     ]
     lib.integrate.restype = integer
     api = _Physics(
@@ -132,12 +133,19 @@ class NativeBatch:
             for i in range(self.threads)
         ]
 
-    def integrate(self, commands):
+    def integrate(self, commands, *, active=None):
         with self._lock:
-            return self._integrate(commands)
+            return self._integrate(commands, active)
 
-    def _integrate(self, commands):
+    def _integrate(self, commands, active):
         n = len(self.ds)
+        parts, indices = self.parts, None
+        if active is not None:
+            if active.shape != (n,) or active.dtype != np.bool_:
+                raise ValueError("Expected one boolean per physical lane")
+            indices = np.flatnonzero(active).astype(np.int32)
+            size = len(indices)
+            parts = [(a * size // n, b * size // n) for a, b in self.parts]
         u = np.ascontiguousarray(commands, dtype=np.float64)
         if u.shape != (n, self.m.nu) or not np.isfinite(u).all():
             raise ValueError("Invalid controls")
@@ -162,12 +170,13 @@ class NativeBatch:
                 len(self.clearance_ids),
                 self.margin.ctypes.data,
                 self.joint_trace.ctypes.data if self.joint_trace is not None else None,
+                indices.ctypes.data if indices is not None else None,
             )
 
         if self.pool is None:
-            codes = [run((0, n))]
+            codes = [run(parts[0])]
         else:
-            codes = list(self.pool.map(run, self.parts))
+            codes = list(self.pool.map(run, parts))
         for i in codes:
             if i >= 0:
                 d = self.ds[i]

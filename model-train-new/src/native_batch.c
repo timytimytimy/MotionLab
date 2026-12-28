@@ -17,8 +17,9 @@ int header_version(void) { return mjVERSION_HEADER; }
 int integrate(const Physics *api, const mjModel *const *models, mjData *const *ds,
               const int *groups, int floor_id, const double *commands,
               double *loads, int begin, int end, const int *joints,
-              int count, double *margin, double *joint_trace) {
-  for (int i = begin; i < end; ++i) {
+              int count, double *margin, double *joint_trace, const int *indices) {
+  for (int kslot = begin; kslot < end; ++kslot) {
+    const int i = indices ? indices[kslot] : kslot;
     const mjModel *m = models[i];
     mjData *d = ds[i];
     const double before = d->time;

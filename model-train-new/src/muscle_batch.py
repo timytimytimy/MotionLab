@@ -78,8 +78,8 @@ class NativeWorld(Anatomy):
         self.f0 = np.array([d.xpos[self.feet, :2] for d in self.ds])
         return self.state
 
-    def step(self, u):
-        loads = self.pool.integrate(u.numpy())
+    def step(self, u, *, active=None):
+        loads = self.pool.integrate(u.numpy(), active=active)
         m = self.m
         q = np.stack([d.qpos for d in self.ds])
         self.x[:, : m.nq] = q
@@ -117,9 +117,17 @@ def backend(m, lanes, threads, device):
 
 def control_intact(measures):
     """Unchanged task and support gates, independent of the joint residual."""
-    ok = (measures[:, :, :2].abs().amax(2) < 30) & (measures[:, :, 3] < 30)
-    ok &= (measures[:, :, 9] >= 0.7) & (measures[:, :, 10] > 0)
-    return ok & (measures[:, :, 11] < 1)
+    ok = (measures[..., :2].abs().amax(-1) < 30) & (measures[..., 3] < 30)
+    ok &= (measures[..., 9] >= 0.7) & (measures[..., 10] > 0)
+    return ok & (measures[..., 11] < 1)
+
+
+def strict_terminal(measures):
+    """The environment's irreversible terminal mask for the strict experiment.
+
+    Recoverable limit experiments may only use the full physical history.
+    """
+    return ~(control_intact(measures) & (measures[..., 8] >= 0))
 
 
 def limit_scales(m):
@@ -199,13 +207,12 @@ def credit(measures, goal, *, recovered=None):
         raise ValueError("Incomplete episode measurements")
     z = measures[:, :, 2]
     knees = measures[:, :, 4:6]
-    intact = control_intact(measures)
-    joint = measures[:, :, 8] >= 0
     if recovered is not None:
-        if recovered.shape != joint.shape or recovered.dtype != torch.bool:
+        if recovered.shape != z.shape or recovered.dtype != torch.bool:
             raise ValueError("Invalid recovery mask")
-        joint = joint | recovered
-    valid = intact & joint
+        valid = control_intact(measures) & ((measures[:, :, 8] >= 0) | recovered)
+    else:
+        valid = ~strict_terminal(measures)
     live = valid.to(torch.int32).cummin(0).values.bool()
     length = live.sum(0)
     depth, peak = z.masked_fill(~live, -torch.inf).max(0)

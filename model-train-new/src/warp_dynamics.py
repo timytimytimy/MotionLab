@@ -82,24 +82,40 @@ def path_geometry(m, d, points):
     )
 
 
-def step(m, d, points):
+def step(m, d, points, *, factor=None, paths=None, transmission=None):
     """Mirror the Euler execution order, using the same solver and factorization."""
     from mujoco_warp._src import smooth
 
     mw.kinematics(m, d)
     mw.com_pos(m, d)
-    path_geometry(m, d, points)
+    if paths is None:
+        path_geometry(m, d, points)
+    else:
+        paths.evaluate()
     mw.crb(m, d)
-    smooth.tendon_armature(m, d)
+    if transmission is None:
+        smooth.tendon_armature(m, d)
     mw.collision(m, d)
     mw.make_constraint(m, d)
-    mw.transmission(m, d)
+    if transmission is None:
+        mw.transmission(m, d)
+    else:
+        transmission.update()
     d.sensordata.zero_()
     mw.sensor_pos(m, d)
-    mw.fwd_velocity(m, d)
+    if transmission is None:
+        mw.fwd_velocity(m, d)
+    else:
+        transmission.velocity()
     mw.sensor_vel(m, d)
-    mw.fwd_actuation(m, d)
-    mw.fwd_acceleration(m, d, factorize=True)
+    mw.fwd_actuation(m, d if transmission is None else transmission.view)
+    if factor is None:
+        mw.fwd_acceleration(m, d, factorize=True)
+    else:
+        factor.acceleration()
     mw.solve(m, d)
     mw.sensor_acc(m, d, skip_rne_postconstraint=True)
-    mw.euler(m, d)
+    if factor is None:
+        mw.euler(m, d)
+    else:
+        factor.euler()

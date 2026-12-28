@@ -128,8 +128,61 @@ def layout(plan, pairs):
     return ids, rows
 
 
+def tiled_layout(plan, pairs, tile_pairs):
+    """Combine consecutive physical cohorts without losing partial stance sets."""
+    if tile_pairs is None:
+        return layout(plan, pairs)
+    if tile_pairs <= 0 or pairs < tile_pairs or pairs % tile_pairs:
+        raise ValueError("Parallel pairs must be whole repeats of the base tile")
+    ids, rows = layout(plan, tile_pairs)
+    n = pairs // tile_pairs
+    return ids * n, [
+        np.concatenate([rows[(i + j) % len(rows)] for j in range(n)])
+        for i in range(0, math.lcm(n, len(rows)), n)
+    ]
+
+
 @contextmanager
-def worlds(plan, web, cache, device, threads, pairs, *, trace_limits=False):
+def worlds(
+    plan,
+    web,
+    cache,
+    device,
+    threads,
+    pairs,
+    *,
+    trace_limits=False,
+    compact=False,
+    tile_pairs=None,
+    slots=None,
+    dynamics_only=False,
+    fused_mass=False,
+    parallel_paths=False,
+):
+    if (compact or slots is not None) and trace_limits:
+        raise ValueError("Do not retire a potentially recoverable joint excursion")
+    if (fused_mass or parallel_paths) and not dynamics_only:
+        raise ValueError("Choose the audited dynamics-only schedule for these kernels")
+    if (
+        fused_mass
+        and torch.device(device if device != "native" else "cpu").type != "cuda"
+    ):
+        raise ValueError("The fused mass kernel requires a CUDA device")
+    if device == "native" and (
+        slots is not None or dynamics_only or fused_mass or parallel_paths
+    ):
+        raise ValueError("Slot queues and the dynamics-only path need Warp")
+    if slots is not None and (
+        compact
+        or not tile_pairs
+        or slots <= 0
+        or slots % tile_pairs
+        or 2 * pairs % slots
+        or slots >= 2 * pairs
+    ):
+        raise ValueError(
+            "Use fewer physical slots, whole matching tiles and a full final wave"
+        )
     scope = nullcontext()
     if device != "native":
         from warp_batch import WarpWorld, warp_scope
@@ -145,8 +198,8 @@ def worlds(plan, web, cache, device, threads, pairs, *, trace_limits=False):
             x, c = load_starts(m, web, ww, s, "cpu", torch.float64, cache)
             starts.append(x)
             conditions.append(c)
-        ids, order = layout(plan, pairs)
-        subjects = models, ids * 2
+        ids, order = tiled_layout(plan, pairs, tile_pairs)
+        subjects = models, (ids * 2)[:slots]
         if device == "native":
             env = NativeWorld(
                 models[0],
@@ -158,12 +211,23 @@ def worlds(plan, web, cache, device, threads, pairs, *, trace_limits=False):
         else:
             env = WarpWorld(
                 models[0],
-                2 * pairs,
+                slots or 2 * pairs,
                 device,
                 subjects=subjects,
                 trace_limits=trace_limits,
+                dynamics_only=dynamics_only,
+                fused_mass=fused_mass,
+                parallel_paths=parallel_paths,
             )
         try:
+            if slots is not None:
+                from rollout_pool import PhysicsPool
+
+                env = PhysicsPool(env)
+            if compact:
+                from compact_rollout import CompactWorld
+
+                env = CompactWorld(env)
             x = torch.cat(starts).to(device=env.device, dtype=env.dtype)
             c = torch.cat(conditions).to(env.device)
             indices = torch.as_tensor(np.stack(order), device=env.device).repeat(1, 2)
@@ -206,11 +270,14 @@ def normalize(net, plan, web, cache):
     return fit_origin(net, x, c)
 
 
-def expand(student, web, output, examples, cache=None):
+def expand(
+    student, web, output, examples, cache=None, *, previous=None, data_root=Path(".")
+):
     """Add verified demonstrations to the existing Student, then validate separately."""
     from conditioned_motor import admitted, extend_conditions
     from deep_feedback import simulate
     from family_study import key, subject
+    from student_data import accumulated_folders, check_states, ledger, require_history
     from subjects import Shape
 
     if output.exists():
@@ -222,6 +289,8 @@ def expand(student, web, output, examples, cache=None):
         raise ValueError("Start from the original supervised student")
     if meta["architecture"] != "conditional-muscle-v1":
         raise ValueError("Expected the supervised student")
+    history = ledger()
+    examples = accumulated_folders(meta, data_root, examples, history)
     net.eval()
     reference = None
     protected = []
@@ -268,6 +337,7 @@ def expand(student, web, output, examples, cache=None):
         with np.load(folder / "search.npz", allow_pickle=False) as f:
             if not np.array_equal(run_data["u"], f["u"]):
                 raise ValueError("Teacher commands differ from admission")
+        check_states(history, tag, run_data["states"])
         extra.append(admitted(m, run_data, meta["goal"], meta["block"]))
         conditions.append(tag)
         sources.append(
@@ -277,6 +347,15 @@ def expand(student, web, output, examples, cache=None):
                 "source": hashlib.sha256(run_data["u"].tobytes()).hexdigest(),
             }
         )
+    require_history(
+        {
+            **meta,
+            "conditions": conditions,
+            "condition_count": len(conditions),
+            "labels": [*meta["labels"], *sources],
+        },
+        previous=previous,
+    )
     fit_time = time.monotonic()
     err = extend_conditions(net.double(), torch.cat(protected), reference, extra)
     meta = {
@@ -333,7 +412,7 @@ def geometric_exclusions(path, count):
     return [k for k in order if data[k] == "0"]
 
 
-def run(args):
+def run(args, *, setup=None, objective=None, on_checkpoint=None):
     if min(args.updates, args.threads, args.pairs, args.epochs, args.save_every) < 1:
         raise ValueError("Expected positive counts")
     if args.seed < 0 or not 0 < args.sigma < 1 or not 0 <= args.error < 1:
@@ -362,6 +441,8 @@ def run(args):
         mujoco=meta["mujoco"],
         torch=str(torch.__version__),
     )
+    if objective is not None:
+        config["objective"] = objective.spec
     if config["period"] != 461 or config["block"] != 4 or config["goal"] != 400:
         raise ValueError("Unexpected training task")
     origin = normalize(net, cases, args.web, args.cache) if args.recenter else None
@@ -382,7 +463,7 @@ def run(args):
     args.out.mkdir(exist_ok=False, parents=True)
     store(args.out / "config.json", config)
     first = time.perf_counter()
-    with worlds(
+    with (setup or worlds)(
         cases,
         args.web,
         args.cache,
@@ -390,6 +471,12 @@ def run(args):
         args.threads,
         args.pairs,
         trace_limits=args.recover_limits,
+        compact=args.compact,
+        tile_pairs=args.tile_pairs,
+        slots=args.slots,
+        dynamics_only=args.dynamics_only,
+        fused_mass=getattr(args, "fused_mass", False),
+        parallel_paths=getattr(args, "parallel_paths", False),
     ) as (
         env,
         x,
@@ -415,6 +502,13 @@ def run(args):
             ckpt = torch.load(args.resume, map_location="cpu", weights_only=True)
             if ckpt["settings"].get("geometry_sha256") != args.geometry_sha256:
                 raise ValueError("Changed geometry report")
+            if ckpt["settings"].get("tile_pairs") != args.tile_pairs:
+                raise ValueError("Changed physical batch schedule")
+            if ckpt["settings"].get("slots") != args.slots:
+                raise ValueError("Changed physical slot count")
+            for key in ("fused_mass", "parallel_paths"):
+                if ckpt["settings"].get(key, False) != config.get(key, False):
+                    raise ValueError("Changed backend when resuming")
             for key in (
                 "seed",
                 "pairs",
@@ -423,6 +517,8 @@ def run(args):
                 "recenter",
                 "context_only",
                 "layerwise",
+                "compact",
+                "dynamics_only",
                 "recover_limits",
                 "error",
                 "sigma",
@@ -440,6 +536,8 @@ def run(args):
                     raise ValueError(f"Changed resume configuration {key}")
             for key in ("warm", "prior_updates"):
                 config[key] = ckpt["settings"].get(key)
+            if ckpt["settings"].get("objective") != config.get("objective"):
+                raise ValueError("Resume must use the original learning objective")
             actor.motor.load_state_dict(ckpt["state"])
             if args.recenter:
                 actor.sensor_origin.copy_(ckpt["sensor_origin"])
@@ -480,9 +578,26 @@ def run(args):
                     rng,
                     execution_error=args.error,
                     error_rng=error_rng,
+                    keep_metrics=objective is not None,
                     recover_limits=args.recover_limits,
                 )
+                extra = objective(batch, idx) if objective is not None else {}
                 stats = describe(batch, idx)
+                stats.update(extra)
+                stats["physical_ticks"] = (
+                    env.physical_ticks
+                    if args.compact or args.slots
+                    else len(idx) * meta["period"]
+                )
+                stats["terminal_inclusive_ticks"] = stats["valid_ticks"] + int(
+                    (batch.outcome["valid"] < meta["period"]).sum()
+                )
+                if (
+                    args.compact or args.slots
+                ) and env.terminal_inclusive_ticks != stats["terminal_inclusive_ticks"]:
+                    raise RuntimeError("Compaction changed the terminal boundaries")
+                if args.slots:
+                    stats["refills"] = env.refills
                 t1 = time.perf_counter()
                 result = optimize(
                     actor, opt, batch, epochs=args.epochs, max_kl=args.max_kl
@@ -529,6 +644,8 @@ def run(args):
                     record = actor.record(updated)
                     if milestone:
                         save(record, args.out / f"step{i + 1}.pt")
+                        if on_checkpoint is not None:
+                            on_checkpoint(i + 1, args.out / f"step{i + 1}.pt")
                     if args.optimizer:
                         record.update(
                             settings=config,
@@ -538,6 +655,12 @@ def run(args):
                             error_rng=error_rng.get_state(),
                         )
                     save(record, args.out / "policy.pt")
+                    if (
+                        on_checkpoint is not None
+                        and i + 1 == args.updates
+                        and not milestone
+                    ):
+                        on_checkpoint(i + 1, args.out / "policy.pt")
         summary = {
             k: sum(r[k] for r in rows)
             for k in (
@@ -547,6 +670,8 @@ def run(args):
                 "valid_ticks",
                 "strict_ticks",
                 "restored_episodes",
+                "physical_ticks",
+                "terminal_inclusive_ticks",
                 "rollout_s",
                 "update_s",
                 "epochs_accepted",
@@ -557,7 +682,8 @@ def run(args):
             updates=len(rows),
             start=start,
             policy=sha(args.out / "policy.pt"),
-            steps=meta["period"] * summary["episodes"],
+            steps=summary["physical_ticks"],
+            scheduled_ticks=meta["period"] * summary["episodes"],
         )
         store(args.out / "summary.json", summary)
         print(json.dumps(summary), flush=True)
@@ -607,6 +733,12 @@ def extension(student, web, checkpoint, out, cache, more):
         geometry_sha256=settings.get("geometry_sha256"),
         excluded=settings.get("excluded", []),
         layerwise=settings.get("layerwise", False),
+        compact=settings.get("compact", False),
+        tile_pairs=settings.get("tile_pairs"),
+        slots=settings.get("slots"),
+        dynamics_only=settings.get("dynamics_only", False),
+        fused_mass=settings.get("fused_mass", False),
+        parallel_paths=settings.get("parallel_paths", False),
         recenter=settings.get("recenter", False),
         recover_limits=settings.get("recover_limits", False),
     )
@@ -724,7 +856,11 @@ if __name__ == "__main__":
     add.add_argument("student", type=Path)
     add.add_argument("web", type=Path)
     add.add_argument("output", type=Path)
-    add.add_argument("examples", type=Path, nargs="+")
+    add.add_argument("examples", type=Path, nargs="*")
+    add.add_argument(
+        "--previous", type=Path, help="Check every prior supervised source"
+    )
+    add.add_argument("--data-root", type=Path, default=Path("."))
     add.add_argument("--cache", type=Path)
     zero = subs.add_parser("baseline")
     zero.add_argument("student", type=Path)
@@ -745,6 +881,11 @@ if __name__ == "__main__":
     train.add_argument("--geometry", type=Path, help="Pre-training reachability CSV")
     train.set_defaults(excluded=[], geometry_sha256=None)
     train.add_argument("--pairs", type=int, default=1024)
+    train.add_argument(
+        "--tile-pairs",
+        type=int,
+        help="Group consecutive base batches with fixed body assignments",
+    )
     train.add_argument("--updates", type=int, default=64)
     train.add_argument("--seed", type=int, default=7)
     train.add_argument("--epochs", type=int, default=2)
@@ -761,7 +902,33 @@ if __name__ == "__main__":
     normalize_mode.add_argument("--relative", action="store_true")
     normalize_mode.add_argument("--recenter", action="store_true")
     train.add_argument("--context-only", action="store_true")
-    train.add_argument("--recover-limits", action="store_true")
+    termination = train.add_mutually_exclusive_group()
+    termination.add_argument("--recover-limits", action="store_true")
+    termination.add_argument(
+        "--slots",
+        type=int,
+        help="Fewer active Warp worlds than attempts, refill after terminal decisions",
+    )
+    train.add_argument(
+        "--dynamics-only",
+        action="store_true",
+        help="Warp 3.16 training path without drawing-only tendon exports",
+    )
+    train.add_argument(
+        "--parallel-paths",
+        action="store_true",
+        help="Compute sparse tendon Jacobians with the compiled path schedule",
+    )
+    train.add_argument(
+        "--fused-mass",
+        action="store_true",
+        help="Use the CUDA sparse mass solve with double accumulation",
+    )
+    termination.add_argument(
+        "--compact",
+        action="store_true",
+        help="Retire strict terminal worlds while preserving PPO pairs",
+    )
     train.add_argument("--cache", type=Path)
     train.add_argument("--save-every", type=int, default=8)
     train.add_argument("--optimizer", action="store_true")
@@ -800,7 +967,16 @@ if __name__ == "__main__":
     if opts.task == "teach":
         teach(opts)
     elif opts.task == "expand":
-        expand(opts.student, opts.web, opts.output, opts.examples, opts.cache)
+        previous = json.loads(opts.previous.read_text()) if opts.previous else None
+        expand(
+            opts.student,
+            opts.web,
+            opts.output,
+            opts.examples,
+            opts.cache,
+            previous=previous,
+            data_root=opts.data_root,
+        )
     elif opts.task == "baseline":
         baseline(opts.student, opts.web, opts.output, opts.cache)
     elif opts.task == "prepare":

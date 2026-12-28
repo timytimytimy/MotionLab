@@ -71,7 +71,15 @@ def hinge_features(x, knots):
 def population_features(x, projection, phase, knots=None):
     """One common feature map. Exactly zero at the donor."""
     if knots is not None:
-        return hinge_features(x, knots)
+        base = hinge_features(x, knots)
+        if not phase.numel():
+            return base
+        # A grid of per-axis hinges can alias several stance/shape combinations.
+        # Joint projections supply the missing interactions. Legacy hinge
+        # checkpoints have an empty phase and retain the original path.
+        return torch.cat(
+            (base, 0.05 * (torch.sin(x @ projection + phase) - torch.sin(phase))), -1
+        )
     return torch.cat((x, torch.sin(x @ projection + phase) - torch.sin(phase)), -1)
 
 
@@ -265,11 +273,38 @@ def extend_conditions(model, protected, memory, examples):
             (c - net.origin) / net.units, net.projection, net.phase, net.knots
         )
 
-    old, new = features(protected), features(conditions)
-    # The anchor has exactly zero features. Only remove supported directions.
-    span, _ = context_basis(old, cutoff=1e-7)
-    free = new - (new @ span) @ span.T
-    directions, inverse = context_basis(free)
+    if len(torch.unique(torch.cat([protected, conditions]).float(), dim=0)) != (
+        len(protected) + len(conditions)
+    ):
+        raise ValueError("Duplicate inputs at policy precision")
+
+    def factor():
+        old, new = features(protected), features(conditions)
+        span, _ = context_basis(old, cutoff=1e-7)
+        free = new - (new @ span) @ span.T
+        directions, inverse = context_basis(free)
+        return old, new, directions, inverse
+
+    old, new, directions, inverse = factor()
+    if (
+        directions.shape[1] != len(new)
+        and net.knots is not None
+        and not net.phase.numel()
+    ):
+        # Keep every label and original encoder column. The new basis is
+        # independent of the targets and available during inference too.
+        width = max(512, 2 * (len(conditions) + len(protected)))
+        gen = torch.Generator().manual_seed(7)
+        projection = 3.0 * torch.randn(
+            (len(net.origin), width), generator=gen, dtype=torch.float64
+        )
+        phase = 2 * torch.pi * torch.rand(width, generator=gen, dtype=torch.float64)
+        net.projection = nn.Parameter(projection.to(net.origin))
+        net.phase = nn.Parameter(phase.to(net.origin))
+        net.encoder = nn.Parameter(
+            torch.nn.functional.pad(net.encoder, (0, 0, 0, width))
+        )
+        old, new, directions, inverse = factor()
     if directions.shape[1] != len(new) or (old @ directions).abs().max() > 1e-6:
         raise ValueError("New inputs are duplicated or indistinguishable from anchors")
     previous = torch.cat([torch.zeros_like(memory[:1]), memory[:-1]])
