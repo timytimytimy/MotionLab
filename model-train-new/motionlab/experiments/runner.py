@@ -7,6 +7,7 @@ from pathlib import Path
 
 import torch
 
+from motionlab.body.anatomy import key
 from motionlab.data.cohort import digest, labels, training
 from motionlab.data.artifacts import sha, store
 from motionlab.experiments.checkpoints import publish, restore
@@ -68,7 +69,9 @@ def summarize(args, meta, rows, start, first):
     print(json.dumps(summary), flush=True)
 
 
-def run(args, *, setup=None, objective=None, on_checkpoint=None, movement=squat):
+def run(
+    args, *, setup=None, objective=None, on_checkpoint=None, movement=squat, subset=None
+):
     """A custom shared setup must use the same termination semantics as movement."""
     backend = backend_options(args, task=movement)
     # Training statistics and resume metadata must see the resolved schedule.
@@ -88,6 +91,13 @@ def run(args, *, setup=None, objective=None, on_checkpoint=None, movement=squat)
         args.excluded = geometric_exclusions(args.geometry, args.count)
         args.geometry_sha256 = sha(args.geometry)
     cases = training(meta["conditions"], args.count, excluded=args.excluded)
+    if subset is not None:
+        # Restriction only. A study cannot silently admit a development or blind case.
+        wanted = set(subset)
+        if not wanted or len(wanted) != len(subset) or not wanted <= set(labels(cases)):
+            raise ValueError("Requested conditions must be a unique subset of training")
+        narrowed = [(s, [w for w in ww if key(w, s) in wanted]) for s, ww in cases]
+        cases = [(s, ww) for s, ww in narrowed if ww]
     ids = labels(cases)
     config = {k: v for k, v in vars(args).items() if not isinstance(v, Path)}
     config.update(
@@ -144,6 +154,7 @@ def run(args, *, setup=None, objective=None, on_checkpoint=None, movement=squat)
         config["trainable"] = {
             k: v.numel() for k, v in trainable(learner.actor).items()
         }
+        learner.training_state = getattr(objective, "training_state", None)
         start = restore(learner, args, config)
         if args.device != "native":
             config["fields"] = env.changed_fields

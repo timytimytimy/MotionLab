@@ -16,6 +16,7 @@ class Rollout:
     active: torch.Tensor
     outcome: dict
     sigma: float
+    replay_terms: object | None = None
 
 
 @torch.no_grad()
@@ -36,7 +37,18 @@ def collect(
     recover_limits=False,
     profile=None,
     noise_tile=None,
+    noise_process=None,
 ):
+    if noise_process is not None and (
+        not paired
+        or not sigma
+        or execution_error
+        or noise_tile
+        or hasattr(world, "start_jobs")
+    ):
+        raise ValueError(
+            "Structured exploration needs paired rollouts without extra noise or slot reuse"
+        )
     period, block = meta["period"], meta["block"]
     if hasattr(world, "start_jobs"):
         if not paired or recover_limits or execution_error:
@@ -92,6 +104,8 @@ def collect(
             if profile is not None:
                 profile.mark("explore")
             eps = exploration(mean, size, sigma, rng, paired, noise_tile)
+            if noise_process is not None:
+                eps = noise_process.draw(t // block, eps)
             command = (mean + sigma * eps).clamp(0.0, 1.0).to(world.dtype)
             means.append(mean)
             draws.append(eps)

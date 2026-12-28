@@ -17,7 +17,7 @@ from motionlab.data.artifacts import save, sha
 from motionlab.experiments.checkpoints import read_resume
 from motionlab.experiments.settings import NATIVE
 from motionlab.infra.compact import CompactWorld, PhysicsPool
-from motionlab.infra.layout import tiled_layout
+from motionlab.infra.layout import assigned_layout, tiled_layout
 from motionlab.infra.native import NativeWorld
 from motionlab.models import MusclePolicy, fit_origin
 from motionlab.models.policies import load_policy
@@ -205,6 +205,7 @@ def worlds(
     fused_mass=False,
     parallel_paths=False,
     acceleration=None,
+    pair_indices=None,
     task=squat,
 ):
     if (compact or slots is not None) and trace_limits:
@@ -246,7 +247,12 @@ def worlds(
             x, c = load_starts(m, web, ww, s, "cpu", torch.float64, cache)
             starts.append(x)
             conditions.append(c)
-        ids, order = tiled_layout(plan, pairs, tile_pairs)
+        if pair_indices is None:
+            ids, order = tiled_layout(plan, pairs, tile_pairs)
+        else:
+            if tile_pairs is not None or slots is not None:
+                raise ValueError("Cannot override the tiled slot schedule")
+            ids, order = assigned_layout(plan, pairs, pair_indices)
         subjects = models, (ids * 2)[:slots]
         if device == "native":
             env = NativeWorld(

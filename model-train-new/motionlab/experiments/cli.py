@@ -27,7 +27,7 @@ from motionlab.evaluation.panels import panel as panel_cases
 from motionlab.data.student_data import audit_arguments, run_audit
 
 
-def main(argv=None):
+def main(argv=None, *, training_options=None):
     from motionlab.experiments import pipeline as native_eval_pipeline
 
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -321,7 +321,7 @@ def main(argv=None):
     elif opts.task == "prepare":
         prepare(opts)
     elif opts.task == "train":
-        run(opts)
+        run(opts, **(training_options or {}))
     elif opts.task == "extend":
         run(
             extension(

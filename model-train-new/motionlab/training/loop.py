@@ -16,6 +16,7 @@ class Learner:
     optimizer: torch.optim.Optimizer
     rng: torch.Generator
     error_rng: torch.Generator
+    training_state: object | None = None
 
 
 def initialize(net, origin, device, args):
@@ -49,8 +50,12 @@ def step(learner, args, task, objective, env, meta, x, c, idx, i, first):
         error_rng=error_rng,
         keep_metrics=objective is not None,
         recover_limits=args.recover_limits,
+        noise_process=getattr(objective, "noise_process", None),
     )
-    extra = objective(batch, idx) if objective is not None else {}
+    if hasattr(objective, "before_update"):
+        extra = objective.before_update(learner, batch, idx, i)
+    else:
+        extra = objective(batch, idx) if objective is not None else {}
     stats = task.describe(batch, idx)
     stats.update(extra)
     stats["physical_ticks"] = (
@@ -67,6 +72,8 @@ def step(learner, args, task, objective, env, meta, x, c, idx, i, first):
         stats["refills"] = env.refills
     t1 = time.perf_counter()
     result = optimize(actor, opt, batch, epochs=args.epochs, max_kl=args.max_kl)
+    if hasattr(objective, "after_update"):
+        result.update(objective.after_update(learner, batch, idx, i))
     t2 = time.perf_counter()
     row = dict(
         update=i + 1,

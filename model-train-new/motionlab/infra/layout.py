@@ -47,6 +47,21 @@ def layout(plan, pairs):
     return ids, rows
 
 
+def assigned_layout(plan, pairs, indices):
+    """Resolve one explicit pair schedule. A reset determines its physical model."""
+    row = np.asarray(indices)
+    owners = np.repeat(np.arange(len(plan)), [len(ww) for _, ww in plan])
+    if (
+        row.shape != (pairs,)
+        or row.dtype.kind not in "iu"
+        or pairs < 1
+        or np.any(row < 0)
+        or np.any(row >= len(owners))
+    ):
+        raise ValueError("One valid start index per pair is required")
+    return owners[row].tolist(), [row.astype(np.int64, copy=True)]
+
+
 def tiled_layout(plan, pairs, tile_pairs):
     """Combine consecutive physical cohorts without losing partial stance sets."""
     if tile_pairs is None:

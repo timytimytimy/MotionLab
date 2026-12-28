@@ -49,17 +49,31 @@ def replay(actor, batch, *, grad, horizon=8):
             stop = min(start + horizon, n)
             context = actor.context(batch.condition, batch.state[0])
             predictions = []
+            states = []
             for t in range(start, stop):
                 pred, memory = actor(batch.state[t], context, memory)
                 predictions.append(pred)
+                if batch.replay_terms is not None:
+                    states.append(memory)
             current = torch.stack(predictions)
             sl = slice(start, stop)
             mask = batch.active[sl]
             old = batch.mean[sl]
             weights = adv if adv.ndim == 1 else adv[sl]
-            loss, kl, clip = surrogate(
-                current, old, batch.noise[sl], batch.sigma, weights
-            )
+            if batch.replay_terms is None:
+                loss, kl, clip = surrogate(
+                    current, old, batch.noise[sl], batch.sigma, weights
+                )
+            else:
+                loss, kl, clip = batch.replay_terms(
+                    batch,
+                    sl,
+                    current,
+                    torch.stack(states),
+                    weights,
+                    None if start == 0 else last_prediction,
+                )
+                last_prediction = current[-1:].detach()
             if anchor is not None:
                 # Keep old skills on actual visits. No control is added to the simulator.
                 drift = (current - anchor[sl]) / batch.sigma

@@ -139,6 +139,11 @@ def restore(learner, args, config):
             raise ValueError("Resume must use the original learning objective")
         for key in ("warm", "prior_updates"):
             config[key] = ckpt["settings"].get(key)
+        extra = getattr(learner, "training_state", None)
+        if ("training_state" in ckpt) != (extra is not None):
+            raise ValueError("Resume needs matching auxiliary state")
+        if extra is not None:
+            extra.load_state_dict(ckpt["training_state"])
         actor.motor.load_state_dict(ckpt["state"])
         if args.recenter:
             actor.sensor_origin.copy_(ckpt["sensor_origin"])
@@ -174,6 +179,9 @@ def publish(learner, args, meta, config, update, on_checkpoint=None):
                 rng=rng.get_state(),
                 error_rng=error_rng.get_state(),
             )
+            extra = getattr(learner, "training_state", None)
+            if extra is not None:
+                record["training_state"] = extra.state_dict()
         save(record, args.out / "policy.pt")
         # A failed evaluator must not lose the optimizer state for this round.
         if on_checkpoint is not None and (milestone or update == args.updates):
