@@ -152,6 +152,9 @@ def joint_model(models, lane_ids):
 class WarpWorld(Anatomy):
     dtype = torch.float32
     engine = "warp"
+    timing = None
+    tree = None
+    load_plan = None
 
     def __init__(
         self,
@@ -304,7 +307,9 @@ class WarpWorld(Anatomy):
             self.warmup_seconds = time.monotonic() - t
         return torch.cat((self.q, self.v, self.a), dim=1)
 
-    def _contact(self):
+    def _contact(self, slot=0):
+        if self.load_plan is not None:
+            return self.load_plan.read(slot)
         mw.contact_force(self.model, self.data, self.contact_ids, True, self.forces)
         g0, g1 = self.geoms.unbind(1)
         live = (self.id_view < self.live[0]) & ((g0 == self.floor) | (g1 == self.floor))
@@ -318,6 +323,8 @@ class WarpWorld(Anatomy):
         return fz.reshape(-1, 3)
 
     def _step(self):
+        if self.timing is not None:
+            self.timing.mark("input")
         failed = self.overflow.clone()
         t0 = self.time.clone()
         loads = []
@@ -328,18 +335,27 @@ class WarpWorld(Anatomy):
                 self.stats[i, 0].copy_(self.niter)
                 self.stats[i, 1].copy_(self.nefc)
             failed.bitwise_or_(self.overflow)
-            loads.append(self._contact())
+            if self.timing is not None:
+                self.timing.mark("loads")
+            loads.append(self._contact(i))
             q = self.q[:, self.qidx]
             if self.joint_trace is not None:
                 self.joint_trace[:, i].copy_(q)
             margins.append(torch.minimum(q - self.lo, self.hi - q).amin(1))
+        if self.timing is not None:
+            self.timing.mark("post_kinematics")
         if self.dynamics_only:
             # The post-integration measurement reads only body poses and COM.
             # Tendons are evaluated at the start of every physical substep.
             mw.kinematics(self.model, self.data)
-            mw.com_pos(self.model, self.data)
+            if self.tree is None:
+                mw.com_pos(self.model, self.data)
+            else:
+                self.tree.com(position_only=True)
         else:
             mw.fwd_kinematics(self.model, self.data)
+        if self.timing is not None:
+            self.timing.mark("output")
         drift = torch.linalg.vector_norm(
             self.xyz[:, self.feet, :2] - self.f0, dim=2
         ).amax(1)
@@ -370,7 +386,10 @@ class WarpWorld(Anatomy):
             | ((self.time - t0 - 0.01).abs() > 1e-5)
             | ~torch.isfinite(state).all(1)
         )
-        return state, values.masked_fill(invalid[:, None], torch.nan)
+        result = values.masked_fill(invalid[:, None], torch.nan)
+        if self.timing is not None:
+            self.timing.mark("end")
+        return state, result
 
     def step(self, u):
         self.ctrl.copy_(u)

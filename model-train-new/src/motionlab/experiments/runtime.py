@@ -20,6 +20,37 @@ from motionlab.tasks import squat
 from subjects import build
 
 
+WARP_OPTIONS = ("compact", "dynamics_only", "fused_mass", "parallel_paths")
+KERNELS = ("graph_pack", "fused_tree", "fused_loads", "specialize_factor", "concurrent")
+
+
+def backend_options(args):
+    """Resolve the opt-in CUDA schedule before world creation and recording."""
+    fast = getattr(args, "fast_physics", False)
+    options = {k: fast or getattr(args, k, False) for k in WARP_OPTIONS}
+    kernels = (
+        dict.fromkeys(KERNELS, True) if fast else getattr(args, "acceleration", None)
+    )
+    if kernels:
+        if (
+            args.device == "native"
+            or torch.device(args.device).type != "cuda"
+            or getattr(args, "recover_limits", False)
+            or getattr(args, "slots", None) is not None
+            or not options["compact"]
+            or not options["dynamics_only"]
+        ):
+            raise ValueError(
+                "Accelerated physics requires compact CUDA, strict terminals and no slot queue"
+            )
+        if not kernels.keys() <= set(KERNELS) or not all(
+            type(v) is bool for v in kernels.values()
+        ):
+            raise ValueError("Unknown physical dispatch options")
+        options["acceleration"] = kernels
+    return options
+
+
 def prepare(args):
     """Build cached free-standing resets in disjoint worker partitions."""
     if not 0 <= args.index < args.workers:
@@ -49,6 +80,7 @@ def worlds(
     dynamics_only=False,
     fused_mass=False,
     parallel_paths=False,
+    acceleration=None,
     task=squat,
 ):
     if (compact or slots is not None) and trace_limits:
@@ -116,6 +148,10 @@ def worlds(
                 env = PhysicsPool(env)
             if compact:
                 env = CompactWorld(env, terminal=task.strict_terminal)
+            if acceleration:
+                from motionlab.infra.acceleration import Acceleration
+
+                Acceleration(**acceleration).install(env)
             x = torch.cat(starts).to(device=env.device, dtype=env.dtype)
             c = torch.cat(conditions).to(env.device)
             indices = torch.as_tensor(np.stack(order), device=env.device).repeat(1, 2)

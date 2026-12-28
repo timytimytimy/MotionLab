@@ -91,7 +91,7 @@ class Transmission:
             outputs=[d.actuator_length, d.actuator_velocity],
         )
 
-    def velocity(self):
+    def velocity(self, *, tree=None):
         m, d = self.m, self.d
         smooth.com_vel(m, d)
         wp.launch(
@@ -126,4 +126,7 @@ class Transmission:
             ],
             outputs=[d.qfrc_passive],
         )
-        smooth.rne(m, d)
+        if tree is None:
+            smooth.rne(m, d)
+        else:
+            tree.rne()

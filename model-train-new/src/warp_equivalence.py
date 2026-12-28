@@ -174,7 +174,9 @@ def rollouts(worlds_by_key, actor, meta, starts, conditions, order):
             env.start(initial)
             torch.cuda.synchronize(device)
             start = perf_counter()
-            batch = collect(env, actor, meta, initial, context, 0.0006, rng)
+            batch = collect(
+                env, actor, meta, initial, context, 0.0006, rng, keep_metrics=True
+            )
             torch.cuda.synchronize(device)
             seconds = perf_counter() - start
             values = batch.outcome
@@ -194,6 +196,30 @@ def rollouts(worlds_by_key, actor, meta, starts, conditions, order):
                 "valid_steps": int(valid.sum()),
             }
             print("rollout", stats, flush=True)
+            measures = values["measures"]
+            height = measures[:, :, 2]
+            knee = measures[:, :, 4:6]
+            peak = height.argmax(0)
+            bottom = measures[peak, torch.arange(len(hit), device=device)]
+            # Raw measurements only. The task remains the single authority
+            # for pass/fail, and a truncated suffix is never a return trace.
+            detail = {
+                "tail_mm": height[-50:].abs().amax(0),
+                "speed_mm_s": torch.diff(height[-51:], dim=0).abs().amax(0) * 100,
+                "knee_deg": (knee[-50:] - knee[0]).abs().amax((0, 2)),
+                "hip_gap_mm": bottom[:, 6:8].amax(1),
+                "knee_flex_deg": (bottom[:, 4:6] - knee[0]).amin(1),
+                "margin_deg": values["margin"],
+            }
+            returned = {
+                key: [
+                    v if full else None
+                    for v, full in zip(
+                        series.tolist(), (valid == meta["period"]).tolist(), strict=True
+                    )
+                ]
+                for key, series in detail.items()
+            }
             output.append(
                 {
                     **stats,
@@ -202,6 +228,7 @@ def rollouts(worlds_by_key, actor, meta, starts, conditions, order):
                     "hit": hit.tolist(),
                     "valid": valid.tolist(),
                     "depth": values["depth"].tolist(),
+                    "return_diagnostics": returned,
                 }
             )
             del batch
@@ -224,6 +251,14 @@ def check(args):
         specs["paths"] = {"dynamics_only": True, "parallel_paths": True}
         if args.fused_mass:
             specs["combined"] = dict(specs["paths"], fused_mass=True)
+    flags = {
+        k: getattr(args, k, False)
+        for k in ("fused_tree", "fused_loads", "specialize_factor", "concurrent")
+    }
+    if any(flags.values()):
+        if "combined" not in specs:
+            raise ValueError("Need the combined control for tree qualification")
+        specs["optimized"] = specs["combined"]
     errors = {k: [] for k in specs}
     residuals = {k: [] for k in ("standard", *specs)}
     ticks = []
@@ -251,6 +286,10 @@ def check(args):
                 **spec,
             )
             stack.callback(other.close)
+            if name == "optimized":
+                from motionlab.infra.acceleration import Acceleration
+
+                Acceleration(**flags).attach(other)
             worlds_by_key[name] = other
         rng = torch.Generator(device=live.device).manual_seed(104)
 
@@ -319,6 +358,7 @@ def check(args):
             )
 
     report = {
+        "acceleration": flags,
         "uses_transmission_view": bool(
             args.parallel_paths
             and worlds_by_key["paths"].integrate.keywords.get("transmission")
@@ -358,6 +398,10 @@ if __name__ == "__main__":
     cli.add_argument("--interval", type=int, default=20)
     cli.add_argument("--cohorts", type=int, choices=[1, 2], default=2)
     cli.add_argument("--fused-mass", action="store_true")
+    cli.add_argument("--fused-tree", action="store_true")
+    cli.add_argument("--fused-loads", action="store_true")
+    cli.add_argument("--specialize-factor", action="store_true")
+    cli.add_argument("--concurrent", action="store_true")
     cli.add_argument("--parallel-paths", action="store_true")
     cli.add_argument("--profile", action="store_true")
     cli.add_argument("--rollouts", action="store_true")

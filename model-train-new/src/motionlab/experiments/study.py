@@ -13,13 +13,14 @@ import torch
 
 from family_cohort import labels, training
 from motionlab.experiments.runner import run
-from motionlab.experiments.runtime import geometric_exclusions, worlds
+from motionlab.experiments.runtime import backend_options, geometric_exclusions, worlds
 from motionlab.policies import load_policy
 from motionlab.training.objective import ARMS, Objective
 
 
 def study(args):
     """Reuse a physical world across matched arms, reset the networks and RNG."""
+    backend = backend_options(args)
     torch.set_num_threads(1)
     _, meta = load_policy(args.student)
     if len(set(args.arms)) != len(args.arms) or (args.resume and len(args.arms) != 1):
@@ -31,10 +32,18 @@ def study(args):
     names = [args.output.parent / (args.output.name + "-" + arm) for arm in args.arms]
     if any(p.exists() for p in names):
         raise FileExistsError("Use an unused prefix")
-    with worlds(plan, args.web, args.cache, args.device, 6, args.pairs) as shared:
+    with worlds(
+        plan, args.web, args.cache, args.device, 6, args.pairs, **backend
+    ) as shared:
 
         def reuse(cases, web, cache, device, threads, pairs, **options):
-            if labels(cases) != ids or pairs != args.pairs or any(options.values()):
+            if (
+                labels(cases) != ids
+                or (web, cache, device, threads, pairs)
+                != (args.web, args.cache, args.device, 6, args.pairs)
+                or options
+                != dict(backend, trace_limits=False, tile_pairs=None, slots=None)
+            ):
                 raise ValueError("Shared physical layout changed")
             return nullcontext(shared)
 
@@ -64,10 +73,9 @@ def study(args):
                 recenter=False,
                 context_only=False,
                 recover_limits=False,
-                compact=False,
                 tile_pairs=None,
                 slots=None,
-                dynamics_only=False,
+                **backend,
                 cache=args.cache,
                 save_every=4,
                 optimizer=True,
@@ -94,6 +102,11 @@ def arguments(p):
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--pairs", type=int, default=256)
     p.add_argument("--device", default="cuda:0")
+    p.add_argument(
+        "--fast-physics",
+        action="store_true",
+        help="Use the verified compact CUDA schedule",
+    )
     p.add_argument("--resume", type=Path)
     p.add_argument(
         "--arms", nargs="+", choices=ARMS, default=["full", "raw", "terminal", "free"]

@@ -10,7 +10,12 @@ import torch
 from family_cohort import digest, labels, training
 from motionlab.artifacts import sha, store
 from motionlab.experiments.checkpoints import publish, restore
-from motionlab.experiments.runtime import geometric_exclusions, normalize, worlds
+from motionlab.experiments.runtime import (
+    backend_options,
+    geometric_exclusions,
+    normalize,
+    worlds,
+)
 from motionlab.models import MusclePolicy
 from motionlab.policies import load_policy
 from motionlab.tasks import squat
@@ -65,6 +70,9 @@ def summarize(args, meta, rows, start, first):
 
 def run(args, *, setup=None, objective=None, on_checkpoint=None, movement=squat):
     """A custom shared setup must use the same termination semantics as movement."""
+    backend = backend_options(args)
+    # Training statistics and resume metadata must see the resolved schedule.
+    vars(args).update(backend)
     if min(args.updates, args.threads, args.pairs, args.epochs, args.save_every) < 1:
         raise ValueError("Expected positive counts")
     if args.seed < 0 or not 0 < args.sigma < 1 or not 0 <= args.error < 1:
@@ -123,12 +131,9 @@ def run(args, *, setup=None, objective=None, on_checkpoint=None, movement=squat)
         args.threads,
         args.pairs,
         trace_limits=args.recover_limits,
-        compact=args.compact,
         tile_pairs=args.tile_pairs,
         slots=args.slots,
-        dynamics_only=args.dynamics_only,
-        fused_mass=getattr(args, "fused_mass", False),
-        parallel_paths=getattr(args, "parallel_paths", False),
+        **backend,
     ) as (
         env,
         x,

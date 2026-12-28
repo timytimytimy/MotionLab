@@ -3,23 +3,38 @@
 // read. No atomics on global memory and no per-level launches.
 #include <cuda_runtime.h>
 namespace {
-__global__ void tree_solve(int nv, int nc, int depth,
+__global__ void tree_solve(int model_nv, int model_nc, int model_depth,
     const int* __restrict__ diag, const int* __restrict__ offsets,
     const int* __restrict__ rows, const ushort4* __restrict__ work,
-    const ushort4* __restrict__ back, const float* __restrict__ matrix,
+    const ushort4* __restrict__ source, const float* __restrict__ matrix,
     const float* __restrict__ rhs, float* L, float* inverse, float* solution) {
-    const int lane=blockIdx.x, tid=threadIdx.x, stride=blockDim.x;
+    const int lane=blockIdx.x, tid=threadIdx.x;
+    constexpr int stride=256;
+#ifdef ML_DEPTH
+    constexpr int nv=ML_DOF, nc=ML_PACKED, depth=ML_DEPTH;
+    constexpr int begin[]=ML_BEGIN, start[]=ML_START;
+    __shared__ ushort4 back[ML_PACKED-ML_DOF];
+    for (int i=tid;i<nc-nv;i+=stride) back[i]=source[i];
+#else
+    const int nv=model_nv, nc=model_nc, depth=model_depth;
+    const ushort4* back=source;
+#endif
     // The factor and state exposed to Warp stay float32. Accumulate inside
     // each independent solve in double to protect low-inertia coordinates.
     extern __shared__ double tmp[];
     double* v=tmp+nc;
     double* ratio=v+nv;
+#ifndef ML_DEPTH
     int* begin=reinterpret_cast<int*>(ratio+nv);
     int* start=begin+depth+1;
+    for(int i=tid;i<=depth;i+=stride) { begin[i]=offsets[i]; start[i]=rows[i]; }
+#endif
     for(int i=tid;i<nc;i+=stride) tmp[i]=matrix[lane*nc+i];
     for(int i=tid;i<nv;i+=stride) v[i]=rhs[lane*nv+i];
-    for(int i=tid;i<=depth;i+=stride) { begin[i]=offsets[i]; start[i]=rows[i]; }
     __syncthreads();
+#ifdef ML_DEPTH
+    #pragma unroll
+#endif
     for(int level=depth-1;level>=0;--level) {
         // Each child appears once per level. The checked schedule therefore
         // guarantees that the ratio buffer has at most nv live entries.
@@ -61,6 +76,9 @@ __global__ void tree_solve(int nv, int nc, int depth,
     }
     __syncthreads();
     for(int i=tid;i<nc;i+=stride) L[lane*nc+i]=tmp[i];
+#ifdef ML_DEPTH
+    #pragma unroll
+#endif
     for(int level=0;level<depth;++level) {
         for(int j=start[level]+tid;j<start[level+1];j+=stride) {
             const ushort4 e=back[j];
@@ -74,6 +92,9 @@ __global__ void tree_solve(int nv, int nc, int depth,
 extern "C" int ml_factor(cudaStream_t stream, int lanes, int nv, int nc, int levels,
     const int* diag, const int* offsets, const int* rows, const ushort4* work, const ushort4* back,
     const float* matrix, const float* rhs, float* L, float* D, float* x) {
+#ifdef ML_DEPTH
+    if(nv!=ML_DOF || nc!=ML_PACKED || levels!=ML_DEPTH) return int(cudaErrorInvalidValue);
+#endif
     tree_solve<<<lanes,256,(nc+2*nv+levels+1)*sizeof(double),stream>>>(
         nv,nc,levels,diag,offsets,rows,work,back,matrix,rhs,L,D,x);
     return cudaPeekAtLastError();

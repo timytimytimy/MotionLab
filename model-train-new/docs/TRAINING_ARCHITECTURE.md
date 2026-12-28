@@ -73,6 +73,25 @@ python src/train.py compare analysis53/baseline256.csv analysis/full.csv develop
 
 `panel` 对每组权重要求相同训练历史，`compare` 跨表逐个比较同一身材和站距，分开统计保留、丢失、新增。普通数据拆分用 `validate`。编译批量推理版本 cpu3 只适用于先前核过的 PPO 网络，原生 Student 使用通用入口。
 
+### 选择已验证的加速路径
+
+普通训练用 `train --device cuda:0 --fast-physics`，匹配实验用 `phase --device cuda:0 --fast-physics`。两者由 [runtime](../src/motionlab/experiments/runtime.py) 在首次仿真前安装同一组后端算子。任务、条件顺序、网络、奖励、概率、优化器和验收规则保持对应实验的原配置。仅支持经过核验的 CUDA、紧凑批次、严格终止和 MuJoCo Warp 3.16 路径，需要 nvcc。可恢复关节事件或槽位队列与此路径不兼容。省略该开关可沿用原入口。断点记录展开后的执行选项，续训必须匹配，普通 `extend` 自动读取。
+
+以下命令展示新实验的用法。先备齐本次 Student、它自己的原生保护表、几何表、Web 文件和重置缓存。使用全新输出目录。
+
+```bash
+python src/train.py phase student.pt exp/new baseline256.csv \
+  --arms full --device cuda:0 --pairs 256 --updates 16 --fast-physics
+python src/train.py panel web development analysis/new.csv --fast-native \
+  --cache reset --workers 22 --batch-size 7 \
+  --model full-4 exp/new-full/step4.pt --model full-8 exp/new-full/step8.pt \
+  --model full-16 exp/new-full/policy.pt
+```
+
+`panel --fast-native` 用同一个原生 CPU 进程复验多份配套 PPO 权重。可用 `--history` 传同一面板的单份历史 CSV，只读条件名和时长。线程数和批宽来自本次机器实测。原始 Student 仍用通用评估。更换计算平台后先用同权重、同条件标量结果运行 `python src/native_eval_check.py 原表.csv 新表.csv`，除用时外必须相同。
+
+上面两个命令串行运行。[连续测速](GPU_SIMULATION.md)用 `benchmark` 把冻结任务的训练和复验重叠，复用资源并独立重置各组。不同模型的正式研究请用 `train` 或 `phase`，避免沿用测速任务固定的学生和目标。
+
 ### 断点和发布
 
 - `stepN.pt` 是用于独立复验的权重。`policy.pt` 只有在启用 `--optimizer` 并包含优化器、迭代号和两套随机状态时才可续训。评估回调在完整断点落盘后发出。普通续训使用 `extend`，有分组目标的续训使用 `phase --resume` 和原组名。热启动单独记账。

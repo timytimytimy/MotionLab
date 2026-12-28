@@ -58,6 +58,7 @@ def bundle(out, scripts, checkpoint, student):
         for pat in [
             "src/*.py",
             "src/motionlab/**/*.py",
+            "src/motionlab/infra/tree.cu",
             "src/student_data.json",
             "src/warp_factor.cu",
             "src/native_eval.c",

@@ -19,6 +19,9 @@ def _field(obj, name):
 class _WarpBuckets:
     """Fixed CUDA graphs over decreasing capacities. No switch of integrator."""
 
+    profile = None
+    acceleration = None
+
     def __init__(self, world):
         import warp as wp
 
@@ -77,6 +80,8 @@ class _WarpBuckets:
                 target.index_copy_(0, slots, source)
 
     def start(self, initial):
+        if self.profile is not None:
+            self.profile.start()
         self.current = self.root
         self.initial = initial
         self.order = torch.arange(len(initial), device=initial.device)
@@ -93,6 +98,8 @@ class _WarpBuckets:
         old = self.current
         k = len(keep)
         size = next(s for s in self.sizes if s >= k)
+        if self.profile is not None:
+            self.profile.packing(old, size)
         # Pad with copies of surviving worlds, never previously failed worlds.
         # Their outputs never enter the actor, the statistics or the PPO loss.
         gather = keep[torch.arange(size, device=keep.device) % k]
@@ -111,6 +118,10 @@ class _WarpBuckets:
                 parallel_paths=old.parallel_paths,
                 packed_model=(model, self.root.changed_fields),
             )
+            if self.profile is not None:
+                self.profile.attach(new)
+            if self.acceleration is not None:
+                self.acceleration.attach(new)
             self.buckets[size] = new
             self._fill(new, logical)
             # Warm up on genuine reset states only. Never integrate an extra
@@ -118,6 +129,10 @@ class _WarpBuckets:
             new.start(self.initial.index_select(0, logical))
         else:
             new = self.buckets[size]
+            if old is new and self.acceleration is not None:
+                if self.acceleration.repack(new, gather, logical):
+                    self.count, self.order = k, logical
+                    return
             self._fill(new, logical)
         # Euler 354 body: no plugins, external forces, sleep, mocap, user state
         # or changing equalities. All other work arrays are recomputed by step.
@@ -130,6 +145,8 @@ class _WarpBuckets:
 
     def step(self, command, terminal):
         k, world = self.count, self.current
+        if self.profile is not None:
+            self.profile.before(world, k)
         slots = self.order[:k]
         state, score = world.step(command.index_select(0, self.order))
         # Check even padding lanes. Never hide a failed integration or overflow.
@@ -138,15 +155,21 @@ class _WarpBuckets:
         full.masked_fill_(~torch.isfinite(score).all(), torch.nan)
         self.state.index_copy_(0, slots, state[:k])
         keep = (~terminal(score[:k])).nonzero().flatten()
+        if self.profile is not None:
+            self.profile.boundary(world)
         if not len(keep):
             self.count = 0
         elif len(keep) != k:
             self._pack(keep)
+        if self.profile is not None:
+            self.profile.finish(world, k, self.count)
         return self.state, full, world.lanes
 
     def close(self):
         for w in self.buckets.values():
             w.close()
+        if self.acceleration is not None:
+            self.acceleration.clear()
 
 
 class CompactWorld:

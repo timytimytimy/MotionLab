@@ -44,6 +44,9 @@ class Dependencies(unittest.TestCase):
         package = SRC / "motionlab"
         for path in [
             *(package / "infra").glob("*.py"),
+            SRC / "native_eval.py",
+            SRC / "native_eval_batches.py",
+            SRC / "native_eval_engine.py",
             package / "anatomy.py",
             package / "evaluation.py",
             package / "panels.py",
@@ -314,6 +317,7 @@ class Resume(unittest.TestCase):
             ("lr", 0.01),
             ("objective", {"arm": "changed"}),
             ("parallel_paths", True),
+            ("acceleration", {"graph_pack": True}),
         ):
             with self.assertRaises(ValueError):
                 restore(dest, args, dict(self.config, **{key: value}))
@@ -332,6 +336,17 @@ class Resume(unittest.TestCase):
         ):
             for key, value in left.items():
                 torch.testing.assert_close(value, right[key], atol=0, rtol=0)
+
+    def test_extension_keeps_the_exact_physical_dispatch(self):
+        from motionlab.experiments.runtime import backend_options
+
+        fast = backend_options(SimpleNamespace(device="cuda:0", fast_physics=True))
+        config = dict(self.config, device="cuda:0", **fast)
+        publish(self.teacher, self.args, self.meta, config, 1)
+        args = extension("student", "web", self.path, self.out / "next", None, 1)
+        self.assertEqual(backend_options(args), fast)
+        with self.assertRaisesRegex(ValueError, "physical dispatch"):
+            restore(self.teacher, args, dict(config, acceleration=None))
 
     def test_changed_update_and_missing_stream_are_rejected(self):
         publish(self.teacher, self.args, self.meta, self.config, 1)

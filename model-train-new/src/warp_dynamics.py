@@ -82,39 +82,93 @@ def path_geometry(m, d, points):
     )
 
 
-def step(m, d, points, *, factor=None, paths=None, transmission=None):
+def step(
+    m,
+    d,
+    points,
+    *,
+    factor=None,
+    paths=None,
+    transmission=None,
+    mark=None,
+    tree=None,
+    side=None,
+):
     """Mirror the Euler execution order, using the same solver and factorization."""
     from mujoco_warp._src import smooth
 
+    if mark is not None:
+        mark("kinematics")
     mw.kinematics(m, d)
-    mw.com_pos(m, d)
+    if side is not None:
+        # Geometry is complete. Broad/narrow phase only read these transforms.
+        with wp.ScopedStream(side, sync_enter=True, sync_exit=False):
+            mw.collision(m, d)
+    if mark is not None:
+        mark("com_pos")
+    if tree is None:
+        mw.com_pos(m, d)
+    else:
+        tree.com()
+    if mark is not None:
+        mark("tendon")
     if paths is None:
         path_geometry(m, d, points)
     else:
         paths.evaluate()
-    mw.crb(m, d)
+    if mark is not None:
+        mark("inertia")
+    if tree is None:
+        mw.crb(m, d)
+    else:
+        tree.crb()
     if transmission is None:
         smooth.tendon_armature(m, d)
-    mw.collision(m, d)
-    mw.make_constraint(m, d)
+    if mark is not None:
+        mark("collision")
+    if side is None:
+        mw.collision(m, d)
+        if mark is not None:
+            mark("constraints")
+        mw.make_constraint(m, d)
+    else:
+        # The stream now has both contacts and the current tendon Jacobian.
+        with wp.ScopedStream(side, sync_enter=True, sync_exit=False):
+            mw.make_constraint(m, d)
+    if mark is not None:
+        mark("transmission")
     if transmission is None:
         mw.transmission(m, d)
     else:
         transmission.update()
     d.sensordata.zero_()
     mw.sensor_pos(m, d)
+    if mark is not None:
+        mark("velocity")
     if transmission is None:
         mw.fwd_velocity(m, d)
     else:
-        transmission.velocity()
+        transmission.velocity(tree=tree)
     mw.sensor_vel(m, d)
+    if mark is not None:
+        mark("muscles")
     mw.fwd_actuation(m, d if transmission is None else transmission.view)
+    if mark is not None:
+        mark("acceleration")
     if factor is None:
         mw.fwd_acceleration(m, d, factorize=True)
     else:
         factor.acceleration()
+    if side is not None:
+        wp.wait_stream(side)
+    if mark is not None:
+        mark("solver")
     mw.solve(m, d)
+    if mark is not None:
+        mark("sensor")
     mw.sensor_acc(m, d, skip_rne_postconstraint=True)
+    if mark is not None:
+        mark("integration")
     if factor is None:
         mw.euler(m, d)
     else:

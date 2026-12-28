@@ -16,10 +16,21 @@ import torch
 import warp as wp
 
 
-@lru_cache(maxsize=4)
-def library(capability):
+@lru_cache(maxsize=8)
+def library(capability, shape=None):
     with TemporaryDirectory() as folder:
         lib = Path(folder) / "factor.so"
+        flags = []
+        if shape is not None:
+            nv, nc, offsets, rows = shape
+            header = Path(folder) / "schedule.h"
+            header.write_text(
+                f"#define ML_DOF {nv}\n#define ML_PACKED {nc}\n"
+                f"#define ML_DEPTH {len(rows)-1}\n"
+                f"#define ML_BEGIN {{{','.join(map(str,offsets))}}}\n"
+                f"#define ML_START {{{','.join(map(str,rows))}}}\n"
+            )
+            flags = ["-include", str(header)]
         subprocess.run(
             [
                 "nvcc",
@@ -29,6 +40,7 @@ def library(capability):
                 "--shared",
                 "--cudart=shared",
                 "-arch=sm_" + "".join(map(str, capability)),
+                *flags,
                 "-o",
                 str(lib),
                 str(Path(__file__).with_suffix(".cu")),
@@ -144,10 +156,25 @@ class SparseFactor:
         )
         self.m, self.d = m, d
         self.matrix = wp.empty_like(d.M)
+        self.shape = (m.nv, nc, tuple(offsets), tuple(map(int, levels)))
         self.factor = wp.empty_like(d.qLD)
         self.inv = wp.empty_like(d.qLDiagInv)
         self.deriv = wp.empty_like(d.qvel)
         self.result = wp.empty_like(d.qvel)
+
+    def specialize(self):
+        """Fix loop bounds to this validated topology, never matrix values."""
+        nv, nc, offsets, rows = self.shape
+        if (
+            not 0 < nv < nc
+            or (2 * nc + nv + len(rows)) * 8 > 48 * 1024
+            or len(rows) > 65
+            or max(np.diff(rows)) > 256
+            or max(np.diff(offsets)) > 256
+        ):
+            return False
+        self.lib = library(torch.cuda.get_device_capability(self.device), self.shape)
+        return True
 
     def solve(self, matrix, rhs, lower, reciprocal, output):
         fields = (matrix, rhs, lower, reciprocal, output)

@@ -45,6 +45,8 @@ def restore(learner, args, config):
             raise ValueError("Changed physical batch schedule")
         if ckpt["settings"].get("slots") != args.slots:
             raise ValueError("Changed physical slot count")
+        if ckpt["settings"].get("acceleration") != config.get("acceleration"):
+            raise ValueError("Changed physical dispatch when resuming")
         for key in ("fused_mass", "parallel_paths"):
             if ckpt["settings"].get(key, False) != config.get(key, False):
                 raise ValueError("Changed backend when resuming")
@@ -173,6 +175,7 @@ def extension(student, web, checkpoint, out, cache, more):
         dynamics_only=settings.get("dynamics_only", False),
         fused_mass=settings.get("fused_mass", False),
         parallel_paths=settings.get("parallel_paths", False),
+        acceleration=settings.get("acceleration"),
         recenter=settings.get("recenter", False),
         recover_limits=settings.get("recover_limits", False),
     )
