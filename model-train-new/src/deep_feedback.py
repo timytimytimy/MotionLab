@@ -14,15 +14,39 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from torch import nn
 
 from deep_audit import cycles
 from deep_search import initial, mechanics
 from demonstrations import stand_state
 from environment import Sensors
+from motionlab.evaluation import simulate
+from motionlab.models import MotorNet, ResponsiveMotor
 from native_batch import NativeBatch
 from physics import mj, model, tangent
-from validation import evaluate
+
+__all__ = [
+    "MotorNet",
+    "ResponsiveMotor",
+    "augment",
+    "collect",
+    "constrained_fit",
+    "equality_fit",
+    "estimate_transition",
+    "excitation_basis",
+    "features",
+    "fit_context",
+    "fit_net",
+    "forecast_fit",
+    "local_policy",
+    "measure_responses",
+    "noise_filter",
+    "paired_excitations",
+    "schedule",
+    "sensory_fit",
+    "simulate",
+    "train",
+    "train_response",
+]
 
 
 def features(m):
@@ -299,148 +323,6 @@ def local_policy(data, action_cost=30.0, ridge=1.0e-8, locality=False):
         value = 0.5 * (value + value.T)
         response.append(K)
     return np.array(response[::-1])
-
-
-class MotorNet(nn.Module):
-    """A two-layer nonlinear policy with a linear skip. No time or tape inputs."""
-
-    def __init__(self, idx, center, scale, projection, phase, head):
-        super().__init__()
-        for name, y in [
-            ("idx", idx),
-            ("center", center),
-            ("scale", scale),
-            ("projection", projection),
-            ("phase", phase),
-            ("head", head),
-        ]:
-            if name in ("idx", "center", "scale"):
-                self.register_buffer(name, torch.as_tensor(y))
-            else:
-                self.register_parameter(name, nn.Parameter(torch.as_tensor(y)))
-
-    def forward(self, s):
-        z = (s[..., self.idx].to(self.center) - self.center) / self.scale
-        h = (z @ self.projection + self.phase).tanh()
-        vec = torch.cat((torch.ones_like(z[..., :1]), z, h), dim=-1)
-        return (vec @ self.head).clamp(0.0, 1.0)
-
-    @classmethod
-    def load(cls, path):
-        ckpt = torch.load(path, map_location="cpu", weights_only=True)
-        if ckpt["mujoco"] != mj.__version__ or ckpt.get("architecture") != "branch_net":
-            raise ValueError("Unexpected policy version")
-        net = ResponsiveMotor if "axes" in ckpt["model"] else cls
-        return net(**ckpt["model"]), ckpt
-
-
-class ResponsiveMotor(nn.Module):
-    """A state encoder with multiplicative readout for excitation sensitivity.
-
-    The policy has no episode counter, trajectory buffer, stored state sequence
-    or phase input. Both the offset and the two linear factors depend on the
-    current observation. The learned factors can react before the distribution
-    of hidden activations has changed appreciably.
-    """
-
-    def __init__(
-        self,
-        indices,
-        center,
-        scale,
-        encoder,
-        bias,
-        base,
-        axes,
-        response,
-        projection=None,
-        phase=None,
-        forecast=None,
-    ):
-        super().__init__()
-        if (projection is None) != (phase is None):
-            raise ValueError("Incomplete feature map")
-        for key, val in [
-            ("indices", indices),
-            ("center", center),
-            ("scale", scale),
-            ("encoder", encoder),
-            ("bias", bias),
-            ("base", base),
-            ("axes", axes),
-            ("response", response),
-            ("projection", projection),
-            ("phase", phase),
-            ("forecast", forecast),
-        ]:
-            if key in ("indices", "center", "scale"):
-                self.register_buffer(key, torch.as_tensor(val))
-            else:
-                self.register_parameter(
-                    key, None if val is None else nn.Parameter(torch.as_tensor(val))
-                )
-
-    @property
-    def lagged(self):
-        return self.projection is not None and self.projection.shape[0] == 2 * len(
-            self.center
-        )
-
-    def observe(self, state, previous=None, memory=None):
-        z = (state[..., self.indices].to(self.center) - self.center) / self.scale
-        signal = z
-        if self.lagged:
-            previous_z = (
-                z
-                if previous is None
-                else (previous[..., self.indices].to(self.center) - self.center)
-                / self.scale
-            )
-            signal = torch.cat((z, previous_z), dim=-1)
-        return z, self.hidden(signal, memory)
-
-    def forward(self, state, previous=None):
-        z, h = self.observe(state, previous)
-        return self.readout(z, h)
-
-    def controller(self):
-        """Create a stream for one episode, including all its repetitions."""
-        previous = None
-        memory = None
-
-        def forward(state):
-            nonlocal previous, memory
-            z, h = self.observe(state, previous, memory)
-            if self.lagged:
-                previous = state.clone()
-            if self.forecast is not None:
-                memory = h
-            return self.readout(z, h)
-
-        return forward
-
-    def hidden(self, features, memory=None):
-        if self.projection is not None:
-            features = torch.cos(features @ self.projection + self.phase)
-        signal = features @ self.encoder + self.bias
-        if memory is not None:
-            # Equal-weight evidence from live measurements and next-state prediction.
-            signal = (signal + memory @ self.forecast) * 0.5
-        return torch.tanh(signal)
-
-    def readout(self, z, h, *, offset=None):
-        u = h @ self.base
-        if offset is not None:
-            u = u + offset
-        n = u.shape[-1]
-        basis = (h @ self.axes).view(*h.shape[:-1], n, -1)
-        drive = (z[..., -n:, None] * basis).sum(-2)
-        sensor = torch.cat([z[..., :-n], drive], dim=-1)
-        gain = (h @ self.response).view(
-            *h.shape[:-1], drive.shape[-1], sensor.shape[-1]
-        )
-        delta = (gain * sensor[..., None, :]).sum(-1)
-        return (u + (basis * delta[..., None, :]).sum(-1)).clamp(0, 1)
 
 
 def noise_filter(raw, idx, scale):
@@ -740,26 +622,6 @@ def fit_net(m, data, local, width, seed, mode="feedback", reg=1.0e-5):
         mode, "fit", abs(H @ head - U).max(), "norm", np.linalg.norm(head), flush=True
     )
     return MotorNet(idx, center, scale, projection, phase, head)
-
-
-@torch.no_grad()
-def simulate(m, x, net, block, period, *, error=None, reps=1):
-    if error is not None and error.shape != (period * reps, m.nu):
-        raise ValueError("Expected one error for each physical command")
-    disturbances = iter(error) if error is not None else None
-    u = None
-    forward = net.controller() if isinstance(net, ResponsiveMotor) else net
-
-    def controller(d, state, t):
-        nonlocal u
-        if t % block == 0:
-            obs = torch.from_numpy(state)
-            u = forward(obs).double().numpy()
-        if disturbances is not None:
-            return (u + next(disturbances)).clip(0.0, 1.0)
-        return u
-
-    return evaluate({"initial": x, "period": period}, controller, reps, m)
 
 
 def augment(data, cfg, path, use_encoder, use_transition):

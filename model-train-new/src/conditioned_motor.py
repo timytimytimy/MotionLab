@@ -14,219 +14,35 @@ import numpy as np
 import torch
 from torch import nn
 
-from deep_audit import cycles
 from deep_commands import align
-from deep_feedback import MotorNet, ResponsiveMotor, augment, local_policy
-from physics import mj, project
+from deep_feedback import augment, local_policy
+from motionlab.anatomy import measurements
+from motionlab.examples import admitted
+from motionlab.models import (
+    FamilyMotor,
+    MotorNet,
+    ResponsiveMotor,
+    hinge_features,
+    population_features,
+    response_features,
+)
+from physics import mj
 
-
-def measurements(m, initial):
-    """Heel separation and neutral segment dimensions, measured in metres."""
-    d = mj.MjData(m)
-    project(m, d)
-
-    def distance(a, b):
-        return np.linalg.norm(d.body(a).xpos - d.body(b).xpos)
-
-    parts = [
-        np.mean([distance(a + "_" + s, b + "_" + s) for s in "rl"])
-        for a, b in (("femur", "tibia"), ("tibia", "talus"))
-    ]
-    span = d.body("lumbar1").xpos[2] - d.body("sacrum").xpos[2]
-    d.qpos[:] = initial[: m.nq]
-    mj.mj_kinematics(m, d)
-    width = d.body("calcn_l").xpos[1] - d.body("calcn_r").xpos[1]
-    return np.array([width, *parts, span])
-
-
-def admitted(m, run, goal, block):
-    period = int(run["period"])
-    if (
-        not all(np.isfinite(a).all() for a in run.values())
-        or period <= 50
-        or run["u"].shape != (period, m.nu)
-        or len(run["states"]) != period + 1
-        or len(run["metrics"]) != period
-        or np.min(run["u"]) < 0
-        or np.max(run["u"]) > 1
-    ):
-        raise ValueError("Expected one complete muscle rollout")
-    (row,) = cycles(m, run, goal)
-    if not row["pass"] or not row["hips_below_knees"]:
-        raise ValueError("Failed demonstrations are never excitation labels")
-    steps = np.arange(0, period, block)
-    sequence = run["u"][steps]
-    if not np.array_equal(np.repeat(sequence, block, axis=0)[:period], run["u"]):
-        raise ValueError("Changing excitation inside a decision interval")
-    return (measurements(m, run["states"][0]), run["states"][steps], sequence)
-
-
-def hinge_features(x, knots):
-    """ReLU regression features with cross terms for segment/stance interactions."""
-    active = ((x[..., :, None] - knots).relu() - (-knots).relu()).flatten(-2)
-    cross = (active[..., None] * x[..., None, :]).flatten(-2)
-    return torch.cat([x, active, cross], dim=-1)
-
-
-def population_features(x, projection, phase, knots=None):
-    """One common feature map. Exactly zero at the donor."""
-    if knots is not None:
-        base = hinge_features(x, knots)
-        if not phase.numel():
-            return base
-        # A grid of per-axis hinges can alias several stance/shape combinations.
-        # Joint projections supply the missing interactions. Legacy hinge
-        # checkpoints have an empty phase and retain the original path.
-        return torch.cat(
-            (base, 0.05 * (torch.sin(x @ projection + phase) - torch.sin(phase))), -1
-        )
-    return torch.cat((x, torch.sin(x @ projection + phase) - torch.sin(phase)), -1)
-
-
-def response_features(x, knots):
-    if knots is not None:
-        return hinge_features(x, knots)
-    return torch.cat([x.relu(), (-x).relu()], dim=-1)
-
-
-class FamilyMotor(nn.Module):
-    def __init__(
-        self,
-        body,
-        origin,
-        units,
-        projection,
-        phase,
-        encoder,
-        readout,
-        expected=None,
-        nominal=None,
-        response_context=None,
-        response_map=None,
-        knots=None,
-        feedback_knots=None,
-    ):
-        super().__init__()
-        self.body = body
-        self.register_buffer("knots", knots)
-        self.register_buffer("feedback_knots", feedback_knots)
-        for name, val in (("origin", origin), ("units", units)):
-            self.register_buffer(name, val)
-        for name, val in (
-            ("projection", projection),
-            ("phase", phase),
-            ("encoder", encoder),
-            ("readout", readout),
-        ):
-            self.register_parameter(name, nn.Parameter(val))
-        for name, val in (
-            ("expected", expected),
-            ("nominal", nominal),
-            ("response_context", response_context),
-            ("response_map", response_map),
-        ):
-            self.register_parameter(name, None if val is None else nn.Parameter(val))
-
-    def encode(self, condition):
-        x = (condition.to(self.origin) - self.origin) / self.units
-        latent = (
-            population_features(x, self.projection, self.phase, self.knots)
-            @ self.encoder
-        )
-        if self.response_context is not None:
-            factors = response_features(x, self.feedback_knots) @ self.response_context
-            latent = torch.cat([latent, factors], dim=-1)
-        return latent
-
-    def respond(self, h, error, nominal, factors):
-        """Decode learned sensory response factors into current muscle excitations."""
-        body = self.body
-        mixed = (factors[..., None] * h[..., None, :]).flatten(-2)
-        extra = mixed @ self.response_map
-        a, k = body.axes.shape[1], body.response.shape[1]
-        delta_axes, delta_gain = extra.split((a, k), -1)
-        n = body.base.shape[1]
-        axes = (h @ body.axes + delta_axes).reshape(*h.shape[:-1], n, -1)
-        drive = (error[..., -n:, None] * axes).sum(-2)
-        sensor = torch.cat([error[..., :-n], drive], -1)
-        gain = (h @ body.response + delta_gain).reshape(
-            *h.shape[:-1], drive.shape[-1], sensor.shape[-1]
-        )
-        correction = (gain * sensor[..., None, :]).sum(-1)
-        action = (nominal + (axes * correction[..., None, :]).sum(-1)).clamp(0, 1)
-        return action, axes
-
-    def forward(self, state, latent, memory=None, *, feedback=True, details=False):
-        """One batched neural decision. Memory is cleared only at a new episode."""
-        body = self.body
-        z = (state[..., body.indices].to(body.center) - body.center) / body.scale
-        start = torch.ones_like(z[..., :1])
-        last = (
-            memory
-            if memory is not None
-            else start.new_zeros((*z.shape[:-1], body.base.shape[0]))
-        )
-        prior = torch.cat([start, last], -1)
-        rank = self.encoder.shape[1]
-        cross = (latent[..., :rank, None] * prior[..., None, :]).flatten(-2)
-        output = cross @ self.readout
-        shift, offset = output.split((z.shape[-1], body.base.shape[-1]), -1)
-        observed = z - shift
-        h = body.hidden(observed, memory)
-        if not feedback:
-            if self.nominal is None:
-                raise ValueError("Need a fitted nominal readout for the ablation")
-            action = (h @ self.nominal + offset).clamp(0, 1)
-        elif self.response_map is None:
-            action = body.readout(observed, h, offset=offset)
-        else:
-            err = observed - h @ self.expected
-            nominal = h @ self.nominal + offset
-            action, axes = self.respond(h, err, nominal, latent[..., rank:])
-            if details == "response":
-                return action, h, err, nominal
-        if details:
-            if not feedback or self.expected is None or self.nominal is None:
-                raise ValueError("A fitted neural feedback policy is required")
-            if self.response_map is None:
-                axes = (h @ body.axes).reshape(*h.shape[:-1], action.shape[-1], -1)
-            nominal = h @ self.nominal + offset
-            component = ((action - nominal)[..., None] * axes).sum(-2)
-            error = observed - h @ self.expected
-            return action, h, axes, component, error
-        return action, h
-
-    @torch.no_grad()
-    def controller(self, condition, *, feedback=True):
-        latent = self.encode(torch.as_tensor(condition))
-        previous = None
-
-        def advance(x):
-            nonlocal previous
-            u, previous = self(x, latent, previous, feedback=feedback)
-            return u
-
-        return advance
-
-    @classmethod
-    def load(cls, path, device="cpu"):
-        record = torch.load(path, map_location=device, weights_only=True)
-        if (
-            record["architecture"] != "conditional-muscle-v1"
-            or record["mujoco"] != mj.__version__
-        ):
-            raise ValueError("Incompatible policy or physics version")
-        return cls.from_state(record.pop("state")), record
-
-    @classmethod
-    def from_state(cls, weights):
-        body = ResponsiveMotor(
-            **{k[5:]: v for k, v in weights.items() if k.startswith("body.")}
-        )
-        net = cls(
-            body, **{k: v for k, v in weights.items() if not k.startswith("body.")}
-        )
-        return net
+__all__ = [
+    "FamilyMotor",
+    "MotorNet",
+    "ResponsiveMotor",
+    "admitted",
+    "context_basis",
+    "extend_conditions",
+    "fit",
+    "fit_responses",
+    "hinge_features",
+    "measurements",
+    "population_features",
+    "recurrent_update",
+    "response_features",
+]
 
 
 def context_basis(features, *, cutoff=1e-8):

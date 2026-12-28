@@ -11,203 +11,41 @@ import json
 import time
 from contextlib import ExitStack, nullcontext
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 import numpy as np
 import torch
-from torch import nn
 
-from conditioned_motor import FamilyMotor, measurements
-from deep_ppo import head, update
-from demonstrations import stand_state
-from family_study import compare, key, store
+from deep_ppo import update
+from motionlab.anatomy import key
+from motionlab.artifacts import store
+from motionlab.legacy import MODES, TRANSFER, FamilyActor
+from motionlab.legacy_panels import compare, subject_groups
+from motionlab.models import FamilyMotor
+from motionlab.resets import load_starts, portable_model_digest, reset_digest
 from muscle_batch import backend, credit
 from physics import mj
-from subjects import Shape, build, standing
+from subjects import build
 
-TRANSFER = {"options", "transfer"}
-MODES = ("gain", "active", "strength", "response", "blend", "options", "transfer")
-
-
-class FamilyActor(nn.Module):
-    def __init__(
-        self, student, mode, sigma, interval, scale, local=False, patterns=None
-    ):
-        super().__init__()
-        if mode not in MODES or min(sigma, interval, scale) <= 0:
-            raise ValueError("Invalid stochastic action settings")
-        self.student = student.float().eval().requires_grad_(False)
-        self.mode = mode
-        self.count = 0
-        self.local = local
-        if local and not self.episodic:
-            raise ValueError("Local body code only applies to contextual policies")
-        self.modes = self.student.body.axes.shape[1] // self.student.body.base.shape[1]
-        self.sigma = sigma
-        self.interval = interval
-        self.scale = scale
-        if self.episodic:
-            if student.response_map is None:
-                raise ValueError("Need a family with learned response factors")
-            self.modes = student.response_context.shape[1]
-            width = 4 * len(student.origin)
-            if local:
-                width += student.encoder.shape[1]
-            outputs = self.modes
-            if mode in TRANSFER:
-                if (
-                    patterns is None
-                    or patterns.ndim != 2
-                    or patterns.shape[1] != self.modes
-                    or not len(patterns)
-                ):
-                    raise ValueError("Need measured feedback vectors")
-                self.register_buffer("patterns", patterns.detach().float())
-                # Action 0 retains the online Student, action 1 uses the shared
-                # response. All other vectors come from training, never a test.
-                self.count = 1 + len(patterns)
-                outputs = self.count * (2 if mode == "transfer" else 1)
-            self.policy = nn.Linear(width, outputs, bias=False)
-            self.critic = nn.Linear(width, 1, bias=False)
-            nn.init.zeros_(self.policy.weight)
-            nn.init.zeros_(self.critic.weight)
-            return
-        width = (
-            len(student.body.center)
-            + len(student.body.base)
-            + self.modes
-            + len(student.origin)
-        )
-        self.policy = head(width, self.modes)
-        self.critic = head(width, 1)
-        for net in (self.policy, self.critic):
-            nn.init.zeros_(net[-1].weight)
-            nn.init.zeros_(net[-1].bias)
-
-    @property
-    def episodic(self):
-        return self.mode in {"strength", "response", "blend"} | TRANSFER
-
-    def explore(self, prediction, draw):
-        if not self.count:
-            return prediction + self.sigma * draw
-        logits = prediction[..., : self.count]
-        cdf = logits.softmax(-1).cumsum(-1)
-        chosen = (draw[..., :1] >= cdf[..., :-1]).sum(-1, keepdim=True)
-        token = torch.zeros_like(logits).scatter_(-1, chosen, 1.0)
-        if self.mode == "transfer":
-            token = torch.cat(
-                (token, prediction[..., self.count :] + self.sigma * draw[..., 1:2]), -1
-            )
-        return token
-
-    def selected(self, factors, token):
-        """Only the feedback component changes. There is no motion playback."""
-        bank = self.patterns.expand(*factors.shape[:-1], *self.patterns.shape)
-        directions = torch.cat([factors.unsqueeze(-2), bank], -2)
-        idx = token[..., : self.count].argmax(-1, keepdim=True)
-        result = directions.gather(
-            -2, idx[..., None].expand_as(factors.unsqueeze(-2))
-        ).squeeze(-2)
-        if self.mode == "transfer":
-            residual = token[..., self.count :].gather(-1, idx)
-            result = result + residual * (result - factors)
-        return result
-
-    def context(self, c):
-        return self.student.encode(c), (
-            c.to(self.student.origin) - self.student.origin
-        ) / self.student.units
-
-    def sense(self, state, context, memory=None):
-        latent, condition = context
-        if self.episodic:
-            u, h, error, base = self.student(state, latent, memory, details="response")
-            signed = torch.cat((condition.relu(), (-condition).relu()), -1)
-            features = torch.cat((signed, signed.square()), -1)
-            if self.local:
-                # Continuous anatomy features, not an ID of a known stance.
-                features = torch.cat((features, latent[..., : -self.modes]), -1)
-            return features, u, latent[..., -self.modes :], base, error, h
-        u, h, axes, projection, error = self.student(
-            state, latent, memory, details=True
-        )
-        features = torch.cat(
-            [error.tanh(), h, (100 * projection).tanh(), condition], -1
-        )
-        return features, u, axes, projection, h
-
-    def decode(self, signal, choice):
-        if self.episodic:
-            _, u, factors, base, error, h = signal
-            if self.count:
-                return self.student.respond(
-                    h, error, base, self.selected(factors, choice)
-                )[0]
-            if self.mode == "strength":
-                strength = choice.sum(-1, keepdim=True) / self.modes**0.5
-                return (u + strength * (u - base)).clamp(0.0, 1.0)
-            if self.mode == "blend":
-                choice = choice.sum(-1, keepdim=True) / self.modes**0.5
-            return self.student.respond(h, error, base, factors * (1.0 + choice))[0]
-        _, u, axes, projection, _ = signal
-        effect = projection if self.mode == "gain" else self.scale
-        return (u + (axes * (effect * choice)[..., None, :]).sum(-1)).clamp(0.0, 1.0)
-
-    @torch.no_grad()
-    def controller(self, c, *, feedback=True):
-        if not feedback:
-            raise ValueError("Use the original Student for feedback ablations")
-        context = self.context(torch.as_tensor(c))
-        memory = None
-        held = None
-        count = 0
-
-        def forward(state):
-            nonlocal memory, held, count
-            signal = self.sense(state, context, memory)
-            memory = signal[-1]
-            if count % self.interval == 0:
-                held = self.policy(signal[0])
-            count += 1
-            return self.decode(signal, held)
-
-        return forward
-
-    def save(self, path, meta):
-        torch.save(
-            {
-                "architecture": "family-ppo-v1",
-                "meta": meta,
-                "mode": self.mode,
-                "local": self.local,
-                "sigma": self.sigma,
-                "interval": self.interval,
-                "scale": self.scale,
-                "state": self.state_dict(),
-            },
-            path,
-        )
-
-    @classmethod
-    def from_record(cls, record):
-        if (
-            record["architecture"] != "family-ppo-v1"
-            or record["meta"]["mujoco"] != mj.__version__
-        ):
-            raise ValueError("Wrong actor or physics version")
-        sd = record["state"]
-        student = FamilyMotor.from_state(
-            {k[8:]: v for k, v in sd.items() if k.startswith("student.")}
-        )
-        actor = cls(
-            student,
-            local=record.get("local", False),
-            patterns=sd.get("patterns"),
-            **{k: record[k] for k in ("mode", "sigma", "interval", "scale")},
-        )
-        actor.load_state_dict(sd)
-        return actor, record["meta"]
+__all__ = [
+    "MODES",
+    "TRANSFER",
+    "FamilyActor",
+    "compare",
+    "fit",
+    "load_starts",
+    "option_statistics",
+    "pack_pairs",
+    "paired_returns",
+    "paired_summary",
+    "pool_rollouts",
+    "portable_model_digest",
+    "projected_update",
+    "reset_digest",
+    "sample",
+    "subject_groups",
+    "train",
+    "training_batch",
+]
 
 
 def paired_returns(values):
@@ -394,100 +232,6 @@ def sample(
     )
 
 
-def portable_model_digest(binary, paths):
-    """Ignore only the installation directory of the final skybox texture.
-
-    Relocating an identical runtime changes the absolute asset pathname in
-    MuJoCo 3.16's MJB and the length of the path table. All compiled arrays,
-    including the texture bytes and physical data, remain in the digest.
-    Fall back to the original digest on an unrecognized layout.
-    """
-    suffix = b"/musclemimic_models/model/scene/musclemimic_skybox.png\0"
-    if mj.__version__ != "3.16.0" or not paths.endswith(suffix):
-        return hashlib.sha256(binary)
-    raw = binary.tobytes()
-    start = raw.find(paths)
-    prefix = paths[: -len(suffix)].split(b"\0")[-1]
-    size = np.int64(len(paths)).tobytes()
-    index = raw.find(size, 0, 1024)
-    if (
-        not prefix.startswith(b"/")
-        or start < 1024
-        or index < 0
-        or raw.count(size, 0, 1024) != 1
-        or raw.find(paths, start + 1) != -1
-    ):
-        return hashlib.sha256(binary)
-    end = start + len(paths) - len(suffix)
-    digest = hashlib.sha256(b"relocated-skybox-v1\0")
-    digest.update(raw[:index])
-    digest.update(np.int64(len(paths) - len(prefix)).tobytes())
-    digest.update(memoryview(raw)[index + len(size) : end - len(prefix)])
-    digest.update(memoryview(raw)[end:])
-    return digest
-
-
-def reset_digest(m, web, widths, s, *, portable=False):
-    """Bind the reset cache to exactly this model, reference and offline solver."""
-    import clarabel
-    import scipy
-
-    binary = np.empty(mj.mj_sizeModel(m), np.uint8)
-    mj.mj_saveModel(m, None, binary)
-    digest = (
-        portable_model_digest(binary, m.paths) if portable else hashlib.sha256(binary)
-    )
-    deps = [mj, np, scipy, clarabel]
-    key = [list(widths), list(s.values()), [lib.__version__ for lib in deps]]
-    digest.update(json.dumps(key).encode())
-    for name in ("physics", "subjects", "demonstrations"):
-        digest.update(Path(__file__).with_name(name + ".py").read_bytes())
-    for name in ("web-40.npz", "web-60.npz"):
-        digest.update((web / name).read_bytes())
-    return digest.hexdigest()
-
-
-def load_starts(m, web, widths, s, device, dtype, cache=None):
-    path = None
-    if cache is not None:
-        cache.mkdir(parents=True, exist_ok=True)
-        path = cache / (reset_digest(m, web, widths, s, portable=True) + ".npz")
-        source = (
-            path
-            if path.is_file()
-            else cache / (reset_digest(m, web, widths, s) + ".npz")
-        )
-    if path is not None and source.is_file():
-        with np.load(source, allow_pickle=False) as data:
-            states = data["initial"]
-            if hashlib.sha256(states.tobytes()).hexdigest() != str(data["digest"]):
-                raise ValueError("Corrupt standing poses")
-    else:
-        states = np.stack([stand_state(m, standing(m, web, w)) for w in widths])
-    if (
-        states.shape != (len(widths), m.nq + m.nv + m.na)
-        or states.dtype != np.float64
-        or not np.isfinite(states).all()
-        or np.any(states[:, m.nq : m.nq + m.nv])
-        or np.any((states[:, -m.na :] < 0) | (states[:, -m.na :] > 1))
-    ):
-        raise ValueError("Invalid free-standing reset")
-    initial = torch.as_tensor(states)
-    condition = torch.as_tensor(
-        np.stack([measurements(m, row.numpy()) for row in initial])
-    )
-    for w, actual in zip(widths, condition[:, 0], strict=True):
-        if abs(w - actual.item() * 1000) > 0.5:
-            raise ValueError("Wrong heel distance")
-    if path is not None and not path.exists():
-        with NamedTemporaryFile(dir=cache, delete=False) as tmp:
-            np.savez(
-                tmp, initial=states, digest=hashlib.sha256(states.tobytes()).hexdigest()
-            )
-        Path(tmp.name).replace(path)
-    return initial.to(device=device, dtype=dtype), condition.to(device)
-
-
 def training_batch(x, c, pairs, index, meta, net, generator, low, high, extra=None):
     ids = (torch.arange(pairs, device=x.device) + index * pairs) % len(c)
     order = ids.repeat(2)
@@ -531,36 +275,6 @@ def training_batch(x, c, pairs, index, meta, net, generator, low, high, extra=No
     else:
         eps = torch.cat([eps, -eps], dim=1)
     return x[order], c[order], eps, noise
-
-
-def subject_groups(conditions, widths, shape, pairs, all_subjects):
-    """Keep the same policy for every independently compiled anatomy."""
-    if not all_subjects:
-        s = Shape(*shape)
-        if not widths or len(set(widths)) != len(widths):
-            raise ValueError("Supply unique training widths, or use --all-subjects")
-        if any(key(w, s) not in conditions for w in widths):
-            raise ValueError("Cannot train on evaluation conditions")
-        return [(s, list(widths), pairs)]
-    if widths or Shape(*shape) != Shape():
-        raise ValueError("--all-subjects cannot take a width or shape override")
-    if (
-        not conditions
-        or pairs % len(conditions)
-        or len(set(conditions)) != len(conditions)
-    ):
-        raise ValueError("Use an equal integer number of pairs per unique condition")
-    grouped = {}
-    for name in conditions:
-        w, f, t, l = name.split("-")
-        s = Shape(float(f), float(t), float(l))
-        if key(int(w), s) != name:
-            raise ValueError("Unexpected subject label")
-        grouped.setdefault(s, []).append(int(w))
-    return [
-        (s, sorted(ww), len(ww) * (pairs // len(conditions)))
-        for s, ww in grouped.items()
-    ]
 
 
 def pack_pairs(groups):
@@ -662,7 +376,7 @@ def train(
             raise ValueError("Packed subject arrays require MuJoCo Warp")
         scope = nullcontext()
     else:
-        from warp_batch import warp_scope
+        from motionlab.infra.warp import warp_scope
 
         scope = warp_scope(device)
     setting = {
@@ -700,7 +414,7 @@ def train(
         response_vectors = {}
         models = [build(s) for s, _, _ in plan]
         if pack:
-            from warp_batch import WarpWorld
+            from motionlab.infra.warp import WarpWorld
 
             half = [i for i, (_, _, n) in enumerate(plan) for _ in range(n)]
             world = WarpWorld(

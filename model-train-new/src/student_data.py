@@ -225,13 +225,14 @@ def register(original, root, meta, folders, index=None):
     return check_index(merged)
 
 
-if __name__ == "__main__":
-    p = argparse.ArgumentParser(description=__doc__)
+def audit_arguments(p):
     for key in ("original", "root", "metadata", "output"):
         p.add_argument(key, type=Path)
     p.add_argument("--register", type=Path, help="Write a new verified ledger")
     p.add_argument("--new", type=Path, nargs="+", default=[])
-    args = p.parse_args()
+
+
+def run_audit(p, args):
     meta = json.loads(args.metadata.read_text())
     if args.new and not args.register:
         p.error("--new requires --register")
@@ -253,3 +254,9 @@ if __name__ == "__main__":
         result["corrections"],
         "sets of measured responses.",
     )
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    audit_arguments(p)
+    run_audit(p, p.parse_args())

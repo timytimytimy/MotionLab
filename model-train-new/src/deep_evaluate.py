@@ -16,15 +16,10 @@ import torch
 from deep_audit import cycles, write_csv
 from deep_feedback import MotorNet, simulate
 from demonstrations import stand_state
+from motionlab.evaluation import motor_noise
 from physics import model
 
-
-def motor_noise(frames, channels, level, seed):
-    if not np.isfinite(level) or level < 0:
-        raise ValueError("Invalid motor noise")
-    if level == 0:
-        return None
-    return np.random.default_rng(seed).standard_normal((frames, channels)) * level
+__all__ = ["assess", "main", "motor_noise"]
 
 
 def assess(

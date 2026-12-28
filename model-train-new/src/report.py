@@ -27,31 +27,29 @@ from graphics import (
     video,
     views,
 )
+from motionlab.evaluation import first_violation
 from physics import model
 from validation import score
+
+__all__ = [
+    "COLORS",
+    "KEYS",
+    "NAMES",
+    "Attempt",
+    "export",
+    "first_violation",
+    "frames",
+    "in_band",
+    "main",
+    "progress",
+    "replay",
+    "training",
+]
+
 
 KEYS = ("baseline", "warm", "final")
 NAMES = ("初始网络", "预测预训练后", "联合训练后")
 COLORS = (GOLD, TEAL, BLUE, "#CEB2FF")
-
-
-def first_violation(metrics, loads):
-    """Check all physics substeps for support, including ones between video frames."""
-    tests = (
-        (loads[:, :, 0] <= 0, 1, "右脚失去支撑"),
-        (loads[:, :, 1] <= 0, 1, "左脚失去支撑"),
-        (loads[:, :, 2] >= 1, 1, "其他部位触地"),
-        (metrics[:, 3] >= 30, 5, "足部位移超标"),
-        (abs(metrics[:, :2]).max(1) >= 30, 5, "重心水平位移超标"),
-    )
-    return min(
-        (
-            ((int(mask.argmax()) + 1) * stride, label)
-            for mask, stride, label in tests
-            if mask.any()
-        ),
-        default=(5 * len(metrics) + 1, ""),
-    )
 
 
 class Attempt:

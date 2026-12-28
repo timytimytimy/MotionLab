@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from family_study import key
+from motionlab.anatomy import key
 from subjects import Shape
 
 

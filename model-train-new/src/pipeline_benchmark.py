@@ -11,19 +11,25 @@ import os
 import subprocess
 import sys
 from contextlib import contextmanager, nullcontext
+from functools import partial
 from pathlib import Path
 from threading import Thread
 from time import perf_counter
 
 import torch
 
-from deep_audit import write_csv
 from family_cohort import digest, labels, training
-from family_panels import panel
-from family_scale import geometric_exclusions, run, sha, worlds
-from family_study import load_policy, store
-from motor_ppo import MusclePolicy, collect
-from phase_ppo import Objective
+from motionlab.artifacts import sha, store, write_csv
+from motionlab.experiments.runner import run
+from motionlab.experiments.runtime import geometric_exclusions, worlds
+from motionlab.models import MusclePolicy
+from motionlab.panels import panel
+from motionlab.policies import load_policy
+from motionlab.tasks import squat
+from motionlab.training.objective import Objective
+from motionlab.training.sampling import collect as collect_batch
+
+collect = partial(collect_batch, task=squat)
 
 
 def verified_rows(file, name, expected):

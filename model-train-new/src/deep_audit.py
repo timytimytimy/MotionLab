@@ -1,7 +1,6 @@
 """Replay optimized trials serially. Never credit the peak of a fall."""
 
 import argparse
-import csv
 import hashlib
 import json
 from pathlib import Path
@@ -9,102 +8,12 @@ from pathlib import Path
 import numpy as np
 
 from demonstrations import stand_state
+from motionlab.artifacts import write_csv
+from motionlab.evaluation import check, cycles, first_violation
 from physics import mj, model
-from report import first_violation
-from validation import evaluate, score
+from validation import evaluate
 
-
-def check(m, run, goal, *, verdict=None):
-    h = run["metrics"]
-    if not len(h):
-        raise ValueError("Empty evaluation")
-    if len(h) > run["period"]:
-        raise ValueError("Audit repeated movements one cycle at a time")
-    if verdict is None:
-        verdict = score(run, goal)[0]
-    fail, reason = first_violation(h, run["loads"])
-    ok = (fail - 1) // 5
-    clips = np.flatnonzero(run["excess_deg"] > 0)
-    if len(clips) and clips[0] < ok:
-        ok = int(clips[0])
-        reason = "独立关节越界"
-    t = int(np.argmax(h[:ok, 2])) if ok else None
-    peak = h[t, 2] if t is not None else 0.0
-    height = ["", ""]
-    if t is not None:
-        d = mj.MjData(m)
-        d.qpos[:] = run["states"][t + 1, : m.nq]
-        mj.mj_kinematics(m, d)
-        height = [
-            (d.body(f"femur_{s}").xpos[2] - d.body(f"tibia_{s}").xpos[2]) * 1000
-            for s in "rl"
-        ]
-    reached = peak >= goal
-    accepted = bool(verdict["passed"] and ok == run["period"] and peak <= goal + 5)
-    if not reason and len(h) < run["period"]:
-        final = mj.MjData(m)
-        final.qpos[:] = run["states"][-1, : m.nq]
-        mj.mj_kinematics(m, final)
-        if final.body("head").xpos[2] < 0.7:
-            reason = "触发原有头部高度安全线"
-    if not reason and not accepted:
-        reason = (
-            "动作未完成"
-            if len(h) != run["period"]
-            else "未达目标"
-            if not reached
-            else "超过目标"
-            if peak > goal + 5
-            else "回站或时序"
-        )
-    return {
-        "pass": int(accepted),
-        "goal_mm": goal,
-        "reached": int(reached),
-        "attempt_ticks": len(h),
-        "period_ticks": run["period"],
-        "uninterrupted_ticks": ok,
-        "first_failure": reason,
-        "physical_prefix_peak_mm": peak,
-        "bottom_tick": t + 1 if ok else "",
-        "hip_minus_knee_R_mm": height[0],
-        "hip_minus_knee_L_mm": height[1],
-        "hips_below_knees": int(t is not None and max(height) < 0),
-        "foot_max_mm": verdict["foot_mm"],
-        "horizontal_max_mm": verdict["horizontal_mm"],
-        "minimum_support_N": verdict["min_foot_N"],
-        "other_support_N": run["loads"][:, :, 2].max(),
-        "independent_excess_deg": verdict["independent_excess_deg"],
-        "coupled_excess_deg": verdict["coupled_excess_deg"],
-        "coupled_excess_mm": verdict["coupled_excess_mm"],
-        "end_z_mm": verdict["end_mm"],
-        "hold_abs_mm": abs(h[-50:, 2]).max() if len(h) == run["period"] else "",
-        "knee_return_deg": verdict["end_knee_error_deg"]
-        if len(h) == run["period"]
-        else "",
-        "hold_speed_mm_s": verdict["return_speed_mm_s"]
-        if len(h) == run["period"]
-        else "",
-    }
-
-
-def cycles(m, run, goal):
-    """Score only the uninterrupted prefix, keeping the original standing baseline."""
-    period = int(run["period"])
-    rows = []
-    alive = True
-    for i, verdict in enumerate(score(run, goal)):
-        t = i * period
-        sub = {
-            k: v[t : t + period + int(k == "states")]
-            for k, v in run.items()
-            if k != "period"
-        }
-        sub["period"] = period
-        report = check(m, sub, goal, verdict=verdict)
-        alive = alive and bool(report["pass"])
-        rows.append({"rep": i + 1, **report, "pass": int(alive)})
-    return rows
+__all__ = ["check", "count_steps", "cycles", "first_violation", "replay", "write_csv"]
 
 
 def count_steps(cfg, ticks, nu=31):
@@ -242,13 +151,6 @@ def replay(m, x, path, *, save=False, common=None):
         **paired,
         **report,
     }
-
-
-def write_csv(output, rows):
-    with output.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=rows[0].keys(), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
 
 
 if __name__ == "__main__":

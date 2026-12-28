@@ -1,0 +1,270 @@
+"""MotionLab 354-channel workflow. Preserve all historical training command arguments."""
+
+import argparse
+import json
+from pathlib import Path
+
+from family_cohort import labels
+from motionlab.evidence import clean_results, training_baseline
+from motionlab.experiments.checkpoints import extension
+from motionlab.experiments.runner import run
+from motionlab.experiments.runtime import baseline, prepare
+from motionlab.experiments.study import arguments as phase_arguments
+from motionlab.experiments.study import study
+from motionlab.panels import evaluate_panel, validate
+from motionlab.panels import panel as panel_cases
+from student_data import audit_arguments, run_audit
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    subs = parser.add_subparsers(dest="task", required=True)
+    phase_arguments(subs.add_parser("phase", help="Run matched PPO comparisons"))
+    teacher = subs.add_parser("teach")
+    teacher.add_argument("web", type=Path)
+    teacher.add_argument("root", type=Path)
+    teacher.add_argument("--width", type=int, choices=(270, 350), required=True)
+    teacher.add_argument("--after", type=int, default=64)
+    teacher.add_argument("--count", type=int, default=256)
+    teacher.add_argument("--workers", type=int, default=1)
+    teacher.add_argument("--index", type=int, default=0)
+    teacher.add_argument("--threads", type=int, default=2)
+    add = subs.add_parser("expand")
+    add.add_argument("student", type=Path)
+    add.add_argument("web", type=Path)
+    add.add_argument("output", type=Path)
+    add.add_argument("examples", type=Path, nargs="*")
+    add.add_argument(
+        "--previous", type=Path, help="Check every prior supervised source"
+    )
+    add.add_argument("--data-root", type=Path, default=Path("."))
+    add.add_argument("--cache", type=Path)
+    zero = subs.add_parser("baseline")
+    zero.add_argument("student", type=Path)
+    zero.add_argument("web", type=Path)
+    zero.add_argument("output", type=Path)
+    zero.add_argument("--cache", type=Path)
+    cache = subs.add_parser("prepare")
+    cache.add_argument("web", type=Path)
+    cache.add_argument("cache", type=Path)
+    cache.add_argument("--count", type=int, default=1024)
+    cache.add_argument("--workers", type=int, default=1)
+    cache.add_argument("--index", type=int, default=0)
+    train = subs.add_parser("train")
+    train.add_argument("student", type=Path)
+    train.add_argument("web", type=Path)
+    train.add_argument("out", type=Path)
+    train.add_argument("--count", type=int, default=256)
+    train.add_argument("--geometry", type=Path, help="Pre-training reachability CSV")
+    train.set_defaults(excluded=[], geometry_sha256=None)
+    train.add_argument("--pairs", type=int, default=1024)
+    train.add_argument(
+        "--tile-pairs",
+        type=int,
+        help="Group consecutive base batches with fixed body assignments",
+    )
+    train.add_argument("--updates", type=int, default=64)
+    train.add_argument("--seed", type=int, default=7)
+    train.add_argument("--epochs", type=int, default=2)
+    train.add_argument("--threads", type=int, default=6)
+    train.add_argument("--lr", type=float, default=1.0e-8)
+    train.add_argument(
+        "--layerwise", action="store_true", help="Use LAMB with --lr as relative step"
+    )
+    train.add_argument("--sigma", type=float, default=0.0006)
+    train.add_argument("--max-kl", type=float, default=0.025)
+    train.add_argument("--error", type=float, default=0.0)
+    train.add_argument("--device", default="native")
+    normalize_mode = train.add_mutually_exclusive_group()
+    normalize_mode.add_argument("--relative", action="store_true")
+    normalize_mode.add_argument("--recenter", action="store_true")
+    train.add_argument("--context-only", action="store_true")
+    termination = train.add_mutually_exclusive_group()
+    termination.add_argument("--recover-limits", action="store_true")
+    termination.add_argument(
+        "--slots",
+        type=int,
+        help="Fewer active Warp worlds than attempts, refill after terminal decisions",
+    )
+    train.add_argument(
+        "--dynamics-only",
+        action="store_true",
+        help="Warp 3.16 training path without drawing-only tendon exports",
+    )
+    train.add_argument(
+        "--parallel-paths",
+        action="store_true",
+        help="Compute sparse tendon Jacobians with the compiled path schedule",
+    )
+    train.add_argument(
+        "--fused-mass",
+        action="store_true",
+        help="Use the CUDA sparse mass solve with double accumulation",
+    )
+    termination.add_argument(
+        "--compact",
+        action="store_true",
+        help="Retire strict terminal worlds while preserving PPO pairs",
+    )
+    train.add_argument("--cache", type=Path)
+    train.add_argument("--save-every", type=int, default=8)
+    train.add_argument("--optimizer", action="store_true")
+    train.add_argument("--resume", type=Path)
+    train.add_argument("--warm", type=Path)
+    train.add_argument("--keep", type=int, nargs="*", default=[])
+    extend = subs.add_parser("extend")
+    extend.add_argument("out", type=Path)
+    extend.add_argument("--more", type=int, required=True)
+    extend.add_argument("--student", type=Path, default=Path("student.pt"))
+    extend.add_argument("--web", type=Path, default=Path("web"))
+    extend.add_argument("--checkpoint", type=Path, default=Path("resume.pt"))
+    extend.add_argument("--cache", type=Path, default=Path("reset"))
+    check = subs.add_parser("validate")
+    check.add_argument("web", type=Path)
+    check.add_argument("out", type=Path)
+    check.add_argument(
+        "split",
+        choices=(
+            "anchor",
+            "train64",
+            "train256",
+            "train_broad",
+            "historical",
+            "dev",
+            "blind",
+            "blind_broad",
+            "blind_extreme",
+        ),
+    )
+    check.add_argument("--workers", type=int, default=1)
+    check.add_argument(
+        "--model", nargs=2, metavar=("NAME", "PATH"), action="append", required=True
+    )
+    panel = subs.add_parser(
+        "panel", help="Compare models with matched training histories"
+    )
+    panel.add_argument("web", type=Path)
+    panel.add_argument(
+        "split", choices=("axes", "other", "transfer", "development", "inner")
+    )
+    panel.add_argument("out", type=Path)
+    panel.add_argument("--workers", default=4, type=int)
+    panel.add_argument("--model", nargs=2, action="append", required=True)
+    review = subs.add_parser(
+        "compare", help="Check a complete clean panel against the 256-case Student"
+    )
+    review.add_argument("baseline", type=Path)
+    review.add_argument("results", type=Path)
+    review.add_argument("split", choices=("inner", "development", "transfer"))
+    review.add_argument("--policy", action="append", required=True)
+    p = subs.add_parser(
+        "transfer", help="Refit the Student body encoder or measured feedback"
+    )
+    p.add_argument("student", type=Path)
+    p.add_argument("web", type=Path)
+    p.add_argument("output", type=Path)
+    p.add_argument("folders", nargs="+", type=Path)
+    p.add_argument("--cache", type=Path, default=Path("reset"))
+    p.add_argument("--smooth", action="store_true")
+    p.add_argument("--feedback", action="store_true")
+    p.add_argument("--seed", type=int, default=7)
+    p = subs.add_parser(
+        "harvest",
+        help="Nominate training successes, replay independently and admit verified examples",
+    )
+    p.add_argument("web", type=Path)
+    p.add_argument("nominal", type=Path)
+    p.add_argument("root", type=Path)
+    p.add_argument("--source", nargs=3, action="append", required=True, dest="sources")
+    p.add_argument("--workers", type=int, default=4)
+    p.add_argument(
+        "--count",
+        type=int,
+        choices=(256, 304, 512),
+        default=256,
+        help="Training conditions including up to 48 or 256 extension cases",
+    )
+    p.add_argument(
+        "--preview",
+        action="store_true",
+        help="Show candidates only. No replay, output or new labels.",
+    )
+    audit = subs.add_parser(
+        "audit", help="Verify the cumulative Student ledger and measured feedback"
+    )
+    audit_arguments(audit)
+    opts = parser.parse_args(argv)
+    if opts.task == "audit":
+        return run_audit(audit, opts)
+    if opts.task == "transfer":
+        from motionlab.training.transfer import fit
+
+        return fit(**{k: v for k, v in vars(opts).items() if k != "task"})
+    if opts.task == "harvest":
+        from motionlab.visits import harvest
+
+        return harvest(**{k: v for k, v in vars(opts).items() if k != "task"})
+    if opts.task == "compare":
+        baseline_result = training_baseline(opts.baseline)
+        groups = clean_results(
+            opts.results, labels(panel_cases(opts.split)), opts.policy
+        )
+        for label, result in groups.items():
+            print(
+                json.dumps(
+                    dict(
+                        policy=label,
+                        **result.compare(baseline_result),
+                        additional_successes=len(result.passed - baseline_result.cases),
+                        additional_cases=len(result.cases - baseline_result.cases),
+                    )
+                )
+            )
+        return
+    if opts.task == "phase":
+        return study(opts)
+    if opts.task == "panel":
+        return evaluate_panel(
+            opts.web,
+            [(name, Path(f)) for name, f in opts.model],
+            opts.split,
+            opts.out,
+            opts.workers,
+        )
+    if opts.task == "teach":
+        from motionlab.teacher import teach
+
+        teach(opts)
+    elif opts.task == "expand":
+        from motionlab.training.student import expand
+
+        previous = json.loads(opts.previous.read_text()) if opts.previous else None
+        expand(
+            opts.student,
+            opts.web,
+            opts.output,
+            opts.examples,
+            opts.cache,
+            previous=previous,
+            data_root=opts.data_root,
+        )
+    elif opts.task == "baseline":
+        baseline(opts.student, opts.web, opts.output, opts.cache)
+    elif opts.task == "prepare":
+        prepare(opts)
+    elif opts.task == "train":
+        run(opts)
+    elif opts.task == "extend":
+        run(
+            extension(
+                opts.student, opts.web, opts.checkpoint, opts.out, opts.cache, opts.more
+            )
+        )
+    else:
+        validate(
+            [(n, Path(p)) for n, p in opts.model],
+            opts.web,
+            opts.out,
+            opts.split,
+            opts.workers,
+        )

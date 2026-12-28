@@ -57,6 +57,7 @@ def bundle(out, scripts, checkpoint, student):
             add(checkpoint, "resume.pt")
         for pat in [
             "src/*.py",
+            "src/motionlab/**/*.py",
             "src/student_data.json",
             "src/warp_factor.cu",
             "src/native_eval.c",
