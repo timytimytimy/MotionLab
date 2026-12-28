@@ -1,0 +1,15 @@
+group,scope,trial,total,passed,pass_fraction,gains,losses,reached,valid_full,peak_median_mm
+student,seen,clean,16,16,1.0,0,0,16,16,403.58163108
+student,seen,motor_error,192,71,0.36979167,0,0,192,86,403.86504441
+cpu,seen,clean,16,16,1.0,0,0,16,16,403.58164188
+cpu,seen,motor_error,192,155,0.80729167,84,0,192,175,403.81687832
+baseline,seen,clean,16,16,1.0,0,0,16,16,403.5816352
+baseline,seen,motor_error,192,157,0.81770833,86,0,192,167,403.54164079
+options2048,seen,clean,16,16,1.0,0,0,16,16,403.58164188
+options2048,seen,motor_error,192,165,0.859375,94,0,192,175,403.81687832
+optionsBody2048,seen,clean,16,16,1.0,0,0,16,16,403.58164188
+optionsBody2048,seen,motor_error,192,169,0.88020833,98,0,192,184,403.84427499
+blendBody2048,seen,clean,16,16,1.0,0,0,16,16,403.58162881
+blendBody2048,seen,motor_error,192,157,0.81770833,86,0,192,167,403.56289572
+blend2048,seen,clean,16,16,1.0,0,0,16,16,403.58163033
+blend2048,seen,motor_error,192,145,0.75520833,74,0,192,155,403.57950577
