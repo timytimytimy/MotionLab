@@ -41,6 +41,11 @@ def main(argv=None, *, training_options=None):
         return compare_native(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="task", required=True)
+    from motionlab.experiments.scratch import arguments as scratch_arguments
+
+    scratch_arguments(
+        subs.add_parser("scratch", help="Train a new muscle actor without a checkpoint")
+    )
     subs.add_parser("native-eval", help="Independent native service or one-shot panel")
     subs.add_parser("native-check", help="Compare all non-timing fields of native CSVs")
     native_eval_pipeline.parser(
@@ -229,6 +234,10 @@ def main(argv=None, *, training_options=None):
     )
     audit_arguments(audit)
     opts = parser.parse_args(argv)
+    if opts.task == "scratch":
+        from motionlab.experiments.scratch import run as fresh
+
+        return fresh(opts)
     if opts.task == "benchmark":
         return native_eval_pipeline.main(opts)
     if opts.task == "audit":

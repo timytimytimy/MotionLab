@@ -4,6 +4,31 @@
 
 本次整理覆盖当前单次徒手深蹲训练路径。历史脚本集中在 [历史实验](../motionlab/experiments/studies/)，正式入口、站姿缓存和云端发布均可脱离历史实验运行。负重、硬拉、卧推和引体向上的任务、人体接触和独立验收仍待开发。
 
+## 从零启动标准人体
+
+`scratch` 接受 Web 初始站姿源和一个新输出目录，使用原生双精度 MuJoCo。按下列顺序启动两个独立进程。需要本地安装原版 354 路人体和已核对的标准体型示范。`--reference` 只用于奖励，省略时仅按任务进度计分。
+
+```bash
+python train.py scratch runs/web-source --out runs/experiments/57-task
+python train.py scratch runs/web-source --out runs/experiments/57-mimic \
+    --reference runs/family/return350/serial.npz
+```
+
+默认单体型，跟距 350 mm，目标重心下降 400–405 mm 后稳定回站。两组的 `--init static` 由自然站姿的肌肉激活初始化一次输出偏置，其他网络参数随机初始化。`--init uniform` 仅提供统一初始兴奋对照。没有历史权重参数。该命令不复用旧学生的动作查找、记忆、归一化或优化器。输出 354 维联合高斯经 sigmoid 映射的兴奋，部署时用分布中心。
+
+| 位置 | 责任 |
+|---|---|
+| [short_history.py](../motionlab/models/short_history.py) | 随机初始化的短历史策略和独立价值网络 |
+| [squat_observation.py](../motionlab/tasks/squat_observation.py) | 当下观测、6 个已结束的决策区间，以及独立复验的传感器读数 |
+| [squat_progress.py](../motionlab/tasks/squat_progress.py) | 下蹲、低速、回升与稳定的计分，示范质量开关和终止 |
+| [squat_rollout.py](../motionlab/training/squat_rollout.py) | 调用已有原生批量仿真，独立重置、物理预算和跨批引导 |
+| [online.py](../motionlab/training/online.py) | 变长决策的 GAE、联合似然和 KL、带回退的 PPO 与价值优化 |
+| [scratch.py](../motionlab/experiments/scratch.py) | 根入口编排、记录、保存复读和关闭探索的独立复验 |
+
+每次更新推进约 327,680 个 2 ms 积分步。每回合最多 461 个 10 ms 记录，每 4 个记录发一次新指令。触发物理终止的动作计入训练并停止引导，后续空槽不计入预算。仍有效的跨批状态连同传感器历史一起保留，末批补齐物理预算。每次发布重新读入刚保存的 Actor 核对指纹，另用标量 MuJoCo 从站立开始，关闭噪声，不看参考也不中途重置。`evaluation.csv` 中 `uninterrupted_ticks` 才是首次失败前的有效长度。
+
+`scratch` 保存的是独立复验用的策略。现有 `train`、`phase`、`extend` 仍处理原训练格式。新入口暂未提供跨进程中断续训或 Warp 后端。速度与旧 GPU 基准分开报告。第 57 组专属的取数、补样、比较和制图见[实验目录](../motionlab/experiments/studies/scratch_squat/)。
+
 ## 可独立移除的实验扩展
 
 [第 56 组](../motionlab/experiments/studies/learning_signal/README.md) 通过 Python 调用根入口，具体网络、特征、采样名单与对照只存在该目录。正式默认任务未改。`train.main(..., training_options=...)` 可注入预建环境、训练集子集和目标对象，不能把开发或盲测条件放进训练集。固定条件索引同时定位物理模型和初态。每条曲线保留实际采到的条件编号，可核算不同训练方法的曝光次数。

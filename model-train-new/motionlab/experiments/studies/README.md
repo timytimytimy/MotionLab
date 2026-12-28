@@ -21,6 +21,7 @@ python -m unittest discover -s motionlab/experiments/studies -t .
 
 | 独立目录 | 主要内容 |
 | --- | --- |
+| [scratch_squat](scratch_squat/) | 从零 PPO 的示范核对、补样、同预算对照与输出范围分析 |
 | [tracking](tracking/) | 早期跟踪、预测与 PPO 对照 |
 | [coach](coach/) | 教练式反馈对照 |
 | [branch_search](branch_search/) | 分叉搜索探针 |

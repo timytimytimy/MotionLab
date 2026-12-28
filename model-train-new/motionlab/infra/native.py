@@ -59,6 +59,19 @@ class NativeWorld(Anatomy):
         self.f0 = np.array([d.xpos[self.feet, :2] for d in self.ds])
         return self.state
 
+    def reset_lanes(self, rows, initial):
+        """Reset only finished worlds, leaving all other solver state untouched."""
+        if np.shape(initial) != (len(rows), self.x.shape[1]):
+            raise ValueError("Expected one reset state per selected world")
+        self.x[rows] = initial
+        for i in rows:
+            d, m = self.ds[i], self.models[i]
+            mj.mj_resetData(m, d)
+            mj.mj_setState(m, d, np.r_[0.0, self.x[i]], mj.mjtState.mjSTATE_FULLPHYSICS)
+            mj.mj_forward(m, d)
+            self.c0[i] = d.subtree_com[1]
+            self.f0[i] = d.xpos[self.feet, :2]
+
     def step(self, u, *, active=None):
         loads = self.pool.integrate(u.numpy(), active=active)
         m = self.m
@@ -68,7 +81,9 @@ class NativeWorld(Anatomy):
         self.x[:, m.nq + m.nv :] = [d.act for d in self.ds]
         p = np.stack([d.xpos[self.points] for d in self.ds])
         c = (self.c0 - [d.subtree_com[1] for d in self.ds]) * 1000.0
-        foot = np.linalg.norm(p[:, :4, :2] - self.f0, axis=2).max(1) * 1000.0
+        self.foot_delta = p[:, :4, :2] - self.f0
+        self.loads = loads
+        foot = np.linalg.norm(self.foot_delta, axis=2).max(1) * 1000.0
         gap = (p[:, 4:6, 2] - p[:, 6:8, 2]) * 1000.0
         score = np.column_stack(
             (

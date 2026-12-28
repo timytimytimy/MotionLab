@@ -115,8 +115,22 @@ class Release(unittest.TestCase):
                     env=env,
                     text=True,
                 )
-                for stage in ("train", "phase", "panel", "extend", "benchmark"):
+                for stage in (
+                    "train",
+                    "phase",
+                    "panel",
+                    "extend",
+                    "benchmark",
+                    "scratch",
+                ):
                     self.assertIn(stage, top)
+                scratch = subprocess.check_output(
+                    [sys.executable, "-B", "train.py", "scratch", "--help"],
+                    env=env,
+                    text=True,
+                )
+                self.assertIn("--reference", scratch)
+                self.assertNotIn("--checkpoint", scratch)
                 help_text = subprocess.check_output(
                     [sys.executable, "-B", "train.py", "train", "--help"],
                     env=env,

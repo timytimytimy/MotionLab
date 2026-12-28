@@ -31,3 +31,15 @@ arms = ["full", "raw", "terminal", "free"]
 [native]
 workers = 22
 batch_size = 7
+
+[scratch]
+updates = 16
+lanes = 512
+intervals = 32
+threads = 6
+seed = 7
+sigma = 0.1
+actor_lr = 0.00003
+critic_lr = 0.0003
+epochs = 2
+max_kl = 0.025

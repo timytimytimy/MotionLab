@@ -43,7 +43,11 @@ def generate(
     measure=False,
     task="none",
     inward=False,
+    movement_ticks=400,
 ):
+    # Keep the full 461-record physical task, including the unchanged final hold test.
+    if not isinstance(movement_ticks, int) or not 261 <= movement_ticks <= 411:
+        raise ValueError("A 461-tick reference must include 50 to 200 standing ticks")
     s = Shape(*shape)
     m = build(s)
     root.mkdir(parents=True, exist_ok=True)
@@ -59,6 +63,8 @@ def generate(
                 info["key"] != name
                 or cfg.get("return_state", False) != return_state
                 or cfg.get("task", "none") != task
+                or cfg["duration"] != movement_ticks
+                or cfg["hold"] != 461 - movement_ticks
             ):
                 raise ValueError("Previous job had another condition or objective")
         else:
@@ -72,8 +78,8 @@ def generate(
                 init,
                 ref,
                 folder,
-                400,
-                61,
+                movement_ticks,
+                461 - movement_ticks,
                 4,
                 3,
                 2,
