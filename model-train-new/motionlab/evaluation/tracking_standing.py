@@ -18,7 +18,7 @@ from motionlab.training.tracking_rollout import rollout
 @torch.no_grad()
 def standing(policy, model, ref, rules, step):
     """Individually restart native, turn off noise and retain the next-frame input."""
-    world = NativeWorld(model, 1, 1)
+    world = NativeWorld(model, 1, 1, trace_limits=rules.progress)
     try:
         reader = Landmarks(world, TRACK, ("sacrum", "lumbar1"))
         starts = [Start(0, 0, 0, ref.standing)]

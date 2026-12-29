@@ -25,7 +25,7 @@ BLOCKS = 2
 
 
 @torch.no_grad()
-def noisy(net, model, ref, step):
+def noisy(net, model, ref, step, *, zero=True):
     slot = int(ref.row["case"]["slot"])
     world = JointTrace(model, BATCH)
     try:
@@ -39,7 +39,7 @@ def noisy(net, model, ref, step):
         base = 82100 + 2 * slot
         white = torch.Generator().manual_seed(base)
         latent = torch.Generator().manual_seed(base + 1)
-        rules = TrackingRules(zero=True, marker_stop=True, terminal_score=True)
+        rules = TrackingRules(zero=zero, marker_stop=True, terminal_score=True)
         for block in range(BLOCKS):
             ep = rollout(
                 net,

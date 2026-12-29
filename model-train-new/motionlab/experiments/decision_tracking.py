@@ -35,6 +35,13 @@ def evaluate(run, lib, record, rules, step):
         training_ms=sum(r["training_ticks"] for r in selected) * 10 / len(selected),
         training_finish=sum(r["training_finished_reference"] for r in selected),
         strict40=sum(r["strict40"] for r in selected),
+        strict_zero40=sum(r["strict40"] for r in rows if r["activation"] == "zero"),
+        strict_zero80=sum(
+            r["valid_ticks"] >= 8 for r in rows if r["activation"] == "zero"
+        ),
+        strict_recruited80=sum(
+            r["valid_ticks"] >= 8 for r in rows if r["activation"] == "recruit"
+        ),
         strict_recruited40=sum(
             r["strict40"] for r in rows if r["activation"] == "recruit"
         ),
@@ -68,6 +75,8 @@ def train(opts, args, config, started):
         args.reset_activation == "zero",
         args.training_stop == "markers",
         args.training_score == "kinesis",
+        prefix_stop=args.training_stop == "prefix",
+        progress=args.training_score == "progress",
     )
     if args.policy_device == "mps" and not torch.backends.mps.is_available():
         raise RuntimeError("Requested Metal is unavailable")
@@ -86,7 +95,11 @@ def train(opts, args, config, started):
             preparation_s=prepared,
         )
         world = NativeWorld(
-            lib.unique[0], args.lanes, args.threads, subjects=(lib.unique, lib.ids)
+            lib.unique[0],
+            args.lanes,
+            args.threads,
+            subjects=(lib.unique, lib.ids),
+            trace_limits=rules.progress,
         )
         try:
             saved = (
@@ -119,6 +132,7 @@ def train(opts, args, config, started):
             while live.step < opts.updates:
                 step = live.step + 1
                 details = []
+                first = [] if dense(args) else None
                 mark = 0
 
                 def record(episode, starts, details=details, step=step):
@@ -131,8 +145,19 @@ def train(opts, args, config, started):
                         emit(event="collect", step=step, decisions=n, seconds=elapsed)
 
                 result = advance(
-                    live, lib, reader, weight, rules, executor, record, progress
+                    live,
+                    lib,
+                    reader,
+                    weight,
+                    rules,
+                    executor,
+                    record,
+                    progress,
+                    first_advantages=first,
                 )
+                if first is not None:
+                    for row, advantage in zip(details, first, strict=True):
+                        row["first_gae"] = advantage
                 result.update(step=step, **summarize(details))
                 if result["decisions"] != sum(r["decisions"] for r in details):
                     raise RuntimeError("Incomplete attempt ledger")
@@ -164,7 +189,11 @@ def train(opts, args, config, started):
         panels = [
             json.loads(p.read_text()) for p in sorted(run.root.glob("eval-*.json"))
         ]
-        run.csv("evaluation.csv", [row for item in panels for row in item["rows"]])
+        run.csv(
+            "evaluation.csv",
+            [row for item in panels for row in item["rows"]],
+            replace=opts.resume,
+        )
         report = dict(
             mode="decision-ppo",
             updates=live.step,

@@ -33,11 +33,58 @@ def imitation(after, goal, state, command):
     )
 
 
+def safe_substeps(world, metrics):
+    """Count intact 2 ms samples inside this 10 ms measurement.
+
+    Only joint and contact readings exist at 500 Hz. The remaining strict
+    conditions are available at the end of the measurement. Inactive lanes
+    are masked by outcome(). No extra integration or new safety threshold.
+    """
+    if world.joint_trace is None:
+        raise ValueError("Prefix scoring needs native 2 ms measurements")
+    limits = torch.as_tensor(world.m.jnt_range[world.idx])
+    q = world.joint_trace
+    loads = torch.as_tensor(world.loads)
+    good = ((q >= limits[:, 0]) & (q <= limits[:, 1])).all(-1)
+    good &= (loads[..., :2] > 0).all(-1) & (loads[..., 2] < 1)
+    good[:, -1] &= ~strict_terminal(metrics)
+    return good.int().cumprod(1).sum(1)
+
+
+def progress_credit(readings, steps, fit, failed, weight):
+    """Reward safe movement towards the goal, without a bonus for low effort.
+
+    A failed command is ranked by intact time and the first failed window's
+    severity. Never credit an accidental recovery later in the same command.
+    """
+    bad = strict_terminal(readings)
+    safe_windows = (~bad).int().cumprod(0).sum(0)
+    row = safe_windows.clamp_max(len(readings) - 1)
+    lane = torch.arange(len(row), device=row.device)
+    first = readings[row, lane]
+    intact = (5 * row + steps[row, lane]) / (5.0 * len(readings))
+    severity = (-first[:, 8]).clamp_min(0)
+    severity = severity / (1 + severity)
+    severity = torch.where(
+        (first[:, 10] <= 0) | (first[:, 11] >= 1) | (first[:, 9] < 0.7), 1.0, severity
+    )
+    loss = -0.05 - 0.75 * (1 - intact) - 0.2 * severity
+    # Foot displacement uses the same unit (mm) as the strict foot test.
+    planted = torch.exp(-(readings[:, :, 3].amax(0) / 30).square())
+    contact = (readings[:, :, 10].mean(0) / (0.15 * weight)).clamp(0, 1)
+    move = fit.motion.clamp_min(0)
+    score = fit.quality * (0.20 + 0.65 * move + 0.15 * planted * contact)
+    score = score + 0.25 * fit.motion.clamp_max(0)
+    return torch.where(failed | bad.any(0), loss, score)
+
+
 @dataclass(frozen=True)
 class TrackingRules:
     zero: bool = False
     marker_stop: bool = False
     terminal_score: bool = False
+    prefix_stop: bool = False
+    progress: bool = False
 
     def initial(self, state, muscles):
         if not self.zero:
@@ -47,24 +94,45 @@ class TrackingRules:
         return fresh
 
     def tick_failure(self, metrics):
-        if not self.marker_stop:
+        if not (self.marker_stop or self.prefix_stop):
             return strict_terminal(metrics)
         # A fall or non-foot impact remains a hard stop. The native backend
         # separately rejects non-finite values, warnings and reset clocks.
         return (metrics[..., 9] < 0.7) | (metrics[..., 11] >= 1)
 
-    def outcome(self, valid, readings, at_end, after, goal, state, command, fit):
+    def outcome(
+        self,
+        valid,
+        readings,
+        at_end,
+        after,
+        goal,
+        state,
+        command,
+        fit,
+        *,
+        substeps=None,
+        weight=None,
+    ):
         """Stop at the first hard failure or a large end-of-decision position error."""
         bad = self.tick_failure(readings)
         distance = distances(after, goal)
-        if self.marker_stop:
+        if self.marker_stop or self.prefix_stop:
             bad[-1] |= distance > 0.15
+        if self.prefix_stop:
+            # Finish the already issued 40 ms action for budget parity, but
+            # never let another decision or bootstrap follow its first breach.
+            bad[-1] |= strict_terminal(readings).any(0)
         prefix = (~bad).int().cumprod(0).bool()
         failure = valid & bad.any(0)
         ticks = (prefix.sum(0) + 1).clamp_max(len(readings))
         # Only complete actions use the decision-end goal. A safety stop
         # partway through a period must be scored against its true time.
-        if self.terminal_score:
+        if self.progress:
+            if substeps is None or weight is None:
+                raise ValueError("Missing support and substep credit inputs")
+            score = progress_credit(readings, substeps, fit, failure, weight)
+        elif self.terminal_score:
             score = imitation(after, goal, state, command)
         else:
             score = torch.where(failure, -1.0, fit.reward)

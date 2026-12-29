@@ -60,14 +60,14 @@ def frozen(run, step, config, timeout=0):
 
 
 @torch.no_grad()
-def one(policy, lib, reader, s, step):
+def one(policy, lib, reader, s, step, *, zero=True):
     m = reader.world.m
     ref = lib.clips[s.clip]
     weight = torch.tensor(
         [-m.opt.gravity[2] * m.body_subtreemass[1]], dtype=torch.float64
     )
     plan = Targets(reader.world, lib.clips, [s], ref.steps - s.step, subframes=True)
-    ep = rollout(policy, reader, plan, weight, rules=TrackingRules(zero=True))
+    ep = rollout(policy, reader, plan, weight, rules=TrackingRules(zero=zero))
     row = describe(ep, [s], lib.clips, step)[0]
     if row["truncated"]:
         raise ValueError("Unexpected budget truncation during full replay")

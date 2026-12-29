@@ -107,7 +107,7 @@ class Run:
             name, len(data), lambda f: f.write(data), replace=replace
         )
 
-    def csv(self, name, rows):
+    def csv(self, name, rows, *, replace=False):
         import csv
 
         text = io.StringIO(newline="")
@@ -116,7 +116,9 @@ class Run:
         writer.writeheader()
         writer.writerows(rows)
         data = text.getvalue().encode()
-        return self.disk.publish(name, len(data), lambda f: f.write(data))
+        return self.disk.publish(
+            name, len(data), lambda f: f.write(data), replace=replace
+        )
 
     def arrays(self, name, **arrays):
         import numpy as np

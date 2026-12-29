@@ -77,8 +77,8 @@ def close(out, commit, *, command=None, expected_updates=20):
         protect=[],
         outputs={mapping[i["name"]]: i["sha256"] for i in idx["saved"]},
         conclusion=(
-            f"Strict 40 ms zero {final['strict40']}/10, recruited {final['strict_recruited40']}/10, "
-            f"reached and returned with zero {final['returned']}/10. Any survival only qualifies for further review. "
+            f"Strict 40 ms zero {final.get('strict_zero40', final['strict40'])}/10, recruited {final['strict_recruited40']}/10, "
+            f"reached and returned with {info['options']['reset_activation']} {final['returned']}/10. Any survival only qualifies for further review. "
             "Independent pilot. No downstream checkpoint consumers."
         ),
     )

@@ -7,7 +7,18 @@ from motionlab.training import window_ppo
 from motionlab.training.tracking_rollout import rollout
 
 
-def advance(session, library, reader, weight, rules, execution, record, progress):
+def advance(
+    session,
+    library,
+    reader,
+    weight,
+    rules,
+    execution,
+    record,
+    progress,
+    *,
+    first_advantages=None,
+):
     """One frozen behavior policy for the whole population, including refills."""
     t0 = perf_counter()
     args = session.args
@@ -44,6 +55,9 @@ def advance(session, library, reader, weight, rules, execution, record, progress
         if not lanes <= len(part.samples) <= left:
             raise AssertionError("Lost starts or overspent the decision budget")
         parts.append(part)
+        if first_advantages is not None:
+            # Packing is time-major, with the live starts in leading lanes.
+            first_advantages.extend(part.advantage[:lanes].tolist())
         left -= len(part.samples)
         waves += 1
         record(episode, starts)

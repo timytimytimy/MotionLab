@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import torch
 
 from motionlab.tasks.squat import strict_terminal
+from motionlab.tasks.tracking_rules import safe_substeps
 from motionlab.tasks.tracking import Match, Targets, compare, observe, transition
 from motionlab.training.actor_critic import Sequence
 
@@ -116,6 +117,7 @@ def rollout(
             features.append(rows)
         u = memory.issued.to(world.dtype)
         readings = []
+        substeps = []
         valid = active
         partial = []
         scores_valid = []
@@ -130,6 +132,8 @@ def rollout(
             else:
                 x, metrics = world.step(u)
             readings.append(metrics)
+            if rules is not None and rules.progress:
+                substeps.append(safe_substeps(world, metrics))
             violation = (
                 strict_terminal(metrics)
                 if rules is None
@@ -172,7 +176,16 @@ def rollout(
             )
         else:
             reward, duration, terminal, failure, deviation = rules.outcome(
-                valid, readings, at_end, after, next_goal, x, u, fit
+                valid,
+                readings,
+                at_end,
+                after,
+                next_goal,
+                x,
+                u,
+                fit,
+                substeps=torch.stack(substeps) if substeps else None,
+                weight=weight,
             )
             active = active & ~failure
             matches[-1] = torch.where(active, matches[-1], 0.0)

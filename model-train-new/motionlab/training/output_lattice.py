@@ -64,6 +64,33 @@ class OutputLattice:
     period = 1
 
     @staticmethod
+    @torch.no_grad()
+    def initialize(actor, *, rms=None, fraction=None):
+        """Repartition the *actual* output variance once, on fresh policies only.
+
+        The actor output matrix can have very small row norms. Equal latent and
+        motor log stds therefore do not give equal shared and independent power.
+        Both sets of scales remain trainable. The likelihood uses these same logs.
+        """
+        if rms is None and fraction is None:
+            return
+        shared, independent = components(actor, torch.float64)
+        powers = torch.stack((shared.square().sum(), independent.square().sum()))
+        if not torch.isfinite(powers).all() or powers.min() <= 0:
+            raise ValueError("Need both sources of output noise")
+        total = powers.sum() if rms is None else actor.muscles * rms**2
+        share = powers[0] / powers.sum() if fraction is None else fraction
+        if not 0 < share < 1 or (rms is not None and not 0 < rms < float("inf")):
+            raise ValueError("Expected an interior Lattice split and positive RMS")
+        for key, target, start in zip(
+            ("latent", "action"),
+            (share * total, (1 - share) * total),
+            powers,
+            strict=True,
+        ):
+            actor.noise_logs[key].add_(0.5 * torch.log(target / start))
+
+    @staticmethod
     def snapshot(policy):
         return {k: v.detach().clone() for k, v in policy.lattice_log.items()}
 

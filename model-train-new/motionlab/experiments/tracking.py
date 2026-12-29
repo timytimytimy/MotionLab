@@ -86,8 +86,25 @@ def arguments(p):
     )
     p.add_argument("--microbatch", type=int, help="Memory tile, not an optimizer batch")
     p.add_argument("--reset-activation", choices=("recruit", "zero"))
-    p.add_argument("--training-stop", choices=("strict", "markers"))
-    p.add_argument("--training-score", choices=("match", "kinesis"))
+    p.add_argument("--training-stop", choices=("strict", "markers", "prefix"))
+    p.add_argument("--training-score", choices=("match", "kinesis", "progress"))
+    p.add_argument("--expert-gamma", type=float, help="Dense expert discount per 40 ms")
+    p.add_argument(
+        "--expert-rms",
+        type=float,
+        help="Initial joint noise RMS per muscle, before clipping",
+    )
+    p.add_argument(
+        "--expert-shared",
+        type=float,
+        help="Initial shared fraction of total excitation variance",
+    )
+    p.add_argument(
+        "--expert-kl", type=float, help="Bound actor KL on the entire on-policy batch"
+    )
+    p.add_argument(
+        "--mirror-weight", type=float, help="Training-only sagittal equivariance loss"
+    )
     p.add_argument(
         "--early-feedback",
         action=argparse.BooleanOptionalAction,
@@ -201,6 +218,21 @@ def settings(opts):
             or values.get("decisions_per_batch")
         ):
             raise ValueError("Dense expert requires fixed-decision PPO")
+    for key in (
+        "expert_gamma",
+        "expert_rms",
+        "expert_shared",
+        "expert_kl",
+        "mirror_weight",
+    ):
+        value = getattr(opts, key, None)
+        if value is None:
+            continue
+        if not kinesis or not np.isfinite(value) or value <= 0:
+            raise ValueError(f"Expected positive dense expert option: {key}")
+        if key in ("expert_gamma", "expert_shared") and value >= 1:
+            raise ValueError(f"Expected {key} in (0, 1)")
+        values["gamma" if key == "expert_gamma" else key] = value
     if getattr(opts, "lattice_learn", None) is not None:
         values["lattice_learn"] = opts.lattice_learn
     if getattr(opts, "metal_attention", None) is not None:
@@ -230,6 +262,11 @@ def settings(opts):
     if opts.check:
         values["horizon"] = min(8, values["horizon"])
     args = argparse.Namespace(**values)
+    if (
+        getattr(args, "training_stop", None) == "prefix"
+        or getattr(args, "training_score", None) == "progress"
+    ) and not kinesis:
+        raise ValueError("The prefix study requires the dense tracking expert")
     if values.get("metal_attention") and values.get("policy_device") != "mps":
         raise ValueError("--metal-attention requires --policy-device mps")
     tracking_clock(args)
@@ -390,6 +427,12 @@ class Session:
         self.history = []
         if saved is None:
             self.policy = library.fresh(args)
+            if dense(args):
+                self.lattice.initialize(
+                    self.policy.actor,
+                    rms=getattr(args, "expert_rms", None),
+                    fraction=getattr(args, "expert_shared", None),
+                )
         else:
             self.policy = restore_policy(saved["policy"])
             if dense(args) != isinstance(self.policy, DenseExpert):
@@ -640,16 +683,12 @@ def execute(opts):
             flush=True,
         )
         # Check-mode snapshots exercise the same verifier, then release all weights.
-        with (
-            tempfile.TemporaryDirectory(dir=run.root)
-            if opts.check
-            else nullcontext() as tmp
-        ):
-            with (
-                workdir(Path(tmp) / "transient", peak=BOUND)
-                if opts.check
-                else nullcontext(run) as saved
-            ):
+        with tempfile.TemporaryDirectory(
+            dir=run.root
+        ) if opts.check else nullcontext() as tmp:
+            with workdir(
+                Path(tmp) / "transient", peak=BOUND
+            ) if opts.check else nullcontext(run) as saved:
                 params, setup, history, detail = optimize(
                     saved, lib, args, config, total, opts.resume
                 )
