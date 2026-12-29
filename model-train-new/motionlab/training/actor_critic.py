@@ -23,6 +23,7 @@ class Sequence:
     bootstrap: torch.Tensor
     lattice: Lattice | None = None
     rows: torch.Tensor | None = None
+    lattice_log: dict[str, torch.Tensor] | None = None
 
     def replay(self, policy):
         if self.lattice is not None:
@@ -72,23 +73,33 @@ class TrackingPPO:
         old = batch.mean[live]
         old_log = batch.std[live].log()
         sample = batch.raw[live]
+        logs = self.policy.lattice_log
+        prior_logs = batch.lattice_log
+        if (logs is None) != (prior_logs is None) or (
+            logs is not None and (batch.lattice is None or set(logs) != set(prior_logs))
+        ):
+            raise ValueError("Missing or mismatched Lattice behavior scales")
 
         if batch.lattice is not None:
 
-            def law(out):
-                return batch.lattice.law(out.mean, out.std, out.rows, batch.raw, live)
+            def law(out, scales):
+                return batch.lattice.law(
+                    out.mean, out.std, out.rows, batch.raw, live, logs=scales
+                )
 
-            previous = law(batch)
+            previous = law(batch, prior_logs)
             old_prob = previous.log_prob(sample.double())
 
         def likelihood(out):
             if batch.lattice is not None:
-                return (law(out).log_prob(sample.double()) - old_prob).exp()
+                return (law(out, logs).log_prob(sample.double()) - old_prob).exp()
             return ratio(sample, old, old_log, out.mean[live], out.std[live].log())
 
         def joint_kl(out):
             if batch.lattice is not None:
-                return torch.distributions.kl_divergence(previous, law(out)).mean()
+                return torch.distributions.kl_divergence(
+                    previous, law(out, logs)
+                ).mean()
             return divergence(old, old_log, out.mean[live], out.std[live].log()).mean()
 
         def loss(out):
@@ -147,7 +158,25 @@ class TrackingPPO:
         with torch.no_grad():
             final = batch.replay(self.policy)
             _, value, ratios = loss(final)
+            exploration = {}
+            if logs is not None:
+                for branch, param in logs.items():
+                    change = (param - prior_logs[branch]).abs()
+                    exploration[f"lattice_{branch}_updated"] = int(
+                        change.count_nonzero()
+                    )
+                    exploration[f"lattice_{branch}_max_delta"] = change.max().item()
+                for label, out, scales in (
+                    ("before", batch, prior_logs),
+                    ("after", final, logs),
+                ):
+                    exploration[f"lattice_share_{label}"] = (
+                        batch.lattice.variance_share(
+                            out.std[live], out.rows[live], scales
+                        )
+                    )
             return dict(
+                **exploration,
                 accepted=accepted,
                 epochs=epochs,
                 replay_error=replay_error.item(),

@@ -52,7 +52,14 @@ def arguments(p):
     )
     p.add_argument("--resume", action="store_true")
     p.add_argument(
-        "--lattice-share", type=float, help="Shared variance fraction in (0,1)"
+        "--lattice-share",
+        type=float,
+        help="Initial shared variance fraction in (0,1), fixed unless --lattice-learn",
+    )
+    p.add_argument(
+        "--lattice-learn",
+        choices=BodyActorCritic.lattice_modes,
+        help="Learn log scales for both branches or one ablation (initial share 0.5)",
     )
     p.add_argument(
         "--lattice-period", type=int, help="Decisions per shared latent draw"
@@ -94,6 +101,10 @@ def settings(opts):
             )
         # Keep legacy metadata for the exact config comparison on resume.
         values.update(old["options"])
+    if getattr(opts, "lattice_learn", None) is not None:
+        values["lattice_learn"] = opts.lattice_learn
+    if "lattice_learn" in values:
+        values.setdefault("lattice_share", 0.5)
     fields = ("lattice_share", "lattice_period", "lattice_center")
     if any(getattr(opts, k, None) is not None or k in values for k in fields):
         for k, default in zip(fields, (0.0, 1, False), strict=True):
@@ -196,7 +207,11 @@ class Library:
                 target_shape=TARGET_SHAPE,
                 max_frames=8 if args.device == "native" else 32,
             )
-            return BodyActorCritic(actor, sigma=args.sigma)
+            return BodyActorCritic(
+                actor,
+                sigma=args.sigma,
+                lattice_learn=getattr(args, "lattice_learn", None),
+            )
 
 
 class Session:
@@ -217,6 +232,8 @@ class Session:
             self.policy = library.fresh(args)
         else:
             self.policy = BodyActorCritic.restore(saved["policy"])
+            if self.policy.lattice_learn != getattr(args, "lattice_learn", None):
+                raise ValueError("Checkpoint Lattice scale configuration mismatch")
             if not library.layout.matches(self.policy.actor.layout):
                 raise ValueError("Layout changed since checkpoint")
             self.step = saved["step"]

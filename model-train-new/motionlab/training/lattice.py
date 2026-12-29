@@ -1,4 +1,4 @@
-"""Latent exploration for per-actuator features. No new policy parameters."""
+"""Latent exploration for per-actuator features with optional learned scales."""
 
 import math
 from dataclasses import dataclass
@@ -21,7 +21,18 @@ def _residual(rows, share):
     return (1 - share * rows.square().sum(-1).clamp_max(1)).sqrt()
 
 
-def draw(mean, std, rows, white, latent, share):
+def _scaled(x, logs, branch):
+    # Scale columns and independent actuator residuals *separately*. Recomputing
+    # the residual from the learned columns would pin the total variance.
+    if logs is None or branch not in logs:
+        return x
+    log = logs[branch]
+    if log.shape != x.shape[-1:]:
+        raise ValueError(f"Invalid {branch} exploration width")
+    return x * log.exp()
+
+
+def draw(mean, std, rows, white, latent, share, *, logs=None):
     """Sample before clipping. Only the latent draw can persist across steps."""
     if not 0 <= share < 1 or mean.shape != std.shape or mean.shape != white.shape:
         raise ValueError("Expected matching muscle tensors and 0 <= share < 1")
@@ -32,8 +43,9 @@ def draw(mean, std, rows, white, latent, share):
         or latent.shape != mean.shape[:-1] + rows.shape[-1:]
     ):
         raise ValueError("Expected one shared latent vector per lane")
-    shared = (rows @ latent.unsqueeze(-1)).squeeze(-1)
-    return mean + std * (math.sqrt(share) * shared + _residual(rows, share) * white)
+    shared = (rows @ _scaled(latent, logs, "latent").unsqueeze(-1)).squeeze(-1)
+    residual = _residual(rows, share) * _scaled(white, logs, "action")
+    return mean + std * (math.sqrt(share) * shared + residual)
 
 
 class Replay(NamedTuple):
@@ -45,11 +57,12 @@ class Replay(NamedTuple):
 
 @dataclass(frozen=True)
 class Lattice:
-    """Fixed-variance-share correlated exploration for a shared muscle readout.
+    """Correlated exploration for a shared muscle readout.
 
     Each rollout starts a new block. A latent vector is shared across muscles
     in one lane and held for 'period' decisions. Residuals are always fresh.
-    The deterministic actor and its serialized parameters do not change.
+    'share' sets the initial variance split. With learned log scales, the two
+    branches can then grow or shrink independently of one another.
     """
 
     share: float
@@ -65,13 +78,20 @@ class Lattice:
             motor = motor - motor.mean(-2, keepdim=True)
         return feature_rows(motor)
 
+    @staticmethod
+    def snapshot(policy):
+        """Keep the behavior scales immutable across PPO epochs and backtracks."""
+        logs = policy.lattice_log
+        if logs is not None:
+            return {k: p.detach().clone() for k, p in logs.items()}
+
     def step(self, policy, state, context, memory, white, latent):
         values, frames, peak = policy.actor._online(
             state, context, memory, policy.heads_with_motor
         )
         mean, std, value, motor = values
         rows = self.rows(motor)
-        raw = draw(mean, std, rows, white, latent, self.share)
+        raw = draw(mean, std, rows, white, latent, self.share, logs=policy.lattice_log)
         history = BodyHistory(frames, raw.clamp(0, 1).detach(), peak)
         return PolicyOutput(mean, std, value), raw, history, rows
 
@@ -81,7 +101,22 @@ class Lattice:
         )
         return Replay(mean, std, value, self.rows(motor))
 
-    def law(self, mean, std, rows, raw, live):
+    def components(self, sd, basis, logs):
+        """Low-rank factor and independent variance before action clipping."""
+        factor = math.sqrt(self.share) * sd.unsqueeze(-1) * basis
+        residual = sd * _residual(basis, self.share)
+        return _scaled(factor, logs, "latent"), _scaled(
+            residual, logs, "action"
+        ).square()
+
+    @torch.no_grad()
+    def variance_share(self, sd, basis, logs):
+        """Fraction of pre-clip marginal variance shared across live samples."""
+        factor, diagonal = self.components(sd.double(), basis.double(), logs)
+        shared = factor.square().sum()
+        return (shared / (shared + diagonal.sum())).item()
+
+    def law(self, mean, std, rows, raw, live, *, logs=None):
         """Exact marginal law given preceding *raw* draws in the same block.
 
         x_t = mean_t + F_t z + sqrt(D_t) e_t. Integrate the shared z out.
@@ -99,8 +134,7 @@ class Lattice:
             raise ValueError("Expected [time, lane, actuator] and per-actuator rows")
         # Use double precision for joint log ratios and KL over hundreds of axes.
         mu, sd, basis = mean[live].double(), std[live].double(), rows[live].double()
-        factor = math.sqrt(self.share) * sd.unsqueeze(-1) * basis
-        diagonal = (sd * _residual(basis, self.share)).square()
+        factor, diagonal = self.components(sd, basis, logs)
         if self.period > 1 and len(mean) > 1:
             # Rollouts have one contiguous valid prefix per lane. Scatter only
             # small sufficient statistics, never a [time, lane, 354, 354] matrix.

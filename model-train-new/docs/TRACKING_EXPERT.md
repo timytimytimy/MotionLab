@@ -32,7 +32,26 @@ python train.py track runs/teacher-library-v2 runs/track-warp --check --device c
 
 `--standing` 仅站立起步，`--no-adaptive` 保留五阶段固定配比，`--no-goal` 不读取未来目标到 Actor，保留当前足部接触，`--no-match` 移除跟踪分只留失效惩罚。后者是信号消融，不能作为完整任务奖励。要完全消除参考对起点和困难采样的影响，还须分别控制起点和采样策略。默认独立复验关闭探索，仍读取下一帧目标。未启用世界模型、专家蒸馏或额外关节容忍度。
 
-默认独立噪声不变。仅明确指定 `--lattice-share` 才开启基于肌肉解码特征的相关探索，方差份额须在 0 与 1 之间。`--lattice-period` 控制隐变量保持几个决策，默认 1；`--lattice-center` 可先减去各肌肉特征的均值。计算各时刻条件似然和 KL 时纳入同一块之前的未裁剪样本。潜变量随机流随断点保存，续跑配置必须一致。未给模型增加参数。此变体与作者原始输出头的协方差实现分开核验。
+### 可学习的 Lattice 探索
+
+不传探索参数时沿用独立高斯。下面四个选项使用相同的 Transformer 和逐肌肉基础标准差。新增参数只属于训练用的 `BodyActorCritic`，单独导出的 Actor 没有这些参数。关噪复验始终使用同一个均值输出路径。
+
+| 选项 | 共享扰动 | 独立扰动 | 新增参数 |
+|---|---|---|---:|
+| `--lattice-share 0.5` | 固定分配 | 固定分配 | 0 |
+| `--lattice-learn latent` | 逐隐维学习 | 保持原系数 | 128 |
+| `--lattice-learn action` | 保持原系数 | 逐肌肉学习 | 354 |
+| `--lattice-learn both` | 逐隐维学习 | 逐肌肉学习 | 482 |
+
+学习模式下 `--lattice-share` 只设初始方差份额，取值在 0 和 1 之间，默认 0.5。两组对数尺度从零开始，应用于标准差。设每块肌肉的原始标准差为 s，解码特征归一化后为 R，初始份额为 p，隐维和肌肉的对数尺度分别为 u、v。两组扰动使用独立随机流。下面的方差均在指令裁剪前计算。
+
+- 第 i 块肌肉从协同扰动获得的方差为 `s_i² · p · Σ_j R_ij² exp(2u_j)`。
+- 独立扰动方差为 `s_i² · (1 − p · Σ_j R_ij²) · exp(2v_i)`。特征完全为零时，只剩独立扰动。
+- 两项相加后不重新归一化。不同肌肉的有效占比随特征和学到的尺度改变。`curve.json` 的 `lattice_share_before/after` 为同批有效决策上协同方差总和除以总方差，统计边际分布。另记录两组参数各自的更新数与最大绝对改变量。单项消融只固定相应新系数，原有基础标准差和 Transformer 仍可学习。
+
+`--lattice-period` 默认每次决策重采共享向量，可连续保持多步。独立扰动每步重采。`--lattice-center` 在归一化前减去肌肉特征均值。PPO 冻结采样时的尺度，按裁剪前指令计算旧概率、当前条件概率和 KL。共享向量跨步时只用此前的有效指令更新条件分布。训练断点记录分支、系数、优化器、随机流和初始份额，续训沿用原配置。
+
+此实现借鉴 [KINESIS 的两组尺度](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/src/learning/policy_lattice.py#L28-L48)。MotionLab 使用当前状态的 354×128 解码特征投影，KINESIS 采用线性输出权重。这里没有复刻 [Lattice 论文算法 2](https://papers.nips.cc/paper_files/paper/2023/file/b0ca717599b7ba84d5e4f4c8b1ef6657-Paper-Conference.pdf#page=6) 的整套噪声矩阵。见[四组本机验证](../motionlab/experiments/studies/transformer_lattice/RESULTS.md)。
 
 
 ## 历史联调读数

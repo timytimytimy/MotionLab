@@ -67,6 +67,12 @@ class ShortPanel(unittest.TestCase):
         self.assertEqual(batch.context[0][:, 0, 0].tolist(), [-1.0, 0.0, 0.0])
         self.assertEqual(batch.context[0][:, 1, 0].tolist(), [1.0, 1.0, 1.0])
         self.assertEqual(batch.rows.shape, (3, 2, 2, 3))
+        x.lattice_log = {"latent": torch.ones(3)}
+        y.lattice_log = {"latent": torch.ones(3)}
+        self.assertEqual(pack([x, y]).lattice_log["latent"].shape, (3,))
+        y.lattice_log["latent"][0] = 0
+        with self.assertRaisesRegex(ValueError, "Different Lattice scales"):
+            pack([x, y])
         y.lattice = Lattice(0.5, 1)
         with self.assertRaises(ValueError):
             pack([x, y])

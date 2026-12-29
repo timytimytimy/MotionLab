@@ -77,6 +77,93 @@ class LatentNoise(unittest.TestCase):
         with self.assertRaises(ValueError):
             draw(mean, std, rows.expand(n, -1, -1), white, torch.randn(2), 0.5)
 
+    def test_independent_scales_match_dense_block_and_gradients(self):
+        spec = Lattice(0.4, period=3)
+        loc = torch.randn(3, 1, 4, dtype=torch.double)
+        sd = torch.rand_like(loc).add(0.2)
+        h = torch.randn(3, 1, 4, 2, dtype=torch.double)
+        h[..., 0, :] = 0  # Zero-feature muscle retains its independent component.
+        rows = spec.rows(h)
+        logs = {
+            "latent": torch.tensor(
+                [0.5, -0.25], dtype=torch.double, requires_grad=True
+            ),
+            "action": torch.linspace(
+                -0.5, 0.3, 4, dtype=torch.double, requires_grad=True
+            ),
+        }
+        z = torch.randn(2, dtype=torch.double)
+        white = torch.randn_like(loc)
+        sampled = draw(
+            loc, sd, rows, white, z.expand(3, 1, 2), spec.share, logs=logs
+        ).detach()
+        # Form one full Gaussian across all three decisions using the same z.
+        w = rows.reshape(12, 2)
+        factor = (0.4**0.5) * sd.flatten()[:, None] * w * logs["latent"].exp()
+        residual = (1 - 0.4 * w.square().sum(1)).sqrt()
+        residual = residual * sd.flatten() * logs["action"].exp().repeat(3)
+        expected = loc.flatten() + factor @ z + residual * white.flatten()
+        torch.testing.assert_close(sampled.flatten(), expected, rtol=1e-12, atol=1e-12)
+        dense = MultivariateNormal(
+            loc.flatten(), factor @ factor.T + torch.diag(residual.square())
+        ).log_prob(sampled.flatten())
+        valid = torch.ones(3, 1, dtype=torch.bool)
+        conditional = spec.law(loc, sd, rows, sampled, valid, logs=logs)
+        actual = conditional.log_prob(sampled[valid]).sum()
+        torch.testing.assert_close(actual, dense, rtol=1e-10, atol=1e-10)
+        params = tuple(logs.values())
+        torch.testing.assert_close(
+            torch.autograd.grad(actual, params),
+            torch.autograd.grad(dense, params),
+            rtol=1e-9,
+            atol=1e-9,
+        )
+        shared = factor.square().sum()
+        self.assertAlmostEqual(
+            spec.variance_share(sd, rows, logs),
+            (shared / (shared + residual.square().sum())).item(),
+            places=12,
+        )
+
+    def test_learned_noise_starts_at_the_same_law_and_never_changes_actor(self):
+        spec = Lattice(0.5)
+        x = torch.randn(2, 20)
+        cond = torch.randn(2, 6)
+        white, latent = torch.randn(2, 3), torch.randn(2, 16)
+        expected = None
+        for learn, count in ((None, 0), ("both", 19), ("latent", 16), ("action", 3)):
+            torch.random.default_generator.manual_seed(91)
+            actor = BodyTransformer(
+                synthetic(), rich=False, width=16, heads=2, depth=1, decoder_depth=1
+            )
+            ac = BodyActorCritic(actor, value_depth=1, lattice_learn=learn)
+            ctx = actor.context(cond, x)
+            with torch.no_grad():
+                first = spec.step(ac, x, ctx, None, white, latent)
+                if learn is None:
+                    expected = first
+                    initial = deepcopy(actor.state_dict())
+                    self.assertNotIn("lattice_learn", ac.record())
+                    continue
+                torch.testing.assert_close(first, expected, atol=0, rtol=0)
+                self.assertEqual(sum(p.numel() for p in ac.lattice_log.values()), count)
+                for name, p in ac.lattice_log.items():
+                    p.fill_(0.4 if name == "latent" else -0.4)
+                restored = restore(ac)
+                torch.testing.assert_close(
+                    restored.actor.state_dict(), initial, atol=0, rtol=0
+                )
+                torch.testing.assert_close(
+                    ac.state_dict(), restored.state_dict(), atol=0, rtol=0
+                )
+                changed = spec.step(restored, x, ctx, None, white, latent)
+                self.assertFalse(torch.equal(first[1], changed[1]))
+                self.assertTrue(
+                    torch.equal(restored.advance(x, ctx)[1], expected[0].mean)
+                )
+                with self.assertRaisesRegex(ValueError, "Lattice.step"):
+                    restored.advance(x, ctx, white=white)
+
     def test_causal_prefix_and_exact_kl(self):
         spec = Lattice(0.6, 4, True)
         shape = (5, 2, 4)
@@ -104,6 +191,12 @@ class LatentNoise(unittest.TestCase):
         )
 
     def test_actor_is_unchanged_and_ppo_accepts_clipped_replay(self):
+        self._check_ppo(learn=None)
+
+    def test_ppo_updates_both_scales_and_retains_old_density(self):
+        self._check_ppo(learn="both")
+
+    def _check_ppo(self, learn):
         actor = BodyTransformer(
             synthetic(),
             rich=False,
@@ -114,7 +207,11 @@ class LatentNoise(unittest.TestCase):
             max_frames=3,
             target_shape=(10, 12),
         )
-        ac = BodyActorCritic(actor, value_depth=1, sigma=0.5)
+        ac = BodyActorCritic(actor, value_depth=1, sigma=0.5, lattice_learn=learn)
+        if learn:
+            with torch.no_grad():
+                for p in ac.lattice_log.values():
+                    p.uniform_(-0.3, 0.3)
         original = restore(ac)
         x = torch.randn(5, 2, 20)
         ctx = actor.context(torch.randn(2, 6), x[0])
@@ -156,9 +253,36 @@ class LatentNoise(unittest.TestCase):
                 torch.zeros(2),
                 exploration,
                 rows,
+                exploration.snapshot(ac),
             )
-        stats = TrackingPPO(ac).update(seq, 1)
-        self.assertEqual(stats["accepted"], 1)
+        ppo = TrackingPPO(ac)
+        if learn:
+            # Reject a step at all backtracking scales, including optimizer state.
+            rejected = TrackingPPO(ac, lr=0.03, max_kl=1e-13)
+            self.assertEqual(rejected.update(seq, 1)["accepted"], 0)
+            self.assertEqual(len(rejected.opt.state), 0)
+            torch.testing.assert_close(
+                ac.state_dict(), original.state_dict(), rtol=0, atol=0
+            )
+            saved = seq.lattice_log
+            seq.lattice_log = None
+            with self.assertRaisesRegex(ValueError, "behavior scales"):
+                ppo.update(seq)
+            seq.lattice_log = saved
+        stats = ppo.update(seq, 2)
+        self.assertEqual(stats["accepted"], 2)
+        if learn:
+            for name, p in ac.lattice_log.items():
+                self.assertTrue(torch.isfinite(p.grad).all())
+                self.assertGreater(stats[f"lattice_{name}_updated"], 0)
+                self.assertTrue(
+                    torch.equal(seq.lattice_log[name], original.lattice_log[name])
+                )
+            self.assertNotEqual(
+                stats["lattice_share_before"], stats["lattice_share_after"]
+            )
+            self.assertLess(stats["lattice_share_after"], 1.0)
+            self.assertGreater(stats["lattice_share_after"], 0.0)
         self.assertEqual(stats["decisions"], 7)
         self.assertLess(stats["replay_error"], 1e-4)
         self.assertLessEqual(stats["joint_kl"], 0.025)
@@ -199,7 +323,12 @@ class LatentNoise(unittest.TestCase):
                 (new.lattice_share, new.lattice_period, new.lattice_center),
                 (0.5, 4, True),
             )
-            for cfg in [old, new]:
+            learned = settings(parser.parse_args(cmd + ["--lattice-learn", "both"]))
+            self.assertEqual(
+                (learned.lattice_share, learned.lattice_learn), (0.5, "both")
+            )
+            self.assertFalse(hasattr(new, "lattice_learn"))
+            for cfg in [old, new, learned]:
                 (Path(tmp) / "config.json").write_text(
                     json.dumps({"options": vars(cfg)})
                 )
@@ -270,18 +399,43 @@ class LatentNoise(unittest.TestCase):
             ).batch
 
         device = torch.device("cpu")
-        first = Session(lib, opt, device)
-        initial = sample(first)
-        saved = deepcopy(first.record({}))
-        verify_snapshot(saved, {}, first, lib, device)
-        second = Session(lib, opt, device, saved)
-        one, two = sample(first), sample(second)
-        self.assertFalse(torch.equal(initial.raw[0], one.raw[0]))
-        self.assertGreaterEqual(len(one.raw), 2)
-        for key in ("raw", "issued", "rows", "value", "duration", "reward"):
-            torch.testing.assert_close(
-                getattr(one, key), getattr(two, key), rtol=0, atol=0
-            )
-        del saved["latent_rng"]
-        with self.assertRaisesRegex(ValueError, "law mismatch"):
-            Session(lib, opt, device, saved)
+        for learn in (None, "both"):
+            with self.subTest(learn=learn):
+                cfg = deepcopy(opt)
+                if learn:
+                    cfg.lattice_learn = learn
+                first = Session(lib, cfg, device)
+                initial = sample(first)
+                if learn:
+                    with torch.enable_grad():
+                        stats = first.ppo.update(initial, 1)
+                    self.assertEqual(stats["accepted"], 1)
+                    self.assertEqual(
+                        sum(p.numel() for p in first.policy.lattice_log.values()), 482
+                    )
+                    for name in ("latent", "action"):
+                        self.assertGreater(stats[f"lattice_{name}_updated"], 0)
+                saved = deepcopy(first.record({}))
+                verify_snapshot(saved, {}, first, lib, device)
+                if learn:
+                    with self.assertRaisesRegex(ValueError, "scale configuration"):
+                        Session(lib, opt, device, saved)
+                second = Session(lib, cfg, device, saved)
+                one, two = sample(first), sample(second)
+                self.assertFalse(torch.equal(initial.raw[0], one.raw[0]))
+                self.assertGreaterEqual(len(one.raw), 2)
+                for key in (
+                    "raw",
+                    "issued",
+                    "rows",
+                    "value",
+                    "duration",
+                    "reward",
+                    "lattice_log",
+                ):
+                    torch.testing.assert_close(
+                        getattr(one, key), getattr(two, key), rtol=0, atol=0
+                    )
+                del saved["latent_rng"]
+                with self.assertRaisesRegex(ValueError, "law mismatch"):
+                    Session(lib, cfg, device, saved)

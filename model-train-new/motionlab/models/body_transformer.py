@@ -441,11 +441,16 @@ class BodyActorCritic(nn.Module):
     """Attach value and exploration heads directly to the fitted actor."""
 
     architecture = "e2e-body-actor-critic-v1"
+    lattice_modes = ("both", "latent", "action")
 
-    def __init__(self, actor: BodyTransformer, *, value_depth=3, sigma=0.003):
+    def __init__(
+        self, actor: BodyTransformer, *, value_depth=3, sigma=0.003, lattice_learn=None
+    ):
         super().__init__()
         if not 0 < sigma < 1 or value_depth < 1:
             raise ValueError("Invalid exploration scale or value depth")
+        if lattice_learn is not None and lattice_learn not in self.lattice_modes:
+            raise ValueError("Unknown trainable Lattice branch")
         self.actor = actor
         width = actor.memory_size
         self.value_query = nn.Parameter(torch.randn(1, 1, width) * width**-0.5)
@@ -454,6 +459,15 @@ class BodyActorCritic(nn.Module):
         self.noise = nn.Linear(width, 1, bias=False)
         nn.init.zeros_(self.noise.weight)
         self.log_sigma = nn.Parameter(torch.tensor(math.log(sigma)))
+        # Training-only relative log scales. Zeros reproduce the fixed sampler
+        # without consuming any RNG or changing the standalone actor record.
+        self.lattice_learn = lattice_learn
+        self.lattice_log = None
+        if lattice_learn is not None:
+            self.lattice_log = nn.ParameterDict()
+            for branch, size in (("latent", width), ("action", actor.muscles)):
+                if lattice_learn in ("both", branch):
+                    self.lattice_log[branch] = nn.Parameter(torch.zeros(size))
         self.to(actor.center)
 
     def _heads(self, frames, condition):
@@ -485,6 +499,8 @@ class BodyActorCritic(nn.Module):
 
     def advance(self, state, context, memory=None, *, white=None):
         """Deterministic if white is omitted. Pass standard normal draws to sample."""
+        if white is not None and self.lattice_log is not None:
+            raise ValueError("A learned Lattice policy must sample via Lattice.step")
         values, frames, peak = self.actor._online(state, context, memory, self._heads)
         policy = PolicyOutput(*values)
         if white is not None and white.shape != policy.mean.shape:
@@ -502,6 +518,7 @@ class BodyActorCritic(nn.Module):
             architecture=self.architecture,
             actor=self.actor.record(),
             depth=len(self.decoder),
+            **({"lattice_learn": self.lattice_learn} if self.lattice_learn else {}),
             heads={
                 k: v for k, v in self.state_dict().items() if not k.startswith("actor.")
             },
@@ -513,7 +530,9 @@ class BodyActorCritic(nn.Module):
             raise ValueError("Wrong actor-critic version")
         with torch.random.fork_rng(devices=[]):
             model = cls(
-                BodyTransformer.restore(record["actor"]), value_depth=record["depth"]
+                BodyTransformer.restore(record["actor"]),
+                value_depth=record["depth"],
+                lattice_learn=record.get("lattice_learn"),
             )
         if any(k.startswith("actor.") for k in record["heads"]):
             raise ValueError("Unexpected duplicated actor weights")

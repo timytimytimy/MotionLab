@@ -140,6 +140,7 @@ def rollout(
         bootstrap,
         lattice,
         torch.stack(features) if features else None,
+        lattice.snapshot(policy) if lattice is not None else None,
     )
     return Episode(
         data,

@@ -43,3 +43,32 @@ python -m motionlab.experiments.studies.transformer_lattice.train_compare A 7 --
 python -m motionlab.experiments.studies.transformer_lattice.collect
 python -m motionlab.experiments.studies.transformer_lattice.prefix
 ```
+
+## 4　两组探索尺度的单批联调
+
+**482 个新增尺度均进入了 PPO 的实际更新。** [四组原始汇总](learned-check.csv)和[实现约定](../../../../docs/TRACKING_EXPERT.md#可学习的-lattice-探索)。每组在本机用相同的 18 条训练示范、6 种身体、20 个并行起点、种子 7、基础标准差 0.02、40 ms 决策、2 ms 物理步和原始关节判定。承接现有逐步采样和解码特征，未使用四步保持、特征去均值、起步校准或提前评分。只切换两组新系数能否更新。
+
+| 组别 | 隐维参数更新 | 肌肉参数更新 | 更新后协同方差占比 | 关噪站立首步 | 联调用时 |
+|---|---:|---:|---:|---:|---:|
+| 固定份额 | — | — | 50%（配置） | 0/18 | 24.39 秒 |
+| 仅隐维 | 128/128 | — | 50.000018% | 0/18 | 24.19 秒 |
+| 仅肌肉 | — | 354/354 | 49.999997% | 0/18 | 23.84 秒 |
+| 两组同时学习 | 128/128 | 354/354 | 50.000016% | 0/18 | 23.24 秒 |
+
+四组起点筛查、更新前原生回放记录、首次采样表分别逐字节相同。各组采样 430 个物理步，31 次有效决策，20 个起点全部提前结束。每组只用同一批数据优化两遍，更新均通过，首次动作概率重算误差为 0。更新后的独立原生复验均因膝限位提前结束。动作均值和标准差的原有参数也在学习。占比的微小变化只用于验证实现，不能证明有控制收益，四个单次耗时也不用于评估加速。
+
+从训练目录执行，输出路径需为空。各组临时断点均经重载验证，退出时自动清除。单独的 `tests/test_lattice.py` 还验证多步相关的联合密度和梯度、KL 拒绝回退、旧配置、关噪输出和恢复后的下一批采样。
+
+```sh
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+out=runs/experiments/transformer-lattice/learned-check
+mkdir -p "$out"
+for mode in both fixed latent action
+do
+  if [ "$mode" = fixed ]
+  then set -- --lattice-share 0.5
+  else set -- --lattice-learn "$mode"
+  fi
+  python train.py track runs/teacher-library-v2 "$out/$mode" --check --device native --seed 7 --threads 1 --lanes 20 "$@"
+done
+```

@@ -86,6 +86,15 @@ def pack(items):
             values[name] = (pad(goal), *(torch.cat(p) for p in static))
         elif name == "bootstrap":
             values[name] = torch.cat(parts)
+        elif name == "lattice_log":
+            reference = parts[0] or {}
+            for item in parts[1:]:
+                other = item or {}
+                if reference.keys() != other.keys() or any(
+                    not torch.equal(v, other[k]) for k, v in reference.items()
+                ):
+                    raise ValueError("Different Lattice scales in a single PPO batch")
+            values[name] = parts[0]
         elif name == "lattice" or parts[0] is None:
             values[name] = parts[0]
         else:

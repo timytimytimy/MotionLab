@@ -1,5 +1,7 @@
 # 实验记录 · 2026-12-29
 
+**第 78 组补充 · [可学习噪声联调](../motionlab/experiments/studies/transformer_lattice/learned-check.csv)**　固定、仅共享、仅独立和联合四组均为 20 个并行起点，首次采样表哈希一致，各 430 个物理步和 31 个有效决策。联合组的 482 个新增训练参数全部更新，协同方差占比由约 50% 变至 50.000016%。四组重载通过，关噪后各 0/18 通过站立首步。只验证实现，未采用为默认。每组 23.2～24.4 秒，临时权重均已清理。
+
 **第 78 组 · [站立首步与探索](../motionlab/experiments/studies/transformer_lattice/RESULTS.md)**　原网络 6 组各 3 个种子，短程 PPO 后关噪站立 0/324 通过首个 40 ms。冻结网络的 KINESIS 幅度适配组 216 次探索全得 −1。只取同一批动作前 10 ms 复算，54 组均可区分，尚无更快决策或实际训练获益证据。[原版腿背环境复现](../motionlab/experiments/studies/transformer_lattice/KINESIS_RUNTIME.md)中，新建实例 165/192 进入第二步，首步即停的 27 次仍保留各自分数。下一帧目标由官方训练姿势缓存估算，结果仅用于核对机制。
 
 **[示范试产](REFERENCE_LIBRARY.md)**　原库测试槽位 28 漏检，新增 2 ms 逐帧终检。独立试产 10 条，实测 5 档各 2 条，23,750 帧均通过。49/50 为合格训练起点数，未评测策略。最深两条体型相近，尚未扩量。详见[数据表](results/teacher-balanced-pilot.csv)。
