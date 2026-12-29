@@ -15,7 +15,7 @@ from motionlab.infra.projection import StaticProduct
 from motionlab.models.inference import Conditional
 from motionlab.experiments.workspace import workdir
 from .closure import assessment
-from .cohort import BLIND, CHECK
+from .cohort import BLIND, CHECK, correction_roster
 from .evaluation import load, panel
 from .population import Population
 from .technique import measurements
@@ -134,7 +134,7 @@ def run_panels(a, run):
     ):
         raise ValueError("Unique policy names required")
     held = bool(set(a.splits) & set(BLIND))
-    allowed = BLIND if a.final else ("train", "rollin") + CHECK
+    allowed = BLIND if a.final else ("train", *correction_roster()) + CHECK
     if a.final != held or set(a.splits) - set(allowed):
         raise ValueError("Separate blind and development evaluations explicitly")
     actor, cfg, _ = load(Path(a.policy[0][1]), a.archive)

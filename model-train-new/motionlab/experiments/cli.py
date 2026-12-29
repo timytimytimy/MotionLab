@@ -238,7 +238,16 @@ def main(argv=None, *, training_options=None):
         "audit", help="Verify the cumulative Student ledger and measured feedback"
     )
     audit_arguments(audit)
+    group = subs.add_parser(
+        "batch", help="Run independent jobs with CPU, GPU and storage reservations"
+    )
+    group.add_argument("plan", type=Path)
+    group.add_argument("out", type=Path)
     opts = parser.parse_args(argv)
+    if opts.task == "batch":
+        from motionlab.experiments.parallel import batch
+
+        return batch(opts)
     if opts.task == "guided":
         from motionlab.experiments.guided import run as guided
 
