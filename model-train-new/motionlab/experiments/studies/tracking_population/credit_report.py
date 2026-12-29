@@ -92,12 +92,60 @@ def count(group):
     )
 
 
+def compare(p, anchor, updates):
+    """Use identical body, demonstration, phase and reset times for each pair."""
+    cfg = read(p / "config.json")
+    prior = read(anchor / "config.json")
+    for field in ("library", "donor", "recipe", "dt_s", "decision_s", "markers"):
+        check(cfg[field] == prior[field], "Different reference or body")
+    check(
+        cfg["options"]["seed"] == prior["options"]["seed"]
+        and (p / "qualification.csv").read_bytes()
+        == (anchor / "qualification.csv").read_bytes(),
+        "Different seeds or initial states",
+    )
+    key = dict(
+        arm=read(p / f"credit-{updates}.json")["arm"],
+        against=read(anchor / f"credit-{updates}.json")["arm"],
+        seed=cfg["options"]["seed"],
+        rounds=updates,
+    )
+    for activation in ("zero", "recruit"):
+
+        def panel(path):
+            return {
+                (r["slot"], r["phase"], r["frame"]): int(r["strict_ticks"]) * 10
+                for r in rows(path / f"phase-{updates}-{activation}.csv")
+                if r["frame"] != "0"
+            }
+
+        a, b = panel(p), panel(anchor)
+        check(len(a) == 997 and a.keys() == b.keys(), "Unpaired frames")
+        for duration in (40, 80, 160):
+            now = {k for k, t in a.items() if t >= duration}
+            was = {k for k, t in b.items() if t >= duration}
+            yield dict(
+                **key,
+                activation=activation,
+                threshold_ms=duration,
+                starts=len(a),
+                retained=len(now & was),
+                gained=len(now - was),
+                lost=len(was - now),
+                neither=len(a) - len(now | was),
+            )
+
+
 def collect(p, updates):
     cfg = read(p / "config.json")
     opt = cfg["options"]
     rec = read(p / f"credit-{updates}.json")
     check(
         cfg["dt_s"] == 0.002
+        and opt["control_ms"] == 40
+        and opt["device"] == "native"
+        and not opt["adaptive"]
+        and opt["match"]
         and cfg["decision_s"] == 0.04
         and opt["goal"]
         and opt["expert"] == "kinesis"
@@ -169,7 +217,9 @@ def collect(p, updates):
         stand = [r for r in phase if r["frame"] == "0"]
         mid = [r for r in phase if r["frame"] != "0"]
         check(
-            (len(noisy), len(stand), len(mid), len(ev)) == (640, 10, 997, 10),
+            (len(noisy), len(stand), len(mid), len(ev)) == (640, 10, 997, 10)
+            and len({(r["slot"], r["draw"]) for r in noisy}) == 640
+            and all(r["split"] == "train" and r["with_goal"] for r in ev),
             "Incomplete independent panel",
         )
         actual = {r["slot"]: int(r["strict_ticks"]) for r in stand}
@@ -230,6 +280,14 @@ def collect(p, updates):
                         r["max_excess_deg"] or 0 for r in ev
                     ),
                     both_knees_first=hits["knee_angle_r|knee_angle_l"],
+                    draw40_peak_deg=mean(float(r["peak40_deg"]) for r in noisy),
+                    draw40_muscle_mean=mean(float(r["mean_excitation"]) for r in noisy),
+                    draw40_knee_deg=mean(float(r["mean_knee40"]) for r in noisy),
+                    draw40_scalar_max_deg=max(
+                        float(r["scalar_knee_delta_deg"])
+                        for r in noisy
+                        if r["scalar_knee_delta_deg"]
+                    ),
                     full_return=sum(r["reached_and_returned"] for r in ev),
                     historic_atg=sum(r["historic_atg"] for r in ev),
                     mid_total_ms=10 * sum(int(r["strict_ticks"]) for r in mid),
@@ -294,9 +352,41 @@ def main():
     ap.add_argument("--updates", type=int, default=20)
     opt = ap.parse_args()
     data = defaultdict(list)
+    groups = {}
     for p in opt.runs:
-        for k, v in collect(p, opt.updates).items():
+        current = collect(p, opt.updates)
+        row = current["training"][0]
+        group = groups.setdefault(row["seed"], {})
+        check(row["arm"] not in group, "Duplicate arm and seed")
+        group[row["arm"]] = p
+        for step in (0, opt.updates):
+            file = p / f"response-{step}.csv"
+            if not step and not file.exists():
+                continue
+            response = rows(file)
+            check(
+                len(response) == 2
+                and {r["activation"] for r in response} == {"zero", "recruit"}
+                and all(int(r["rows"]) == 1007 for r in response),
+                "Missing response evidence",
+            )
+            for item in response:
+                data["response"].append(
+                    dict(
+                        seed=row["seed"],
+                        arm=row["arm"] if step else "initial",
+                        rounds=step,
+                        **item,
+                    )
+                )
+        for k, v in current.items():
             data[k].extend(v)
+    for group in groups.values():
+        for anchor in ("base", "full"):
+            if anchor in group:
+                for arm, p in group.items():
+                    if arm != anchor:
+                        data["paired"].extend(compare(p, group[anchor], opt.updates))
     opt.out.mkdir(exist_ok=True, parents=True)
     for k, v in data.items():
         save(opt.out, k + ".csv", v)

@@ -1,8 +1,12 @@
 """Check paired changes and the separation of first failure, suffix and task success."""
 
 import unittest
+from types import SimpleNamespace
+
+import numpy as np
 
 from .credit import CHANGES, options
+from .credit_diagnostics import reversals
 from .credit_report import count, first_ranking
 from .paired import dense_options
 
@@ -52,4 +56,24 @@ class Pairing(unittest.TestCase):
         self.assertEqual(
             count([a, b]),
             dict(decisions=4, strict_whole=1, first_breach=2, after_breach=1),
+        )
+
+    def test_reverse_goal_requires_matching_reference_phase_and_com(self):
+        clip = SimpleNamespace(
+            com=np.array([[0.0, 0.0, h] for h in [0.1, 0.2, 0.204, 0.21, 0.1]])
+        )
+        starts = [
+            SimpleNamespace(clip=c, step=s, phase=p)
+            for c, s, p in [
+                (0, 0, 0),
+                (0, 1, 1),
+                (0, 2, 4),
+                (0, 3, 4),
+                (1, 1, 1),
+                (0, 1, 2),
+            ]
+        ]
+        self.assertEqual(
+            list(reversals(starts, [clip, clip])),
+            [None, starts[2], starts[1], None, None, None],
         )

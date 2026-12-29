@@ -17,7 +17,7 @@ from motionlab.infra.native import NativeWorld
 from motionlab.infra.storage import digest
 
 from .collect import check, rows, save
-from .credit_diagnostics import decompose
+from .credit_diagnostics import decompose, reset_inputs, response
 from .entry_noise import noisy
 from .paired import dense_options
 from .run import INPUTS, REFERENCES, close
@@ -57,7 +57,7 @@ def options(arm, seed, updates):
     return flags
 
 
-def certify(out, step):
+def certify(out, step, *, initial_reference=False):
     config = json.loads((out / "config.json").read_text())
     torch.set_num_threads(1)
     if step > 1:
@@ -76,6 +76,10 @@ def certify(out, step):
         and len(expected) == 1007,
         "Changed starting panel",
     )
+    inputs = reset_inputs(lib)
+    if initial_reference:
+        response(lib.fresh(args).eval(), inputs, out, 0)
+    response(policy, inputs, out, step)
     results = []
     for zero, name in ((True, "zero"), (False, "recruit")):
         start = perf_counter()
@@ -162,7 +166,7 @@ def run():
             "Training failed",
         )
         trained = perf_counter()
-        panels = certify(out, op.updates)
+        panels = certify(out, op.updates, initial_reference=op.arm == "base")
         record = dict(
             arm=op.arm,
             flags=flags,
