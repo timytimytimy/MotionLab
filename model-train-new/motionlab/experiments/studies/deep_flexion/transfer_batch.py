@@ -45,7 +45,8 @@ def law(q, mode):
     if mode == "iid":
         return MotorNoise(q[:, :0])
     if mode == "smooth":
-        return MotorNoise(q[:, :0], rho=rho)
+        # Remove the variance boost alone, keep the identical temporal subspace.
+        return MotorNoise(q, rho=rho)
     if mode in ("spatial", "both"):
         return MotorNoise(q, share=0.6, rho=rho if mode == "both" else 0.0)
     raise ValueError("Unknown noise model")

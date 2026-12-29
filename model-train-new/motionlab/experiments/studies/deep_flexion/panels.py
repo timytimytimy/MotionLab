@@ -84,7 +84,16 @@ def summarize(rows):
 
 
 def bench(
-    actor, cfg, batch, *, workers=20, device="cuda:0", name="policy", chunk=96, shards=1
+    actor,
+    cfg,
+    batch,
+    *,
+    workers=20,
+    device="cuda:0",
+    name="policy",
+    chunk=96,
+    shards=1,
+    observe=None,
 ):
     t = time.perf_counter()
     models, starts, roster, c = batch
@@ -95,6 +104,8 @@ def bench(
     for j in range(0, len(starts), chunk):
         q = slice(j, j + chunk)
         act = Conditional(actor, c[q], project=StaticProduct)
+        if observe is not None:
+            act = observe(act, starts[q])
         trials, rec = native_trials(
             models[q],
             starts[q],
