@@ -11,8 +11,8 @@
 <rect x="1480" y="58" width="253" height="52" rx="26" fill="#FFF2DE" stroke="none" stroke-width="1.5"/>
 <text x="1606" y="92" font-size="22" font-weight="600" fill="#A55710" text-anchor="middle">候选设计 · 待验证</text>
 <rect x="50" y="161" width="1700" height="718" rx="26" fill="#FFFFFF" stroke="#D7E2ED" stroke-width="1.5"/>
-<text x="87" y="218" font-size="29" font-weight="700" fill="#112743" text-anchor="start">01    身体输入</text>
-<text x="589" y="218" font-size="29" font-weight="700" fill="#112743" text-anchor="start">02    时序策略网络</text>
+<text x="87" y="218" font-size="29" font-weight="700" fill="#112743" text-anchor="start">01    当下身体状态</text>
+<text x="589" y="218" font-size="29" font-weight="700" fill="#112743" text-anchor="start">02    保留历史，再用注意力分析</text>
 <text x="1295" y="218" font-size="29" font-weight="700" fill="#112743" text-anchor="start">03    肌肉与物理</text>
 <rect x="86" y="250" width="394" height="143" rx="16" fill="#F0F5FD" stroke="#D4E2F8" stroke-width="1.5"/>
 <text x="110" y="289" font-size="26" font-weight="650" fill="#112743" text-anchor="start">身体条件</text>
@@ -24,58 +24,52 @@
 <text x="110" y="454" font-size="26" font-weight="650" fill="#112743" text-anchor="start">姿态与速度</text>
 <text x="458" y="454" font-size="22" font-weight="650" fill="#1A60BA" text-anchor="end">150 → 128</text>
 <text x="110" y="496" font-size="22" font-weight="500" fill="#516779" text-anchor="start">当前关节和躯干状态 75 维</text>
-<text x="110" y="527" font-size="22" font-weight="500" fill="#516779" text-anchor="start">＋ 相对站姿的 75 维变化</text>
+<text x="110" y="527" font-size="22" font-weight="500" fill="#516779" text-anchor="start">并列输入与站姿之差 75 维</text>
 <path d="M480 487 H520" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" stroke="#1A60BA" />
 <rect x="86" y="580" width="394" height="143" rx="16" fill="#F0F5FD" stroke="#D4E2F8" stroke-width="1.5"/>
 <text x="110" y="619" font-size="26" font-weight="650" fill="#112743" text-anchor="start">肌肉激活</text>
 <text x="458" y="619" font-size="22" font-weight="650" fill="#1A60BA" text-anchor="end">708 → 128</text>
 <text x="110" y="661" font-size="22" font-weight="500" fill="#516779" text-anchor="start">当前 354 路</text>
-<text x="110" y="692" font-size="22" font-weight="500" fill="#516779" text-anchor="start">＋ 相对站姿的 354 路变化</text>
+<text x="110" y="692" font-size="22" font-weight="500" fill="#516779" text-anchor="start">并列输入与站姿之差 354 路</text>
 <path d="M480 652 H520" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" stroke="#1A60BA" />
 <path d="M520 322 V652" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" stroke="#1A60BA" />
 <path d="M520 322 H588" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" stroke="#1A60BA" marker-end="url(#b)"/>
 <rect x="590" y="250" width="624" height="104" rx="16" fill="#E9F1FF" stroke="#BDD4F8" stroke-width="1.5"/>
 <text x="902" y="291" font-size="24" font-weight="650" fill="#1A60BA" text-anchor="middle">三路编码拼接为 320 维，再映射到 256 维</text>
-<text x="902" y="328" font-size="22" font-weight="500" fill="#516779" text-anchor="middle">每次决策形成一个状态向量</text>
+<text x="902" y="328" font-size="22" font-weight="500" fill="#516779" text-anchor="middle">本次生成一行 256 维当前特征</text>
 <path d="M902 355 V386" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" stroke="#1A60BA" marker-end="url(#b)"/>
-<rect x="590" y="388" width="624" height="338" rx="19" fill="#F6FAFF" stroke="#A9C8F2" stroke-width="2"/>
-<text x="615" y="428" font-size="27" font-weight="700" fill="#1A60BA" text-anchor="start">因果自注意力 × 3 层</text>
-<text x="1190" y="427" font-size="21" font-weight="560" fill="#516779" text-anchor="end">每层 4 个注意力头</text>
-<rect x="623" y="458" width="45" height="44" rx="8" fill="#E8EFFA" stroke="none" stroke-width="1.5"/>
-<text x="645" y="488" font-size="21" font-weight="600" fill="#516779" text-anchor="middle"></text>
-<rect x="679" y="458" width="45" height="44" rx="8" fill="#CFDFF7" stroke="none" stroke-width="1.5"/>
-<text x="701" y="488" font-size="21" font-weight="600" fill="#516779" text-anchor="middle">…</text>
-<rect x="735" y="458" width="45" height="44" rx="8" fill="#CFDFF7" stroke="none" stroke-width="1.5"/>
-<text x="757" y="488" font-size="21" font-weight="600" fill="#516779" text-anchor="middle"></text>
-<rect x="791" y="458" width="45" height="44" rx="8" fill="#CFDFF7" stroke="none" stroke-width="1.5"/>
-<text x="813" y="488" font-size="21" font-weight="600" fill="#516779" text-anchor="middle"></text>
-<rect x="847" y="458" width="45" height="44" rx="8" fill="#CFDFF7" stroke="none" stroke-width="1.5"/>
-<text x="869" y="488" font-size="21" font-weight="600" fill="#516779" text-anchor="middle"></text>
-<rect x="903" y="458" width="45" height="44" rx="8" fill="#CFDFF7" stroke="none" stroke-width="1.5"/>
-<text x="925" y="488" font-size="21" font-weight="600" fill="#516779" text-anchor="middle"></text>
-<rect x="959" y="458" width="45" height="44" rx="8" fill="#CFDFF7" stroke="none" stroke-width="1.5"/>
-<text x="981" y="488" font-size="21" font-weight="600" fill="#516779" text-anchor="middle"></text>
-<rect x="1015" y="458" width="45" height="44" rx="8" fill="#CFDFF7" stroke="none" stroke-width="1.5"/>
-<text x="1037" y="488" font-size="21" font-weight="600" fill="#516779" text-anchor="middle"></text>
-<rect x="1071" y="458" width="45" height="44" rx="8" fill="#CFDFF7" stroke="none" stroke-width="1.5"/>
-<text x="1093" y="488" font-size="21" font-weight="600" fill="#516779" text-anchor="middle"></text>
-<rect x="1127" y="458" width="45" height="44" rx="8" fill="#1A60BA" stroke="none" stroke-width="1.5"/>
-<text x="1149" y="488" font-size="21" font-weight="600" fill="#FFFFFF" text-anchor="middle">现</text>
-<text x="625" y="535" font-size="20" font-weight="550" fill="#516779" text-anchor="start">过去 31 步</text>
-<text x="1172" y="535" font-size="20" font-weight="600" fill="#1A60BA" text-anchor="end">当前步</text>
-<path d="M1160 457 Q1060 408 926 456" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" stroke="#75A6E7" marker-end="url(#b)"/>
-<path d="M1160 458 Q986 416 700 456" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" stroke="#75A6E7" marker-end="url(#b)"/>
-<text x="615" y="585" font-size="23" font-weight="600" fill="#112743" text-anchor="start">每一步只能读取当前及过去，不能偷看未来。</text>
-<text x="615" y="628" font-size="22" font-weight="500" fill="#516779" text-anchor="start">相对位置编码  /  残差连接  /  归一化</text>
-<text x="615" y="669" font-size="22" font-weight="500" fill="#516779" text-anchor="start">前馈网络  256 → 512 → 256</text>
-<text x="615" y="704" font-size="21" font-weight="650" fill="#1A60BA" text-anchor="start">取最后一步的 256 维记忆</text>
+<rect x="590" y="388" width="624" height="171" rx="15" fill="#FFF6E7" stroke="#EDCB91" stroke-width="1.8"/>
+<text x="615" y="427" font-size="27" font-weight="700" fill="#A55710" text-anchor="start">历史缓冲区</text>
+<text x="1192" y="426" font-size="21" font-weight="600" fill="#A55710" text-anchor="end">每人独立 · 每回合清空</text>
+<rect x="614" y="442" width="106" height="46" rx="8" fill="#F7E6C7" stroke="none" stroke-width="1.5"/>
+<text x="667" y="473" font-size="21" font-weight="650" fill="#A55710" text-anchor="middle">最早</text>
+<rect x="731" y="442" width="106" height="46" rx="8" fill="#F7E6C7" stroke="none" stroke-width="1.5"/>
+<text x="784" y="473" font-size="21" font-weight="650" fill="#A55710" text-anchor="middle">…</text>
+<rect x="848" y="442" width="106" height="46" rx="8" fill="#F7E6C7" stroke="none" stroke-width="1.5"/>
+<text x="901" y="473" font-size="21" font-weight="650" fill="#A55710" text-anchor="middle">前 2 步</text>
+<rect x="965" y="442" width="106" height="46" rx="8" fill="#F7E6C7" stroke="none" stroke-width="1.5"/>
+<text x="1018" y="473" font-size="21" font-weight="650" fill="#A55710" text-anchor="middle">上一步</text>
+<rect x="1082" y="442" width="106" height="46" rx="8" fill="#1A60BA" stroke="none" stroke-width="1.5"/>
+<text x="1135" y="473" font-size="21" font-weight="650" fill="#FFFFFF" text-anchor="middle">当前</text>
+<text x="615" y="530" font-size="21" font-weight="550" fill="#112743" text-anchor="start">保留过去 31 行，追加当前 1 行，满后移除最早行</text>
+<path d="M902 560 V597" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" stroke="#1A60BA" marker-end="url(#b)"/>
+<rect x="912" y="562" width="285" height="33" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1.5"/>
+<text x="925" y="586" font-size="21" font-weight="650" fill="#1A60BA" text-anchor="start">最多 32 行 × 256 维</text>
+<rect x="590" y="599" width="624" height="127" rx="17" fill="#F6FAFF" stroke="#A9C8F2" stroke-width="2"/>
+<text x="614" y="635" font-size="25" font-weight="700" fill="#1A60BA" text-anchor="start">因果 Transformer</text>
+<text x="1191" y="635" font-size="21" font-weight="550" fill="#516779" text-anchor="end">3 层 · 每层 4 个注意力头</text>
+<text x="614" y="673" font-size="22" font-weight="500" fill="#516779" text-anchor="start">按相对时间位置比较，只读当前与过去</text>
+<text x="614" y="707" font-size="22" font-weight="650" fill="#1A60BA" text-anchor="start">取最后一行，得到 256 维时序特征</text>
 <path d="M1215 303 H1250 V312 H1290" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" stroke="#1A60BA" marker-end="url(#b)"/>
-<path d="M1215 665 H1250 V374 H1290" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" stroke="#1A60BA" marker-end="url(#b)"/>
+<path d="M1215 665 H1250 V346 H1290" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" stroke="#1A60BA" marker-end="url(#b)"/>
 <rect x="1292" y="250" width="415" height="174" rx="14" fill="#F0F8F6" stroke="#B0DFD2" stroke-width="1.5"/>
-<text x="1315" y="288" font-size="26" font-weight="700" fill="#007969" text-anchor="start">输出层</text>
-<text x="1315" y="329" font-size="23" font-weight="500" fill="#112743" text-anchor="start">当前特征 ＋ 时序记忆</text>
-<text x="1315" y="368" font-size="22" font-weight="500" fill="#516779" text-anchor="start">拼接 512 维 → MLP</text>
-<text x="1315" y="401" font-size="22" font-weight="500" fill="#516779" text-anchor="start">Sigmoid 限定在 0 到 1</text>
+<text x="1315" y="285" font-size="25" font-weight="700" fill="#007969" text-anchor="start">输出层 · 按列拼接</text>
+<rect x="1315" y="301" width="178" height="40" rx="6" fill="#DBE9FF" stroke="none" stroke-width="1.5"/>
+<rect x="1498" y="301" width="185" height="40" rx="6" fill="#C3ECDF" stroke="none" stroke-width="1.5"/>
+<text x="1404" y="328" font-size="21" font-weight="600" fill="#1A60BA" text-anchor="middle">当前 256 维</text>
+<text x="1590" y="328" font-size="21" font-weight="600" fill="#007969" text-anchor="middle">时序 256 维</text>
+<text x="1315" y="373" font-size="22" font-weight="500" fill="#516779" text-anchor="start">共 512 维 → MLP → 354 维</text>
+<text x="1315" y="405" font-size="22" font-weight="500" fill="#516779" text-anchor="start">Sigmoid 限定在 0 到 1</text>
 <path d="M1500 424 V438" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" stroke="#007969" marker-end="url(#m)"/>
 <rect x="1292" y="438" width="415" height="80" rx="13" fill="#D9F2E9" stroke="#9ED6C6" stroke-width="1.5"/>
 <text x="1500" y="488" font-size="28" font-weight="700" fill="#007969" text-anchor="middle">354 路肌肉兴奋</text>
@@ -102,5 +96,5 @@
 <text x="1224" y="1020" font-size="25" font-weight="650" fill="#112743" text-anchor="start">③  Actor-Critic PPO</text>
 <text x="1224" y="1065" font-size="22" font-weight="500" fill="#516779" text-anchor="start">按实际蹲起结果优化，Critic 只估分</text>
 <text x="87" y="1140" font-size="22" font-weight="550" fill="#1A60BA" text-anchor="start">与 GRU 对照时仅替换时序模块，保留输入、肌肉输出、物理步长和验收标准。</text>
-<text x="65" y="1219" font-size="20" font-weight="500" fill="#516779" text-anchor="start">¹ 每个完整控制区间为 40 ms，末段按实际剩余时长推进。图示窗口最多 32 个状态向量，起步时只使用已有历史。</text>
+<text x="65" y="1219" font-size="20" font-weight="500" fill="#516779" text-anchor="start">¹ 每步通常为 40 ms，末段按剩余时长推进。起步只看第 1 行。满 32 行时，最早行距当前 1.24 秒。</text>
 </svg>
