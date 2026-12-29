@@ -18,6 +18,7 @@ from motionlab.infra.forks import cuda_world
 from motionlab.infra.projection import StaticProduct
 from motionlab.models.inference import Conditional
 from motionlab.tasks.squat import strict_terminal
+from .cohort import correction_roster
 from .population import Population
 from .evaluation import load
 from .refit import read_batches
@@ -25,9 +26,48 @@ from .fresh import ANCHORS
 from .technique import measurements
 
 
+CELLS = ("rollin-25", "rollin-26", "extended-25", "extended-26")
+
+
+def matched(pool, roster, seed):
+    """A 2 x 2 supplementary panel using exactly the same lane and noise budget.
+
+    Preselect by eligibility of the teacher. Student outcomes never enter selection.
+    Within each body cohort both toe angles refer to the same subject and stance.
+    """
+    rng = np.random.default_rng(seed)
+    lookup = {(g, tag, pitch): row for row in pool for g, tag, pitch in [row[:3]]}
+    if len(lookup) != len(pool):
+        raise ValueError("Repeated training trajectory")
+    cells = {k: [] for k in CELLS}
+    for style in range(3):
+        eligible = {}
+        for name in ("rollin", "extended"):
+            candidates = sorted(
+                tag
+                for tag in roster[name]
+                if (style, tag, 25.0) in lookup and (style, tag, 26.0) in lookup
+            )
+            eligible[name] = rng.permutation(candidates).tolist()
+        n = min(map(len, eligible.values()))
+        if not n:
+            raise ValueError("Empty matching stratum")
+        for name, tags in eligible.items():
+            for angle in (25, 26):
+                cells[f"{name}-{angle}"].extend(
+                    lookup[style, tag, angle] for tag in tags[:n]
+                )
+    return cells
+
+
 def inputs(a, cfg, pop):
     pool, checks = read_batches(a.batches, cfg)
-    used = [r for r in pool if abs(r[2] - 25.0) <= a.radius]
+    if a.cell is not None:
+        if a.radius != 0.0:
+            raise ValueError("Matched cells define the angles")
+        used = matched(pool, correction_roster(), a.seed)[a.cell]
+    else:
+        used = [r for r in pool if abs(r[2] - 25.0) <= a.radius]
     if not used or len(used) * (2 * a.replicas + 1) > a.max_worlds:
         raise ValueError("Empty set or too many simultaneous branches")
     group, tags, angle, raw, x, u = zip(*used, strict=True)
@@ -97,6 +137,7 @@ def sample(a, run):
     count = n * (1 + 2 * r)
     profile = dict(
         behavior=sha(a.policy),
+        matched_cell=a.cell,
         data=checks,
         tags=tags,
         groups=group.tolist(),
@@ -199,6 +240,7 @@ if __name__ == "__main__":
     p.add_argument("--batches", nargs="+", type=Path, required=True)
     p.add_argument("--replicas", type=int, default=6)
     p.add_argument("--radius", type=float, default=0.0)
+    p.add_argument("--cell", choices=CELLS)
     p.add_argument("--low", type=float, default=1.0e-5)
     p.add_argument("--high", type=float, default=1.0e-3)
     p.add_argument("--seed", type=int, default=7201)

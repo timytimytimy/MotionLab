@@ -126,3 +126,17 @@ python -m "$J.panels" "$W" "$A" "$C" exp/compare --policy F6 exp/feedback/visits
 ```
 
 `--extra` 接受一个或多个来自同一基座的训练分片。保留首批所有轨迹和原反馈数据。追加时按身体与站距标识、足轴、种子、噪声标准差保守去重，每条分支整段纳入或跳过。不同批宽可能导致同键使用不同随机流，故计数按纳入的实际分支报告。全部重复的文件报错。各项相同的评估条件保证可比较，追加分片的总样本量不相同，不能据此分离所有因果因素。
+
+### 第 75 组 · 同预算追加实验
+
+见[独立面板和候选列表](../../../../docs/results/study75-protocol.md)。`PAIR` 为原 48 例的六路配对分支。批量生成分片前先验证搜索通过的身体、足轴、初态及动作。只从四格共同满足的训练分层中抽取，每个追加分片再次合并原始数据和首批分支。四格之间不串标签。
+
+```bash
+for cell in rollin-25 rollin-26 extended-25 extended-26
+do
+    python -m "$J.visits" "$W" "$A" "$I" "$C" "$B" "exp/new-$cell" --batches exp/turnout exp/expanded --cell "$cell" --replicas 6 --seed 7501
+    python -m "$J.relearn" "$A" "$I" "$B" "$PAIR" "exp/match-$cell" --sizes 6 --extra "exp/new-$cell"
+done
+```
+
+`exp/turnout` 需要同时包含 25° 和 26° 的原训练示范。调试限于公开训练和开发集，最终面板只在名单及摘要锁定后用 `panels --final` 调用。

@@ -98,3 +98,26 @@ class AdditionalBodies(unittest.TestCase):
             np.testing.assert_array_equal(joined[key], base[1][key][:, [0, 1, 1, 0, 1]])
         with self.assertRaises(ValueError):
             joint_data(base, [base])
+
+    def test_matching_keeps_style_counts_and_pairs_across_angles(self):
+        from .visits import matched
+
+        roster = {"rollin": [], "extended": []}
+        pool = []
+        for group in range(3):
+            for name, n in zip(roster, [4 + group, 5 - group], strict=True):
+                for i in range(n):
+                    tag = f"{name}-{group}-{i}"
+                    roster[name].append(tag)
+                    pool.extend((group, tag, a) for a in (25, 26) if i or a == 25)
+        cells = matched(pool, roster, 74)
+        self.assertEqual(matched(pool[::-1], roster, 74), cells)
+        for name in roster:
+            r = cells[name + "-25"]
+            self.assertEqual([g for g, _, _ in r], [0] * 3 + [1] * 3 + [2] * 2)
+            self.assertEqual([(g, t, 26) for g, t, _ in r], cells[name + "-26"])
+            self.assertTrue(all(tag.startswith(name) for _, tag, _ in r))
+        with self.assertRaises(ValueError):
+            matched(pool * 2, roster, 74)
+        with self.assertRaises(ValueError):
+            matched([r for r in pool if r[0] != 1], roster, 74)
