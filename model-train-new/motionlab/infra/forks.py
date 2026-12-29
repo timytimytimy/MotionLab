@@ -139,7 +139,9 @@ class Kinematics:
         return self.values.clone()
 
 
-def cuda_world(models, initial, device, *, optimized=True):
+def cuda_world(
+    models, initial, device, *, optimized=True, terminal=None, concurrent=False
+):
     """Pack distinct bodies once. No rescaling, solver changes or contact overrides."""
     from motionlab.infra.warp import WarpWorld
     from motionlab.infra.acceleration import Acceleration
@@ -156,9 +158,21 @@ def cuda_world(models, initial, device, *, optimized=True):
         fused_mass=optimized,
         parallel_paths=optimized,
     )
+    if terminal is not None:
+        from motionlab.infra.compact import CompactWorld
+
+        w = CompactWorld(w, terminal=terminal)
     if optimized:
-        Acceleration(fused_tree=True, specialize_factor=True, fused_loads=True).attach(
-            w
+        accel = Acceleration(
+            fused_tree=True,
+            specialize_factor=True,
+            fused_loads=True,
+            graph_pack=terminal is not None,
+            concurrent=concurrent,
         )
+        if terminal is None:
+            accel.attach(w)
+        else:
+            accel.install(w)
     w.start(torch.as_tensor(initial, device=device, dtype=w.dtype))
     return w

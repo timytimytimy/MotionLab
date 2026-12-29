@@ -50,3 +50,18 @@ python -m "$J.fresh" "$I" "$A" exp/start
 ```
 
 `bc.pt` 和 `response.pt` 对应相同初始化和数据分区下的纯示范拟合与实测反馈。历史反馈观测由先前策略采集，训练起点无旧网络权重。仅有已通过完整原生评定的示范可以作为完整动作标签。
+
+### 多候选、硬件一致性与 PPO
+
+```bash
+B=exp/start/response.pt
+python -m "$J.warm" "$W" "$A" "$C" exp/warm --workers 12 --splits rollin
+python -m "$J.population" "$W" "$A" "$C" exp/build
+python -m "$J.branch_grid" "$W" "$A" "$B" "$I/probes-425" "$C" exp/grid --ticks 116 --candidates 16 --audit-every 6
+python -m "$J.hardware" "$A" "$I/return-a/movement.npz" "$I/probes/responses.npz" exp/physics --lanes 384 --overlap
+python -m "$J.rollout" "$W" "$A" "$B" "$C" exp/stream --subjects 8 --replicas 4
+python -m "$J.policy_step" "$W" "$A" "$B" "$C" exp/update --subjects 8 --replicas 4
+python -m "$J.harvest" "$W" "$A" "$B" "$I" "$C" exp/rows25 --angles 25
+```
+
+`branch_grid` 重演训练期在线更新以核查代价和候选质量，CPU 全比较耗时单列。`harvest` 固定当前行为策略在站立初态自主前进，备份独立短窗中真实改善的动作和偏差特征。前者用于性能核查，后者用于实际训练。

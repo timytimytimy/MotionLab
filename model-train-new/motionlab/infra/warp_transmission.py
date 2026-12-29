@@ -26,16 +26,16 @@ def _actuator_state(
     velocity[w, a] = ten_velocity[w, t]
 
 
-def plan(m, d, changed):
+def plan(m, d, changed, *, full_passive=False):
     """Skip only terms proved identically zero for every world in the batch."""
-    zero = (
-        "tendon_armature",
-        "tendon_stiffness",
-        "tendon_stiffnesspoly",
-        "tendon_damping",
-        "tendon_dampingpoly",
-        "body_gravcomp",
-    )
+    zero = ("tendon_armature", "body_gravcomp")
+    if not full_passive:
+        zero += (
+            "tendon_stiffness",
+            "tendon_stiffnesspoly",
+            "tendon_damping",
+            "tendon_dampingpoly",
+        )
     if (
         set(changed).intersection(
             (*zero, "actuator_gear", "actuator_trntype", "actuator_trnid")
@@ -53,11 +53,12 @@ def plan(m, d, changed):
         or np.any(m.actuator_gear.numpy()[..., 0] != 1.0)
     ):
         return None
-    return Transmission(m, d)
+    return Transmission(m, d, full_passive=full_passive)
 
 
 class Transmission:
-    def __init__(self, m, d):
+    def __init__(self, m, d, *, full_passive=False):
+        self.full_passive = full_passive
         self.m = m
         self.d = d
         ids = m.actuator_trnid.numpy()[:, 0]
@@ -94,6 +95,19 @@ class Transmission:
     def velocity(self, *, tree=None):
         m, d = self.m, self.d
         smooth.com_vel(m, d)
+        if self.full_passive:
+            # Keep the engine's per-world tendon spring and damping terms,
+            # including extra passive tendons with no actuator attached.
+            passive.passive(m, d)
+        else:
+            self._without_tendon_springs()
+        if tree is None:
+            smooth.rne(m, d)
+        else:
+            tree.rne()
+
+    def _without_tendon_springs(self):
+        m, d = self.m, self.d
         wp.launch(
             passive._spring_damper_dof_passive,
             dim=(d.nworld, m.njnt),
@@ -126,7 +140,3 @@ class Transmission:
             ],
             outputs=[d.qfrc_passive],
         )
-        if tree is None:
-            smooth.rne(m, d)
-        else:
-            tree.rne()

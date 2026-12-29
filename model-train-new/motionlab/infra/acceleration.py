@@ -90,6 +90,15 @@ class Acceleration:
             from motionlab.body.physics import mj
 
             if (
+                world.parallel_paths
+                and world.integrate.keywords.get("transmission") is None
+            ):
+                from motionlab.infra.warp_transmission import plan
+
+                world.integrate.keywords["transmission"] = plan(
+                    world.model, world.data, world.changed_fields, full_passive=True
+                )
+            if (
                 world.integrate.keywords.get("transmission") is None
                 or np.any(world.m.eq_type != mj.mjtEq.mjEQ_JOINT)
                 or world.timing is not None

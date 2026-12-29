@@ -110,10 +110,10 @@ class ShortHistoryActor(nn.Module):
 
 
 class Value(nn.Module):
-    def __init__(self):
+    def __init__(self, input_dim=OBS + EXTRA):
         super().__init__()
         self.net = nn.Sequential(
-            dense(OBS + EXTRA, 512),
+            dense(input_dim, 512),
             dense(512, 512),
             dense(512, 256),
             dense(256, 128),

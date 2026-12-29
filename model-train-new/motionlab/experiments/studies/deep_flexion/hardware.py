@@ -65,14 +65,17 @@ def probe(args, run):
     print("native", report, flush=True)
     with warp_scope(args.device):
         captures = {}
-        for optimized in (True, False):
-            name = "fast" if optimized else "reference"
+        for name in (
+            ["fast", "overlap", "reference"] if args.overlap else ["fast", "reference"]
+        ):
+            optimized = name != "reference"
             started = time.monotonic()
             world = cuda_world(
                 [m] * n,
                 torch.as_tensor(r["states"][0]).expand(n, -1),
                 args.device,
                 optimized=optimized,
+                concurrent=name == "overlap",
             )
             try:
                 fork = Forks(world)
@@ -138,6 +141,7 @@ if __name__ == "__main__":
         p.add_argument(n, type=Path)
     p.add_argument("--lanes", type=int, default=64)
     p.add_argument("--device", default="cuda:0")
+    p.add_argument("--overlap", action="store_true")
     p.add_argument("--workers", type=int, default=18)
     p.add_argument("--repeats", type=int, default=16)
     args = p.parse_args()

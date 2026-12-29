@@ -19,3 +19,19 @@ def prepared(items, build, workers=1):
                 yield pending.popleft().result()
         while pending:
             yield pending.popleft().result()
+
+
+def prepare_chunks(items, worker, initializer, args, processes):
+    """Use isolated CPU processes for cold builds; never fork a live CUDA context."""
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+
+    if processes < 1 or not items:
+        raise ValueError("Non-empty preparation and positive worker count required")
+    with ProcessPoolExecutor(
+        max_workers=min(processes, len(items)),
+        mp_context=get_context("spawn"),
+        initializer=initializer,
+        initargs=args,
+    ) as pool:
+        yield from pool.map(worker, items)
