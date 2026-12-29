@@ -1,0 +1,7 @@
+{
+  "cases": [
+    {"id":"A", "label":"标准比例", "shape":[1,1,1], "width":495, "toe":31,"depth":101,"shin":34},
+    {"id":"B", "label":"长腿 · 长腰段", "shape":[1.05,1.05,1.03], "width":500, "toe":32,"depth":98,"shin":34},
+    {"id":"C", "label":"短股骨 · 长小腿", "shape":[0.90,1.1,0.97], "width":445, "toe":30,"depth":113,"shin":40}
+  ]
+}

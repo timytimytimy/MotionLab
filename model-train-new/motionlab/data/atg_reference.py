@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 import subprocess
+import shutil
+import sys
 
 import numpy as np
 from scipy.interpolate import CubicSpline
@@ -34,8 +36,14 @@ def web_guide(m, stand, *, depth, shin, rise):
         toe=np.mean(toe_axis(m, stand)),
     )
     request = dict(body=body, style=dict(depth=depth, shin=shin, rise=rise))
+    node = shutil.which("node")
+    if not node:
+        raise FileNotFoundError("Node.js is required to run the Web motion generator")
+    # On macOS use posix_spawn to avoid forking initialized OpenMP runtimes.
+    # Python's file descriptors are non-inheritable by default.
     output = subprocess.run(
-        ["node", Path(__file__).with_name("web_squat.mjs")],
+        [node, Path(__file__).with_name("web_squat.mjs")],
+        close_fds=sys.platform != "darwin",
         input=json.dumps(request, allow_nan=False),
         text=True,
         check=True,
@@ -206,9 +214,10 @@ class WebSquat:
         return np.stack([close_feet(b, y) for y in values])
 
 
-def sample(m, stand, guide, goal, period_cs, decision_cs):
+def sample(m, stand, guide, goal, period_cs, decision_cs, *, ik=None):
     """Archive positions on the native time grid, with the terminal partial decision."""
-    ik = WebSquat(m, stand, guide, goal)
+    if ik is None:
+        ik = WebSquat(m, stand, guide, goal)
     step = round(0.01 / m.opt.timestep)
     if step != 5 or not np.isclose(step * m.opt.timestep, 0.01):
         raise ValueError("Expected five 2 ms samples per centisecond")

@@ -6,6 +6,8 @@ from scipy.spatial.transform import Rotation
 from motionlab.body.anatomy import FEET, measurements
 from motionlab.body.foot_axis import toe_axis
 from motionlab.body.physics import independent, mj
+from motionlab.body.spine import relative
+from scipy.spatial import ConvexHull
 from motionlab.tasks.atg_preview import check
 
 TRACK = (
@@ -20,7 +22,7 @@ TRACK = (
 )
 
 
-def inspect(m, data, stand):
+def inspect(m, data, stand, *, validate=True):
     q, v, t = (data[name] for name in ("qpos", "qvel", "time_s"))
     if (
         q.shape != (len(t), m.nq)
@@ -37,20 +39,29 @@ def inspect(m, data, stand):
     hip = [m.body("femur_" + s).id for s in "rl"]
     tendons = [m.tendon("thigh_calf_" + s).id for s in "rl"]
     xyz, soles, directions, com, low, compression = [], [], [], [], [], []
+    trunk, conflicts, base = [], 0, []
     contact_frames = 0
     unexpected_support = 0
     floor = m.geom("floor").id
     for pose in q:
         d.qpos[:] = pose
         mj.mj_fwdPosition(m, d)
+        trunk.append(relative(d))
         grounded = set()
+        collision = False
         for contact in d.contact:
-            if contact.dist > 0 or floor not in contact.geom:
+            if contact.dist > 0:
                 continue
+            if floor not in contact.geom:
+                collision |= contact.dist < 0
+                continue
+            if len(trunk) == 1:
+                base.append(contact.pos[:2].copy())
             ground_body = m.geom_bodyid[
                 contact.geom2 if contact.geom1 == floor else contact.geom1
             ]
             grounded.add(ground_body)
+        conflicts += int(collision)
         contact_frames += int(set(feet).issubset(grounded))
         unexpected_support += int(bool(grounded.difference(feet)))
         xyz.append(d.xpos[pts])
@@ -64,6 +75,14 @@ def inspect(m, data, stand):
     xyz, soles, directions, com = map(np.asarray, (xyz, soles, directions, com))
     err = directions @ directions[0].transpose(0, 2, 1)
     rotation = Rotation.from_matrix(err.reshape(-1, 3, 3)).magnitude()
+    lumbar_rot = Rotation.from_matrix(np.stack(trunk) @ trunk[0].T)
+    spine_change = np.degrees(lumbar_rot.magnitude())
+    eq = ConvexHull(np.asarray(base)).equations if len(base) >= 3 else None
+    support = (
+        -np.max(com[:, :2] @ eq[:, :2].T + eq[:, 2], axis=1) * 1000
+        if eq is not None
+        else np.full(len(t), -1.0)
+    )
     drop = 1000 * (com[0] - com)
     ids = independent(m)
     angles = q[:, m.jnt_qposadr]
@@ -87,6 +106,9 @@ def inspect(m, data, stand):
         compression_mm=np.asarray(compression),
         depth_mm=depth,
         lumbar_deg=np.degrees(lumbar - lumbar[0]),
+        lumbar_relative_deg=spine_change,
+        lumbar_rotation_vector_deg=lumbar_rot.as_rotvec(degrees=True),
+        support_margin_mm=support,
     )
     for name in (
         "knee_angle",
@@ -112,7 +134,14 @@ def inspect(m, data, stand):
         knee_deg=trace["knee_angle_deg"][peak].mean(),
         hip_deg=trace["hip_flexion_deg"][peak].mean(),
         ankle_deg=trace["ankle_angle_deg"][peak].mean(),
-        lumbar_change_deg=trace["lumbar_deg"][peak],
+        lumbar_change_deg=spine_change[peak],
+        l5_local_deg=trace["lumbar_deg"][peak],
+        spine_max_deg=spine_change.max(),
+        spine_initial_deg=np.degrees(Rotation.from_matrix(trunk[0]).magnitude()),
+        self_contact_frames=conflicts,
+        support_margin_mm=support.min(),
+        hip_abduction_deg=-trace["hip_adduction_deg"][peak].mean(),
+        hip_rotation_deg=trace["hip_rotation_deg"][peak].mean(),
         horizontal_mm=np.max(np.abs(drop[:, :2])),
         foot_mm=1000 * np.linalg.norm(soles - soles[0], axis=2).max(),
         foot_deg=np.degrees(rotation.max()),
@@ -123,5 +152,6 @@ def inspect(m, data, stand):
         return_error=np.abs(q[t >= t[-1] - 0.5] - stand).max(),
         end_speed=np.abs(v[t >= t[-1] - 0.5]).max(),
     )
-    check(trace, row)
+    if validate:
+        check(trace, row)
     return trace, row

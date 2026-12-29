@@ -53,7 +53,7 @@ def subject(m, case, data, library):
                 "knee_angle_deg",
                 "hip_flexion_deg",
                 "ankle_angle_deg",
-                "lumbar_deg",
+                "lumbar_relative_deg" if "lumbar_relative_deg" in data else "lumbar_deg",
             )
         ]
     )

@@ -5,11 +5,13 @@ from pathlib import Path
 
 import numpy as np
 
-from motionlab.body.high_flexion import assemble, fingerprint, source
+from motionlab.body.high_flexion import assemble, fingerprint, source, tracking_body
 from motionlab.body.physics import mj
 from motionlab.body.subjects import Shape, standing
 from motionlab.data.atg_reference import sample, web_guide
 from motionlab.evaluation.atg_preview import TRACK, inspect
+from motionlab.data.demonstration import produce
+from motionlab.evaluation.reference_quality import measure
 from motionlab.evaluation.pose_view import page, subject
 from motionlab.experiments.workspace import workdir, MIB
 from motionlab.infra.storage import digest
@@ -25,7 +27,12 @@ def arguments(p):
     p.add_argument(
         "--donor", type=Path, default=Path("runs/experiments/65/donor/knee.npz")
     )
-    p.add_argument("--config", type=Path, default=ROOT / "configs/atg-reference.json")
+    p.add_argument("--config", type=Path)
+    p.add_argument(
+        "--historical",
+        action="store_true",
+        help="Reproduce the original v1 lumbar chart and fixed-depth preview",
+    )
     p.add_argument("--three", type=Path, default=ROOT.parent / "node_modules/three")
 
 
@@ -37,7 +44,8 @@ def generate(a):
         raise FileNotFoundError(
             "Run in the complete MotionLab checkout with its Web dependencies installed"
         )
-    cfg = json.loads(a.config.read_text())
+    fallback = "atg-reference.json" if a.historical else "neutral-reference.json"
+    cfg = json.loads((a.config or ROOT / "configs" / fallback).read_text())
     inputs = source(a.donor)
     renders, library, metadata, rows = [], {}, [], []
     cases = cfg["cases"]
@@ -48,16 +56,30 @@ def generate(a):
             name = case["id"]
             if not name.isalnum():
                 raise ValueError("Use a simple alphanumeric label")
-            m = assemble(inputs, Shape(*case["shape"]))
-            stand = standing(m, a.web, case["width"], pitch=case["toe"])["stand"]
-            info, guide = web_guide(m, stand, **cfg["web"], shin=case["shin"])
-            path = sample(m, stand, guide, np.mean(DEPTH_MM), PERIOD, BLOCK)
-            trace, _ = inspect(m, path, stand)
+            m = (assemble if a.historical else tracking_body)(
+                inputs, Shape(*case["shape"])
+            )
+
+            def verify(path):
+                if a.historical:
+                    return inspect(m, path, stand)
+                trace, row, reasons = measure(m, path, stand, case)
+                if reasons:
+                    raise ValueError(f"Rejected reference {name}: {reasons} {row}")
+                return trace, row
+
+            if a.historical:
+                stand = standing(m, a.web, case["width"], pitch=case["toe"])["stand"]
+                info, guide = web_guide(m, stand, **cfg["web"], shin=case["shin"])
+                path = sample(m, stand, guide, np.mean(DEPTH_MM), PERIOD, BLOCK)
+            else:
+                info, path, stand = produce(m, a.web, case)
+            trace, _ = verify(path)
             file = run.root / f"{name}.npz"
             run.arrays(file.name, **path, **trace)
             with np.load(file, allow_pickle=False) as saved:
                 loaded = dict(saved)
-            verification, row = inspect(m, loaded, stand)
+            verification, row = verify(loaded)
             for field, value in verification.items():
                 np.testing.assert_array_equal(loaded[field], value)
             if (
@@ -86,7 +108,9 @@ def generate(a):
         run.json(
             "manifest.json",
             dict(
-                schema="myofullbody-kinematics/v1",
+                schema="myofullbody-kinematics/v1"
+                if a.historical
+                else "myofullbody-kinematics/v2",
                 mujoco=mj.__version__,
                 units="SI unless key has suffix",
                 axes="forward left up",

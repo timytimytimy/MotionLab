@@ -1,5 +1,23 @@
 # MyoFullBody 徒手全蹲动作审阅
 
+## 当前版本 v2 · 2026-12-29
+
+按文末准备 Web、膝关节测量包和 MuJoCo 环境。使用新的输出目录。
+
+```bash
+python train.py reference runs/teacher-neutral-v2
+python train.py reference runs/teacher-contact-v2 --config configs/contact-reference.json
+node motionlab/evaluation/viewer/movie.mjs runs/teacher-contact-v2
+```
+
+用户已审阅第二条命令的动作。见[三组测量](results/teacher-contact.csv)。A 为标准身材，重心下降约 358 mm，腰段变化最大 3.26°。C、D 都是股骨 0.90、胫骨 1.10，腰段分别为 0.97 和 1.10。两条重心下降约 390、392 mm，双侧髋低于膝，均进入大腿小腿接触模型。最小关节余量低于 0.25°，标记为近限位。未达到旧版 480–485 mm 固定深度条件，未证明可用肌肉从站立自主复现。所有回放都是运动学示范。
+
+Web 提供双腿标记、膝部时序和起身变化。求解器允许骨盆前倾和手臂配合，使用真实人体雅可比联合拟合下降和起身，蹲底共享姿态并从零速度反向。根据姿态与速度估计腰段伸展肌的力矩上界，迭代重算负荷。接触搜索增加深屈膝目标的权重，使用原模型范围内的可达空间。人体限位、力学参数或验收阈值不随搜索变化。
+
+每 2 ms 检查足位、MuJoCo 已启用的碰撞、支撑区域、整段腰椎转动、关节限位、耦合及单调性。站姿腰段相对解剖初始位要求不超过 10°，过程相对站姿不超过 5°。全程水平重心位移小于 30 mm，末段保持站姿 0.6 s。每 40 ms 及转换点邻近时刻用独立逆动力学和有界肌肉分配复核。按虚功把三轴力矩还原到源坐标。力和力矩残差工程筛选值分别为 2 N、2 N·m。地面反力由接触锥内优化估算，未施加到环境。此项属于必要条件，不能排除两次抽查之间瞬时超限、激活动力学接不上或正向闭环失稳。接触由简化弹簧表示，形变值不能当成真人软组织压缩的测量值。
+
+## 此前版本的问题
+
 **第一批三条旧参考已排除。** 下文保留 v1 的复现方式。旧表的腰段角只有 L5 对骶骨的局部角。重新计算骶骨到 L1 的完整相对转动，A、B、C 分别变化 49.63°、49.22°、47.15°。之前报告的单轴变化不能代表整段，也不能用于新示范验收。
 
 ### 2026-12-29 · 跟踪人体
@@ -10,12 +28,12 @@
 
 这一步给人看动作。每组输出从本人的初始站姿到全蹲再到原站姿的运动学参考。未运行训练、肌肉驱动闭环或力学可行性验收。当前状态为**待确认动作**，不能将这些位置序列标记成成功控制样本。
 
-## 复现和查看
+## 历史 v1 的复现和查看
 
 在完整 MotionLab 检出中安装仓库的 Web 依赖。需要 Web 的 `src/`、`packages/`、`assets/body.json` 和 `vendor/clarabel/`。仅含训练脚本的云端压缩包不含这些资源。使用本项目的 Python 环境、MuJoCo 3.16.0 和 Node。保留私有的 `runs/web-source/web-{40,60}.npz` 站姿资源，以及高屈膝供体的 `knee.npz` 和同目录的 `digest.json`。在 `model-train-new` 下选择一个新输出目录。
 
 ```bash
-python train.py reference runs/teacher-atg-v1 \
+python train.py reference runs/teacher-atg-v1 --historical \
   --config configs/atg-reference.json \
   --donor runs/experiments/65/donor/knee.npz \
   --web runs/web-source

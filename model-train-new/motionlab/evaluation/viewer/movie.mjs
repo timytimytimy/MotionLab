@@ -20,6 +20,7 @@ try{
   await page.goto(url.href)
   await page.waitForFunction(()=>window.reviewReady)
   const end=await page.locator('#seek').evaluate(el=>+el.max)
+  const bottom=await page.evaluate(()=>JSON.parse(document.getElementById('data').textContent).cases[0].bottom)
   const capture=async(t,a,style,caption)=>{
     await page.evaluate(values=>window.showFrame(...values),[t,a,style,caption])
     return page.screenshot({type:'png'})
@@ -47,7 +48,7 @@ try{
   if(code!==0)throw Error('ffmpeg exited '+code)
   for(const [name,angle,layer,title] of [['bottom',42,'skin','斜前方'],['side',0,'skin','侧面'],
           ['skeleton',22,'bone','原生骨骼']]){
-    await capture(200,angle,layer,title)
+    await capture(Math.round((bottom[0]+bottom[1])/2),angle,layer,title)
     await page.screenshot({path:resolve(dir,name+'.png')})
   }
 }finally{await browser.close()}

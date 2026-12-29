@@ -320,13 +320,18 @@ def make_reference(
     }
 
 
-def feasibility(m, q, v, acc, *, prior=None, shear=False):
+def feasibility(m, q, v, acc, *, prior=None, shear=False, coordinate_scale=None):
     """Inverse bound. Contact cone rays are free here, unlike actual simulation."""
     d = mj.MjData(m)
     d.qpos[:] = q
     d.qvel[:] = v
     mj.mj_forward(m, d)
     mat = basis(m, d)
+    if coordinate_scale is not None:
+        scale = np.asarray(coordinate_scale)
+        if scale.shape != (mat.shape[1],) or not np.all(np.isfinite(scale) & (scale > 0)):
+            raise ValueError("Invalid virtual displacement scale")
+        mat = mat * scale
     drive = arms(m, d, mat).T * gains(m, d)
     need = np.zeros(m.nv)
     mj.mj_mulM(m, d, need, acc)
