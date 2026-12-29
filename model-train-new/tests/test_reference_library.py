@@ -79,3 +79,56 @@ class Cumulative(unittest.TestCase):
         self.assertEqual(next(out), 3)
         queue.append(-2)
         self.assertEqual(list(out), [2])
+
+    def test_screened_panel_is_not_a_training_library(self):
+        from motionlab.data.clip_store import catalogue, save_json
+        from motionlab.experiments.reference_library import development
+        from motionlab.infra.storage import digest
+
+        root_dir = Path(__file__).resolve().parents[1]
+        cases = json.loads((root_dir / "configs/deep-validation.json").read_text())[
+            "cases"
+        ]
+        cfg = dict(PLAN, fixed=cases)
+        prior = [proposal(PLAN, i, 0) for i in range(30)]
+        for i in range(len(cases)):
+            case = development(cfg, i, 0)
+            self.assertNotIn(case["shape"], [p["shape"] for p in prior])
+            self.assertEqual(case["split"], "development")
+            self.assertNotIn(
+                band(case["width"], case["toe"]),
+                [
+                    band(c["width"], c["toe"])
+                    for c in prior
+                    if c["split"] != "development"
+                ],
+            )
+        with self.assertRaises(ValueError):
+            development(dict(PLAN, fixed=[PLAN["reviewed"][0]]), 0, 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            store = Budget(root, reserve=1)
+            save_json(store, "recipe.json", dict(plan=cfg))
+            r = dict(motion="abc", case=development(cfg, 0, 0))
+            table = dict(
+                records=[r],
+                schema=SCHEMA,
+                usage="development",
+                complete=True,
+                recipe_sha256=digest(root / "recipe.json"),
+                target=len(cases),
+                screened_out=list(range(1, len(cases))),
+            )
+            save_json(store, "catalogue.json", table)
+            self.assertEqual(catalogue(root), [r])
+            r["case"]["split"] = "train"
+            save_json(store, "catalogue.json", table, replace=True)
+            with self.assertRaisesRegex(ValueError, "development"):
+                catalogue(root)
+            save_json(store, "recipe.json", dict(plan=PLAN), replace=True)
+            with self.assertRaisesRegex(ValueError, "Recipe changed"):
+                catalogue(root)
+            table.update(recipe_sha256=digest(root / "recipe.json"))
+            save_json(store, "catalogue.json", table, replace=True)
+            with self.assertRaisesRegex(ValueError, "independent"):
+                catalogue(root)

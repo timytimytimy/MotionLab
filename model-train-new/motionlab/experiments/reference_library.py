@@ -31,6 +31,16 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def arguments(p):
     p.add_argument("out", type=Path)
+    p.add_argument(
+        "--validation",
+        type=Path,
+        help="Fixed development panel, excludes all failed conditions without retry",
+    )
+    p.add_argument(
+        "--base",
+        type=Path,
+        help="Original library for independent panel overlap checks",
+    )
     p.add_argument("--config", type=Path, default=ROOT / "configs/squat-library.json")
     p.add_argument("--web", type=Path, default=Path("runs/web-source"))
     p.add_argument(
@@ -126,6 +136,25 @@ def identity(opts, plan):
     )
 
 
+def development(cfg, slot, attempt):
+    from motionlab.data.reference_plan import partition
+
+    c = cfg["fixed"][slot]
+    if attempt or partition(cfg, c["width"], c["toe"]) != "development":
+        raise ValueError("Invalid independent validation case")
+    return dict(
+        slot=slot,
+        attempt=0,
+        subject=slot,
+        split="development",
+        requested="deep",
+        arms="reach",
+        clock_cs=[184, 32, 184],
+        rise=2.5,
+        **c,
+    )
+
+
 def generate(opts):
     if not (
         0 < opts.count <= 1000000
@@ -136,6 +165,42 @@ def generate(opts):
         raise ValueError("Invalid batch size or disk budget")
     start = perf_counter()
     cfg = json.loads(opts.config.read_text())
+    builder = proposal
+    if opts.validation:
+        from motionlab.data.clip_store import catalogue
+
+        if not opts.base:
+            raise ValueError("Specify the training library for an independent panel")
+        prior = catalogue(opts.base)
+        base_recipe = json.loads((opts.base / "recipe.json").read_text())
+        if base_recipe != identity(opts, cfg):
+            raise ValueError(
+                "Validation must use the original library's partition and physics"
+            )
+        cfg["fixed"] = json.loads(opts.validation.read_text())["cases"]
+        if not 0 < len(cfg["fixed"]) <= 1000000:
+            raise ValueError("Invalid validation panel size")
+        cfg["base_digest"] = digest(opts.base / "catalogue.json")
+        builder = development
+        opts.count = len(cfg["fixed"])
+        opts.attempts = 1
+        from motionlab.data.reference_plan import band
+
+        reserved = {
+            band(x["case"]["width"], x["case"]["toe"])
+            for x in prior
+            if x["case"]["split"] != "development"
+        }
+        shapes = {tuple(x["case"]["shape"]) for x in prior}
+        for slot in range(opts.count):
+            case = builder(cfg, slot, 0)
+            if band(case["width"], case["toe"]) in reserved:
+                raise ValueError("Footprint in training or test partition")
+            if tuple(case["shape"]) in shapes:
+                raise ValueError("Body already present in original library")
+            shapes.add(tuple(case["shape"]))
+    elif opts.base:
+        raise ValueError("--base requires --validation")
     recipe = identity(opts, cfg)
     source(opts.donor)
     root = opts.out.absolute()
@@ -151,7 +216,7 @@ def generate(opts):
                 )
         else:
             save_json(disk, index.name, recipe)
-        accepted, failed, attempts = recover(root, cfg)
+        accepted, failed, attempts = recover(root, cfg, builder)
         if attempts and max(attempts) >= opts.count:
             raise ValueError("Cannot shrink a cumulative library")
         have = {x["case"]["slot"] for x in accepted}
@@ -159,7 +224,7 @@ def generate(opts):
 
         def schedule(slot):
             if slot not in have and attempts[slot] < opts.attempts:
-                case = proposal(cfg, slot, attempts[slot])
+                case = builder(cfg, slot, attempts[slot])
                 queue.append((case, opts.web, opts.donor))
 
         for slot in range(opts.count):
@@ -183,6 +248,14 @@ def generate(opts):
                 achieved=dict(Counter(r["metrics"]["achieved"] for r in ordered)),
                 pending=sorted(set(range(opts.count)) - have),
             )
+            if opts.validation:
+                screened = {r["case"]["slot"] for r in failed}
+                report.update(
+                    screened_out=sorted(screened),
+                    usage="development",
+                    complete=len(attempts) == opts.count,
+                    pending=sorted(set(range(opts.count)) - have - screened),
+                )
             save_json(disk, "catalogue.json", report, replace=True)
 
         snapshot()
@@ -212,4 +285,4 @@ def generate(opts):
             f"accepted={len(have)} existing={old} excluded={len(failed)} elapsed={perf_counter()-start:.2f}s",
             flush=True,
         )
-        return 0 if len(have) == opts.count else 2
+        return 0 if (len(have) == opts.count or (opts.validation and have)) else 2

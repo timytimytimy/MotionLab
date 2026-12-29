@@ -102,7 +102,7 @@ def validate(records):
         techniques.add(key)
 
 
-def recover(root, plan):
+def recover(root, plan, builder=proposal):
     """Rebuild the catalogue from atomic per-attempt writes even after SIGKILL."""
     accepted = []
     rejects = []
@@ -127,7 +127,7 @@ def recover(root, plan):
             if not info["reasons"]:
                 raise ValueError("Missing accepted trajectory")
             rejects.append(info)
-        if info["case"] != proposal(plan, slot, idx) or info["schema"] != SCHEMA:
+        if info["case"] != builder(plan, slot, idx) or info["schema"] != SCHEMA:
             raise ValueError("Recipe differs on resume")
         attempts[slot] += 1
     validate(accepted)
@@ -139,9 +139,20 @@ def catalogue(root):
     if raw["schema"] != SCHEMA or not raw["complete"]:
         raise ValueError("Need a completed demonstration library")
     records = raw["records"]
-    if len(records) != raw["target"] or {x["case"]["slot"] for x in records} != set(
-        range(raw["target"])
-    ):
+    recipe = Path(root) / "recipe.json"
+    if digest(recipe) != raw["recipe_sha256"]:
+        raise ValueError("Recipe changed")
+    screened = set(raw.get("screened_out", []))
+    slots = {x["case"]["slot"] for x in records}
+    development = "fixed" in json.loads(recipe.read_text())["plan"]
+    if development:
+        if raw.get("usage") != "development" or any(
+            x["case"]["split"] != "development" for x in records
+        ):
+            raise ValueError("Screening panel must stay in development")
+    elif screened or raw.get("usage"):
+        raise ValueError("Only independent screening panels allow excluded slots")
+    if slots & screened or slots | screened != set(range(raw["target"])):
         raise ValueError("Incomplete slot coverage")
     validate(records)
     return records
