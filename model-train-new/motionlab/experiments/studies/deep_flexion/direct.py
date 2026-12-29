@@ -8,6 +8,7 @@ import numpy as np
 import torch
 
 from motionlab.models.recurrent import MuscleGRU
+from motionlab.models.causal import ActionTransformer
 from motionlab.infra.decisions import native_trials
 from motionlab.infra.sequences import SequencePool
 from motionlab.data.artifacts import sha
@@ -41,7 +42,7 @@ class Demonstrations:
         ):
             raise ValueError("Invalid or unregistered training data")
 
-    def random(self, seed, indices=slice(None)):
+    def random(self, seed, indices=slice(None), kind="gru"):
         # Fit normalization on training sequences only. Never deserialize a policy here.
         x = self.x[indices][:, :, self.index]
         scales = np.r_[np.full(38, 0.01), np.full(37, 0.12), np.full(354, 0.06)]
@@ -51,9 +52,20 @@ class Demonstrations:
         width = np.maximum(self.c[indices].std(0), [0.03, 0.016, 0.012, 0.02, 5.0, 5.0])
         with torch.random.fork_rng(devices=[]):
             torch.random.default_generator.manual_seed(seed)
-            return MuscleGRU(
+            if kind not in ("gru", "history", "single", "observations"):
+                raise ValueError("Unknown policy")
+            network = MuscleGRU if kind == "gru" else ActionTransformer
+            options = (
+                {}
+                if kind == "gru"
+                else dict(
+                    local_only=kind == "single", use_action=kind != "observations"
+                )
+            )
+            return network(
                 *map(torch.as_tensor, (self.index, center, scale, structure, width)),
                 354,
+                **options,
             )
 
     def pool(self, actor):
@@ -96,7 +108,10 @@ def read_actor(path, data, device):
     rec = torch.load(path, weights_only=True, map_location="cpu")
     if rec["source"] != data.meta["actions"] or rec["states"] != data.meta["states"]:
         raise ValueError("Training archive mismatch")
-    return MuscleGRU.restore(rec).eval().to(device)
+    network = {m.architecture: m for m in (MuscleGRU, ActionTransformer)}[
+        rec["architecture"]
+    ]
+    return network.restore(rec).eval().to(device)
 
 
 def publish(run, actor, data, name):

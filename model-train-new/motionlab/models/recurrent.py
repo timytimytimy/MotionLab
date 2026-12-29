@@ -8,10 +8,7 @@ def layer(n, width):
     return nn.Sequential(nn.Linear(n, width), nn.LayerNorm(width), nn.SiLU())
 
 
-class MuscleGRU(nn.Module):
-    architecture = "e2e-gru-v1"
-    memory_size = 256
-
+class MuscleActor(nn.Module):
     def __init__(self, index, center, scale, body_center, body_scale, muscles):
         super().__init__()
         self.muscles = int(muscles)
@@ -41,13 +38,6 @@ class MuscleGRU(nn.Module):
                 raise ValueError("Nonfinite normalization")
             self.register_buffer(key, x.float().detach().clone())
         self.anatomy = nn.Sequential(layer(len(body_scale), 64), layer(64, 64))
-        self.motion = layer(2 * self.pose_dim, 128)
-        self.activation = layer(2 * self.muscles, 128)
-        self.fusion = layer(320, 256)
-        self.cell = nn.GRU(256, self.memory_size)
-        self.readout = nn.Sequential(
-            nn.Linear(512, 512), nn.SiLU(), nn.Linear(512, self.muscles)
-        )
 
     def select(self, state):
         return state.index_select(-1, self.index).to(self.center)
@@ -55,6 +45,44 @@ class MuscleGRU(nn.Module):
     def context(self, condition, initial):
         c = (condition.to(self.body_center) - self.body_center) / self.body_scale
         return self.anatomy(c), (initial.to(self.center) - self.center) / self.scale
+
+    def record(self):
+        return dict(
+            architecture=self.architecture,
+            muscles=self.muscles,
+            state=self.state_dict(),
+        )
+
+    @classmethod
+    def restore(cls, record):
+        if record["architecture"] != cls.architecture:
+            raise ValueError("Unsupported actor")
+        s = record["state"]
+        with torch.random.fork_rng(devices=[]):
+            actor = cls(
+                *(
+                    s[k].cpu()
+                    for k in ("index", "center", "scale", "body_center", "body_scale")
+                ),
+                record["muscles"],
+            )
+        actor.load_state_dict(s, strict=True)
+        return actor
+
+
+class MuscleGRU(MuscleActor):
+    architecture = "e2e-gru-v1"
+    memory_size = 256
+
+    def __init__(self, index, center, scale, body_center, body_scale, muscles):
+        super().__init__(index, center, scale, body_center, body_scale, muscles)
+        self.motion = layer(2 * self.pose_dim, 128)
+        self.activation = layer(2 * self.muscles, 128)
+        self.fusion = layer(320, 256)
+        self.cell = nn.GRU(256, self.memory_size)
+        self.readout = nn.Sequential(
+            nn.Linear(512, 512), nn.SiLU(), nn.Linear(512, self.muscles)
+        )
 
     def features(self, x, ctx):
         body, start = ctx
@@ -86,26 +114,3 @@ class MuscleGRU(nn.Module):
     def forward(self, state, context, memory=None):
         u, h = self.sequence(state.unsqueeze(0), context, memory)
         return u[0], h[0]
-
-    def record(self):
-        return dict(
-            architecture=self.architecture,
-            muscles=self.muscles,
-            state=self.state_dict(),
-        )
-
-    @classmethod
-    def restore(cls, record):
-        if record["architecture"] != cls.architecture:
-            raise ValueError("Unsupported actor")
-        s = record["state"]
-        with torch.random.fork_rng(devices=[]):
-            actor = cls(
-                *(
-                    s[k].cpu()
-                    for k in ("index", "center", "scale", "body_center", "body_scale")
-                ),
-                record["muscles"],
-            )
-        actor.load_state_dict(s, strict=True)
-        return actor

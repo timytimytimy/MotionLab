@@ -48,7 +48,15 @@ def replay(actor, batch, *, grad, horizon=8, vectorized=False):
         for start in range(0, n, horizon):
             stop = min(start + horizon, n)
             context = actor.context(batch.condition, batch.state[0])
-            if vectorized:
+            if hasattr(actor, "replay_window"):
+                if "executed" not in batch.outcome:
+                    raise ValueError(
+                        "PPO replay needs the actual issued command history"
+                    )
+                current, history = actor.replay_window(
+                    batch.state, context, batch.outcome["executed"], start, stop
+                )
+            elif vectorized:
                 from motionlab.infra.sequences import recurrent_call
 
                 current, history = recurrent_call(
@@ -97,7 +105,8 @@ def replay(actor, batch, *, grad, horizon=8, vectorized=False):
             if grad:
                 metrics[0].backward()
             total += metrics.detach()
-            memory = memory.detach()
+            if memory is not None:
+                memory = memory.detach()
     if not torch.isfinite(total).all():
         raise FloatingPointError("Invalid replay")
     return total

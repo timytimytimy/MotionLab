@@ -50,7 +50,7 @@ def execute(a, run):
     order = subset(data.keys, a.count)
     dev = a.device
     start = tick(dev)
-    actor = data.random(a.seed, order).to(dev)
+    actor = data.random(a.seed, order, a.kind).to(dev)
     optimizer = torch.optim.Adam(
         actor.parameters(), lr=a.rate, eps=1e-9, fused=torch.device(dev).type == "cuda"
     )
@@ -66,6 +66,7 @@ def execute(a, run):
         source=data.meta,
         device=dev,
         kind=actor.architecture,
+        **(dict(mode=a.kind) if a.kind != "gru" else {}),
         parameters=sum(p.numel() for p in actor.parameters()),
         seed=a.seed,
         steps=a.steps,
@@ -173,6 +174,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("web", "archive", "data", "cache", "out"):
         p.add_argument(key, type=Path)
+    p.add_argument(
+        "--kind", choices=["gru", "single", "history", "observations"], default="gru"
+    )
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--count", type=int, default=70)
     p.add_argument("--steps", type=int, default=4000)

@@ -48,6 +48,7 @@ class RecurrentPPO:
         reward,
         *,
         vectorized=True,
+        executed=None,
     ):
         with torch.no_grad():
             n = len(state)
@@ -63,13 +64,24 @@ class RecurrentPPO:
             weights = torch.zeros_like(gae[:n])
             sd = signal.std(unbiased=False)
             weights[alive] = (signal - signal.mean()) / sd.clamp_min(1e-8)
+            context = dict(decision_advantage=weights)
+            if hasattr(self.actor, "replay_window"):
+                if executed is None or executed.shape != mean.shape:
+                    raise ValueError("Missing issued controls")
+                torch.testing.assert_close(
+                    executed,
+                    (mean + white[:n] * sigma).clamp(0, 1),
+                    rtol=1e-6,
+                    atol=1e-7,
+                )
+                context["executed"] = executed
             batch = Rollout(
                 state,
                 condition,
                 mean,
                 white[:n],
                 alive,
-                dict(decision_advantage=weights),
+                context,
                 sigma,
             )
         before, after = fit_value(self.critic, self.value_opt, (x, target), self.epochs)

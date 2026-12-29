@@ -4,10 +4,20 @@ import torch
 from motionlab.infra.sequences import recurrent_call
 
 
-def imitation(actor, batch, *, vectorized=True):
-    state, initial, condition, command, mask = batch
+def predict(actor, batch, vectorized=True):
+    state, initial, condition, command, mask, *recorded = batch
     ctx = actor.context(condition, initial)
-    pred, _ = recurrent_call(actor, state, ctx, None, vectorized=vectorized)
+    if hasattr(actor, "replay_window"):
+        # For a correction the label differs from the command that generated
+        # the next state. Only the latter is allowed into the next token.
+        issued = recorded[0] if recorded else command
+        return actor.sequence(state, ctx, executed=issued)[0]
+    return recurrent_call(actor, state, ctx, None, vectorized=vectorized)[0]
+
+
+def imitation(actor, batch, *, vectorized=True):
+    command, mask = batch[3:5]
+    pred = predict(actor, batch, vectorized)
     # A complete example and a short recovery each receive one trajectory vote.
     mse = (pred - command).square().mean(-1)
     weights = mask / mask.sum(0, keepdim=True).clamp_min(1)
@@ -25,8 +35,8 @@ def fit_step(actor, optimizer, batch, *, vectorized=True):
 
 @torch.no_grad()
 def validate_actor(actor, batch):
-    state, initial, condition, command, mask = batch
-    pred, _ = actor.sequence(state, actor.context(condition, initial))
+    command, mask = batch[3:5]
+    pred = predict(actor, batch)
     if not torch.isfinite(pred).all() or pred.min() < 0 or pred.max() > 1:
         raise FloatingPointError("Invalid excitation")
     diff = (pred - command)[mask]
