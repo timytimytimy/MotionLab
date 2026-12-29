@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MotionLab · 徒手全蹲动作审阅</title>
+<style>
+:root{color-scheme:light;--ink:#132b38;--tone:#007e74;--weak:#59707e;font:clamp(14px,1.12vw,22px)/1.34 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;color:var(--ink);background:#f5f7f8}
+*{box-sizing:border-box}
+body{margin:auto;max-width:2600px;padding:1.1em 1.6em;display:flex;flex-direction:column;gap:.85em;height:100vh;height:100dvh;min-height:555px}
+header,footer,.row,.segment,.tools,.actions,.buttons,.heading,.track{display:flex;align-items:center}
+header,footer,.tools,.track{justify-content:space-between;gap:1em}
+header{flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:1.42em;letter-spacing:.015em}h2{font-size:1.14em}
+strong{font-weight:670}
+svg{display:block}
+.brand{font-weight:720;letter-spacing:-.05em;font-size:1.32em;gap:.38em}
+.brand svg{width:1.57em;height:auto}
+.heading{gap:1.2em}
+.divider{height:1.5em;border-left:1px solid #c9d5db}
+small,.muted{color:var(--weak);font-size:.84em}
+button,select{font:inherit;background:transparent;border:1px solid transparent;padding:.46em .83em;cursor:pointer;color:inherit;border-radius:.46em;font-weight:560;white-space:nowrap}
+button:hover,select:hover{background:#e3edef}
+button[aria-pressed=true]{background:var(--ink);color:#fff}
+button:focus-visible,select:focus-visible{outline:2px solid var(--tone)}
+.segment,.outline,select{font-size:.87em;background:white;border:1px solid #d6e0e4;border-radius:.55em}
+.segment{padding:.15em}
+.actions,.buttons{gap:.55em}
+#stage{position:relative;flex:1;min-height:280px;background:linear-gradient(white,#f7f9fb 55%,#ebf0f3);overflow:hidden;border-radius:1em;border:1px solid #d9e1e7;touch-action:none;cursor:grab}
+#stage:active{cursor:grabbing}
+canvas,#panels{position:absolute;inset:0;width:100%;height:100%}
+#panels{display:flex;pointer-events:none}
+article{flex:1;display:flex;flex-direction:column;justify-content:space-between;min-width:0;border-left:1px solid #d9e1e7}
+article:first-child{border:0}
+.top{padding:1em 1.35em 0;pointer-events:auto;cursor:pointer;position:relative}
+.top .row{gap:.6em}
+.code{color:white;background:var(--paint);display:grid;place-items:center;font-size:.9em;line-height:1;font-weight:bold;width:1.7em;height:1.7em;border-radius:.42em}
+.details{font-size:.86em;letter-spacing:.02em;line-height:1.6;margin:.43em 0 .05em}
+.number, .details, .reading, #time{font-variant-numeric:tabular-nums}
+.stats{display:flex;justify-content:space-around;gap:1em;margin:0 1.25em .85em;padding:.68em 1.1em;background:#ffffffec;border:1px solid #dfe7ec;border-radius:.78em}
+.stats small{font-size:.78em;display:block}
+.reading{font-size:1.24em;font-weight:660;line-height:1.2;display:block;margin-top:.14em}
+.em{color:var(--paint)}
+sup{font-size:.7em}
+.foot{flex-direction:column;align-items:stretch;padding:.07em .4em;gap:.55em}
+.track{gap:1em}
+.buttons{flex-shrink:0}
+#play{width:2.55em;height:2.55em;border-radius:50%;background:var(--tone);color:white;display:grid;place-items:center;padding:0}
+#play svg{width:1.24em}
+#phase{font-weight:660;min-width:3.3em;text-align:center;color:var(--tone)}
+#time{font-size:.89em;white-space:nowrap}
+#seek{--played:0%;appearance:none;cursor:pointer;flex:1;min-width:26px;padding:0;height:1.6em;background:transparent}
+#seek::-webkit-slider-runnable-track{height:.34em;border-radius:1em;background:linear-gradient(to right,var(--tone) var(--played),#cfdbe0 var(--played))}
+#seek::-webkit-slider-thumb{appearance:none;background:var(--tone);border:2px solid white;border-radius:50%;box-shadow:0 0 1px 1px #017c7160;width:1.14em;height:1.14em;margin-top:-.4em}
+.note{font-size:.79em;display:flex;align-items:center;justify-content:space-between;gap:1em;color:var(--weak)}
+.movie-only,.mobile-only{display:none}
+.movie .movie-only{display:flex;gap:.7em;align-items:center}
+.movie .interactive{display:none}
+.movie .note{font-size:.87em}
+.movie .track{justify-content:flex-start}
+.movie .top{cursor:default}
+#badge{padding:.35em .7em;border-radius:.5em;background:#dcefea;color:#0a726d;font-size:.85em;font-weight:640}
+#error{margin:0;color:#a94e27}
+@media (max-width:980px){body{padding:.8em;gap:.6em}.top{padding:.8em .75em 0}.details{font-size:.8em}.stats{margin:0 .55em .6em;font-size:.89em;gap:.4em;padding:.6em .45em}.actions{gap:.45em}.note{font-size:.77em}.actions button{padding:.5em .58em}}
+@media (max-width:740px){.heading{justify-content:center;gap:.65em}.brand{font-size:1.15em}h1{font-size:1.1em}.actions{justify-content:space-between;width:100%}.desktop-only{display:none}.mobile-only{display:flex}.buttons{gap:.3em}.track{gap:.46em}.actions button{padding:.55em .47em}.top{padding:.88em 1em}.stats{font-size:1em}.note{justify-content:center}.actions .segment{font-size:.82em}select{padding:.5em .25em}#phase{min-width:2.2em}#time{font-size:.82em}.actions{gap:.2em}.segment{flex-wrap:wrap}.tools{gap:.2em}#focus{max-width:9.3em}.note span:nth-child(2){display:none}body{min-height:570px}}
+@media (max-width:740px){
+ .actions{display:grid;grid-template-columns:1fr 1fr;gap:.32em;width:100%}
+ #cameras{grid-column:1/-1}
+ #cameras button,#layers button{flex:1}
+ #focus{max-width:none;width:100%}
+ .segment{flex-wrap:nowrap}
+ .top{padding:.75em .9em}
+}
+</style>
+<header>
+ <div class="heading">
+  <div class="row brand"><svg viewBox="0 0 40 28" aria-hidden="true"><path d="M2 25 11 3l7 15L26 3l10 22" fill="none" stroke="#008579" stroke-width="5" stroke-linejoin="round"/><circle cx="19" cy="24" r="3" fill="#f19555"/></svg>MotionLab</div>
+  <i class="divider"></i><h1>ATG 徒手全蹲</h1>
+  <span class="desktop-only" id="badge">运动学参考</span>
+ </div>
+ <div class="actions interactive">
+  <div class="segment" id="cameras"><button data-angle="42">斜视</button><button data-angle="0">侧面</button><button data-angle="90">正面</button><button data-angle="-90">背面</button><button data-angle="top">俯视</button></div>
+  <div class="segment" id="layers"><button data-layer="skin">人体</button><button data-layer="bone">骨骼</button></div>
+  <select id="focus" aria-label="选择人体"></select>
+ </div>
+ <div class="movie-only"><strong id="viewName"></strong><span class="divider"></span><span>MyoFullBody · 354 路</span></div>
+</header>
+<main id="stage" aria-label="3D 动作比较，可拖动旋转，滚轮缩放"><canvas id="surface"></canvas><div id="panels"></div></main>
+<p id="error" hidden>回放需要 WebGL 2，请使用支持三维渲染的浏览器打开，或查看 MP4。</p>
+<footer class="foot">
+ <div class="track">
+  <div class="buttons interactive">
+   <button id="play" aria-label="播放"></button>
+   <button class="outline" id="bottom">蹲底</button>
+   <button class="outline desktop-only" id="start">起点</button>
+   <select id="rate" aria-label="速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option></select>
+  </div>
+  <span id="phase"></span><input type="range" id="seek" min="0" value="0" step="1" aria-label="动作时间"><span id="time"></span>
+ </div>
+ <div class="note">
+  <span>腰段取相对起始位的变化幅度，膝角取双侧平均。仅供动作审阅。</span>
+  <span class="interactive">拖动旋转 · 滚轮缩放 · 空格暂停 · ← → 逐帧 · 点击组名单看</span>
+  <span class="movie-only">Web 动作参考 × MyoFullBody 高屈膝人体</span>
+ </div>
+</footer>
+<script type="importmap">/*IMPORTS*/</script>
+<script type="application/json" id="data">/*DATA*/</script>
+<script type="module">
+/* /*LICENSE*/ */
+/*VIEWER*/
+</script>
+</html>

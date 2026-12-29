@@ -8,25 +8,7 @@ from motionlab.body.subjects import standing
 from motionlab.body.physics import retarget
 from motionlab.data.reference import Posture
 from motionlab.data.artifacts import write_csv
-from .anatomy import assemble, source
-
-
-def shortening(body):
-    m = body.m
-    d = body.d
-    z = []
-    for side in "rl":
-        name = "thigh_calf_" + side
-        stop = m.tendon_lengthspring[m.tendon(name).id, 0]
-
-        def site(key):
-            i = m.site(key).id
-            b = m.site_bodyid[i]
-            return d.xpos[b] + d.xmat[b].reshape(3, 3) @ m.site_pos[i]
-
-        gap = site("tissue_femur_" + side) - site("tissue_tibia_" + side)
-        z.append(1000 * (stop - np.linalg.norm(gap)))
-    return np.asarray(z)
+from motionlab.body.high_flexion import assemble, shortening, source
 
 
 def bottom(

@@ -11,9 +11,9 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 import numpy as np
+from motionlab.body import HIGH_FLEXION_DONOR as DONOR
 from motionlab.data.artifacts import sha, store
 
-DONOR = "8f30d0b64750b87eb7f705907862590535212b4afd7e919faa3fd7d1683d22ec"
 MONO = ("vasint", "vasmed", "vaslat", "bfsh")
 CROSS = ("recfem", "bflh", "semimem", "semiten", "gasmed", "gaslat")
 

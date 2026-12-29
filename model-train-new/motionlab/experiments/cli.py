@@ -60,6 +60,11 @@ def main(argv=None, *, training_options=None):
         )
     )
     phase_arguments(subs.add_parser("phase", help="Run matched PPO comparisons"))
+    from motionlab.experiments.atg_preview import arguments as reference_arguments
+
+    reference_arguments(
+        subs.add_parser("reference", help="Preview Web squat references on MyoFullBody")
+    )
     teacher = subs.add_parser("teach")
     teacher.add_argument("web", type=Path)
     teacher.add_argument("root", type=Path)
@@ -244,6 +249,10 @@ def main(argv=None, *, training_options=None):
     group.add_argument("plan", type=Path)
     group.add_argument("out", type=Path)
     opts = parser.parse_args(argv)
+    if opts.task == "reference":
+        from motionlab.experiments.atg_preview import generate
+
+        return generate(opts)
     if opts.task == "batch":
         from motionlab.experiments.parallel import batch
 

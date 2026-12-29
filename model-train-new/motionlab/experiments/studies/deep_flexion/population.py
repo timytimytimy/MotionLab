@@ -14,7 +14,7 @@ from motionlab.body import physics, subjects
 from motionlab.data.artifacts import sha
 from motionlab.infra.model_cache import ModelCache
 from motionlab.infra.preparation import prepared
-from . import anatomy
+from motionlab.body import high_flexion as anatomy
 
 
 class Population:

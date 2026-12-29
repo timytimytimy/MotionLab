@@ -5,39 +5,17 @@ import json
 
 import numpy as np
 
-from motionlab.body.anatomy import key, measurements, stand_state
+from motionlab.body.anatomy import (
+    PROVENANCE_FIELDS as PROVENANCE_FIELDS,
+    key,
+    measurements,
+    provenance,
+    stand_state,
+)
 from motionlab.data.artifacts import store
 from motionlab.evaluation import cycles
 from motionlab.body.physics import mj
 from motionlab.body.subjects import Shape, build
-
-
-PROVENANCE_FIELDS = (
-    "body_pos",
-    "body_mass",
-    "body_ipos",
-    "body_inertia",
-    "body_iquat",
-    "site_pos",
-    "geom_pos",
-    "geom_size",
-    "geom_friction",
-    "eq_data",
-    "jnt_range",
-    "actuator_gainprm",
-    "actuator_biasprm",
-    "actuator_lengthrange",
-    "actuator_dynprm",
-    "actuator_ctrlrange",
-    "wrap_prm",
-)
-
-
-def provenance(m):
-    digest = hashlib.sha256()
-    for name in PROVENANCE_FIELDS:
-        digest.update(getattr(m, name).tobytes())
-    return digest.hexdigest()
 
 
 def attach(m, folder, start, shape, width):
