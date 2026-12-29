@@ -21,17 +21,21 @@ INPUTS = {
 }
 
 
-def close(out, commit, *, command=None):
+def close(out, commit, *, command=None, expected_updates=20):
     def load(name):
         return json.loads((out / name).read_text())
 
     info, summary, idx = map(load, ("config.json", "summary.json", "rolling.json"))
+    checks = sorted(set(range(0, expected_updates + 1, 5)) | {expected_updates})
     final = summary["evaluations"][-1]
     if (
-        summary["decisions"] != 40960
+        expected_updates < 1
+        or summary["updates"] != expected_updates
+        or summary["decisions"] != 2048 * expected_updates
         or not summary["verified"]
-        or [p["step"] for p in summary["evaluations"]] != [0, 5, 10, 15, 20]
+        or [p["step"] for p in summary["evaluations"]] != checks
         or any(p["cases"] != 10 for p in summary["evaluations"])
+        or idx["saved"][-1]["step"] != expected_updates
         or idx["saved"][-1]["sha256"] != summary["policy"]
         or (out / ".active").exists()
     ):
@@ -46,7 +50,11 @@ def close(out, commit, *, command=None):
             or digest(out / name) != item["sha256"]
         ):
             raise ValueError("Unknown rolling checkpoint")
-        dest = "policy.pt" if item["step"] == 20 else f"step{item['step']}.pt"
+        dest = (
+            "policy.pt"
+            if item["step"] == expected_updates
+            else f"step{item['step']}.pt"
+        )
         if (out / dest).exists():
             raise FileExistsError(dest)
         mapping[name] = dest
