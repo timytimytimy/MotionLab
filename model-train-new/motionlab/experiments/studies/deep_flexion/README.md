@@ -40,3 +40,13 @@ python -m "$J.lesson" "$W" "$A" "$K" "$I/probes-425" exp/window --threads 20 --h
 ```
 
 [配对结果与数值限制](../../../../docs/results/study70.md)。`closure` 中的 gpu 表示网络推理设备，所有物理步骤使用原生双精度。
+
+### 从示范重新拟合
+
+```bash
+python -m "$J.fresh" "$I" "$A" exp/fit-profile --bench cpu cuda:0 cuda:0
+python -m "$J.fresh" "$I" "$A" exp/gain-profile --profile-gains
+python -m "$J.fresh" "$I" "$A" exp/start
+```
+
+`bc.pt` 和 `response.pt` 对应相同初始化和数据分区下的纯示范拟合与实测反馈。历史反馈观测由先前策略采集，训练起点无旧网络权重。仅有已通过完整原生评定的示范可以作为完整动作标签。

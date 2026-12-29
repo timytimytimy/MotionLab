@@ -6,6 +6,7 @@ There is no motion counter, per-subject controller, trajectory or nearest-neighb
 lookup at inference. Training examples are complete independently scored motions.
 """
 
+from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
@@ -151,6 +152,13 @@ def extend_conditions(model, protected, memory, examples):
     return float(error)
 
 
+@dataclass(frozen=True)
+class FreshMotor:
+    """In-memory fit from a freshly admitted nominal example, no deserialization."""
+    body: ResponsiveMotor
+    metadata: dict
+
+
 @torch.no_grad()
 def fit(
     weights,
@@ -170,7 +178,10 @@ def fit(
     """First tuple is the verified source body. Fit conditional residuals jointly."""
     if len(examples) < 2:
         raise ValueError("Need at least two distinct conditions")
-    body, cfg = MotorNet.load(Path(weights))
+    if isinstance(weights, FreshMotor):
+        body, cfg = weights.body, weights.metadata
+    else:
+        body, cfg = MotorNet.load(Path(weights))
     if not isinstance(body, ResponsiveMotor) or body.forecast is None or body.lagged:
         raise ValueError("Need the recurrent, physically trained donor")
     # Guided policies carry the same standing-state digest in the input manifest.
@@ -286,7 +297,7 @@ def fit(
         "rank": encoder.shape[1],
         "condition_count": len(conditions),
         "fit_max": (pred - target).abs().max().item(),
-        "donor": hashlib.sha256(Path(weights).read_bytes()).hexdigest(),
+        "donor": None if isinstance(weights, FreshMotor) else hashlib.sha256(Path(weights).read_bytes()).hexdigest(),
     }
     if lengthscales is not None:
         meta["lengthscales"] = units.tolist()

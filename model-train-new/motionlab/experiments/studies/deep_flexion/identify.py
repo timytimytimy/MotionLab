@@ -9,7 +9,7 @@ import numpy as np
 from motionlab.data.feedback import estimate_transition, local_policy
 
 
-def regularization(data, n_impulses, mode):
+def regularization(data, n_impulses, mode, *, device=None):
     x, y = data["X"], data["Y"]
     if (
         x.shape != y.shape
@@ -24,12 +24,16 @@ def regularization(data, n_impulses, mode):
     training = np.ones(x.shape[1], bool)
     training[reserved] = False
     grid = np.logspace(-8, -1, 8)
-    losses = []
-    for ridge in grid:
-        a = estimate_transition(x[:, training], y[:, training], ridge, False)
-        residual = x[:, reserved] @ a - y[:, reserved]
-        losses.append(np.sum(residual**2, axis=2))
-    losses = np.array(losses)
+    if device is None:
+        losses = []
+        for ridge in grid:
+            a = estimate_transition(x[:, training], y[:, training], ridge, False)
+            residual = x[:, reserved] @ a - y[:, reserved]
+            losses.append(np.sum(residual**2, axis=2))
+        losses = np.array(losses)
+    else:
+        from motionlab.training.regression import ridge_errors
+        losses = ridge_errors(x, y, reserved, grid, device)
     if not np.all(np.isfinite(losses)):
         raise ValueError("Nonfinite validation transition")
     score = losses.sum(1)
@@ -56,8 +60,8 @@ def regularization(data, n_impulses, mode):
     )
 
 
-def identify(data, n_impulses, mode):
-    reg, report = regularization(data, n_impulses, mode)
+def identify(data, n_impulses, mode, *, device=None):
+    reg, report = regularization(data, n_impulses, mode, device=device)
     gain = local_policy(data, ridge=reg)
     norm = np.linalg.norm(gain, axis=(1, 2))
     report.update(max_gain=float(norm.max()), typical_gain=float(np.median(norm)))

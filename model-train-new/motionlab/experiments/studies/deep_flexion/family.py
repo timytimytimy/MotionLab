@@ -40,13 +40,20 @@ def inputs(a):
     r = simulate(m, x, model, cfg["block"], cfg["period"])
     if not anatomy_metrics(m, r, result(m, r, cfg["goal"]))["atg_contact"]:
         raise ValueError("Nominal neural policy fails the high-flexion task")
-    data = [admitted(m, r, cfg["goal"], cfg["block"])]
+    return collect_sources(cfg,a.data,admitted(m,r,cfg["goal"],cfg["block"]))
+
+
+def collect_sources(cfg,folders,nominal):
+    """Admit complete examples, enforcing the original grouped split and file hashes."""
+    cond=cfg["condition"]
+    p,w=cond["pitch"],cond["width"]
+    data=[nominal]
     tags = [key(w, Shape())]
     sets = protocol(cond.get("cohort_width", w))
     restricted = set(sum([sets[n] for n in CHECK + BLIND], []))
     training = set(sum([sets[n] for n in TRAIN], []))
     history = []
-    for folder in a.data:
+    for folder in folders:
         opts = json.loads((folder / "config.json").read_text())
         if (
             opts["goal"] != cfg["goal"]
