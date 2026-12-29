@@ -21,7 +21,16 @@ class Episode:
 
 @torch.no_grad()
 def rollout(
-    policy, reader, plan: Targets, weight, *, rng=None, show_goal=True, use_match=True
+    policy,
+    reader,
+    plan: Targets,
+    weight,
+    *,
+    rng=None,
+    show_goal=True,
+    use_match=True,
+    lattice=None,
+    latent_rng=None,
 ):
     """Omitting rng runs the deterministic policy, never an exploration sample."""
     world = reader.world
@@ -36,6 +45,11 @@ def rollout(
     scores = []
     matches = []
     goals = []
+    features = []
+    if rng is None:
+        lattice = None
+    if lattice is not None and (latent_rng is None or latent_rng is rng):
+        raise ValueError("Lattice requires a separate, reproducible latent stream")
 
     def goal(t):
         return plan.tokens(physical, body, t, weight, show_goal).to(actor.center)
@@ -55,7 +69,22 @@ def rollout(
                 dtype=state.dtype,
             )
         )
-        policy_out, raw, memory = policy.advance(state, ctx, memory, white=noise)
+        if lattice is None:
+            policy_out, raw, memory = policy.advance(state, ctx, memory, white=noise)
+        else:
+            # Draw on the same schedule for every period, even while holding z.
+            fresh = torch.randn(
+                (world.lanes, actor.memory_size),
+                device=state.device,
+                dtype=actor.center.dtype,
+                generator=latent_rng,
+            )
+            if t % lattice.period == 0:
+                latent = fresh
+            policy_out, raw, memory, rows = lattice.step(
+                policy, state, ctx, memory, noise.to(actor.center), latent
+            )
+            features.append(rows)
         u = memory.issued.to(world.dtype)
         readings = []
         valid = active
@@ -104,7 +133,14 @@ def rollout(
         bootstrap = torch.where(active, estimate, bootstrap)
     attrs = actor.tracking(context, torch.stack(goals), peak=plan.peak)
     states, *other = [torch.stack(parts) for parts in zip(*steps, strict=True)]
-    data = Sequence(states, attrs, *other, bootstrap)
+    data = Sequence(
+        states,
+        attrs,
+        *other,
+        bootstrap,
+        lattice,
+        torch.stack(features) if features else None,
+    )
     return Episode(
         data,
         torch.cat(scores),

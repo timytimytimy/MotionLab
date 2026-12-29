@@ -4,6 +4,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 import torch
 from torch.nn import functional as F
+from motionlab.training.lattice import Lattice
 from motionlab.training.online import divergence, gae, ratio
 
 
@@ -20,11 +21,17 @@ class Sequence:
     duration: torch.Tensor
     terminal: torch.Tensor
     bootstrap: torch.Tensor
+    lattice: Lattice | None = None
+    rows: torch.Tensor | None = None
 
     def replay(self, policy):
+        if self.lattice is not None:
+            return self.lattice.replay(policy, self.state, self.context, self.issued)
         return policy(self.state, self.context, executed=self.issued)
 
     def targets(self):
+        if (self.lattice is None) != (self.rows is None):
+            raise ValueError("Missing exploration law or sampled features")
         live = self.duration > 0
         if (
             not live.any()
@@ -66,8 +73,23 @@ class TrackingPPO:
         old_log = batch.std[live].log()
         sample = batch.raw[live]
 
+        if batch.lattice is not None:
+
+            def law(out):
+                return batch.lattice.law(out.mean, out.std, out.rows, batch.raw, live)
+
+            previous = law(batch)
+            old_prob = previous.log_prob(sample.double())
+
         def likelihood(out):
+            if batch.lattice is not None:
+                return (law(out).log_prob(sample.double()) - old_prob).exp()
             return ratio(sample, old, old_log, out.mean[live], out.std[live].log())
+
+        def joint_kl(out):
+            if batch.lattice is not None:
+                return torch.distributions.kl_divergence(previous, law(out)).mean()
+            return divergence(old, old_log, out.mean[live], out.std[live].log()).mean()
 
         def loss(out):
             r = likelihood(out)
@@ -108,9 +130,7 @@ class TrackingPPO:
                     for p, v, delta in zip(params, start, direction, strict=True):
                         p.copy_(v + scale * delta)
                     after = batch.replay(self.policy)
-                    k = divergence(
-                        old, old_log, after.mean[live], after.std[live].log()
-                    ).mean()
+                    k = joint_kl(after)
                     if (
                         torch.isfinite(k)
                         and k <= self.max_kl

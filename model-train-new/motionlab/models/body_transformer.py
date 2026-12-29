@@ -457,6 +457,10 @@ class BodyActorCritic(nn.Module):
         self.to(actor.center)
 
     def _heads(self, frames, condition):
+        return self.heads_with_motor(frames, condition)[:3]
+
+    def heads_with_motor(self, frames, condition):
+        """Also expose the existing decoder features to training-time samplers."""
         encoded, motor = self.actor._encode(frames, condition)
         value = self.value_query.expand(len(frames), -1, -1)
         for layer in self.decoder:
@@ -464,7 +468,7 @@ class BodyActorCritic(nn.Module):
         mean = self.actor.excitation(motor).squeeze(-1).sigmoid()
         allocation = self.noise(motor).squeeze(-1).softmax(-1) * self.actor.muscles
         std = self.log_sigma.clamp(-16.0, 0.0).exp() * allocation.clamp_min(1.0e-6)
-        return mean, std, self.value(value)[:, 0, 0]
+        return mean, std, self.value(value)[:, 0, 0], motor
 
     def forward(self, state, context, *, executed, start=0, stop=None):
         """Reconstruct the distribution over a whole sequence or a PPO chunk."""

@@ -25,6 +25,7 @@ from motionlab.infra.storage import digest
 from motionlab.models.body_transformer import BodyTransformer, BodyActorCritic
 from motionlab.tasks.tracking import TARGET_SHAPE, PHASES, Targets
 from motionlab.training.actor_critic import TrackingPPO
+from motionlab.training.lattice import Lattice
 from motionlab.training.phase_mix import PhaseMix
 from motionlab.training.tracking_rollout import rollout
 
@@ -50,6 +51,18 @@ def arguments(p):
         help="Explicit total PPO batches, including any resumed batches",
     )
     p.add_argument("--resume", action="store_true")
+    p.add_argument(
+        "--lattice-share", type=float, help="Shared variance fraction in (0,1)"
+    )
+    p.add_argument(
+        "--lattice-period", type=int, help="Decisions per shared latent draw"
+    )
+    p.add_argument(
+        "--lattice-center",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Subtract the muscle-wise common feature before normalization",
+    )
     for k, v in defaults["track"].items():
         p.add_argument("--" + k.replace("_", "-"), type=type(v))
     p.add_argument(
@@ -81,12 +94,18 @@ def settings(opts):
             )
         # Keep legacy metadata for the exact config comparison on resume.
         values.update(old["options"])
+    fields = ("lattice_share", "lattice_period", "lattice_center")
+    if any(getattr(opts, k, None) is not None or k in values for k in fields):
+        for k, default in zip(fields, (0.0, 1, False), strict=True):
+            values.setdefault(k, default)
     for key, value in vars(opts).items():
         if key in values and value is not None:
             values[key] = value
     if opts.check:
         values["horizon"] = min(8, values["horizon"])
     args = argparse.Namespace(**values)
+    if "lattice_share" in values:
+        Lattice(args.lattice_share, args.lattice_period, args.lattice_center)
     if (
         min(args.lanes, args.threads, args.candidates, args.epochs, args.horizon) < 1
         or args.seed < 0
@@ -185,6 +204,12 @@ class Session:
         self.args = args
         self.rng = np.random.default_rng(args.seed)
         self.white = torch.Generator(device=device).manual_seed(args.seed + 1)
+        self.lattice = self.latent_rng = None
+        if hasattr(args, "lattice_share"):
+            self.lattice = Lattice(
+                args.lattice_share, args.lattice_period, args.lattice_center
+            )
+            self.latent_rng = torch.Generator(device=device).manual_seed(args.seed + 2)
         self.mix = PhaseMix(adaptive=args.adaptive)
         self.step = 0
         self.history = []
@@ -198,6 +223,10 @@ class Session:
             self.history = saved["history"]
             self.rng.bit_generator.state = saved["rng"]
             self.white.set_state(saved["white"])
+            if ("latent_rng" in saved) != (self.lattice is not None):
+                raise ValueError("Checkpoint exploration law mismatch")
+            if self.lattice is not None:
+                self.latent_rng.set_state(saved["latent_rng"])
             self.mix = PhaseMix.restore(saved["mix"])
         self.policy.to(device)
         self.ppo = TrackingPPO(self.policy, args.lr, args.max_kl)
@@ -213,6 +242,11 @@ class Session:
             optimizer=self.ppo.opt.state_dict(),
             rng=self.rng.bit_generator.state,
             white=self.white.get_state(),
+            **(
+                {"latent_rng": self.latent_rng.get_state()}
+                if self.lattice is not None
+                else {}
+            ),
             mix=self.mix.state(),
         )
 
@@ -228,6 +262,8 @@ class Session:
             plan,
             weight,
             rng=self.white,
+            lattice=self.lattice,
+            latent_rng=self.latent_rng,
             show_goal=args.goal,
             use_match=args.match,
         )
@@ -286,6 +322,10 @@ def verify_snapshot(saved, config, live, lib, device):
     if saved["config"] != config or saved["step"] != live.step:
         raise ValueError("Unmatched tracking configuration")
     loaded = Session(lib, live.args, device, saved)
+    if live.lattice is not None:
+        torch.testing.assert_close(
+            live.latent_rng.get_state(), loaded.latent_rng.get_state(), atol=0, rtol=0
+        )
     for before, after in (
         (live.policy.state_dict(), loaded.policy.state_dict()),
         (live.ppo.opt.state_dict(), loaded.ppo.opt.state_dict()),
