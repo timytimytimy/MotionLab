@@ -43,3 +43,16 @@ actor_lr = 0.00003
 critic_lr = 0.0003
 epochs = 2
 max_kl = 0.025
+
+# Scratch tracking expert. An explicit --check or --updates is required.
+[track]
+device = "native"
+lanes = 20
+threads = 2
+seed = 7
+candidates = 1
+epochs = 2
+lr = 2.0e-6
+sigma = 0.02
+max_kl = 0.025
+horizon = 200

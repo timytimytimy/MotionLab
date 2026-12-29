@@ -2,7 +2,8 @@
 
 The actor implements MotionLab's sequence, replay_window and online control
 interfaces. BodyActorCritic adds learned exploration and a separate value query
-for trainers that consume policy distributions. No clock or reference input.
+for trainers that consume policy distributions. Optional target tokens belong to
+a tracking expert only. Default actors require no clock or reference.
 """
 
 from typing import NamedTuple
@@ -155,6 +156,8 @@ class BodyTransformer(nn.Module):
         scale=None,
         body_center=None,
         body_scale=None,
+        target_shape=None,
+        activation_input=False,
     ):
         super().__init__()
         if min(width, heads, depth, decoder_depth, max_frames) < 1 or width % heads:
@@ -208,6 +211,46 @@ class BodyTransformer(nn.Module):
         self.decoder = _decoder(width, heads, decoder_depth)
         self.motor_norm = nn.LayerNorm(width)
         self.excitation = nn.Linear(width, 1)
+        if activation_input:
+            # A shared trainable coefficient on the measured muscle's own
+            # log-odds. There is no reference activation input or bypass after
+            # the learned sigmoid head. The policy can move in either direction.
+            self.config["activation_input"] = True
+            self.activation_gain = nn.Parameter(torch.ones(()))
+            with torch.no_grad():
+                self.excitation.bias.zero_()
+                self.excitation.weight.mul_(0.01)
+        if target_shape is not None:
+            n, features = target_shape
+            if min(n, features) < 1:
+                raise ValueError("Expected at least one target and one feature")
+            self.config["target_shape"] = (n, features)
+            self.goal = _embed(features, width)
+            self.goal_id = nn.Parameter(torch.randn(1, n, width) * width**-0.5)
+            self.goal_norm = nn.LayerNorm(width)
+
+    def tracking(self, context, target, *, peak=None):
+        """One target per lane (or per sample and lane for exact PPO replay).
+
+        Do not put the goal in history. Only observations and executed actions
+        persist. A mid-clip reset may supply the peak before the initial observation.
+        """
+        condition, height = context
+        shape = self.config.get("target_shape")
+        if (
+            not shape
+            or target.ndim not in (3, 4)
+            or target.shape[-3:] != (len(height), *shape)
+        ):
+            raise ValueError("Mismatch between goal and tracking architecture")
+        if peak is None:
+            peak = torch.zeros_like(height)
+        if peak.shape != height.shape:
+            raise ValueError("One previous peak per lane")
+        if target.ndim == 4:
+            condition = condition.expand(len(target), -1, -1)
+        attrs = torch.cat((condition, target.flatten(-2).to(condition)), -1)
+        return attrs, height, peak.to(height)
 
     def select(self, state):
         if self.tokens.rich:
@@ -248,7 +291,16 @@ class BodyTransformer(nn.Module):
         return torch.cat((z, previous, depth, peak, torch.ones_like(known), known), -1)
 
     def _encode(self, window, condition):
-        x, query = self.tokens(window, condition)
+        count = self.tokens.conditions
+        x, query = self.tokens(window, condition[:, :count])
+        if "target_shape" in self.config:
+            n, k = self.config["target_shape"]
+            if condition.shape[-1] != count + n * k:
+                raise ValueError("This tracking actor requires its target")
+            goal = condition[:, count:].reshape(len(window), n, k)
+            x = torch.cat((x, self.goal_norm(self.goal(goal) + self.goal_id)), 1)
+        elif condition.shape[-1] != count:
+            raise ValueError("Unexpected goal for an unconditioned actor")
         for layer in self.encoder:
             x = layer(x)
         x = self.encoder_norm(x)
@@ -256,9 +308,17 @@ class BodyTransformer(nn.Module):
             query = layer(query, x)
         return x, self.motor_norm(query)
 
+    def _mean(self, window, motor):
+        logits = self.excitation(motor).squeeze(-1)
+        if self.config.get("activation_input"):
+            region = slice(len(self.index) - self.muscles, len(self.index))
+            measured = window[:, -1, region] * self.scale[region] + self.center[region]
+            logits = logits + self.activation_gain * torch.logit(measured, eps=1e-3)
+        return logits.sigmoid()
+
     def _policy(self, window, condition):
         encoded, motor = self._encode(window, condition)
-        return self.excitation(motor).squeeze(-1).sigmoid(), encoded.mean(1)
+        return self._mean(window, motor), encoded.mean(1)
 
     def _apply_windows(self, windows, condition, fn):
         # Tile the time x lane dimension, *never* the attention axis. Recompute
@@ -288,11 +348,17 @@ class BodyTransformer(nn.Module):
             or not 0 <= start < stop <= len(state)
         ):
             raise ValueError("Expected full causal state and issued command sequences")
-        condition, height = context
+        condition, height, *prior = context
+        if "target_shape" in self.config:
+            if condition.ndim != 3 or condition.shape[:2] != state.shape[:2]:
+                raise ValueError("Replay needs a matching sequence of goals")
+            condition = condition[start:stop]
         first = max(0, start - WINDOW + 1)
         x = state[first:stop].to(self.center)
         depth = height - self._height(state[:stop]).to(self.center)
         peak = depth.clamp_min(0).cummax(0).values[first:]
+        if prior:
+            peak = torch.maximum(peak, prior[0])
         prev = executed[max(0, first - 1) : stop - 1].detach().to(self.center)
         known = x.new_ones((*x.shape[:2], 1))
         if first == 0:
@@ -311,13 +377,17 @@ class BodyTransformer(nn.Module):
         return self.replay_window(state, context, executed, 0, len(state))
 
     def _online(self, state, context, memory, fn):
-        condition, height = context
+        condition, height, *prior = context
+        if condition.ndim != 2:
+            raise ValueError("Online inference needs one current goal at a time")
         x = state.to(self.center)
         depth = height - self._height(x)
         if memory is None:
             previous = x.new_zeros((len(x), self.muscles))
             known = torch.zeros_like(depth)
             peak = depth.clamp_min(0)
+            if prior:
+                peak = torch.maximum(peak, prior[0])
         else:
             previous = memory.issued
             known = torch.ones_like(depth)
@@ -409,7 +479,7 @@ class BodyActorCritic(nn.Module):
         value = self.value_query.expand(len(frames), -1, -1)
         for layer in self.decoder:
             value = layer(value, encoded)
-        mean = self.actor.excitation(motor).squeeze(-1).sigmoid()
+        mean = self.actor._mean(frames, motor)
         allocation = self.noise(motor).squeeze(-1).softmax(-1) * self.actor.muscles
         std = self.log_sigma.clamp(-16.0, 0.0).exp() * allocation.clamp_min(1.0e-6)
         return mean, std, self.value(value)[:, 0, 0]

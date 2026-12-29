@@ -361,6 +361,9 @@ class WarpWorld(Anatomy):
         ).amax(1)
         gap = self.xyz[:, self.hips, 2] - self.xyz[:, self.shins, 2]
         support = torch.stack(loads)
+        # Same [lane, substep, right/left/other] device view as NativeWorld.
+        # Graph replay refreshes this view. Consumers retaining it must clone.
+        self.loads = support.transpose(0, 1)
         scalars = torch.stack(
             (
                 torch.rad2deg(torch.stack(margins).amin(0)),

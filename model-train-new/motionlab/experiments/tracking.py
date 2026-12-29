@@ -1,0 +1,448 @@
+"""Wire a screened teaching library to one fresh 354-channel tracking expert."""
+
+import argparse
+from collections import defaultdict
+from contextlib import nullcontext
+import json
+from pathlib import Path
+import tempfile
+from time import perf_counter
+import numpy as np
+import torch
+from motionlab.body.high_flexion import source, tracking_body
+from motionlab.body.physics import mj
+from motionlab.body.subjects import Shape
+from motionlab.body.token_layout import BodyLayout
+from motionlab.data.tracking import partition, prepare
+from motionlab.evaluation.atg_preview import TRACK
+from motionlab.evaluation.phase_starts import candidates, qualify
+from motionlab.evaluation.tracking import assess
+from motionlab.experiments.settings import defaults
+from motionlab.experiments.workspace import workdir, MIB
+from motionlab.infra.landmarks import Landmarks
+from motionlab.infra.native import backend
+from motionlab.infra.storage import digest
+from motionlab.models.body_transformer import BodyTransformer, BodyActorCritic
+from motionlab.tasks.tracking import TARGET_SHAPE, PHASES, Targets
+from motionlab.training.actor_critic import TrackingPPO
+from motionlab.training.phase_mix import PhaseMix
+from motionlab.training.tracking_rollout import rollout
+
+VERSION = "tracking/v1"
+BOUND = 128 * MIB
+
+
+def arguments(p):
+    p.add_argument("library", type=Path)
+    p.add_argument("out", type=Path)
+    p.add_argument(
+        "--donor", type=Path, default=Path("runs/experiments/65/donor/knee.npz")
+    )
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
+        "--check",
+        action="store_true",
+        help="One transient optimizer check, no saved weights",
+    )
+    mode.add_argument(
+        "--updates",
+        type=int,
+        help="Explicit total PPO batches, including any resumed batches",
+    )
+    p.add_argument("--resume", action="store_true")
+    for k, v in defaults["track"].items():
+        p.add_argument("--" + k.replace("_", "-"), type=type(v))
+    p.add_argument(
+        "--slots",
+        type=int,
+        nargs="+",
+        help="Optional training slots, never held-out clips",
+    )
+    for flag in ("standing", "adaptive", "goal", "match", "activation-input"):
+        p.add_argument("--" + flag, action=argparse.BooleanOptionalAction, default=None)
+
+
+def settings(opts):
+    values = dict(
+        defaults["track"],
+        standing=False,
+        adaptive=True,
+        goal=True,
+        match=True,
+        slots=None,
+        activation_input=False,
+    )
+    if opts.check and opts.resume or not opts.check and opts.updates < 1:
+        raise ValueError("Specify --check or a positive total update count")
+    if opts.resume:
+        old = json.loads((opts.out / "config.json").read_text())
+        values.update(old["options"])
+    for key in list(values):
+        value = getattr(opts, key)
+        if value is not None:
+            values[key] = value
+    if opts.check:
+        values["horizon"] = min(8, values["horizon"])
+    args = argparse.Namespace(**values)
+    if (
+        min(args.lanes, args.threads, args.candidates, args.epochs, args.horizon) < 1
+        or args.seed < 0
+        or args.lr <= 0
+        or args.max_kl <= 0
+        or not 0 < args.sigma < 1
+    ):
+        raise ValueError("Invalid PPO setup")
+    return args
+
+
+class Library:
+    def __init__(self, root, donor, args):
+        self.rows = partition(root, TRACK, "train", slots=args.slots)
+        data = source(donor)
+        by_shape = {}
+        self.models = []
+        self.clips = []
+        for row in self.rows:
+            key = tuple(row["case"]["shape"])
+            if key not in by_shape:
+                by_shape[key] = tracking_body(data, Shape(*key))
+            m = by_shape[key]
+            self.models.append(m)
+            self.clips.append(prepare(m, root, row))
+        self.unique = list(by_shape.values())
+        self.layout = BodyLayout.from_model(self.unique[0])
+        if not all(
+            self.layout.matches(BodyLayout.from_model(m)) for m in self.unique[1:]
+        ):
+            raise ValueError("Token layouts differ")
+        if args.lanes < len(self.unique):
+            raise ValueError("Need at least one lane per selected body")
+        self.ids = [i % len(self.unique) for i in range(args.lanes)]
+        self.weight = np.array(
+            [
+                -self.unique[i].opt.gravity[2] * self.unique[i].body_subtreemass[1]
+                for i in self.ids
+            ]
+        )
+        self.pool = defaultdict(list)
+        self.starts, self.log = qualify(
+            self.clips,
+            self.models,
+            candidates(self.clips, self.models, args.seed, args.candidates),
+            args.threads,
+        )
+        for s in self.starts:
+            self.pool[id(self.models[s.clip]), s.phase].append(s)
+        for m in self.unique:
+            if not any(self.pool[id(m), j] for j in range(len(PHASES))):
+                raise ValueError("No physically qualified start for selected body")
+
+    def sample(self, mix, rng, standing):
+        phases = (
+            np.zeros(len(self.ids), dtype=int)
+            if standing
+            else mix.draw(rng, len(self.ids))
+        )
+        selected = []
+        for i, phase in zip(self.ids, phases, strict=True):
+            model = id(self.unique[i])
+            choices = self.pool[model, phase]
+            if not choices:
+                if standing:
+                    raise ValueError("Standing reset unavailable")
+                available = np.array(
+                    [bool(self.pool[model, j]) for j in range(len(PHASES))]
+                )
+                p = mix.probabilities() * available
+                phase = rng.choice(len(p), p=p / p.sum())
+                choices = self.pool[model, phase]
+            selected.append(choices[rng.integers(len(choices))])
+        return selected
+
+    def fresh(self, args):
+        # Estimate input scales from training subjects only. One shared trainable
+        # output bias, no per-muscle prior or prior checkpoint.
+        x = np.stack([clip.condition for clip in self.clips])
+        scale = np.maximum(x.std(0), [0.05, 0.02, 0.02, 0.01, 5, 5])
+        with torch.random.fork_rng(devices=[]):
+            torch.random.default_generator.manual_seed(args.seed)
+            actor = BodyTransformer(
+                self.layout,
+                rich=False,
+                body_center=x.mean(0),
+                body_scale=scale,
+                target_shape=TARGET_SHAPE,
+                activation_input=args.activation_input,
+                max_frames=8 if args.device == "native" else 32,
+            )
+            if not args.activation_input:
+                torch.nn.init.constant_(actor.excitation.bias, -1.1)
+            return BodyActorCritic(actor, sigma=args.sigma)
+
+
+class Session:
+    def __init__(self, library, args, device, saved=None):
+        self.args = args
+        self.rng = np.random.default_rng(args.seed)
+        self.white = torch.Generator(device=device).manual_seed(args.seed + 1)
+        self.mix = PhaseMix(adaptive=args.adaptive)
+        self.step = 0
+        self.history = []
+        if saved is None:
+            self.policy = library.fresh(args)
+        else:
+            self.policy = BodyActorCritic.restore(saved["policy"])
+            if not library.layout.matches(self.policy.actor.layout):
+                raise ValueError("Layout changed since checkpoint")
+            self.step = saved["step"]
+            self.history = saved["history"]
+            self.rng.bit_generator.state = saved["rng"]
+            self.white.set_state(saved["white"])
+            self.mix = PhaseMix.restore(saved["mix"])
+        self.policy.to(device)
+        self.ppo = TrackingPPO(self.policy, args.lr, args.max_kl)
+        if saved is not None:
+            self.ppo.opt.load_state_dict(saved["optimizer"])
+
+    def record(self, config):
+        return dict(
+            config=config,
+            step=self.step,
+            history=self.history,
+            policy=self.policy.record(),
+            optimizer=self.ppo.opt.state_dict(),
+            rng=self.rng.bit_generator.state,
+            white=self.white.get_state(),
+            mix=self.mix.state(),
+        )
+
+    def advance(self, library, reader, weight):
+        args = self.args
+        t0 = perf_counter()
+        starts = library.sample(self.mix, self.rng, args.standing)
+        phases = [s.phase for s in starts]
+        plan = Targets(reader.world, library.clips, starts, args.horizon)
+        sample = rollout(
+            self.policy,
+            reader,
+            plan,
+            weight,
+            rng=self.white,
+            show_goal=args.goal,
+            use_match=args.match,
+        )
+        b = sample.batch
+        spent = int(b.duration.sum().item() * 20)
+        t1 = perf_counter()
+        stats = self.ppo.update(b, args.epochs)
+        t2 = perf_counter()
+        if not args.standing:
+            self.mix.observe(phases, sample.errors().cpu().numpy())
+        self.step += 1
+        result = dict(
+            step=self.step,
+            phases=np.bincount(phases, minlength=5).tolist(),
+            next_probabilities=self.mix.probabilities().tolist(),
+            credited_substeps=spent,
+            physical_substeps=(
+                b.duration.numel() * 20 if reader.world.engine == "warp" else spent
+            ),
+            rollout_s=t1 - t0,
+            update_s=t2 - t1,
+            **stats,
+        )
+        self.history.append(result)
+        detail = [
+            dict(
+                lane=i,
+                slot=library.rows[s.clip]["case"]["slot"],
+                phase=PHASES[s.phase],
+                index=s.step,
+                ticks=int(t),
+                failed=bool(f),
+                reward=float(v),
+            )
+            for i, (s, t, f, v) in enumerate(
+                zip(
+                    starts,
+                    4 * b.duration.sum(0).cpu().numpy(),
+                    strict_terminal_mask(sample).cpu().numpy(),
+                    b.reward.sum(0).cpu().numpy(),
+                    strict=True,
+                )
+            )
+        ]
+        return result, detail
+
+
+def strict_terminal_mask(sample):
+    from motionlab.tasks.squat import strict_terminal
+
+    live = sample.batch.duration > 0
+    return (strict_terminal(sample.metrics).unflatten(0, (-1, 4)).any(1) & live).any(0)
+
+
+def verify_snapshot(saved, config, live, lib, device):
+    if saved["config"] != config or saved["step"] != live.step:
+        raise ValueError("Unmatched tracking configuration")
+    loaded = Session(lib, live.args, device, saved)
+    for before, after in (
+        (live.policy.state_dict(), loaded.policy.state_dict()),
+        (live.ppo.opt.state_dict(), loaded.ppo.opt.state_dict()),
+        (live.white.get_state(), loaded.white.get_state()),
+    ):
+        torch.testing.assert_close(before, after, atol=0, rtol=0)
+    if (
+        loaded.mix.state() != live.mix.state()
+        or loaded.rng.bit_generator.state != live.rng.bit_generator.state
+        or loaded.history != live.history
+    ):
+        raise ValueError("Nonreproducible phase sampler or journal")
+
+
+def optimize(run, lib, args, config, total, resume):
+    t0 = perf_counter()
+    if args.device == "native":
+        scope = nullcontext()
+    else:
+        from motionlab.infra.warp import warp_scope
+
+        scope = warp_scope(args.device)
+    with scope:
+        world = backend(
+            lib.unique[0],
+            args.lanes,
+            args.threads,
+            args.device,
+            subjects=(lib.unique, lib.ids),
+        )
+        try:
+            reader = Landmarks(world, TRACK, ("sacrum", "lumbar1"))
+            weights = torch.as_tensor(
+                lib.weight, device=world.device, dtype=world.dtype
+            )
+            saved = (
+                torch.load(run.latest(), map_location="cpu", weights_only=True)
+                if resume
+                else None
+            )
+            if saved is not None and (
+                saved["config"] != config or saved["step"] >= total
+            ):
+                raise ValueError("Resume requires identical setup and a larger total")
+            live = Session(lib, args, world.device, saved)
+            params = sum(p.numel() for p in live.policy.parameters())
+            setup = perf_counter() - t0
+            print(
+                f"params={params} device={args.device} lanes={args.lanes} setup={setup:.2f}s",
+                flush=True,
+            )
+            latest = []
+            while live.step < total:
+                result, latest = live.advance(lib, reader, weights)
+                print(json.dumps(result), flush=True)
+                run.snapshot(
+                    live.step,
+                    live.record(config),
+                    bound=BOUND,
+                    validate=lambda obj: verify_snapshot(
+                        obj, config, live, lib, world.device
+                    ),
+                )
+            return params, setup, live.history, latest
+        finally:
+            world.close()
+
+
+def execute(opts):
+    args = settings(opts)
+    torch.set_num_threads(args.threads)
+    start = perf_counter()
+    config = dict(
+        version=VERSION,
+        check=opts.check,
+        options=vars(args),
+        mujoco=mj.__version__,
+        torch=str(torch.__version__),
+        numpy=np.__version__,
+        library=digest(opts.library / "catalogue.json"),
+        recipe=digest(opts.library / "recipe.json"),
+        donor=digest(opts.donor),
+        markers=list(TRACK),
+        phase_order=list(PHASES),
+        dt_s=0.002,
+        decision_s=0.04,
+    )
+    total = 1 if opts.check else opts.updates
+    if opts.resume and json.loads((opts.out / "config.json").read_text()) != config:
+        raise ValueError("Do not change tracking options or data on resume")
+    with workdir(opts.out, resume=opts.resume, peak=BOUND) as run:
+        if not opts.resume:
+            run.json("config.json", config)
+        lib = Library(opts.library, opts.donor, args)
+        if not opts.resume:
+            run.csv("qualification.csv", lib.log)
+        ready = perf_counter()
+        if opts.check:
+            # CPU-only and deterministic. Build it from the same seed to avoid
+            # advancing either the phase sampler or the on-policy noise stream.
+            initial_actor = lib.fresh(args).actor.eval()
+            run.csv(
+                "before-native.csv",
+                [
+                    assess(initial_actor, m, r, show_goal=args.goal)
+                    for m, r in zip(lib.models, lib.clips, strict=True)
+                ],
+            )
+            del initial_actor
+        prior = perf_counter()
+        print(
+            f"qualified={len(lib.starts)}/{len(lib.log)} bodies={len(lib.unique)} prepare={ready-start:.2f}s",
+            flush=True,
+        )
+        # Check-mode snapshots exercise the same verifier, then release all weights.
+        with tempfile.TemporaryDirectory(
+            dir=run.root
+        ) if opts.check else nullcontext() as tmp:
+            with workdir(
+                Path(tmp) / "transient", peak=BOUND
+            ) if opts.check else nullcontext(run) as saved:
+                params, setup, history, detail = optimize(
+                    saved, lib, args, config, total, opts.resume
+                )
+                path = saved.latest()
+                sha = digest(path)
+                snapshot = torch.load(path, map_location="cpu", weights_only=True)
+                actor = BodyTransformer.restore(snapshot["policy"]["actor"]).eval()
+        stamp = perf_counter()
+        if opts.check and not history[-1]["accepted"]:
+            raise RuntimeError("Integration check did not accept any PPO step")
+        tag = f"{total:06}"
+        run.csv(f"attempts-{tag}.csv", detail)
+        run.json("curve.json", history, replace=True)
+        evaluation = [
+            assess(actor, m, r, show_goal=args.goal)
+            for m, r in zip(lib.models, lib.clips, strict=True)
+        ]
+        run.csv(f"native-{tag}.csv", evaluation)
+        report = dict(
+            mode="transient" if opts.check else "ppo",
+            updates=total,
+            params=params,
+            checkpoint_sha256=sha,
+            retained=not opts.check,
+            verified=True,
+            qualified=len(lib.starts),
+            proposed=len(lib.log),
+            setup_s=setup,
+            preparation_s=ready - start,
+            before_eval_s=prior - ready,
+            optimization_and_restore_s=stamp - prior,
+            native_attempts=len(evaluation),
+            native_atg=sum(r["historic_atg"] for r in evaluation),
+            native_s=perf_counter() - stamp,
+            wall_s=perf_counter() - start,
+        )
+        run.json("summary.json", report, replace=True)
+        print(json.dumps(report), flush=True)
+    return 0

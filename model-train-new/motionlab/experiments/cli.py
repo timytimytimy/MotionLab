@@ -72,6 +72,11 @@ def main(argv=None, *, training_options=None):
             "library", help="Generate or resume a screened Web reference dataset"
         )
     )
+    from motionlab.experiments.tracking import arguments as tracking_arguments
+
+    tracking_arguments(
+        subs.add_parser("track", help="Check or train a fresh target-conditioned expert")
+    )
     teacher = subs.add_parser("teach")
     teacher.add_argument("web", type=Path)
     teacher.add_argument("root", type=Path)
@@ -256,6 +261,10 @@ def main(argv=None, *, training_options=None):
     group.add_argument("plan", type=Path)
     group.add_argument("out", type=Path)
     opts = parser.parse_args(argv)
+    if opts.task == "track":
+        from motionlab.experiments.tracking import execute as track
+
+        return track(opts)
     if opts.task == "library":
         from motionlab.experiments.reference_library import generate as build_library
 

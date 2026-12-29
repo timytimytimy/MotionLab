@@ -103,9 +103,9 @@ class NativeWorld(Anatomy):
         self.pool.close()
 
 
-def backend(m, lanes, threads, device):
+def backend(m, lanes, threads, device, *, subjects=None):
     if device == "native":
-        return NativeWorld(m, lanes, threads)
+        return NativeWorld(m, lanes, threads, subjects=subjects)
     from motionlab.infra.warp import WarpWorld
 
-    return WarpWorld(m, lanes, device)
+    return WarpWorld(m, lanes, device, subjects=subjects)
