@@ -1,7 +1,8 @@
 """Build, resume or expand a quality-screened library. No policy optimization."""
 
-from collections import Counter, deque
+from collections import Counter
 from functools import lru_cache
+from itertools import chain
 import json
 from pathlib import Path
 import subprocess
@@ -20,11 +21,17 @@ from motionlab.data.clip_store import (
     recover,
 )
 from motionlab.data.demonstration import produce
-from motionlab.data.reference_plan import proposal
+from motionlab.data.reference_plan import (
+    FULL_DEPTH_TRIES,
+    FALLBACK_TRIES,
+    attempt_limit,
+    depth_budget,
+    proposal,
+)
 from motionlab.evaluation.atg_preview import TRACK
 from motionlab.evaluation.reference_quality import measure
 from motionlab.infra.storage import GiB, Budget, exclusive, digest, safe_file
-from motionlab.infra.workers import bounded_map
+from motionlab.infra.workers import ordered_search
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,8 +54,27 @@ def arguments(p):
         "--donor", type=Path, default=Path("runs/experiments/65/donor/knee.npz")
     )
     p.add_argument("--count", type=int, default=30)
-    p.add_argument("--attempts", type=int, default=6)
-    p.add_argument("--workers", type=int, default=2)
+    p.add_argument(
+        "--depth-tries",
+        type=int,
+        help="Original-depth techniques per deep slot (32 to 991, default 32). "
+        "Saved with the recipe. Search stops at the first qualified technique.",
+    )
+    p.add_argument(
+        "--attempts",
+        type=int,
+        help=(
+            f"Total cap per slot including prior tries. Default: {FULL_DEPTH_TRIES} "
+            f"at the original deep target plus {FALLBACK_TRIES} one-grade fallbacks, "
+            "6 for other slots. A smaller cap never lowers the target earlier."
+        ),
+    )
+    p.add_argument(
+        "--workers",
+        type=int,
+        default=2,
+        help="Total CPU processes shared by bodies and candidate techniques",
+    )
     p.add_argument("--resume", action="store_true")
     p.add_argument("--limit-gib", type=float, default=4.0)
 
@@ -158,13 +184,27 @@ def development(cfg, slot, attempt):
 def generate(opts):
     if not (
         0 < opts.count <= 1000000
-        and 0 < opts.attempts <= 999
+        and (opts.attempts is None or 0 < opts.attempts <= 999)
         and opts.workers > 0
         and opts.limit_gib > 0
     ):
         raise ValueError("Invalid batch size or disk budget")
     start = perf_counter()
     cfg = json.loads(opts.config.read_text())
+    if opts.base and not opts.validation:
+        raise ValueError("--base requires --validation")
+    if getattr(opts, "depth_tries", None) is not None:
+        cfg["depth_tries"] = opts.depth_tries
+    elif "depth_tries" not in cfg and (opts.resume or opts.base):
+        saved = (opts.base or opts.out) / "recipe.json"
+        safe_file(saved)
+        original = json.loads(saved.read_text())["plan"]
+        if "depth_tries" in original:
+            cfg["depth_tries"] = original["depth_tries"]
+    strict = depth_budget(cfg)
+    # An implicit default and the same explicit --depth-tries must resume
+    # interchangeably, including when validating against the original library.
+    cfg["depth_tries"] = strict
     builder = proposal
     if opts.validation:
         from motionlab.data.clip_store import catalogue
@@ -199,8 +239,6 @@ def generate(opts):
             if tuple(case["shape"]) in shapes:
                 raise ValueError("Body already present in original library")
             shapes.add(tuple(case["shape"]))
-    elif opts.base:
-        raise ValueError("--base requires --validation")
     recipe = identity(opts, cfg)
     source(opts.donor)
     root = opts.out.absolute()
@@ -220,17 +258,29 @@ def generate(opts):
         if attempts and max(attempts) >= opts.count:
             raise ValueError("Cannot shrink a cumulative library")
         have = {x["case"]["slot"] for x in accepted}
-        queue = deque()
 
-        def schedule(slot):
-            if slot not in have and attempts[slot] < opts.attempts:
-                case = builder(cfg, slot, attempts[slot])
-                queue.append((case, opts.web, opts.donor))
+        def groups():
+            for slot in range(opts.count):
+                limit = attempt_limit(slot, opts.attempts, strict)
+                first = attempts[slot]
+                if slot in have or first >= limit:
+                    continue
+                if slot % 3 == 0 and not opts.validation:
+                    # A barrier keeps any fallback out of the process pool until
+                    # the last strict attempt has been rejected and saved.
+                    ends = (strict, limit) if strict < limit else (limit,)
+                else:
+                    ends = range(first + 1, limit + 1)
+                yield slot, first, ends
 
-        for slot in range(opts.count):
-            schedule(slot)
-        if queue:
-            disk.check(12 << 20)
+        def request(slot, index):
+            return builder(cfg, slot, index), opts.web, opts.donor
+
+        def identify(item):
+            record, _ = item
+            case = record["case"]
+            return case["slot"], case["attempt"], not record["reasons"]
+
         old = len(have)
 
         def snapshot():
@@ -256,10 +306,37 @@ def generate(opts):
                     complete=len(attempts) == opts.count,
                     pending=sorted(set(range(opts.count)) - have - screened),
                 )
+            else:
+                deep = [r for r in ordered if "target_grade" in r["case"]]
+                report.update(
+                    deep_targets=len(range(0, opts.count, 3)),
+                    deep_hits=sum(r["metrics"]["target_met"] for r in deep),
+                    fallback_slots=[
+                        r["case"]["slot"] for r in deep if r["case"]["fallback"]
+                    ],
+                    below_target_slots=[
+                        r["case"]["slot"]
+                        for r in deep
+                        if not r["metrics"]["target_met"]
+                    ],
+                )
             save_json(disk, "catalogue.json", report, replace=True)
 
         snapshot()
-        for record, arrays in bounded_map(fit, queue, opts.workers):
+        stats = {}
+        planned = groups()
+        first = next(planned, None)
+        if first is not None:
+            disk.check(12 << 20)
+            planned = chain([first], planned)
+        for record, arrays in ordered_search(
+            fit,
+            planned,
+            opts.workers,
+            request=request,
+            identify=identify,
+            stats=stats,
+        ):
             c = record["case"]
             slot = c["slot"]
             if c["attempt"] != attempts[slot]:
@@ -270,9 +347,10 @@ def generate(opts):
                 accepted.append(result)
                 have.add(slot)
                 status = result["metrics"]["achieved"]
+                if c.get("fallback"):
+                    status += f" (fallback, original goal met={result['metrics']['target_met']})"
             else:
                 failed.append(record)
-                schedule(slot)
                 status = " / ".join(record["reasons"])
             print(
                 f"{len(have)}/{opts.count} slot={slot} try={attempts[slot]} {status} {record['worker_s']:.2f}s",
@@ -282,7 +360,9 @@ def generate(opts):
                 snapshot()
         snapshot()
         print(
-            f"accepted={len(have)} existing={old} excluded={len(failed)} elapsed={perf_counter()-start:.2f}s",
+            f"accepted={len(have)} existing={old} excluded={len(failed)} "
+            f"computed={stats['computed']} speculative_unused={stats['discarded']} "
+            f"peak_per_slot={stats['peak_per_group']} elapsed={perf_counter()-start:.2f}s",
             flush=True,
         )
         return 0 if (len(have) == opts.count or (opts.validation and have)) else 2

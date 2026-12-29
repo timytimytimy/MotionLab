@@ -10,6 +10,21 @@ from motionlab.evaluation.atg_preview import inspect
 from motionlab.tasks.reference_quality import acceptance, classify, historic_depth
 
 
+def depth_check(case, row):
+    """Compare measured grades only on target-driven library slots.
+
+    Fixed panels screen the original requests once and report all achieved grades.
+    """
+    target = case.get("target_grade")
+    if target is None:
+        return True
+    grades = ("shallow", "partial", "parallel", "below", "contact")
+    rank = grades.index(row["achieved"])
+    goal = grades.index(target)
+    row["target_met"] = rank >= goal
+    return rank >= goal - int(case["fallback"])
+
+
 def inverse_screen(m, path):
     """Every decision, dwell boundaries and adjacent ticks. Includes inertial loads."""
     ids = independent(m)
@@ -56,6 +71,8 @@ def measure(m, path, stand, case):
     )
     row["near_limit"] = bool(row["margin_deg"] < 0.25)
     why = acceptance(trace, row, dynamics=False)
+    if not depth_check(case, row):
+        why.append("insufficient squat depth")
     if (
         abs(row["heel_mm"] - case["width"]) > 0.5
         or np.max(abs(toes - case["toe"])) > 0.05

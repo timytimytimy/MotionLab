@@ -5,6 +5,26 @@ import numpy as np
 
 PARTITIONS = ("train",) * 6 + ("development",) * 2 + ("test",) * 2
 
+# Per deep slot, not a limit on the whole library. A smaller CLI cap must
+# never bring the fallback forward. All attempts are zero-based on disk.
+FULL_DEPTH_TRIES = 32
+FALLBACK_TRIES = 8
+
+
+def depth_budget(cfg):
+    # The technique sequence stays prefix-stable when a new library requests
+    # more search. Only the boundary before the shallower stage changes.
+    n = cfg.get("depth_tries", FULL_DEPTH_TRIES)
+    if type(n) is not int or not FULL_DEPTH_TRIES <= n <= 999 - FALLBACK_TRIES:
+        raise ValueError("Depth search budget must be between 32 and 991")
+    return n
+
+
+def attempt_limit(slot, cap, full_depth=FULL_DEPTH_TRIES):
+    if cap is not None:
+        return cap
+    return full_depth + FALLBACK_TRIES if slot % 3 == 0 else 6
+
 
 def design(seed, row, size, columns):
     """One jittered Latin hypercube row. Appending groups never reorders old draws."""
@@ -83,35 +103,56 @@ def proposal(cfg, slot, attempt):
         shape=subject(cfg, person),
     )
     want = ("deep", "medium" if person % 2 == 0 else "shallow", "variable")[task]
-    if person < len(cfg["reviewed"]) and task == 0 and attempt == 0:
-        return dict(
-            **common,
-            requested=want,
-            arms="reach",
-            clock_cs=[184, 32, 184],
-            rise=2.5,
-            **{k: v for k, v in cfg["reviewed"][person].items() if k != "shape"},
-        )
     u = design([seed, 20, block, task, attempt], index, 10, 9)
     broad = (250, 550, 5, 45)
     deep = (400, 510, 19, 33)
     common_window = (285, 485, 9, 32)
     if task == 0:
-        window = deep
-        # Try the most flexed style first. On rejection, search alternate
-        # techniques at the same morphology, reporting achieved depth separately.
-        target = (109, 39) if attempt < 2 else ((92, 32) if attempt < 5 else (73, 28))
-        arm = "reach"
+        # Fix the *first* Web request, including its sampled jitter or reviewed
+        # value. Retrying a different technique must not change squat depth.
+        anchor = cfg["reviewed"][person] if person < len(cfg["reviewed"]) else None
+        first = design([seed, 20, block, task, 0], index, 10, 9)
+        depth = anchor["depth"] if anchor else round(109 + 14 * (first[2] - 0.5), 2)
+        contact = bool(anchor.get("seek_contact", False)) if anchor else True
+        fallback = attempt >= depth_budget(cfg)
+        common.update(
+            target_depth=depth,
+            target_grade="contact" if contact else "below",
+            fallback=fallback,
+        )
+        if anchor and not attempt:
+            return dict(
+                **common,
+                requested=want,
+                arms="reach",
+                clock_cs=[184, 32, 184],
+                rise=2.5,
+                **{k: v for k, v in anchor.items() if k != "shape"},
+            )
+        if attempt:
+            # Stratify within a person as well as across the population.
+            cycle, offset = divmod(attempt - 1, FULL_DEPTH_TRIES)
+            u = design([seed, 21, person, cycle], offset, FULL_DEPTH_TRIES, 9)
+        # Try every arm style in both footprint ranges.
+        window = broad if (attempt // 4) % 2 else deep
+        arm = ("reach", "reach", "chest", "down")[attempt % 4]
+        # One bounded reduction only, even on extended/resumed searches.
+        if fallback:
+            depth = round(depth * 0.95, 2)
+        shin = 39 if not attempt else 35
+        seek_contact = contact and not fallback
     elif task == 1:
         window = broad if not attempt else common_window
-        target = (54, 24) if want == "medium" else (29, 16)
+        depth, shin = (54, 24) if want == "medium" else (29, 16)
         arm = ("down", "chest", "reach")[(person + attempt) % 3]
     else:
         window = broad if not attempt else (deep if attempt < 4 else common_window)
-        target = (82, 32) if attempt < 4 else (62, 25)
+        depth, shin = 82, 32
         arm = ("chest", "down", "reach")[(index + attempt // 2) % 3]
     width, toe = footprint(cfg, split, *u[:2], window)
-    depth, shin = target
+    if task != 0:
+        depth = round(depth + 14 * (u[2] - 0.5), 2)
+        seek_contact = False
     # Independent clocks in 40 ms units, excluding the final 600 ms stand.
     down, up = (1.0, 0.8) if attempt == 0 and task == 1 else (1.65, 1.56)
     clock = [
@@ -126,8 +167,8 @@ def proposal(cfg, slot, attempt):
         toe=toe,
         arms=arm,
         clock_cs=clock,
-        depth=round(depth + 14 * (u[2] - 0.5), 2),
-        shin=round(shin + 6 * (u[3] - 0.5), 2),
+        depth=depth,
+        shin=round(shin + (14 if task == 0 and attempt else 6) * (u[3] - 0.5), 2),
         rise=round(3.5 * u[7], 2),
-        seek_contact=(target[0] > 100),
+        seek_contact=seek_contact,
     )
