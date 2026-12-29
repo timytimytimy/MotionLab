@@ -100,3 +100,15 @@ python -m "$J.panels" "$W" "$A" "$C" exp/static --policy H25 exp/cap/radius0.pt 
 ```
 
 `--rank 40` 作为紧凑表达对照。额外的 `--mode geometry` 去掉初始姿态传感器，保留站距、三项体型和脚尖实测角。输入子空间中原示范不变不保证闭环成功，必须重解初态并分别复验。原网络不带新增输入，旧权重继续走原路径。
+
+### 第 73 组 · 批量测量偏差传播
+
+原监督起点和历史反馈保留，追加以下来自学生实访偏差的配对物理信号。由合格整段指令重算带求解器历史的分支起点。学生继续探索，另开两个分支在原状态和偏离状态施加完全相同的兴奋，比较下一状态。出现物理失效时停止该分支，重新采样的第一步不进入拟合。学习目标是状态转移差值，不用失败策略的兴奋作标签。基座网络在完整无噪声复验中不访问分支或指令序列。
+
+```bash
+python -m "$J.visits" "$W" "$A" "$I" "$C" "$B" exp/pairs --batches exp/turnout exp/turnout-near --radius 0 --replicas 6 --seed 7201
+python -m "$J.relearn" "$A" "$I" "$B" exp/pairs exp/feedback --sizes 2 6
+python -m "$J.panels" "$W" "$A" "$C" exp/physical --policy F2 exp/feedback/visits-2.pt --policy F6 exp/feedback/visits-6.pt
+```
+
+单角度主对照的两份重复使用种子 7202 和 7203。跨角度的单独试验增加至 `--radius 5`，`--replicas 2`，`--sizes 2`。相同条件比较保持旧脉冲数据、拟合正则、费用项及状态尺度不变。每臂联合使用所有历史反馈与该臂标明的新增样本。对照之间不串用新标签。

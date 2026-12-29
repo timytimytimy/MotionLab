@@ -108,7 +108,7 @@ def teachers(root, archive):
     return Teachers(body, samples, units, gate, variation, meta, bases, data)
 
 
-def archive_gains(root, info, *, workers=1, device=None):
+def archive_gains(root, info, *, workers=1, device=None, supplemental=None):
     from motionlab.infra.preparation import prepared
 
     # cuSOLVER's lazy driver initialization must not race across loader threads.
@@ -147,7 +147,10 @@ def archive_gains(root, info, *, workers=1, device=None):
                     steps=cfg["steps"],
                 )
             )
-        gain, rec = identify(train, n, "uncertainty", device=device)
+        if supplemental is None:
+            gain, rec = identify(train, n, "uncertainty", device=device)
+        else:
+            gain, rec = supplemental(bank, train, n)
         return gain, dict(bank=bank, visits=logs, regression=rec)
 
     gains, metadata = zip(*prepared(ANCHORS, build, workers))
