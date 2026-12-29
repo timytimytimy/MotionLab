@@ -22,7 +22,13 @@
 
 [历史实验](motionlab/experiments/studies/)按研究问题分开保存，旧脚本使用 `python -m motionlab.experiments.studies 脚本名 ...`。新实验直接使用正式子命令。删除外层源码目录后，旧命令行需要替换启动前缀。
 
-## 当前训练设计 · 从零学习一次深蹲
+## 当前训练设计 · 从零学习跟踪一次深蹲
+
+先看[五层架构与八个模块](docs/TRAINING_ARCHITECTURE.md#五层架构与八个模块)，其中包括每个模块的输入、输出、代码位置和一次 40 ms 决策的完整流程。
+
+[`library` 生产示范](docs/REFERENCE_LIBRARY.md)，[`track` 训练跟踪专家](docs/TRACKING_EXPERT.md)。BodyTransformer 根据身体状态、历史和下一帧目标直接控制 354 路肌肉，Actor-Critic PPO 从随机初始化开始全网更新。先验证带目标的完整蹲起，再验证未见身体和站姿，最后独立验证撤去参考后的自主控制。
+
+## 历史单条件实验 · guided 与 scratch
 
 标准人体在 350 mm 跟距完成了重心下降 403.79 mm、双髋过膝、起身和回站。`python train.py guided --help` 提供新轨迹搜索、网络拟合、纠错数据累积、PPO 和独立复验。模型没有继承历史权重，使用本轮物理搜索产生的监督信号。微调前后的独立成功数相同。泛化待验证。[单条件实测](docs/results/study62.md) · [运行说明](docs/TRAINING_ARCHITECTURE.md#从零启动标准人体)
 
