@@ -74,7 +74,7 @@ class Sagittal:
         scale[102:114] = torch.tensor(polar * 2 + axial * 2)
         # Heel and toe XY offsets, vertical loads, binary contacts.
         marker[9] = marker[9, [4, 5, 6, 7, 0, 1, 2, 3, 9, 8, 11, 10]]
-        scale[114:122:2] = -1
+        scale[115:122:2] = -1
         self.index = torch.cat(
             [row + k * width for k in range(WINDOW)] + [cond + WINDOW * width]
         )
