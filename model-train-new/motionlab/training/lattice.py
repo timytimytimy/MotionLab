@@ -85,9 +85,9 @@ class Lattice:
         if logs is not None:
             return {k: p.detach().clone() for k, p in logs.items()}
 
-    def step(self, policy, state, context, memory, white, latent):
+    def step(self, policy, state, context, memory, white, latent, *, heads=None):
         values, frames, peak = policy.actor._online(
-            state, context, memory, policy.heads_with_motor
+            state, context, memory, policy.heads_with_motor if heads is None else heads
         )
         mean, std, value, motor = values
         rows = self.rows(motor)

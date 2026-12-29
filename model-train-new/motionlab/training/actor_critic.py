@@ -2,8 +2,10 @@
 
 from copy import deepcopy
 from dataclasses import dataclass
+
 import torch
 from torch.nn import functional as F
+
 from motionlab.training.lattice import Lattice
 from motionlab.training.online import divergence, gae, ratio
 
@@ -36,7 +38,7 @@ class Sequence:
             )
         return policy(self.state, self.context, executed=self.issued)
 
-    def targets(self):
+    def returns(self):
         if (self.lattice is None) != (self.rows is None):
             raise ValueError("Missing exploration law or sampled features")
         live = self.duration > 0
@@ -53,7 +55,10 @@ class Sequence:
             raise ValueError("Replay must use the bounded executed action")
         a = gae(self.reward, self.value, self.duration, self.terminal, self.bootstrap)
         target = (a + self.value)[live]
-        signal = a[live]
+        return live, target, a[live]
+
+    def targets(self):
+        live, target, signal = self.returns()
         centered = (signal - signal.mean()) / signal.std(unbiased=False).clamp_min(1e-8)
         return live, target, centered
 
@@ -71,6 +76,35 @@ class TrackingPPO:
         self.policy = policy
         self.opt = torch.optim.Adam(policy.parameters(), lr=lr)
         self.max_kl = max_kl
+
+    @staticmethod
+    def loss(r, adv, prediction, target):
+        obj = torch.minimum(r * adv, r.clamp(0.8, 1.2) * adv)
+        value = F.smooth_l1_loss(prediction, target)
+        return -obj.mean() + 0.5 * value, value, r
+
+    @torch.no_grad()
+    def guarded_step(self, measure):
+        """One Adam proposal, checked against the full on-policy distribution."""
+        import math
+
+        params = list(self.policy.parameters())
+        torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
+        start = [p.detach().clone() for p in params]
+        optimizer = deepcopy(self.opt.state_dict())
+        self.opt.step()
+        direction = [p - v for p, v in zip(params, start, strict=True)]
+        for idx in range(8):
+            scale = 0.5**idx
+            for p, v, delta in zip(params, start, direction, strict=True):
+                p.copy_(v + scale * delta)
+            kl = measure()
+            if math.isfinite(kl) and kl <= self.max_kl:
+                return kl, scale
+        for p, v in zip(params, start, strict=True):
+            p.copy_(v)
+        self.opt.load_state_dict(optimizer)
+        return None
 
     def update(self, batch, epochs=2):
         if epochs < 1:
@@ -110,9 +144,7 @@ class TrackingPPO:
 
         def loss(out):
             r = likelihood(out)
-            obj = torch.minimum(r * adv, r.clamp(0.8, 1.2) * adv)
-            value = F.smooth_l1_loss(out.value[live], target)
-            return -obj.mean() + 0.5 * value, value, r
+            return self.loss(r, adv, out.value[live], target)
 
         accepted = 0
         with torch.no_grad():
@@ -122,45 +154,24 @@ class TrackingPPO:
                 raise ValueError(f"On-policy replay drift {float(replay_error)}")
             value_before = loss(before)[1].item()
             kl = 0.0
-        params = list(self.policy.parameters())
+
+        def measure():
+            after = batch.replay(self.policy)
+            return (
+                joint_kl(after).item()
+                if torch.isfinite(after.value[live]).all()
+                else float("inf")
+            )
+
         for _ in range(epochs):
             self.opt.zero_grad(set_to_none=True)
             obj, _, _ = loss(batch.replay(self.policy))
             obj.backward()
-            torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
-            with torch.no_grad():
-                start = [p.detach().clone() for p in params]
-                optimizer = deepcopy(self.opt.state_dict())
-                self.opt.step()
-                direction = [p - v for p, v in zip(params, start, strict=True)]
-                # Backtrack on the joint distribution, not a per-channel average.
-                for scale in (
-                    1.0,
-                    0.5,
-                    0.25,
-                    0.125,
-                    0.0625,
-                    0.03125,
-                    0.015625,
-                    0.0078125,
-                ):
-                    for p, v, delta in zip(params, start, direction, strict=True):
-                        p.copy_(v + scale * delta)
-                    after = batch.replay(self.policy)
-                    k = joint_kl(after)
-                    if (
-                        torch.isfinite(k)
-                        and k <= self.max_kl
-                        and torch.isfinite(after.value[live]).all()
-                    ):
-                        kl = k.item()
-                        accepted += 1
-                        break
-                else:
-                    for p, v in zip(params, start, strict=True):
-                        p.copy_(v)
-                    self.opt.load_state_dict(optimizer)
-                    break
+            candidate = self.guarded_step(measure)
+            if candidate is None:
+                break
+            kl, _ = candidate
+            accepted += 1
         with torch.no_grad():
             final = batch.replay(self.policy)
             _, value, ratios = loss(final)

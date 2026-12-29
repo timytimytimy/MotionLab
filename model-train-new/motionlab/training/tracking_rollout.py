@@ -1,9 +1,11 @@
 """Synchronous next-frame control. Rollouts own records, not solver objects."""
 
 from dataclasses import dataclass
+
 import torch
+
 from motionlab.tasks.squat import strict_terminal
-from motionlab.tasks.tracking import Match, Targets, observe, compare, transition
+from motionlab.tasks.tracking import Match, Targets, compare, observe, transition
 from motionlab.training.actor_critic import Sequence
 
 
@@ -13,6 +15,8 @@ class Episode:
     metrics: torch.Tensor
     matches: torch.Tensor
     expected: torch.Tensor
+    failures: torch.Tensor | None = None
+    distances: torch.Tensor | None = None
 
     def errors(self):
         """Late failures lose their suffix. Never count dead steps as data."""
@@ -31,6 +35,9 @@ def rollout(
     use_match=True,
     lattice=None,
     latent_rng=None,
+    rules=None,
+    execution=None,
+    active_lanes=None,
 ):
     """Omitting rng runs the deterministic policy, never an exploration sample."""
     world = reader.world
@@ -38,11 +45,23 @@ def rollout(
     clock = plan.clock
     if actor.history_stride != clock.stride:
         raise ValueError("Policy history and control interval disagree")
-    x = reader.reset(plan.initial, plan.origin, plan.feet)
+    if rules is not None and (
+        clock.early_feedback or clock.control_ms != 40 or not plan.dense
+    ):
+        raise ValueError("Per-decision tracking requires dense 40 ms targets")
+    initial = (
+        plan.initial if rules is None else rules.initial(plan.initial, actor.muscles)
+    )
+    x = reader.reset(initial, plan.origin, plan.feet)
     context = actor.context(plan.condition, actor.select(plan.standing))
     body = reader.observe(first=True)
     physical = observe(body, plan.origin, plan.neutral, plan.at(0).peak)
     active = torch.ones(world.lanes, dtype=torch.bool, device=world.device)
+    if active_lanes is not None:
+        if world.engine != "native" or not 0 < active_lanes <= world.lanes:
+            raise ValueError("A partial batch needs active native lanes")
+        active[active_lanes:] = False
+    failures, deviations = [], []
     memory = None
     steps = []
     scores = []
@@ -86,7 +105,13 @@ def rollout(
             if t % lattice.period == 0:
                 latent = fresh
             policy_out, raw, memory, rows = lattice.step(
-                policy, state, ctx, memory, noise.to(actor.center), latent
+                policy,
+                state,
+                ctx,
+                memory,
+                noise.to(actor.center),
+                latent,
+                heads=execution.active(active) if execution is not None else None,
             )
             features.append(rows)
         u = memory.issued.to(world.dtype)
@@ -98,10 +123,19 @@ def rollout(
         for j in range(clock.ticks):
             if world.engine == "native":
                 x, metrics = world.step(u, active=active.numpy())
+                if active_lanes is not None and active_lanes < world.lanes:
+                    # Unsampled lanes may have no first margin reading (+inf).
+                    # They contribute neither a transition nor a terminal.
+                    metrics[active_lanes:] = 0
             else:
                 x, metrics = world.step(u)
             readings.append(metrics)
-            active = active & ~strict_terminal(metrics)
+            violation = (
+                strict_terminal(metrics)
+                if rules is None
+                else rules.tick_failure(metrics)
+            )
+            active = active & ~violation
             if clock.early_feedback:
                 body = reader.observe()
                 after = observe(body, plan.origin, plan.neutral, prior_body.peak)
@@ -120,16 +154,30 @@ def rollout(
         else:
             body = reader.observe()
             after = observe(body, plan.origin, plan.neutral, physical.peak)
-            fit = compare(physical, after, plan.at(t), plan.at(t + 1))
+            next_goal = (
+                plan.at(t + 1)
+                if rules is None
+                else plan.at_stop(t, rules.tick_failure(readings))
+            )
+            fit = compare(physical, after, plan.at(t), next_goal)
             matches.append(
                 torch.where(active, fit.quality * fit.motion.clamp_min(0), 0.0)
             )
         at_end = plan.remaining == t + 1
         if not use_match:
             fit = fit._replace(reward=torch.zeros_like(fit.reward))
-        reward, duration, terminal = transition(
-            valid, strict_terminal(readings), at_end, fit, clock=clock
-        )
+        if rules is None:
+            reward, duration, terminal = transition(
+                valid, strict_terminal(readings), at_end, fit, clock=clock
+            )
+        else:
+            reward, duration, terminal, failure, deviation = rules.outcome(
+                valid, readings, at_end, after, next_goal, x, u, fit
+            )
+            active = active & ~failure
+            matches[-1] = torch.where(active, matches[-1], 0.0)
+            failures.append(failure)
+            deviations.append(deviation)
         steps.append(
             (
                 state,
@@ -150,7 +198,12 @@ def rollout(
     bootstrap = torch.zeros_like(policy_out.value)
     if active.any():
         ctx = actor.tracking(context, goal(len(steps)), peak=plan.peak)
-        estimate = policy.advance(actor.select(x), ctx, memory)[0].value
+        if execution is None:
+            estimate = policy.advance(actor.select(x), ctx, memory)[0].value
+        else:
+            estimate = actor._online(
+                actor.select(x), ctx, memory, execution.active(active)
+            )[0][2]
         bootstrap = torch.where(active, estimate, bootstrap)
     attrs = actor.tracking(context, torch.stack(goals), peak=plan.peak)
     states, *other = [torch.stack(parts) for parts in zip(*steps, strict=True)]
@@ -168,4 +221,6 @@ def rollout(
         torch.cat(scores),
         torch.stack(matches),
         plan.remaining.clamp_max(plan.horizon),
+        torch.stack(failures) if failures else None,
+        torch.stack(deviations) if deviations else None,
     )

@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass
 from typing import NamedTuple
-import torch
+
 import numpy as np
+import torch
 
 # Eight anatomical goals, COM/spine and measured ground contact.
 TARGET_SHAPE = (10, 12)
@@ -156,8 +157,9 @@ def transition(valid, failed, at_end, match, *, clock=Clock()):
 class Targets:
     """Stage reference tensors once per rollout, on the simulation device."""
 
-    def __init__(self, world, refs, starts, horizon, *, clock=Clock()):
+    def __init__(self, world, refs, starts, horizon, *, clock=Clock(), subframes=False):
         self.clock = clock
+        self.dense = clock.early_feedback or subframes
         chosen = [refs[s.clip] for s in starts]
 
         def pack(values):
@@ -185,7 +187,7 @@ class Targets:
         # Only a live truncation consumes the extra bootstrap goal.
         columns = []
         for r, s in zip(chosen, starts, strict=True):
-            if clock.early_feedback:
+            if self.dense:
                 if r.feedback is None:
                     raise ValueError("Missing 10 ms reference measurements")
                 # Hold look-ahead at 40 ms even when issuing more commands.
@@ -203,11 +205,19 @@ class Targets:
         )
 
     def at(self, index, offset=0):
-        if self.clock.early_feedback:
+        if self.dense:
             index = index * self.clock.ticks + offset
         elif offset:
             raise ValueError("Subframe lookups require 10 ms measurements")
         return Sample(*(v[index] for v in self.path))
+
+    def at_stop(self, index, readings_failed):
+        if not self.dense:
+            raise ValueError("Stopping inside a decision needs 10 ms targets")
+        valid = (~readings_failed).int().cumprod(0).sum(0)
+        times = index * self.clock.ticks + (valid + 1).clamp_max(self.clock.ticks)
+        lanes = torch.arange(len(times), device=times.device)
+        return Sample(*(v[times, lanes] for v in self.path))
 
     def tokens(self, actual, body, step, weight, show_goal=True):
         return features(

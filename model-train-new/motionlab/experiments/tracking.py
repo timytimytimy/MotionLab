@@ -1,14 +1,17 @@
 """Wire a screened teaching library to one fresh 354-channel tracking expert."""
 
 import argparse
+import json
+import tempfile
 from collections import defaultdict
 from contextlib import nullcontext
-import json
+from itertools import islice
 from pathlib import Path
-import tempfile
 from time import perf_counter
+
 import numpy as np
 import torch
+
 from motionlab.body.high_flexion import source, tracking_body
 from motionlab.body.physics import mj
 from motionlab.body.subjects import Shape
@@ -18,12 +21,12 @@ from motionlab.evaluation.atg_preview import TRACK
 from motionlab.evaluation.phase_starts import candidates, qualify
 from motionlab.evaluation.tracking import assess
 from motionlab.experiments.settings import defaults
-from motionlab.experiments.workspace import workdir, MIB
+from motionlab.experiments.workspace import MIB, workdir
 from motionlab.infra.landmarks import Landmarks
 from motionlab.infra.native import backend
 from motionlab.infra.storage import digest
-from motionlab.models.body_transformer import BodyTransformer, BodyActorCritic
-from motionlab.tasks.tracking import TARGET_SHAPE, PHASES, Clock, Targets
+from motionlab.models.body_transformer import BodyActorCritic, BodyTransformer
+from motionlab.tasks.tracking import PHASES, TARGET_SHAPE, Clock, Targets
 from motionlab.training.actor_critic import TrackingPPO
 from motionlab.training.lattice import Lattice
 from motionlab.training.phase_mix import PhaseMix
@@ -51,6 +54,16 @@ def arguments(p):
         help="Explicit total PPO batches, including any resumed batches",
     )
     p.add_argument("--resume", action="store_true")
+    p.add_argument(
+        "--decisions-per-batch",
+        type=int,
+        help="Collect this many real decisions before each PPO update",
+    )
+    p.add_argument("--policy-device", choices=("cpu", "mps"))
+    p.add_argument("--microbatch", type=int, help="Memory tile, not an optimizer batch")
+    p.add_argument("--reset-activation", choices=("recruit", "zero"))
+    p.add_argument("--training-stop", choices=("strict", "markers"))
+    p.add_argument("--training-score", choices=("match", "kinesis"))
     p.add_argument(
         "--early-feedback",
         action=argparse.BooleanOptionalAction,
@@ -133,6 +146,17 @@ def settings(opts):
     if any(getattr(opts, k, None) is not None or k in values for k in fields):
         for k, default in zip(fields, (0.0, 1, False), strict=True):
             values.setdefault(k, default)
+    population = dict(
+        policy_device="cpu",
+        microbatch=8,
+        reset_activation="recruit",
+        training_stop="strict",
+        training_score="match",
+        decisions_per_batch=0,
+    )
+    if any(getattr(opts, k, None) is not None or k in values for k in population):
+        for key, val in population.items():
+            values.setdefault(key, val)
     for key, value in vars(opts).items():
         if key in values and value is not None:
             values[key] = value
@@ -150,6 +174,19 @@ def settings(opts):
         or not 0 < args.sigma < 1
     ):
         raise ValueError("Invalid PPO setup")
+    if "decisions_per_batch" in values and (
+        min(args.decisions_per_batch, args.microbatch) < 1
+        or opts.check
+        or args.device != "native"
+        or tracking_clock(args) != Clock()
+        or not args.match
+        or not args.goal
+        or not getattr(args, "lattice_learn", None)
+        or args.lattice_period != 1
+    ):
+        raise ValueError(
+            "Fixed-decision PPO requires --updates, native 40 ms, goals, match, learned period-one Lattice and a positive --decisions-per-batch"
+        )
     return args
 
 
@@ -167,7 +204,15 @@ class Library:
                 by_shape[key] = tracking_body(data, Shape(*key))
             m = by_shape[key]
             self.models.append(m)
-            self.clips.append(prepare(m, root, row, feedback=self.clock.early_feedback))
+            self.clips.append(
+                prepare(
+                    m,
+                    root,
+                    row,
+                    feedback=self.clock.early_feedback
+                    or hasattr(args, "decisions_per_batch"),
+                )
+            )
         self.unique = list(by_shape.values())
         self.layout = BodyLayout.from_model(self.unique[0])
         if not all(
@@ -184,12 +229,12 @@ class Library:
             ]
         )
         self.pool = defaultdict(list)
-        self.starts, self.log = qualify(
-            self.clips,
-            self.models,
-            candidates(self.clips, self.models, args.seed, args.candidates),
-            args.threads,
-        )
+        self.starts, self.log = [], []
+        pending = candidates(self.clips, self.models, args.seed, args.candidates)
+        while chunk := list(islice(pending, 40)):
+            passed, journal = qualify(self.clips, self.models, chunk, args.threads)
+            self.starts.extend(passed)
+            self.log.extend(journal)
         for s in self.starts:
             self.pool[id(self.models[s.clip]), s.phase].append(s)
         for m in self.unique:
@@ -232,7 +277,9 @@ class Library:
                 body_scale=scale,
                 target_shape=TARGET_SHAPE,
                 history_stride=tracking_clock(args).stride,
-                max_frames=8 if args.device == "native" else 32,
+                max_frames=args.lanes
+                if hasattr(args, "decisions_per_batch")
+                else (8 if args.device == "native" else 32),
             )
             return BodyActorCritic(
                 actor,
@@ -472,6 +519,10 @@ def execute(opts):
     total = 1 if opts.check else opts.updates
     if opts.resume and json.loads((opts.out / "config.json").read_text()) != config:
         raise ValueError("Do not change tracking options or data on resume")
+    if hasattr(args, "decisions_per_batch"):
+        from motionlab.experiments.decision_tracking import train
+
+        return train(opts, args, config, start)
     with workdir(opts.out, resume=opts.resume, peak=BOUND) as run:
         if not opts.resume:
             run.json("config.json", config)
