@@ -259,6 +259,12 @@ class FamilyMotor(nn.Module):
         if projection is None:
             cross = (latent[..., :rank, None] * prior[..., None, :]).flatten(-2)
             output = cross @ self.readout
+        elif isinstance(projection, torch.Tensor):
+            # Differentiable contraction for a tiled group of identical conditions.
+            # This tensor belongs to the current forward pass, never a rollout cache.
+            groups = len(projection)
+            tiled = prior.reshape(-1, groups, prior.shape[-1]).transpose(0, 1)
+            output = torch.bmm(tiled, projection).transpose(0, 1).reshape(len(prior), -1)
         else:
             if torch.is_grad_enabled():
                 raise ValueError("Static projection is reserved for inference")
