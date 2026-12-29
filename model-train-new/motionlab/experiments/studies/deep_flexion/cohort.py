@@ -52,6 +52,23 @@ def groups(name, anchor=450):
             (shape, [w + (-4, 0, 4)[(i + style) % 3] for style, w in enumerate(widths)])
             for i, (shape, widths) in enumerate(roster)
         ]
+    if name == "extended":
+        # Independent Latin hypercubes. Keep the legacy partition unchanged.
+        ranges = (0.16, 0.32, 0.55, 1.0)
+        rows = []
+        for b, scale in enumerate(ranges):
+            band = strata(16, 74033 + b, scale, offsets([-25, 0, 25]))
+            for i, (s, ws) in enumerate(band):
+                rows.append(
+                    (
+                        s,
+                        [
+                            w + (-5, 0, 5)[(i + b + side) % 3]
+                            for side, w in enumerate(ws)
+                        ],
+                    )
+                )
+        return rows
     if name == "pilot":
         return strata(10, 65113, 0.16, offsets([-4, 0, 4]))
     if name == "blend":
@@ -126,3 +143,20 @@ def protocol(anchor=450):
     if shapes(TRAIN) & shapes(CHECK + BLIND) or shapes(CHECK) & shapes(BLIND):
         raise ValueError("Repeated nonstandard body across partitions")
     return data
+
+
+def correction_roster(anchor=450):
+    """Additional training subjects cannot replace or intersect a published fold."""
+    base = protocol(anchor)
+    proposed = groups("extended", anchor)
+    extra = labels(proposed)
+    old = {shape for n in base for shape, _ in groups(n, anchor)}
+    novel = {shape for shape, _ in proposed}
+    if (
+        len(novel) != len(proposed)
+        or old & novel
+        or len(set(extra)) != len(extra)
+        or set(extra) & set(sum(base.values(), []))
+    ):
+        raise ValueError("Repeated body or case in expansion")
+    return dict(rollin=base["rollin"], extended=extra)

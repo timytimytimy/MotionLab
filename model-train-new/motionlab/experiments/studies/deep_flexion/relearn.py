@@ -12,7 +12,7 @@ from motionlab.data.transition_visits import merge_transitions
 from motionlab.experiments.workspace import workdir, MIB
 from motionlab.training.conditional_bc import assign_response
 from .aggregate import codes
-from .cohort import protocol
+from .cohort import correction_roster
 from .evaluation import load
 from .fresh import archive_gains, ANCHORS, policy_record, save
 from .turnout import ANGLES
@@ -24,7 +24,7 @@ def measured(folder, digest, cfg):
         sha(folder / "paired.npz") != meta["samples"]
         or meta["behavior"] != digest
         or meta["banks"] != cfg["banks"]
-        or set(meta["tags"]) - set(protocol()["rollin"])
+        or set(meta["tags"]) - set(sum(correction_roster().values(), []))
         or set(meta["angle"]) - set(ANGLES)
         or meta["period"] != cfg["period"]
         or meta["command_interval"] != cfg["block"]
@@ -46,13 +46,59 @@ def measured(folder, digest, cfg):
     return meta, d, labels[indices]
 
 
+def joint_data(first, extras):
+    """Append whole replica sequences once, never individual time rows."""
+    items = [first, *extras]
+    data = {key: [] for key in ("X", "Y", "valid")}
+    groups = []
+    seen = set()
+    shards = []
+    for meta, batch, g in items:
+        width = len(meta["tags"])
+        accepted = []
+        if len(set(zip(meta["tags"], meta["angle"], strict=True))) != width:
+            raise ValueError("Repeated condition inside a shard")
+        for i, subject in enumerate(batch["subject"]):
+            key = (
+                meta["tags"][subject],
+                meta["angle"][subject],
+                meta["seed"],
+                float(batch["sigma"][i]),
+            )
+            if key not in seen:
+                seen.add(key)
+                accepted.append(i)
+        if not accepted or (not shards and len(accepted) != len(g)):
+            raise ValueError("Repeated shard or invalid base order")
+        for key in data:
+            data[key].append(batch[key][:, accepted])
+        groups.append(g[accepted])
+        shards.append(
+            dict(
+                sha=meta["samples"],
+                rows=len(accepted),
+                lanes=len(g),
+                valid=int(batch["valid"][:, accepted].sum()),
+            )
+        )
+    return (
+        {k: np.concatenate(v, axis=1) for k, v in data.items()},
+        np.concatenate(groups),
+        shards,
+    )
+
+
 @torch.no_grad()
 def main(a, run):
     torch.set_num_threads(1)
     start = time.perf_counter()
     actor, meta, _ = load(a.base, a.archive)
     digest = sha(a.base)
-    record, d, group = measured(a.visits, digest, meta)
+    first = measured(a.visits, digest, meta)
+    record = first[0]
+    d, group, shards = joint_data(first, [measured(v, digest, meta) for v in a.extra])
+    if a.extra and a.sizes != [record["replicas"]]:
+        raise ValueError("Use all replicas when joining extra shards")
     if sha(a.inputs / "return-a" / "movement.npz") != meta["inputs"]["data"]:
         raise ValueError("Source changed")
     with np.load(a.inputs / "return-a" / "movement.npz", allow_pickle=False) as ref:
@@ -81,6 +127,8 @@ def main(a, run):
                 )
             )
         rows = np.isin(np.arange(len(group)) // len(record["tags"]), order[:size])
+        if a.extra:
+            rows[:] = True
         tick = time.perf_counter()
 
         def solve(bank, train, count):
@@ -108,6 +156,7 @@ def main(a, run):
                 transitions=record["samples"],
                 replicas=size,
                 selection=order[:size],
+                sources=shards,
                 details=report,
             ),
         )
@@ -118,6 +167,7 @@ def main(a, run):
             replicas=size,
             measurements=int(d["valid"][:, rows].sum()),
             detail=report,
+            sources=shards,
         )
         print(size, item["measurements"], item["seconds"], key, flush=True)
         results.append(item)
@@ -129,6 +179,7 @@ if __name__ == "__main__":
     for k in ("archive", "inputs", "base", "visits", "out"):
         p.add_argument(k, type=Path)
     p.add_argument("--sizes", type=int, nargs="+", default=[2, 6])
+    p.add_argument("--extra", type=Path, nargs="+", default=[])
     a = p.parse_args()
     with workdir(a.out, peak=320 * MIB) as run:
         main(a, run)

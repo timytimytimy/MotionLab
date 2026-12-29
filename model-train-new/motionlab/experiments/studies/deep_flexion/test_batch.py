@@ -55,3 +55,46 @@ class CorrectionTest(unittest.TestCase):
             self.assertEqual(
                 len(set(sum(table.values(), []))), sum(map(len, table.values()))
             )
+
+
+class AdditionalBodies(unittest.TestCase):
+    def test_expansion_disjoint_and_symmetric(self):
+        from .cohort import correction_roster
+        from .turnout import validate
+
+        table = correction_roster()
+        self.assertEqual(len(table["extended"]), 192)
+        self.assertEqual(len({v.split("-", 1)[1] for v in table["extended"]}), 64)
+        self.assertFalse(set(table["extended"]) & set(sum(protocol().values(), [])))
+        validate([25.0, 26.0], 64, "extended")
+        for invalid in ([22.5], [27.5], [25, 25]):
+            with self.assertRaises(ValueError):
+                validate(invalid, 20, "extended")
+        with self.assertRaises(ValueError):
+            validate([25], 3, "test")
+
+    def test_cumulative_feedback_counts_each_trajectory_once(self):
+        from .relearn import joint_data
+
+        def block(seed, angles):
+            meta = dict(seed=seed, tags=["a", "b"], angle=angles, samples="hash")
+            batch = dict(
+                subject=np.array([0, 1]),
+                sigma=np.array([0.001, 0.001]),
+                valid=np.array([[True, False], [False, True]]),
+                X=np.arange(8).reshape(2, 2, 2),
+                Y=np.arange(8, 16).reshape(2, 2, 2),
+            )
+            return meta, batch, np.array([1, 2])
+
+        base = block(1, [25, 25])
+        overlap = block(1, [25, 26])
+        repeat = block(2, [25, 25])
+        joined, group, records = joint_data(base, [overlap, repeat])
+        self.assertEqual([r["rows"] for r in records], [2, 1, 2])
+        self.assertEqual([r["valid"] for r in records], [2, 1, 2])
+        np.testing.assert_array_equal(group, [1, 2, 2, 1, 2])
+        for key in ("X", "Y", "valid"):
+            np.testing.assert_array_equal(joined[key], base[1][key][:, [0, 1, 1, 0, 1]])
+        with self.assertRaises(ValueError):
+            joint_data(base, [base])

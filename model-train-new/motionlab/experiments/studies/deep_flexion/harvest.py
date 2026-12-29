@@ -17,7 +17,7 @@ from motionlab.infra.candidates import CandidateBatch
 from motionlab.infra.projection import StaticProduct
 from motionlab.models.inference import Conditional
 from .branch_grid import bank, solve
-from .cohort import groups, protocol
+from .cohort import groups, correction_roster
 from .evaluation import load
 from .lesson import Batched
 from .population import Population
@@ -25,14 +25,15 @@ from .population import Population
 SOURCES = ("probes", "probes-425", "probes-475")
 
 
-def setup(pop, center, source, angles, count):
+def setup(pop, center, source, angles, count, group="rollin"):
+    roster = correction_roster(center)
+    if group not in roster or not 0 < count <= len(roster[group]) // 3:
+        raise ValueError("Unknown training group or count")
     side = [center - 25, center, center + 25].index(source)
-    groups0 = groups("rollin", center)[:count]
+    groups0 = groups(group, center)[:count]
     batches = [pop.setup(groups0, pitch=p) for p in angles]
     m0, _, tags, _ = batches[0]
-    if any(b[2] != tags for b in batches) or not set(tags) <= set(
-        protocol(center)["rollin"]
-    ):
+    if any(b[2] != tags for b in batches) or not set(tags) <= set(roster[group]):
         raise ValueError("Unexpected body")
     ids = np.arange(side, len(m0), 3)
     m = [m0[i] for i in ids] * len(angles)

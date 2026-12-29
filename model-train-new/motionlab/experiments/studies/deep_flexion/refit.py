@@ -18,18 +18,19 @@ from .population import Population
 from .technique import measurements
 from .aggregate import codes
 from .evaluation import load
-from .cohort import protocol
+from .cohort import correction_roster
 from .turnout import ANGLES
 
 
 def read_batches(folders, cfg):
-    allowed = set(protocol()["rollin"])
+    roster = correction_roster()
     records = []
     seen = set()
     inventory = []
     for folder in folders:
         table = json.loads((folder / "summary.json").read_text())
         config = json.loads((folder / "parameters.json").read_text())
+        allowed = set(roster[config.get("group", "rollin")])
         if config["measurements"] != cfg["inputs"]["measurements"] or [
             entry["style"] for entry in table["reports"]
         ] != [0, 1, 2]:

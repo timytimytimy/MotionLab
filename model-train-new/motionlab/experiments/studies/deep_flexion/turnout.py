@@ -27,12 +27,16 @@ from .population import Population
 ANGLES = (20.0, 21.0, 22.0, 23.0, 24.0, 24.5, 25.0, 25.5, 26.0, 27.0, 28.0, 29.0, 30.0)
 
 
-def validate(angles, n):
+def validate(angles, n, group="rollin"):
+    from .cohort import correction_roster
+
+    roster = correction_roster()
     if (
         not angles
         or len(set(angles)) != len(angles)
         or not set(angles) <= set(ANGLES)
-        or not 1 <= n <= 24
+        or group not in roster
+        or not 1 <= n <= len(roster[group]) // 3
     ):
         raise ValueError("Unknown training conditions or held-out angle")
 
@@ -65,7 +69,7 @@ def stage(a, pop, style, run):
     t = now()
     preset, ref = reference(a.inputs / SOURCES[style], a.archive, pop)
     width = preset["cfg"]["width"]
-    m, x, tags, c = setup(pop, 450, width, a.angles, a.subjects)
+    m, x, tags, c = setup(pop, 450, width, a.angles, a.subjects, a.group)
     angle = np.repeat(a.angles, len(tags))
     labels = tags * len(a.angles)
     axis = np.asarray([toe_axis(b, s) for b, s in zip(m, x, strict=True)])
@@ -139,7 +143,7 @@ def stage(a, pop, style, run):
 
 @torch.no_grad()
 def main(a):
-    validate(a.angles, a.subjects)
+    validate(a.angles, a.subjects, a.group)
     torch.set_num_threads(1)
     context = nullcontext()
     if a.device != "cpu":
@@ -154,6 +158,7 @@ def main(a):
             dict(
                 angles=a.angles,
                 subjects=a.subjects,
+                group=a.group,
                 threads=a.threads,
                 engine=a.device,
                 iterations=a.iterations,
@@ -173,6 +178,7 @@ if __name__ == "__main__":
         "--styles", nargs="+", type=int, choices=(0, 1, 2), default=[0, 1, 2]
     )
     p.add_argument("--device", default="cuda:0")
+    p.add_argument("--group", choices=("rollin", "extended"), default="rollin")
     p.add_argument("--subjects", type=int, default=24)
     p.add_argument("--angles", nargs="+", type=float, default=[25.0])
     p.add_argument("--threads", type=int, default=20)

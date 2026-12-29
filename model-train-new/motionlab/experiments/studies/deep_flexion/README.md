@@ -112,3 +112,17 @@ python -m "$J.panels" "$W" "$A" "$C" exp/physical --policy F2 exp/feedback/visit
 ```
 
 单角度主对照的两份重复使用种子 7202 和 7203。跨角度的单独试验增加至 `--radius 5`，`--replicas 2`，`--sizes 2`。相同条件比较保持旧脉冲数据、拟合正则、费用项及状态尺度不变。每臂联合使用所有历史反馈与该臂标明的新增样本。对照之间不串用新标签。
+
+### 第 74 组 · 分开验证新增样本和新增身体的作用
+
+保留上节的 `$B` 与 `exp/pairs`。先将四档额外训练身体与既有条件核对，独立生成三种跟距、两种角度。每档 16 人，各档同时改变三个骨段的采样范围。整个人划分，独立测试在冻结权重后通过 `--final` 单独调用。命令中的 `$C` 为初态缓存目录。
+
+```bash
+python -m "$J.warm" "$W" "$A" "$C" exp/warm-expanded --splits extended --angles 25 26 --workers 12
+python -m "$J.turnout" "$W" "$A" "$I" "$C" exp/expanded --group extended --subjects 64 --angles 25 26
+python -m "$J.visits" "$W" "$A" "$I" "$C" "$B" exp/pair-extra --batches exp/expanded --radius 1 --replicas 2 --seed 7401 --max-worlds 1550
+python -m "$J.relearn" "$A" "$I" "$B" exp/pairs exp/with-bodies --sizes 6 --extra exp/pair-extra
+python -m "$J.panels" "$W" "$A" "$C" exp/compare --policy F6 exp/feedback/visits-6.pt --policy Size exp/with-bodies/visits-6.pt
+```
+
+`--extra` 接受一个或多个来自同一基座的训练分片。保留首批所有轨迹和原反馈数据。追加时按身体与站距标识、足轴、种子、噪声标准差保守去重，每条分支整段纳入或跳过。不同批宽可能导致同键使用不同随机流，故计数按纳入的实际分支报告。全部重复的文件报错。各项相同的评估条件保证可比较，追加分片的总样本量不相同，不能据此分离所有因果因素。

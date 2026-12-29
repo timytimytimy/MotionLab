@@ -11,7 +11,7 @@ from motionlab.infra.preparation import prepare_chunks
 from motionlab.infra.model_cache import binary
 from motionlab.infra.storage import check_space, GiB
 from motionlab.experiments.workspace import workdir
-from .cohort import groups, CHECK, TRAIN
+from .cohort import groups, CHECK, TRAIN, BLIND
 from .population import Population
 from .evaluation import panel, load
 
@@ -53,11 +53,17 @@ def prepare_cases(archive, web, cache, choices, angles, workers):
 def main(a, run):
     torch.set_num_threads(1)
     cases = []
+    if not a.splits or len(set(a.splits)) != len(a.splits):
+        raise ValueError("Empty or repeated panels")
     for split in a.splits:
-        if split == "train":
+        if a.final:
+            if split not in BLIND:
+                raise ValueError("Only blind panels in final preparation")
+            cases.extend(groups(split))
+        elif split == "train":
             _, cfg, _ = load(a.weights, a.archive)
             cases.extend(panel("train", cfg))
-        elif split in CHECK + TRAIN:
+        elif split in CHECK + TRAIN + ("extended",):
             cases.extend(groups(split))
         else:
             raise ValueError("Reserved panels cannot be prepared here")
@@ -99,6 +105,7 @@ if __name__ == "__main__":
     p.add_argument("--verify", type=Path)
     p.add_argument("--workers", type=int, default=10)
     p.add_argument("--weights", type=Path)
+    p.add_argument("--final", action="store_true")
     p.add_argument("--angles", nargs="+", type=float, default=[25.0])
     p.add_argument("--splits", nargs="+", default=["rollin"])
     a = p.parse_args()
