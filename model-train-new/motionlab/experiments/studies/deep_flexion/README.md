@@ -65,3 +65,15 @@ python -m "$J.harvest" "$W" "$A" "$B" "$I" "$C" exp/rows25 --angles 25
 ```
 
 `branch_grid` 重演训练期在线更新以核查代价和候选质量，CPU 全比较耗时单列。`harvest` 固定当前行为策略在站立初态自主前进，备份独立短窗中真实改善的动作和偏差特征。前者用于性能核查，后者用于实际训练。
+
+### 纠偏与 PPO 配对
+
+```bash
+python -m "$J.aggregate" "$A" "$B" "$I/return-a/movement.npz" exp/size --rows exp/rows25 --sizes 6 12 24
+python -m "$J.protect" "$W" "$A" "$B" exp/size/b24.pt "$C" exp/step
+python -m "$J.trust" "$W" "$A" "$B" exp/size/b24.pt exp/step "$C" exp/gated
+python -m "$J.tune" "$W" "$A" exp/start/bc.pt "$C" exp/C --also "$B" exp/D0 --steps 16 --seed 7101 --subjects 24 --replicas 4
+python -m "$J.panels" "$W" "$A" "$C" exp/dev --policy A exp/start/bc.pt --policy B0 "$B" --policy C exp/C/policy-16.pt --policy D0 exp/D0/policy-16.pt
+```
+
+主线可用的加速放在通用基础设施和训练模块，这些入口只描述研究假设。每次使用新输出目录，复验只读。中断续训保持种子、人体、模拟器和批次不变，单独在原训练目录运行 `tune` 并带 `--resume`，`--steps` 是总轮数。中间保存最新两次轻量断点，恢复时还需同一份基座。完成时另存自包含的推理权重。开发条件与 `--final` 盲测分开，禁止将结果表、注册表或测试轨迹作为输入网络。
