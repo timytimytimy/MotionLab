@@ -374,6 +374,24 @@ def verified(run):
     return tables, counts
 
 
+def transitions(before, after):
+    """Keep the exact first crossing, including simultaneous limits and non-limit failures."""
+    keys = ("slot", "frame", "phase")
+    for old, new in zip(before, after, strict=True):
+        check(all(old[k] == new[k] for k in keys), "Mismatched starting point")
+        a, b = (10 * int(r["strict_ticks"]) for r in (old, new))
+        yield {
+            **{k: new[k] for k in keys},
+            "initial_valid_ms": a,
+            "trained_valid_ms": b,
+            "change40": int(b >= 40) - int(a >= 40),
+            "initial_cause": old["cause"],
+            "initial_joint": old["simultaneous"],
+            "trained_cause": new["cause"],
+            "trained_joint": new["simultaneous"],
+        }
+
+
 def export(run, previous, out):
     prefix = compare_prefix(run, previous)
     summary = load(run / "summary.json")
@@ -409,6 +427,12 @@ def export(run, previous, out):
     tables["cases"] = standing
     tables["stages"] = list(paired(run, run / "strict"))
     check(len(tables["stages"]) == 10, "Missing intermediate resets")
+    tables["transitions"] = list(
+        transitions(
+            rows(run / "strict" / "strict-00.csv"),
+            rows(run / "strict" / "strict-100.csv"),
+        )
+    )
     tables["first_actions"] = list(
         first_actions([r for r in episodes if int(r["ticks"]) >= 4])
     )
