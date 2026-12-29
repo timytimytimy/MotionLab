@@ -1,5 +1,7 @@
 # 354 路下一帧跟踪联调
 
+**2026-12-29 启动核查**　见[第 78 组试验、前缀计分和原生复验](../motionlab/experiments/studies/transformer_lattice/RESULTS.md)。已核对 18 个短程试验的权重重载和独立复验。没有一个训练结果从站立通过首个 40 ms。当前跟踪沿用既有示范的 25 Hz 索引，尚未验证这一频率最优。KINESIS 腿背版的[官方配置](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/cfg/env/env_im.yaml#L4-L6)和[环境时钟](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/src/env/myolegs_base_env.py#L29-L35)给出 150 Hz 物理、每 5 步决策，约 33.33 ms。前缀分析读取现有 2 ms 运动学和 10 ms 身体反馈，没有改变策略频率、奖励或终止。
+
 先看[五层架构与八个模块](TRAINING_ARCHITECTURE.md#五层架构与八个模块)。本页说明跟踪专家的输入、奖励、断点和评估。运行前准备[人体和 Web 依赖](ATG_TEACHER.md)及[示范库](REFERENCE_LIBRARY.md)。源动作可以回放，受控人体能否完成动作须由肌肉驱动的原生仿真单独验证。
 
 ## 复现入口
@@ -28,7 +30,9 @@ python train.py track runs/teacher-library-v2 runs/track-warp --check --device c
 
 ## 消融与边界
 
-`--standing` 仅站立起步，`--no-adaptive` 保留五阶段固定配比，`--no-goal` 不读取未来目标到 Actor，保留当前足部接触，`--no-match` 移除跟踪分只留失效惩罚。后者是信号消融，不能作为完整任务奖励。要完全消除参考对起点和困难采样的影响，还须分别控制起点和采样策略。默认独立复验关闭探索，仍读取下一帧目标。尚未启用世界模型、专家蒸馏、相关噪声或额外关节容忍度。
+`--standing` 仅站立起步，`--no-adaptive` 保留五阶段固定配比，`--no-goal` 不读取未来目标到 Actor，保留当前足部接触，`--no-match` 移除跟踪分只留失效惩罚。后者是信号消融，不能作为完整任务奖励。要完全消除参考对起点和困难采样的影响，还须分别控制起点和采样策略。默认独立复验关闭探索，仍读取下一帧目标。未启用世界模型、专家蒸馏或额外关节容忍度。
+
+默认独立噪声不变。仅明确指定 `--lattice-share` 才开启基于肌肉解码特征的相关探索，方差份额须在 0 与 1 之间。`--lattice-period` 控制隐变量保持几个决策，默认 1；`--lattice-center` 可先减去各肌肉特征的均值。计算各时刻条件似然和 KL 时纳入同一块之前的未裁剪样本。潜变量随机流随断点保存，续跑配置必须一致。未给模型增加参数。此变体与作者原始输出头的协方差实现分开核验。
 
 
 ## 历史联调读数

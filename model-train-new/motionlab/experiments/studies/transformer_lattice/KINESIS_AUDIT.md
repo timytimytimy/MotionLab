@@ -2,7 +2,7 @@
 
 **结论。** 公开材料没有给出专门求解首帧肌肉激活、让策略输出沿用初始募集，或保证第一步不伸膝的方法。KINESIS 做了随机示范姿态初始化、下一帧跟踪、相关噪声和 PPO。它允许在动力学演化后按跟踪误差区分动作。MotionLab 站立起步的所有采样在第一次决策内触发严格失败，得到同一个 −1。先解决“不同动作能否获得不同结果”才有条件判断 Lattice 的价值。
 
-本页仅核查 [KINESIS 修订论文](https://arxiv.org/html/2503.14637v3)、官方 [bfee51d 提交](https://github.com/amathislab/Kinesis/commit/bfee51db8207c6f494a278acc04094b59f3d4fad)、依赖源码及 MotionLab 已有日志。没有运行原作者的训练程序或下载训练权重。后续本地冻结对照见[初始激活实证](ACTIVATION.md)。以下以 **Legs+Back 直接控制的首个专家** 为准。涉及初始分布的数值均标明推导假设。
+本页核查 [KINESIS 修订论文](https://arxiv.org/html/2503.14637v3)、官方 [bfee51d 提交](https://github.com/amathislab/Kinesis/commit/bfee51db8207c6f494a278acc04094b59f3d4fad)、依赖源码及 MotionLab 日志。[官方环境起步实测](KINESIS_RUNTIME.md)执行了原策略和原环境的关键路径，参考目标由训练起点缓存估计。[354 路对照](ACTIVATION.md)使用本项目的人体。没有运行原作者的训练程序或下载训练权重。以下以 **Legs+Back 直接控制的首个专家** 为准。
 
 ## 1. 先锁定真正运行的版本
 
@@ -21,7 +21,7 @@
 | 发出首条指令之前 | 环境调用 `mj_forward` 后进入 [BaseEnv.reset](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/src/env/myolegs_base_env.py#L45-L66)。[Gymnasium 父类](https://github.com/Farama-Foundation/Gymnasium/blob/7cf49527c945297f0bfeb89edab417d87819ab00/gymnasium/core.py#L121-L164)处理随机种子，环境将决策计数 `cur_t` 归零并取观察。[mj_forward](https://github.com/google-deepmind/mujoco/blob/f75923a48d2d8543c4adefc96f89316c4e07a6c6/src/engine/engine_forward.c#L991-L1036)计算动力学，不执行[推进 act 的积分](https://github.com/google-deepmind/mujoco/blob/f75923a48d2d8543c4adefc96f89316c4e07a6c6/src/engine/engine_forward.c#L700-L721)。 |
 | 进入运动 | [XML 引用链](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/data/xml/legs_back/leg_soccer/myolegs_soccer.xml#L14-L20)中，[腿部肌肉类](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/data/xml/legs_back/leg_soccer/soccer_assets/myolegs_assets.xml#L21-L25)和[躯干肌肉类](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/data/xml/legs_back/leg_soccer/soccer_assets/myotorso_assets.xml#L15-L18)都设为有状态肌肉。80 路[腿部执行器](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/data/xml/legs_back/leg_soccer/soccer_assets/myolegs_muscle.xml#L2-L83)沿用 10/40 ms 参数，210 路[躯干执行器](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/data/xml/legs_back/leg_soccer/soccer_assets/myotorso_assets.xml#L1122-L1333)逐路覆盖为 15/50 ms。指令写 `ctrl`，MuJoCo 计算[激活导数](https://github.com/google-deepmind/mujoco/blob/f75923a48d2d8543c4adefc96f89316c4e07a6c6/src/engine/engine_forward.c#L315-L324)及[依赖激活的力](https://github.com/google-deepmind/mujoco/blob/f75923a48d2d8543c4adefc96f89316c4e07a6c6/src/engine/engine_forward.c#L399-L414)。 |
 
-**跨回合隐患。** [同一个采样进程的回合循环](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/src/agents/agent.py#L230-L254)反复使用 `self.env.reset()`。上述正常路径未见每回合新建 `MjData`、调用 `mj_resetData` 或重写 `act/ctrl`。按此推断，同一实例下一回合可能继承上次的末态激活。旧 `ctrl` 在第一条新指令到达时会被覆盖，激活仍需时间变化。初始化新对象和复用对象要分开测。这是源码推断，未见作者将其列作训练方法或证明有益。MotionLab 应继续逐回合显式恢复状态并清空历史，避免跨回合泄漏。
+**跨回合隐患。** [同一个采样进程的回合循环](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/src/agents/agent.py#L230-L254)反复使用 `self.env.reset()`。上述正常路径未见每回合新建 `MjData`、调用 `mj_resetData` 或重写 `act/ctrl`。[192 对带探索实测](KINESIS_RUNTIME.md)中，同一实例下一回合全部继承上次的末态激活。旧 `ctrl` 在第一条新指令到达时会被覆盖，激活仍需时间变化。未见作者将其列作训练方法或证明有益。MotionLab 应继续逐回合显式恢复状态并清空历史，避免跨回合泄漏。
 
 ## 3. 真正的 Lattice、网络和动作路径
 
