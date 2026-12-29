@@ -152,6 +152,7 @@ class BodyTransformer(nn.Module):
         decoder_depth=6,
         max_frames=32,
         use_action=True,
+        history_stride=1,
         center=None,
         scale=None,
         body_center=None,
@@ -171,6 +172,12 @@ class BodyTransformer(nn.Module):
             max_frames=max_frames,
             use_action=use_action,
         )
+        # Change the sampling clock only. The five tokens still span 160 ms.
+        if history_stride not in (1, 2, 4):
+            raise ValueError("Unsupported temporal subsampling")
+        self.history_stride = history_stride
+        if history_stride != 1:
+            self.config["history_stride"] = history_stride
         self.muscles = len(layout.muscles)
         self.memory_size = width
         self.tokens = BodyTokenizer(layout, width, rich)
@@ -322,7 +329,7 @@ class BodyTransformer(nn.Module):
             torch.cat(z, 0).unflatten(0, (t, b)) for z in zip(*chunks, strict=True)
         )
 
-    def _replay(self, state, context, executed, start, stop, fn):
+    def _replay(self, state, context, executed, start, stop, fn, *, live=None):
         if (
             state.ndim != 3
             or state.shape[-1] != self.tokens.sensors
@@ -335,7 +342,8 @@ class BodyTransformer(nn.Module):
             if condition.ndim != 3 or condition.shape[:2] != state.shape[:2]:
                 raise ValueError("Replay needs a matching sequence of goals")
             condition = condition[start:stop]
-        first = max(0, start - WINDOW + 1)
+        span = (WINDOW - 1) * self.history_stride
+        first = max(0, start - span)
         x = state[first:stop].to(self.center)
         depth = height - self._height(state[:stop]).to(self.center)
         peak = depth.clamp_min(0).cummax(0).values[first:]
@@ -347,9 +355,22 @@ class BodyTransformer(nn.Module):
             prev = F.pad(prev, (0, 0, 0, 0, 1, 0))
             known[0] = 0
         frames = self._frames(x, prev, known, depth[first:], peak)
-        prefix = WINDOW - 1 - (start - first)
+        prefix = span - (start - first)
         padded = F.pad(frames, (0, 0, 0, 0, prefix, 0))
-        windows = padded.unfold(0, WINDOW, 1).transpose(-1, -2)
+        windows = padded.unfold(0, span + 1, 1)[..., :: self.history_stride].transpose(
+            -1, -2
+        )
+        if live is not None:
+            # Build each causal window before dropping padding. Never join
+            # histories across lanes or spend attention on terminated suffixes.
+            attrs = condition.expand(*windows.shape[:2], -1)
+            outputs = self._apply_windows(windows[live][None], attrs[live][None], fn)
+            packed = []
+            for z in outputs:
+                result = z.new_zeros(*live.shape, *z.shape[2:])
+                result[live] = z[0]
+                packed.append(result)
+            return tuple(packed)
         return self._apply_windows(windows, condition, fn)
 
     def replay_window(self, state, context, executed, start, stop):
@@ -376,12 +397,13 @@ class BodyTransformer(nn.Module):
             peak = torch.maximum(memory.peak, depth)
         frame = self._frames(x, previous, known, depth, peak)
         old = (
-            frame.new_zeros((WINDOW - 1, *frame.shape))
+            frame.new_zeros(((WINDOW - 1) * self.history_stride, *frame.shape))
             if memory is None
             else memory.frames
         )
         frames = torch.cat((old, frame[None]), 0)
-        values = self._apply_windows(frames.transpose(0, 1)[None], condition, fn)
+        history = frames[:: self.history_stride].transpose(0, 1)[None]
+        values = self._apply_windows(history, condition, fn)
         return tuple(v[0] for v in values), frames[1:], peak
 
     def advance(self, state, ctx, memory=None, noise=None):

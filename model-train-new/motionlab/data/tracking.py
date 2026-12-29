@@ -75,6 +75,8 @@ class Reference:
     lumbar: np.ndarray
     bounds: np.ndarray
     peak: np.ndarray
+    # Optional 10 ms measurements. All reset indices remain on the 40 ms grid.
+    feedback: tuple[np.ndarray, ...] | None = None
 
     @property
     def steps(self):
@@ -104,7 +106,7 @@ class Reference:
         return np.r_[self.q[index], self.v[index], a]
 
 
-def prepare(m, root, row):
+def prepare(m, root, row, *, feedback=False):
     if (
         row["physics"] != fingerprint(m)
         or not row["reference_only"]
@@ -133,6 +135,20 @@ def prepare(m, root, row):
     ):
         raise ValueError("Missing final hold or incompatible standing reference")
     acc = np.gradient(v, m.opt.timestep, axis=0)[t]
+    dense = None
+    if feedback:
+        # Read the measured frames, never interpolate or repeat a 40 ms target.
+        idx = np.arange(0, len(q), 5)
+        if idx[-1] != len(q) - 1 or not np.array_equal(idx[::4], t):
+            raise ValueError("10 ms targets do not span this reference exactly")
+        com = a["com_m"][idx]
+        dense = (
+            a["points_m"][idx],
+            a["velocity_mps"][idx],
+            com,
+            np.deg2rad(a["lumbar_rotation_vector_deg"][idx]),
+            np.maximum.accumulate(com[0, 2] - com[:, 2]),
+        )
     return Reference(
         row,
         q[t],
@@ -148,4 +164,5 @@ def prepare(m, root, row):
         np.deg2rad(a["lumbar_rotation_vector_deg"][t]),
         limits,
         np.maximum.accumulate(q[0, 2] - q[:, 2])[t],
+        dense,
     )

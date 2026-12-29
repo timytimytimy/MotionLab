@@ -95,9 +95,9 @@ class Lattice:
         history = BodyHistory(frames, raw.clamp(0, 1).detach(), peak)
         return PolicyOutput(mean, std, value), raw, history, rows
 
-    def replay(self, policy, state, context, issued):
+    def replay(self, policy, state, context, issued, *, live=None):
         mean, std, value, motor = policy.actor._replay(
-            state, context, issued, 0, len(state), policy.heads_with_motor
+            state, context, issued, 0, len(state), policy.heads_with_motor, live=live
         )
         return Replay(mean, std, value, self.rows(motor))
 

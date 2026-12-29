@@ -9,7 +9,7 @@ from motionlab.infra.landmarks import Landmarks
 from motionlab.infra.native import NativeWorld
 from motionlab.tasks.atg_preview import DEPTH_MM
 from motionlab.tasks.squat import credit, strict_terminal
-from motionlab.tasks.tracking import Targets, observe
+from motionlab.tasks.tracking import Clock, Targets, observe
 
 
 @torch.no_grad()
@@ -20,7 +20,15 @@ def assess(actor, m, ref, *, show_goal=True):
     world = NativeWorld(m, 1, 1, trace_limits=True)
     try:
         reader = Landmarks(world, TRACK, ("sacrum", "lumbar1"))
-        plan = Targets(world, [ref], [Start(0, 0, 0, ref.standing)], ref.steps)
+        stride = actor.history_stride
+        clock = Clock(40 // stride, stride != 1)
+        plan = Targets(
+            world,
+            [ref],
+            [Start(0, 0, 0, ref.standing)],
+            ref.steps * stride,
+            clock=clock,
+        )
         weight = torch.tensor([-m.opt.gravity[2] * m.body_subtreemass[1]])
         x = reader.reset(plan.initial, plan.origin, plan.feet)
         context = actor.context(plan.condition, actor.select(plan.standing))
@@ -35,14 +43,14 @@ def assess(actor, m, ref, *, show_goal=True):
         peak_spine = 0.0
         pair = [m.tendon("thigh_calf_" + s).id for s in "rl"]
         lo, hi = m.jnt_range[world.idx].T
-        for t in range(ref.steps):
+        for t in range(plan.horizon):
             body = reader.observe(first=t == 0)
             actual = observe(body, plan.origin, plan.neutral, peak)
             peak = actual.peak
             target = plan.tokens(actual, body, t, weight, show_goal)
             ctx = actor.tracking(context, target)
             _, u, memory, _ = actor.advance(actor.select(x), ctx, memory)
-            for _ in range(4):
+            for _ in range(clock.ticks):
                 x, metrics = world.step(u.double())
                 score.append(metrics)
                 d = world.ds[0]

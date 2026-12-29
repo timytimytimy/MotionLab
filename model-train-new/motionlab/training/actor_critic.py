@@ -27,7 +27,13 @@ class Sequence:
 
     def replay(self, policy):
         if self.lattice is not None:
-            return self.lattice.replay(policy, self.state, self.context, self.issued)
+            return self.lattice.replay(
+                policy,
+                self.state,
+                self.context,
+                self.issued,
+                live=(self.duration > 0) if self.lattice_log is not None else None,
+            )
         return policy(self.state, self.context, executed=self.issued)
 
     def targets(self):

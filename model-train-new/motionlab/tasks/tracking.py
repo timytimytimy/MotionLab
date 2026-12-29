@@ -1,5 +1,6 @@
 """Next-pose objective independent of actor internals and physics implementation."""
 
+from dataclasses import dataclass
 from typing import NamedTuple
 import torch
 import numpy as np
@@ -7,6 +8,28 @@ import numpy as np
 # Eight anatomical goals, COM/spine and measured ground contact.
 TARGET_SHAPE = (10, 12)
 PHASES = ("standing", "descent", "braking", "bottom", "ascent")
+
+
+@dataclass(frozen=True)
+class Clock:
+    """A reference frame is 40 ms. A sensor tick is five 2 ms integrations."""
+
+    control_ms: int = 40
+    early_feedback: bool = False
+
+    def __post_init__(self):
+        if self.control_ms not in (10, 20, 40):
+            raise ValueError("Expected a 10, 20 or 40 ms control interval")
+        if self.control_ms != 40 and not self.early_feedback:
+            raise ValueError("Faster decisions require --early-feedback")
+
+    @property
+    def ticks(self):
+        return self.control_ms // 10
+
+    @property
+    def stride(self):
+        return 40 // self.control_ms
 
 
 class Sample(NamedTuple):
@@ -109,22 +132,32 @@ def compare(before, after, prior, goal):
     return Match(quality, motion, reward)
 
 
-def transition(valid, failed, at_end, match):
-    """Four physical ticks. Keep the decision that fails, never score its suffix."""
-    if failed.shape != (4, len(valid)):
-        raise ValueError("Expected four 10 ms ticks per decision")
-    survived = (~failed).int().cumprod(0).bool().sum(0)
-    duration = valid * ((survived + 1).clamp_max(4) * 0.25)
-    hit = survived < 4
+def transition(valid, failed, at_end, match, *, clock=Clock()):
+    """Score complete valid 10 ms intervals. Charge one failure and cut GAE."""
+    if failed.shape != (clock.ticks, len(valid)):
+        raise ValueError("Control and sensor clocks disagree")
+    prefix = (~failed).int().cumprod(0).bool()
+    survived = prefix.sum(0)
+    # Durations for discount and budgets are always in units of 40 ms.
+    duration = valid * ((survived + 1).clamp_max(clock.ticks) * 0.25)
+    hit = survived < clock.ticks
     terminal = valid & (hit | at_end)
-    reward = torch.where(valid, torch.where(hit, -1.0, match.reward), 0.0)
-    return reward, duration, terminal
+    if clock.early_feedback:
+        if match.reward.shape != prefix.shape:
+            raise ValueError("Need one tracking score per sensor tick and lane")
+        reward = torch.where(prefix, match.reward, 0.0).sum(0) * 0.25 - hit.to(
+            match.reward
+        )
+    else:
+        reward = torch.where(hit, -1.0, match.reward)
+    return torch.where(valid, reward, 0.0), duration, terminal
 
 
 class Targets:
     """Stage reference tensors once per rollout, on the simulation device."""
 
-    def __init__(self, world, refs, starts, horizon):
+    def __init__(self, world, refs, starts, horizon, *, clock=Clock()):
+        self.clock = clock
         chosen = [refs[s.clip] for s in starts]
 
         def pack(values):
@@ -132,7 +165,10 @@ class Targets:
                 np.stack(values), device=world.device, dtype=world.dtype
             )
 
-        n = [r.steps - s.step for r, s in zip(chosen, starts, strict=True)]
+        n = [
+            (r.steps - s.step) * clock.stride
+            for r, s in zip(chosen, starts, strict=True)
+        ]
         self.remaining = torch.tensor(n, device=world.device)
         self.horizon = min(horizon, max(n))
         if min(n) < 1 or self.horizon < 1 or len(starts) != world.lanes:
@@ -149,6 +185,14 @@ class Targets:
         # Only a live truncation consumes the extra bootstrap goal.
         columns = []
         for r, s in zip(chosen, starts, strict=True):
+            if clock.early_feedback:
+                if r.feedback is None:
+                    raise ValueError("Missing 10 ms reference measurements")
+                # Hold look-ahead at 40 ms even when issuing more commands.
+                length = self.horizon * clock.ticks + 5
+                t = np.minimum(4 * s.step + np.arange(length), 4 * r.steps)
+                columns.append(Sample(*(v[t] for v in r.feedback)))
+                continue
             t = np.minimum(s.step + np.arange(self.horizon + 2), r.steps)
             peak = np.maximum.accumulate(r.com[0, 2] - r.com[:, 2])
             columns.append(
@@ -158,13 +202,17 @@ class Targets:
             *(pack(parts).transpose(0, 1) for parts in zip(*columns, strict=True))
         )
 
-    def at(self, index):
+    def at(self, index, offset=0):
+        if self.clock.early_feedback:
+            index = index * self.clock.ticks + offset
+        elif offset:
+            raise ValueError("Subframe lookups require 10 ms measurements")
         return Sample(*(v[index] for v in self.path))
 
     def tokens(self, actual, body, step, weight, show_goal=True):
         return features(
             actual,
-            self.at(step + 1) if show_goal else None,
+            self.at(step + self.clock.stride) if show_goal else None,
             self.origin,
             body.drift,
             body.loads,

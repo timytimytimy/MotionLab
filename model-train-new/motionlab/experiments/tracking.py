@@ -23,7 +23,7 @@ from motionlab.infra.landmarks import Landmarks
 from motionlab.infra.native import backend
 from motionlab.infra.storage import digest
 from motionlab.models.body_transformer import BodyTransformer, BodyActorCritic
-from motionlab.tasks.tracking import TARGET_SHAPE, PHASES, Targets
+from motionlab.tasks.tracking import TARGET_SHAPE, PHASES, Clock, Targets
 from motionlab.training.actor_critic import TrackingPPO
 from motionlab.training.lattice import Lattice
 from motionlab.training.phase_mix import PhaseMix
@@ -51,6 +51,18 @@ def arguments(p):
         help="Explicit total PPO batches, including any resumed batches",
     )
     p.add_argument("--resume", action="store_true")
+    p.add_argument(
+        "--early-feedback",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Credit every valid 10 ms interval before failure",
+    )
+    p.add_argument(
+        "--control-ms",
+        type=int,
+        choices=(40, 20, 10),
+        help="Control period. Faster decisions require --early-feedback",
+    )
     p.add_argument(
         "--lattice-share",
         type=float,
@@ -82,6 +94,12 @@ def arguments(p):
         p.add_argument("--" + flag, action=argparse.BooleanOptionalAction, default=None)
 
 
+def tracking_clock(args):
+    return Clock(
+        getattr(args, "control_ms", 40), getattr(args, "early_feedback", False)
+    )
+
+
 def settings(opts):
     values = dict(
         defaults["track"],
@@ -101,6 +119,12 @@ def settings(opts):
             )
         # Keep legacy metadata for the exact config comparison on resume.
         values.update(old["options"])
+    if (
+        getattr(opts, "control_ms", None) is not None
+        or getattr(opts, "early_feedback", None) is not None
+    ):
+        values.setdefault("control_ms", 40)
+        values.setdefault("early_feedback", False)
     if getattr(opts, "lattice_learn", None) is not None:
         values["lattice_learn"] = opts.lattice_learn
     if "lattice_learn" in values:
@@ -115,6 +139,7 @@ def settings(opts):
     if opts.check:
         values["horizon"] = min(8, values["horizon"])
     args = argparse.Namespace(**values)
+    tracking_clock(args)
     if "lattice_share" in values:
         Lattice(args.lattice_share, args.lattice_period, args.lattice_center)
     if (
@@ -130,6 +155,7 @@ def settings(opts):
 
 class Library:
     def __init__(self, root, donor, args):
+        self.clock = tracking_clock(args)
         self.rows = partition(root, TRACK, "train", slots=args.slots)
         data = source(donor)
         by_shape = {}
@@ -141,7 +167,7 @@ class Library:
                 by_shape[key] = tracking_body(data, Shape(*key))
             m = by_shape[key]
             self.models.append(m)
-            self.clips.append(prepare(m, root, row))
+            self.clips.append(prepare(m, root, row, feedback=self.clock.early_feedback))
         self.unique = list(by_shape.values())
         self.layout = BodyLayout.from_model(self.unique[0])
         if not all(
@@ -205,6 +231,7 @@ class Library:
                 body_center=x.mean(0),
                 body_scale=scale,
                 target_shape=TARGET_SHAPE,
+                history_stride=tracking_clock(args).stride,
                 max_frames=8 if args.device == "native" else 32,
             )
             return BodyActorCritic(
@@ -234,6 +261,8 @@ class Session:
             self.policy = BodyActorCritic.restore(saved["policy"])
             if self.policy.lattice_learn != getattr(args, "lattice_learn", None):
                 raise ValueError("Checkpoint Lattice scale configuration mismatch")
+            if self.policy.actor.history_stride != tracking_clock(args).stride:
+                raise ValueError("Checkpoint control interval mismatch")
             if not library.layout.matches(self.policy.actor.layout):
                 raise ValueError("Layout changed since checkpoint")
             self.step = saved["step"]
@@ -272,7 +301,13 @@ class Session:
         t0 = perf_counter()
         starts = library.sample(self.mix, self.rng, args.standing)
         phases = [s.phase for s in starts]
-        plan = Targets(reader.world, library.clips, starts, args.horizon)
+        plan = Targets(
+            reader.world,
+            library.clips,
+            starts,
+            args.horizon * library.clock.stride,
+            clock=library.clock,
+        )
         sample = rollout(
             self.policy,
             reader,
@@ -298,7 +333,9 @@ class Session:
             next_probabilities=self.mix.probabilities().tolist(),
             credited_substeps=spent,
             physical_substeps=(
-                b.duration.numel() * 20 if reader.world.engine == "warp" else spent
+                b.duration.numel() * 5 * library.clock.ticks
+                if reader.world.engine == "warp"
+                else spent
             ),
             rollout_s=t1 - t0,
             update_s=t2 - t1,
@@ -332,7 +369,9 @@ def strict_terminal_mask(sample):
     from motionlab.tasks.squat import strict_terminal
 
     live = sample.batch.duration > 0
-    return (strict_terminal(sample.metrics).unflatten(0, (-1, 4)).any(1) & live).any(0)
+    return (
+        strict_terminal(sample.metrics).unflatten(0, (len(live), -1)).any(1) & live
+    ).any(0)
 
 
 def verify_snapshot(saved, config, live, lib, device):
@@ -428,7 +467,7 @@ def execute(opts):
         markers=list(TRACK),
         phase_order=list(PHASES),
         dt_s=0.002,
-        decision_s=0.04,
+        decision_s=tracking_clock(args).control_ms / 1000,
     )
     total = 1 if opts.check else opts.updates
     if opts.resume and json.loads((opts.out / "config.json").read_text()) != config:
@@ -454,16 +493,20 @@ def execute(opts):
             del initial_actor
         prior = perf_counter()
         print(
-            f"qualified={len(lib.starts)}/{len(lib.log)} bodies={len(lib.unique)} prepare={ready-start:.2f}s",
+            f"qualified={len(lib.starts)}/{len(lib.log)} bodies={len(lib.unique)} prepare={ready - start:.2f}s",
             flush=True,
         )
         # Check-mode snapshots exercise the same verifier, then release all weights.
-        with tempfile.TemporaryDirectory(
-            dir=run.root
-        ) if opts.check else nullcontext() as tmp:
-            with workdir(
-                Path(tmp) / "transient", peak=BOUND
-            ) if opts.check else nullcontext(run) as saved:
+        with (
+            tempfile.TemporaryDirectory(dir=run.root)
+            if opts.check
+            else nullcontext() as tmp
+        ):
+            with (
+                workdir(Path(tmp) / "transient", peak=BOUND)
+                if opts.check
+                else nullcontext(run) as saved
+            ):
                 params, setup, history, detail = optimize(
                     saved, lib, args, config, total, opts.resume
                 )

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import torch
 from motionlab.tasks.squat import strict_terminal
-from motionlab.tasks.tracking import Targets, observe, compare, transition
+from motionlab.tasks.tracking import Match, Targets, observe, compare, transition
 from motionlab.training.actor_critic import Sequence
 
 
@@ -35,6 +35,9 @@ def rollout(
     """Omitting rng runs the deterministic policy, never an exploration sample."""
     world = reader.world
     actor = policy.actor
+    clock = plan.clock
+    if actor.history_stride != clock.stride:
+        raise ValueError("Policy history and control interval disagree")
     x = reader.reset(plan.initial, plan.origin, plan.feet)
     context = actor.context(plan.condition, actor.select(plan.standing))
     body = reader.observe(first=True)
@@ -72,13 +75,14 @@ def rollout(
         if lattice is None:
             policy_out, raw, memory = policy.advance(state, ctx, memory, white=noise)
         else:
-            # Draw on the same schedule for every period, even while holding z.
-            fresh = torch.randn(
-                (world.lanes, actor.memory_size),
-                device=state.device,
-                dtype=actor.center.dtype,
-                generator=latent_rng,
-            )
+            # Pair the common draws on the 40 ms grid for the clock comparison.
+            if t % clock.stride == 0 or t % lattice.period == 0:
+                fresh = torch.randn(
+                    (world.lanes, actor.memory_size),
+                    device=state.device,
+                    dtype=actor.center.dtype,
+                    generator=latent_rng,
+                )
             if t % lattice.period == 0:
                 latent = fresh
             policy_out, raw, memory, rows = lattice.step(
@@ -88,27 +92,44 @@ def rollout(
         u = memory.issued.to(world.dtype)
         readings = []
         valid = active
-        for _ in range(4):
+        partial = []
+        scores_valid = []
+        prior_body = physical
+        for j in range(clock.ticks):
             if world.engine == "native":
                 x, metrics = world.step(u, active=active.numpy())
             else:
                 x, metrics = world.step(u)
             readings.append(metrics)
             active = active & ~strict_terminal(metrics)
+            if clock.early_feedback:
+                body = reader.observe()
+                after = observe(body, plan.origin, plan.neutral, prior_body.peak)
+                interval = compare(prior_body, after, plan.at(t, j), plan.at(t, j + 1))
+                partial.append(interval)
+                scores_valid.append(active)
+                prior_body = after
         readings = torch.stack(readings)
         if not torch.isfinite(readings).all() or not torch.isfinite(x).all():
             raise FloatingPointError("Invalid physics or Warp capacity exceeded")
         scores.append(readings)
-        body = reader.observe()
-        after = observe(body, plan.origin, plan.neutral, physical.peak)
-        fit = compare(physical, after, plan.at(t), plan.at(t + 1))
-        matches.append(torch.where(active, fit.quality * fit.motion.clamp_min(0), 0.0))
+        if clock.early_feedback:
+            fit = Match(*(torch.stack(v) for v in zip(*partial, strict=True)))
+            quality = fit.quality * fit.motion.clamp_min(0)
+            matches.append(torch.where(torch.stack(scores_valid), quality, 0.0).mean(0))
+        else:
+            body = reader.observe()
+            after = observe(body, plan.origin, plan.neutral, physical.peak)
+            fit = compare(physical, after, plan.at(t), plan.at(t + 1))
+            matches.append(
+                torch.where(active, fit.quality * fit.motion.clamp_min(0), 0.0)
+            )
         at_end = plan.remaining == t + 1
-        reward, duration, terminal = transition(
-            valid, strict_terminal(readings), at_end, fit
-        )
         if not use_match:
-            reward = torch.where(active, 0.0, reward)
+            fit = fit._replace(reward=torch.zeros_like(fit.reward))
+        reward, duration, terminal = transition(
+            valid, strict_terminal(readings), at_end, fit, clock=clock
+        )
         steps.append(
             (
                 state,
