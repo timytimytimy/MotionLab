@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "seed": 29012,
+  "shape_bounds": [0.90, 1.10],
+  "heel_mm": [250,550],
+  "toe_deg": [5,45],
+  "reviewed": [
+    {"shape":[1.0,1.0,1.0],"width":495,"toe":31,"depth":101,"shin":34},
+    {"shape":[1.05,1.05,1.03],"width":500,"toe":32,"depth":98,"shin":34},
+    {"shape":[0.90,1.10,0.97],"width":445,"toe":30,"depth":115,"shin":40,"seek_contact":true},
+    {"shape":[0.90,1.10,1.10],"width":441,"toe":31,"depth":118,"shin":40,"seek_contact":true}
+  ]
+}

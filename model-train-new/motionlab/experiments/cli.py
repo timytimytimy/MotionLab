@@ -65,6 +65,13 @@ def main(argv=None, *, training_options=None):
     reference_arguments(
         subs.add_parser("reference", help="Preview Web squat references on MyoFullBody")
     )
+    from motionlab.experiments.reference_library import arguments as library_arguments
+
+    library_arguments(
+        subs.add_parser(
+            "library", help="Generate or resume a screened Web reference dataset"
+        )
+    )
     teacher = subs.add_parser("teach")
     teacher.add_argument("web", type=Path)
     teacher.add_argument("root", type=Path)
@@ -249,6 +256,10 @@ def main(argv=None, *, training_options=None):
     group.add_argument("plan", type=Path)
     group.add_argument("out", type=Path)
     opts = parser.parse_args(argv)
+    if opts.task == "library":
+        from motionlab.experiments.reference_library import generate as build_library
+
+        return build_library(opts)
     if opts.task == "reference":
         from motionlab.experiments.atg_preview import generate
 
