@@ -51,6 +51,7 @@ def collect_visits(
     branch_file=None,
     hold_error=False,
     policy_precision=False,
+    continuous_limits=False,
 ):
     if not 0 < low <= high <= 1 or lanes < 1 or threads < 1:
         raise ValueError("Invalid sampling settings")
@@ -95,6 +96,17 @@ def collect_visits(
         ):
             raise ValueError("Invalid training branch source")
         meta = dict(meta, actions=cfg["actions"], initial=meta["inputs"]["reset"])
+    if not family and branch_file is None and "actions" not in meta:
+        # The complete motion digest anchors earlier physical policies without
+        # modifying their weight file or writing provisional copies.
+        from motionlab.data.artifacts import sha
+
+        source = meta.get("inputs", {})
+        if (not cfg.get("trace") or source.get("data")!=cfg["trace"]
+            or source.get("physics")!=cfg.get("physics") or source.get("reset")!=cfg["initial"]
+            or sha(folder / "impulses.npz")!=cfg.get("samples")):
+            raise ValueError("Actor and measured branches have different sources")
+        meta=dict(meta,actions=cfg["actions"],initial=source["reset"])
     if any(meta[key] != cfg[key] for key in keys):
         raise ValueError("The student must use this verified demonstration")
     with np.load(branch_file or folder / "impulses.npz", allow_pickle=False) as f:
@@ -121,7 +133,7 @@ def collect_visits(
     students = [mj.MjData(m) for _ in range(lanes)]
     test = [mj.MjData(m) for _ in range(lanes)]
     all_ds = [master, *students, *test]
-    pool = NativeBatch(m, all_ds, threads)
+    pool = NativeBatch(m, all_ds, threads, clearance_ids=ids if continuous_limits else ())
     fresh = np.ones(lanes, bool)
     outputs = {k: [] for k in ("raw", "X", "Y", "fresh", "invalid", "remote")}
 
@@ -200,6 +212,8 @@ def collect_visits(
                 failed |= (loads[:, :, :2].min((1, 2)) <= 0) | (
                     loads[:, :, 2].max(1) >= 1
                 )
+                if continuous_limits:
+                    failed |= pool.margin[1:1+lanes] < 0
                 q = np.array([d.qpos[qidx] for d in students])
                 failed |= np.any((q < lo) | (q > hi), axis=1)
                 drift = np.stack([d.subtree_com[1, :2] for d in students]) - origin[:2]
@@ -255,6 +269,8 @@ def collect_visits(
         "restored": int(np.sum(outputs["fresh"][1:])),
         "seconds": time.monotonic() - begin,
     }
+    if continuous_limits:
+        report["continuous_limits"]=True
     np.savez(out / "branches.npz", **outputs, sigma=sigmas)
     (out / "config.json").write_text(json.dumps(report, indent=2))
     print(report, flush=True)

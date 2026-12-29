@@ -44,13 +44,15 @@ def kinematic_targets(m, x, path, case):
 
 
 def improve(
-    m, x, target, proposal, *, threads, iterations, windows, report, carry=False
+    m, x, target, proposal, *, threads, iterations, windows, report, carry=False, goal=GOAL, prefix=None, continuous_limits=False
 ):
     """Fit finite-horizon state-value improvements to independent simulated branches.
 
     Proposals never contain archived muscle commands. The local solution is
     training data only. A policy must independently pass without this planner.
     """
+    if not np.isfinite(goal) or goal <= 0:
+        raise ValueError("Expected a positive physical goal")
     if len(proposal) < (PERIOD + BLOCK - 1) // BLOCK + windows or proposal.shape[
         1:
     ] != (m.nu,):
@@ -62,6 +64,12 @@ def improve(
         or np.any((proposal < 0) | (proposal > 1))
     ):
         raise ValueError("Invalid exploration or physical muscle proposal")
+    if prefix is None:
+        prefix=np.empty((0,m.nu))
+    if (prefix.shape!=(len(prefix),m.nu) or len(prefix)%BLOCK or len(prefix)>=PERIOD
+            or not np.isfinite(prefix).all() or np.any((prefix<0)|(prefix>1))
+            or not np.array_equal(np.repeat(prefix[::BLOCK],BLOCK,axis=0),prefix)):
+        raise ValueError("A prefix must contain complete, valid muscle decisions")
     start = time.perf_counter()
     solver = Search(
         m,
@@ -73,16 +81,22 @@ def improve(
         balance=True,
         bounded=True,
         spatial=True,
-        ceiling=GOAL + 4,
+        ceiling=goal + 4,
         band_scale=True,
         geometry=True,
         upper=True,
         return_at=PERIOD - 61,
+        continuous_limits=continuous_limits,
     )
     actions = []
-    sequence = proposal[:windows].copy()
+    sequence = proposal[len(prefix)//BLOCK:len(prefix)//BLOCK+windows].copy()
     try:
-        for t in range(0, PERIOD, BLOCK):
+        # Continue a search from its own previous muscle-only prefix.
+        # Integrate every step from reset. No saved physics state is restored.
+        for u in prefix:
+            actions.append(u.copy())
+            solver.execute(u)
+        for t in range(len(prefix), PERIOD, BLOCK):
             for _ in range(iterations):
                 sequence, alpha, cost = solver.optimize(sequence, t)
             for _ in range(min(BLOCK, PERIOD - t)):
@@ -108,7 +122,8 @@ def improve(
                 or y[5] <= 0
                 or y[3] >= 30
                 or abs(y[:2]).max() >= 30
-                or y[2] > GOAL + 5
+                or y[2] > goal + 5
+                or (continuous_limits and solver.d.body("head").xpos[2] < .70)
             ):
                 break
             tail = sequence[-1] if carry else proposal[t // BLOCK + windows]
@@ -122,4 +137,4 @@ def improve(
         m,
         max_steps=len(actions),
     )
-    return trajectory, result(m, trajectory, GOAL), solver.steps * 5
+    return trajectory, result(m, trajectory, goal), solver.steps * 5

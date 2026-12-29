@@ -1,0 +1,21 @@
+# 高屈膝研究人体
+
+本目录包含专用的关节和被动接触建模、训练条件表、运动搜索、闭环纠偏、复验和历史对照。共享的状态、原生积分、学习器和数据协议在公共层。标准 354 路人体的默认物理与任务不变。研究用的深度、被动接触及其局限见[第 65 组](../../../../docs/results/study65.md)。后续见[第 66 组](../../../../docs/results/study66.md)和[第 67 至 69 组](../../../../docs/results/study67-69.md)。
+
+在工程根目录运行。以下命令需要对应的私有输入。每个输出路径必须是新目录。数据源为供体测量表、三个跟距的探针、完整成功示范、既有真实分支和网络，不能用模型文件替代输入数据。先用 `python -m "$J.模块名" --help` 查看各自的参数。
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+J=motionlab.experiments.studies.deep_flexion
+X=runs/experiments/65
+W=runs/web-source
+A=$X/donor/knee.npz
+E=runs/experiments
+python -m "$J.family" "$W" "$A" "$E/66b-pooled/policy.pt" "$E/new-shared" \
+  --data "$X/axes" "$X/local" "$X/lower" "$X/upper" "$X/mixed-425" "$X/mixed-450" "$X/mixed-475" \
+  --robust --matched-forecast --features factorial --cutoff 1e-8 --splits one blend dev far train
+python -m "$J.evaluation" "$W" "$A" "$E/new-shared/policy.pt" "$E/new-wings" --splits wings
+python -m "$J.lesson" "$W" "$A" "$E/68-transfer/policy.pt" "$X/probes-425" "$E/new-low" --threads 4 --horizon 4
+```
+
+复现 68-transfer 时，首条命令换新目录，追加 `--response-models runs/experiments/68-lowfit/policy.pt runs/experiments/68-highfit/policy.pt`。三种探针以同一供体和传动布局独立验证。`cohort.protocol` 检查三个分区。开发面板可重复查看，最终独立面板需在候选及判据固定之后才打开。纠偏输出中的 mask 为逐时刻接受标记，不能把整份建议矩阵当作标签。

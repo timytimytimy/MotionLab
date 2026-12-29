@@ -346,7 +346,9 @@ class Search:
         dual_task=False,
         until_turn=False,
         return_at=None,
+        continuous_limits=False,
     ):
+        self.continuous_limits = continuous_limits
         self.return_at = return_at
         self.balance = balance
         self.bounded = bounded
@@ -410,7 +412,9 @@ class Search:
         self.size = windows * len(self.ids)
         self.tries = np.array([0.0, 0.08, 0.25, 0.55, 0.8, 1.0, 1.25])
         self.pools = {
-            n: NativeBatch(m, [mj.MjData(m) for _ in range(n)], threads)
+            n: NativeBatch(m, [mj.MjData(m) for _ in range(n)], threads,
+                clearance_ids=self.ids if continuous_limits else (),
+                trace_limits=continuous_limits)
             for n in (1 + self.size, len(self.tries))
         }
         self.single = NativeBatch(m, [self.d], 1)
@@ -438,9 +442,17 @@ class Search:
                 previous += self.bias[0][t, 1:]
         for w in range(self.windows):
             loads = []
+            extrema = []
+            heads = []
             for _ in range(self.block):
                 k += 1
                 loads.append(pool.integrate(actions[:, w]))
+                if self.continuous_limits:
+                    # A violation between two 40 ms decisions is a real loss.
+                    # Use the same 2 ms physics and the evaluator's head height.
+                    qsub=pool.joint_trace
+                    extrema.append(np.maximum(self.lo-qsub.min(1),qsub.max(1)-self.hi))
+                    heads.append([d.body("head").xpos[2] for d in pool.ds])
             self.steps += n * self.block
             a = min(t + k, len(self.ref[0]) - 1)
             q = np.stack([d.qpos for d in pool.ds])
@@ -459,6 +471,9 @@ class Search:
                 speed[:, 2] += self.bias[1][a]
             joints = q[:, self.qidx]
             flags = np.maximum(self.lo - joints, joints - self.hi)
+            if self.continuous_limits:
+                flags = np.max(extrema,axis=0)
+                iq.append((.72 - np.min(heads,axis=0)[:,None])/.005)
             # All measurements are losses. They do not change a body's motion.
             eq.extend(
                 [

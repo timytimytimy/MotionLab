@@ -70,7 +70,12 @@ def reset_digest(m, web, widths, s, *, portable=False):
     return digest.hexdigest()
 
 
-def load_starts(m, web, widths, s, device, dtype, cache=None):
+def load_starts(m, web, widths, s, device, dtype, cache=None, *, pitch=15.0):
+    """Keep different foot orientations in separate, reproducible reset archives."""
+    if not np.isfinite(pitch):
+        raise ValueError("Invalid foot orientation")
+    if cache is not None and pitch != 15.0:
+        cache = cache / ("pitch-" + float(pitch).hex())
     path = None
     if cache is not None:
         cache.mkdir(parents=True, exist_ok=True)
@@ -86,7 +91,7 @@ def load_starts(m, web, widths, s, device, dtype, cache=None):
             if hashlib.sha256(states.tobytes()).hexdigest() != str(data["digest"]):
                 raise ValueError("Corrupt standing poses")
     else:
-        states = np.stack([stand_state(m, standing(m, web, w)) for w in widths])
+        states = np.stack([stand_state(m, standing(m, web, w, pitch=pitch)) for w in widths])
     if (
         states.shape != (len(widths), m.nq + m.nv + m.na)
         or states.dtype != np.float64

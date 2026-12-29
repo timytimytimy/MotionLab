@@ -74,10 +74,8 @@ def stock_lengths():
     return neutral(model())
 
 
-def build(shape=Shape()):
-    if shape == Shape():
-        return model()
-    spec = body_spec()
+def resize(spec, shape):
+    """Resize an uncompiled bilateral anatomy, retaining the same segment template."""
     for side in "rl":
         f, t, a, p = [
             f"{part}_{side}" for part in ("femur", "tibia", "talus", "patella")
@@ -96,6 +94,13 @@ def build(shape=Shape()):
         if key != "lumbar5":
             spec.body(key).pos[1] *= shape.lumbar
         stretch(spec, key, shape.lumbar)
+
+
+def build(shape=Shape()):
+    if shape == Shape():
+        return model()
+    spec = body_spec()
+    resize(spec, shape)
     m = compile_body(spec)
     # Keep the normalized muscle length at neutral unchanged. Maximum force is
     # explicit in all 354 actuators and is not adjusted during this operation.
@@ -110,11 +115,11 @@ def build(shape=Shape()):
     return m
 
 
-def standing(m, folder: Path, width_mm):
+def standing(m, folder: Path, width_mm, *, pitch=15.0):
     """One offline Web IK and static recruitment. Never used during an episode."""
     if not np.isfinite(width_mm) or width_mm <= 0:
         raise ValueError("Expected a positive heel separation")
-    q = retarget(m, folder, 60, width=width_mm / 1000, standing_only=True)["stand"]
+    q = retarget(m, folder, 60, width=width_mm / 1000, pitch=pitch, standing_only=True)["stand"]
     act, residual = recruit(m, q)
     d = mj.MjData(m)
     d.qpos[:] = q

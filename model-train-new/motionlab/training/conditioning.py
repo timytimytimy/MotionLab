@@ -164,6 +164,8 @@ def fit(
     adapt_response=False,
     hinges=False,
     response_hinges=False,
+    lengthscales=None,
+    cutoff=1e-8,
 ):
     """First tuple is the verified source body. Fit conditional residuals jointly."""
     if len(examples) < 2:
@@ -171,8 +173,10 @@ def fit(
     body, cfg = MotorNet.load(Path(weights))
     if not isinstance(body, ResponsiveMotor) or body.forecast is None or body.lagged:
         raise ValueError("Need the recurrent, physically trained donor")
+    # Guided policies carry the same standing-state digest in the input manifest.
+    initial = cfg.get("initial", cfg.get("inputs", {}).get("reset"))
     if (
-        hashlib.sha256(examples[0][1][0].tobytes()).hexdigest() != cfg["initial"]
+        hashlib.sha256(examples[0][1][0].tobytes()).hexdigest() != initial
         or cfg.get("reps", 1) != 1
     ):
         raise ValueError("Donor initial state mismatch")
@@ -189,11 +193,18 @@ def fit(
     origin = conditions[0]
     units = origin.new_tensor([0.1, 0.02, 0.02, 0.02])
     gen = torch.Generator().manual_seed(seed)
-    projection = torch.randn((len(units), dim), generator=gen, dtype=torch.float64).to(
+    if origin.numel()!=4 and lengthscales is None:
+        raise ValueError("Extended body measurements need explicit metric scales")
+    projection = torch.randn((len(origin), dim), generator=gen, dtype=torch.float64).to(
         device
     )
     # Multiple length scales allow both smooth global and local effects.
-    projection *= torch.logspace(-0.3, 1.25, dim, device=device, dtype=torch.float64)
+    if lengthscales is None:
+        projection *= torch.logspace(-0.3, 1.25, dim, device=device, dtype=torch.float64)
+    else:
+        units=origin.new_tensor(lengthscales)
+        if hinges or units.shape != origin.shape or not torch.isfinite(units).all() or (units <= 0).any():
+            raise ValueError("Smooth body encoding needs matching positive metric scales")
     phase = (torch.rand(dim, generator=gen, dtype=torch.float64) * torch.pi * 2).to(
         device
     )
@@ -204,7 +215,9 @@ def fit(
     feat = population_features(
         (conditions[1:] - origin) / units, projection, phase, knots
     )
-    encoder, context_inverse = context_basis(feat)
+    if not 0 < cutoff < 1:
+        raise ValueError("Expected a relative truncation threshold in (0, 1)")
+    encoder, context_inverse = context_basis(feat,cutoff=cutoff)
     hidden = None
     prev = []
     codes = []
@@ -275,11 +288,15 @@ def fit(
         "fit_max": (pred - target).abs().max().item(),
         "donor": hashlib.sha256(Path(weights).read_bytes()).hexdigest(),
     }
+    if lengthscales is not None:
+        meta["lengthscales"] = units.tolist()
+    if cutoff != 1e-8:
+        meta["cutoff"] = cutoff
     meta["probes"] = probes
     return net, meta
 
 
-def recurrent_update(body, h, z, raw):
+def recurrent_update(body, h, z, raw, *, logit_scale=11.0):
     """Fit the sensor and recurrent weights with measured nuisance directions.
 
     The sensory fit uses the actual nonlinear features after a deviation. Add
@@ -288,7 +305,9 @@ def recurrent_update(body, h, z, raw):
     the last state back to the first one.
     """
     phi = torch.cos(z @ body.projection + body.phase)
-    desired = 11.0 * h.sign()
+    if not np.isfinite(logit_scale) or logit_scale <= 0:
+        raise ValueError("Invalid recurrent target logit scale")
+    desired = logit_scale * h.sign()
     design = phi - phi[:1]
     scatter = phi.new_zeros((phi.shape[1], phi.shape[1]))
     for batch in raw:

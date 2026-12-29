@@ -306,8 +306,9 @@ def local_policy(data, action_cost=30.0, ridge=1.0e-8, locality=False):
     """
     X, Y, B = (data[k] for k in ("X", "Y", "B"))
     h, n = X.shape[0], X.shape[-1]
-    if action_cost <= 0 or ridge <= 0:
-        raise ValueError("Require positive cost and regularization")
+    if (action_cost <= 0 or np.shape(ridge) not in ((),(h,1,1))
+            or not np.all(np.isfinite(ridge)) or np.any(np.asarray(ridge)<=0)):
+        raise ValueError("Require positive cost and scalar or per-decision regularization")
     A = estimate_transition(X, Y, ridge, locality)
     # Express the state cost in the normalized coordinates used at collection.
     Q = np.eye(n)
