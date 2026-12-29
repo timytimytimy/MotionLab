@@ -11,7 +11,9 @@ import torch
 from torch import nn
 
 from motionlab.body.physics import mj
+from motionlab.body.foot_axis import toe_axis
 from motionlab.models import FamilyMotor, hinge_features
+from motionlab.models.initial_features import InitialFeatures
 
 ARCH = "learned-technique-1"
 
@@ -147,20 +149,31 @@ def training_features(samples, sources, *, factorial=False):
 
 
 class Technique(nn.Module):
-    def __init__(self, net, gate):
+    def __init__(self, net, gate, attributes=None):
         super().__init__()
         self.net = net
         self.gate = gate
+        self.attributes = attributes
 
     @property
     def body(self):
         return self.net.body
 
+    def features(self, condition):
+        four = condition[..., : self.gate.centres.shape[1]]
+        base = self.gate(four)
+        if self.attributes is None:
+            return base
+        group = self.gate.predict(four.to(self.gate.centres))
+        return torch.cat([base, self.attributes(condition, group)], -1)
+
     def encode(self, condition):
-        code = self.net.encode(self.gate(condition))
+        code = self.net.encode(self.features(condition))
         if self.net.response_map is None:
             return code
-        group = self.gate.predict(condition.to(self.gate.centres))
+        group = self.gate.predict(
+            condition[..., : self.gate.centres.shape[1]].to(self.gate.centres)
+        )
         indicator = torch.nn.functional.one_hot(group, len(self.gate.centres)).to(code)
         return torch.cat((code, indicator[..., 1:]), -1)
 
@@ -185,4 +198,15 @@ class Technique(nn.Module):
         if record["architecture"] != ARCH or record["mujoco"] != mj.__version__:
             raise ValueError("Wrong model or physics version")
         gate = Choice(**record.pop("gate"))
-        return cls(FamilyMotor.from_state(record.pop("state")), gate), record
+        fields = record.pop("attributes", None)
+        context = None if fields is None else InitialFeatures(**fields)
+        return cls(FamilyMotor.from_state(record.pop("state")), gate, context), record
+
+
+def measurements(actor, models, starts, c):
+    if getattr(actor, "attributes", None) is None:
+        return c
+    foot = np.asarray(
+        [toe_axis(m, x) for m, x in zip(models, starts, strict=True)]
+    ).mean(1)
+    return np.column_stack([c, foot, starts])

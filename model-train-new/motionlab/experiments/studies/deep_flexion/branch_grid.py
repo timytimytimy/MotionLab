@@ -191,7 +191,11 @@ def investigate(a, run):
     )
     print("subjects prepared", report["setup_s"], flush=True)
     with warp_scope(a.device):
-        infer = Conditional(actor.to(a.device), c, project=StaticProduct)
+        from .technique import measurements
+
+        infer = Conditional(
+            actor.to(a.device), measurements(actor, models, x, c), project=StaticProduct
+        )
         task = world.task
         prep = time.perf_counter()
         device = CandidateBatch(

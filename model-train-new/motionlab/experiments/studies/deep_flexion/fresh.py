@@ -177,7 +177,10 @@ def fit_new(data, device, seed):
 
 
 def policy_record(actor, meta):
-    return dict(meta, gate=actor.gate.state_dict(), state=actor.net.state_dict())
+    record = dict(meta, gate=actor.gate.state_dict(), state=actor.net.state_dict())
+    if actor.attributes is not None:
+        record["attributes"] = actor.attributes.state_dict()
+    return record
 
 
 def validate(record):
@@ -187,11 +190,21 @@ def validate(record):
 
 
 def save(run, name, record):
+    # Context rank varies with the amount of independent supervision. Refuse
+    # an oversized model before writing without relaxing any disk guard.
+    groups = [record.get(k, {}) for k in ("state", "gate", "attributes")]
+    payload = sum(
+        x.numel() * x.element_size() for data in groups for x in data.values()
+    )
+    bound = max(256 * MIB, payload + 4 * MIB)
+    if bound > 640 * MIB:
+        raise ValueError("Model exceeds the per-artifact budget")
+
     def verify(path):
         validate(torch.load(path, map_location="cpu", weights_only=True))
 
     return run.disk.publish(
-        name, 256 * MIB, lambda f: torch.save(record, f), validate=verify
+        name, bound, lambda f: torch.save(record, f), validate=verify
     )
 
 

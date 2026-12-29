@@ -90,7 +90,9 @@ def qualify(a, run):
         initial = torch.as_tensor(x, device=a.device, dtype=torch.float32)
         env = simulator((m, x, tags, c), a.device, a.backend)
         try:
-            collector = Collector(actor, c)
+            from .technique import measurements
+
+            collector = Collector(actor, measurements(actor, m, x, c))
             noise = explore(cfg, len(x), a.device, a.seed, m[0].nu)
             collector.episode(env, initial, cfg, noise=a.sigma * noise)
             t = synchronize()

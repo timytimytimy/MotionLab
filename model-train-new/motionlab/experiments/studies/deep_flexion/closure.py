@@ -41,6 +41,9 @@ def qualify(a, run):
     models, states, tags, conditions = pool(
         a.web, a.archive, a.cache, tasks, meta["condition"]["pitch"], workers=a.prepare
     )
+    from .technique import measurements
+
+    conditions = measurements(actor, models, states, conditions)
     report = dict(
         checkpoint=sha(a.weights), cases=len(models), setup_s=time.monotonic() - start
     )

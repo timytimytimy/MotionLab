@@ -56,6 +56,9 @@ def train_arm(a, sim, batch, path, out, *, warm=False):
     t = time.perf_counter()
     actor, cfg, _ = load(path, a.archive)
     m, x, tags, c = batch
+    from .technique import measurements
+
+    c = measurements(actor, m, x, c)
     profile = dict(
         policy=sha(path),
         device=a.device,

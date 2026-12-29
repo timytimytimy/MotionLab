@@ -92,6 +92,10 @@ def qualify(a, run):
     actor, cfg, _ = load(a.weights, a.archive)
     batch = training(pop, a, count=a.subjects)
     m, x, tags, c = batch
+    from .technique import measurements
+
+    c = measurements(actor, m, x, c)
+    batch = (m, x, tags, c)
     report = dict(load_s=now() - t, policy=sha(a.weights), lanes=len(tags) * a.replicas)
     agent = Conditional(actor.to(a.device), c, project=StaticProduct)
     trials, time0 = native_trials(

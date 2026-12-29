@@ -8,7 +8,7 @@ import time
 import numpy as np
 import torch
 
-from motionlab.body.physics import mj
+from motionlab.body.foot_axis import toe_axis
 from motionlab.data.artifacts import sha
 from motionlab.infra.decisions import native_trials
 from motionlab.infra.projection import StaticProduct
@@ -18,17 +18,7 @@ from .closure import assessment
 from .cohort import BLIND, CHECK
 from .evaluation import load, panel
 from .population import Population
-
-
-def toe_axis(m, x):
-    d = mj.MjData(m)
-    d.qpos[:] = x[: m.nq]
-    mj.mj_kinematics(m, d)
-    pair = []
-    for side, sign in (("r", -1), ("l", 1)):
-        v = d.body("toes_" + side).xpos - d.body("calcn_" + side).xpos
-        pair.append(np.rad2deg(np.arctan2(sign * v[1], v[0])))
-    return pair
+from .technique import measurements
 
 
 def collect(pop, cfg, splits, angles):
@@ -44,14 +34,14 @@ def collect(pop, cfg, splits, angles):
                 if (tag, angle) in seen:
                     raise ValueError("Repeated condition")
                 seen.add((tag, angle))
-                r, l = toe_axis(b, start)
+                right, left = toe_axis(b, start)
                 roster.append(
                     dict(
                         split=name,
                         case=tag,
                         angle=angle,
-                        axis_r=r,
-                        axis_l=l,
+                        axis_r=right,
+                        axis_l=left,
                         reset=hashlib.sha256(start).hexdigest(),
                     )
                 )
@@ -97,6 +87,7 @@ def bench(actor, cfg, batch, *, workers=20, device="cuda:0", name="policy", chun
     t = time.perf_counter()
     models, starts, roster, c = batch
     actor = actor.to(device).eval()
+    c = measurements(actor, models, starts, c)
     rows = []
     stats = []
     for j in range(0, len(starts), chunk):

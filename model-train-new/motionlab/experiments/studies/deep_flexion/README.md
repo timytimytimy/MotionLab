@@ -89,3 +89,14 @@ python -m "$J.turnout" "$W" "$A" "$I" "$C" exp/turnout-near --angles 23 27
 ```
 
 原生 CPU 搜索对照增加 `--device cpu`。重试使用新目录，按完整的 `summary.json` 确认一批已结束。角度 22.5°、27.5° 禁止用于训练。若出现断线，保留原有通过的轨迹，禁止把同一条件的重试重复计数。
+
+### 联合拟合与独立复验
+
+固定 S 的三类技术分配、原 70 个监督输入和神经网络反馈，学习新体型、站位与足轴对应的感觉和兴奋残差。计算只使用本批受训身体从站立完成并通过的整段序列。输入取初始足轴实测方向，部署不读取动作表。零度半径只选 25° 数据，5 度半径纳入该范围内所有可用训练角度。保留的数据池不删减。
+
+```bash
+python -m "$J.refit" "$W" "$A" "$I" "$C" exp/gated/policy.pt exp/cap --batches exp/turnout exp/turnout-near --angles 0 5 --rank 220
+python -m "$J.panels" "$W" "$A" "$C" exp/static --policy H25 exp/cap/radius0.pt --policy Hall exp/cap/radius5.pt
+```
+
+`--rank 40` 作为紧凑表达对照。额外的 `--mode geometry` 去掉初始姿态传感器，保留站距、三项体型和脚尖实测角。输入子空间中原示范不变不保证闭环成功，必须重解初态并分别复验。原网络不带新增输入，旧权重继续走原路径。

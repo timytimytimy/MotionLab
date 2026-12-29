@@ -54,7 +54,9 @@ def harvest(actor, cfg, pop, probes, a, run, style):
     g = actor.gate.predict(torch.as_tensor(c, device=a.device))
     if not (g == style).all():
         raise ValueError("Body selected a different learned basis")
-    infer = Conditional(actor, c, project=StaticProduct)
+    from .technique import measurements
+
+    infer = Conditional(actor, measurements(actor, m, x, c), project=StaticProduct)
     world = Batched(m, x, ref, a.threads, 4, cfg["goal"])
     task = world.task
     batch = CandidateBatch(

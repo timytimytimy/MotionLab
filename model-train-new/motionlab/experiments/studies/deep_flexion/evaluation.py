@@ -80,7 +80,10 @@ def assess(web, archive, cache, checkpoint, out, splits, *, save=False):
                 web, archive, cache, [(shape, widths)], settings["pitch"]
             )
             for body, x, tag, c in zip(m, xs, names, measure, strict=True):
-                ctrl = policy.controller(c) if family else policy
+                from .technique import measurements as inspect_reset
+
+                obs = inspect_reset(policy, [m], x[None], c[None])[0]
+                ctrl = policy.controller(obs) if family else policy
                 tic = time.perf_counter()
                 r = simulate(body, x, ctrl, BLOCK, PERIOD)
                 elapsed = time.perf_counter() - tic

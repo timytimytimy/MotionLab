@@ -21,7 +21,7 @@ from .calibration import check_body
 from .closure import assessment
 from .harvest import setup, SOURCES
 from .lesson import Batched
-from .panels import toe_axis
+from motionlab.body.foot_axis import toe_axis
 from .population import Population
 
 ANGLES = (20.0, 21.0, 22.0, 23.0, 24.0, 24.5, 25.0, 25.5, 26.0, 27.0, 28.0, 29.0, 30.0)
