@@ -1,0 +1,12 @@
+{
+  "cases": [
+    {"shape":[0.900,1.100,1.015],"width":451,"toe":35,"depth":115,"shin":40,"seek_contact":true},
+    {"shape":[0.900,1.100,1.065],"width":455,"toe":35,"depth":118,"shin":40,"seek_contact":true},
+    {"shape":[0.901,1.098,1.080],"width":460,"toe":36,"depth":117,"shin":40,"seek_contact":true},
+    {"shape":[0.904,1.099,0.955],"width":452,"toe":36,"depth":116,"shin":41,"seek_contact":true},
+    {"shape":[0.906,1.097,1.098],"width":476,"toe":29,"depth":117,"shin":40,"seek_contact":true},
+    {"shape":[0.900,1.100,0.945],"width":476,"toe":28,"depth":115,"shin":40,"seek_contact":true},
+    {"shape":[0.902,1.097,0.925],"width":424,"toe":28,"depth":113,"shin":39,"seek_contact":true},
+    {"shape":[0.905,1.099,1.055],"width":420,"toe":27,"depth":115,"shin":40,"seek_contact":true}
+  ]
+}

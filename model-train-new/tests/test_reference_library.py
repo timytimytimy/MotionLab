@@ -89,6 +89,10 @@ class Cumulative(unittest.TestCase):
         cases = json.loads((root_dir / "configs/deep-validation.json").read_text())[
             "cases"
         ]
+        cases += json.loads((root_dir / "configs/contact-validation.json").read_text())[
+            "cases"
+        ]
+        self.assertEqual(len({tuple(c["shape"]) for c in cases}), len(cases))
         cfg = dict(PLAN, fixed=cases)
         prior = [proposal(PLAN, i, 0) for i in range(30)]
         for i in range(len(cases)):

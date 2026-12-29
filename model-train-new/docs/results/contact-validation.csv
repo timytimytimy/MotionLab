@@ -1,0 +1,9 @@
+slot,split,femur,tibia,lumbar,heel_mm,toe_deg,accepted,reasons,depth_mm,hip_below_knee_mm,min_compression_mm,spine_max_deg,knee_deg,margin_deg,force_residual_N,moment_residual_Nm,joint_residual_Nm,worker_s
+0,development,0.9,1.1,1.015,451,35,False,standing alignment|joint limits,357.01971,102.32757,-7.94318,2.90597,131.81247,-0.17974,,,,6.464
+1,development,0.9,1.1,1.065,455,35,False,standing alignment|joint limits,358.12847,104.43138,-7.51289,2.81743,132.01524,-0.18668,,,,6.474
+2,development,0.901,1.098,1.08,460,36,False,standing alignment|joint limits,331.27739,92.92657,-11.32859,3.97782,130.22096,-0.11356,,,,6.448
+3,development,0.904,1.099,0.955,452,36,False,standing alignment|joint limits,336.10398,97.79551,-9.37156,3.87916,131.13966,-0.12022,,,,6.45
+4,development,0.906,1.097,1.098,476,29,True,,366.85964,95.15331,-12.01555,3.19694,129.8954,0.29804,0.00015,0.00046,0.21608,5.642
+5,development,0.9,1.1,0.945,476,28,True,,372.02488,108.70228,-8.83263,4.38191,131.39506,0.29751,0.00017,0.00056,0.19649,5.924
+6,development,0.902,1.097,0.925,424,28,False,joint limits,388.17142,120.55074,-0.08243,4.70101,135.46449,-0.29397,,,,5.212
+7,development,0.905,1.099,1.055,420,27,False,joint limits,389.40213,117.76913,-0.79392,4.70433,135.13636,-0.37688,,,,5.201
