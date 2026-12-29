@@ -180,3 +180,55 @@ class Bundle:
             trial.close()
             pool.close()
         return seq, steps * 5, prefix
+
+
+def search_windows(world, *, batch=None, iterations=3, rate=0.5, reg=12.0, warm=None):
+    """Retarget measured muscle responses across independent subjects.
+
+    The optional device only predicts the local change. Ground-truth state
+    advances through the native path in either case. Final eligibility must
+    be evaluated independently with the full action sequence.
+    """
+    task = world.task
+    ref = task.ref
+    n = len(world.ds)
+    shift = world.baseline - ref["values"][0]
+    seq = np.repeat(ref["u"][:, None], n, axis=1)
+    if warm is not None:
+        if (
+            warm.shape != seq.shape
+            or not np.isfinite(warm).all()
+            or np.any((warm < 0) | (warm > 1))
+        ):
+            raise ValueError("Invalid initial excitation sequences")
+        seq[:] = warm
+    if not n or iterations < 1 or reg <= 0 or not 0 < rate <= 1:
+        raise ValueError("Invalid optimization request")
+    stats = dict(accepted_ticks=0, forecast_steps=0, dispatched_steps=0)
+    for t in range(task.count):
+        if not np.any(world.valid):
+            break
+        target, g = task.matrices(t, shift)
+        length = g.shape[1]
+        tape = seq[t : t + length]
+        ticks = ref["ticks"][t : t + length]
+        live = np.flatnonzero(world.valid)
+        for _ in range(iterations):
+            if batch is None:
+                prediction, _ = world.forecast(tape, t)
+                dispatched = len(live)
+            else:
+                predicted, _ = batch.evaluate(world.ds, tape[:, None], ticks)
+                prediction = predicted[0].cpu().numpy().astype(np.float64)
+                dispatched = n
+            stats["forecast_steps"] += len(live) * int(sum(ticks)) * 5
+            stats["dispatched_steps"] += dispatched * int(sum(ticks)) * 5
+            y = prediction[live]
+            if not np.isfinite(y).all():
+                raise FloatingPointError("Nonfinite branch prediction")
+            d = task.delta(g, y - target[live], y, t >= 92, reg)
+            for k in range(length):
+                tape[k, live] = lift(tape[k, live], ref["axes"][t + k], rate * d[:, k])
+        world.advance(tape[0], t)
+    stats["accepted_ticks"] = int(world.prefix.sum())
+    return seq, stats
