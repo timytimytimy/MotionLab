@@ -15,7 +15,8 @@ from motionlab.models import MotorNet
 from motionlab.models.policies import load_policy
 from motionlab.tasks.squat_progress import PERIOD, BLOCK
 
-from .anatomy import source, assemble, fingerprint
+from .anatomy import source, assemble
+from .calibration import check_body
 from .batch import pool
 from .cohort import groups, CHECK, BLIND
 from .motion import anatomy_metrics
@@ -53,12 +54,12 @@ def load(weights, archive):
         net, meta = load_policy(weights) if family else MotorNet.load(weights)
     m = assemble(source(archive))
     if (
-        fingerprint(m) != meta["inputs"]["physics"]
-        or meta["inputs"]["measurements"] != sha(archive)
+        meta["inputs"]["measurements"] != sha(archive)
         or meta["period"] != PERIOD
         or meta["block"] != BLOCK
     ):
         raise ValueError("Different high-flexion body or decision schedule")
+    check_body(m, meta["inputs"]["physics"], archive)
     return net.eval(), meta, family
 
 

@@ -19,3 +19,5 @@ python -m "$J.lesson" "$W" "$A" "$E/68-transfer/policy.pt" "$X/probes-425" "$E/n
 ```
 
 复现 68-transfer 时，首条命令换新目录，追加 `--response-models runs/experiments/68-lowfit/policy.pt runs/experiments/68-highfit/policy.pt`。三种探针以同一供体和传动布局独立验证。`cohort.protocol` 检查三个分区。开发面板可重复查看，最终独立面板需在候选及判据固定之后才打开。纠偏输出中的 mask 为逐时刻接受标记，不能把整份建议矩阵当作标签。
+
+在相同 MuJoCo 版本的另一架构加载已有网络时，先在原机器执行一次 `python -m "$J.calibration" "$A"`，将得到的原始字段表随私有测量表传输。如果运行时指纹不同，必须由该文件和运行时求解设置精确还原原指纹，再比较每个物理输入。离散拓扑逐位一致，浮点组装只容许机器舍入量级。不会复制字段到模型或修改验收阈值。独立闭环仍需另测。

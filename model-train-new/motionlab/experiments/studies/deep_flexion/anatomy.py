@@ -231,28 +231,31 @@ def assemble(data, shape=Shape()):
     return m
 
 
+DETAIL_FIELDS = (
+    "jnt_axis",
+    "jnt_pos",
+    "body_quat",
+    "geom_quat",
+    "geom_contype",
+    "geom_conaffinity",
+    "wrap_objid",
+    "wrap_type",
+    "tendon_adr",
+    "tendon_num",
+    "tendon_stiffness",
+    "tendon_stiffnesspoly",
+    "tendon_lengthspring",
+    "actuator_trnid",
+)
+
+
 def fingerprint(m):
     """Bind the wrapping geometry, transmission and contact energy as well as mass."""
     import hashlib
     from motionlab.data.examples import provenance
 
     h = hashlib.sha256(provenance(m).encode())
-    for key in (
-        "jnt_axis",
-        "jnt_pos",
-        "body_quat",
-        "geom_quat",
-        "geom_contype",
-        "geom_conaffinity",
-        "wrap_objid",
-        "wrap_type",
-        "tendon_adr",
-        "tendon_num",
-        "tendon_stiffness",
-        "tendon_stiffnesspoly",
-        "tendon_lengthspring",
-        "actuator_trnid",
-    ):
+    for key in DETAIL_FIELDS:
         h.update(getattr(m, key).tobytes())
     h.update(
         np.array(
