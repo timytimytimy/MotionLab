@@ -16,7 +16,7 @@ from .population import Population
 from .technique import measurements
 
 
-def recenter(origin):
+def recenter(origin, mask=None):
     """Only the policy sees relative sensors. The simulator retains the raw state."""
 
     @torch.no_grad()
@@ -26,6 +26,14 @@ def recenter(origin):
         indices = body.indices
         expected = origin + initial_shift(motor, act.code) * body.scale
         delta = torch.as_tensor(initial, device=expected.device)[:, indices] - expected
+        if mask is not None:
+            if (
+                mask.dtype != torch.bool
+                or mask.shape != indices.shape
+                or not mask.any()
+            ):
+                raise ValueError("Invalid sensor group")
+            delta = delta * mask
         if (
             not torch.isfinite(delta).all()
             or indices.unique().numel() != indices.numel()
@@ -65,7 +73,21 @@ def check(a, run):
     run.json("protocol.json", protocol)
     print("prepared", protocol, flush=True)
     results = []
-    for label, transformation in (("raw", None), ("origin", recenter(origin))):
+    modes = [("raw", None), ("origin", recenter(origin))]
+    if a.separate:
+        m = models[0]
+        if x.shape[1] != m.nq + m.nv + m.na or m.na != m.nu:
+            raise ValueError("Need qpos, qvel and muscle activation in this order")
+        ix = actor.net.body.indices
+        muscle = ix >= m.nq + m.nv
+        if int(muscle.sum()) != m.na or not (ix == 2).any():
+            raise ValueError("Unknown observation layout")
+        modes = [
+            ("kinematics", recenter(origin, ~muscle)),
+            ("activation", recenter(origin, muscle)),
+            ("height", recenter(origin, ix == 2)),
+        ]
+    for label, transformation in modes:
         stats, times = bench(
             actor,
             cfg,
@@ -94,6 +116,11 @@ if __name__ == "__main__":
     for arg in ("web", "archive", "weights", "cache", "out"):
         p.add_argument(arg, type=Path)
     p.add_argument("--workers", type=int, default=6)
+    p.add_argument(
+        "--separate",
+        action="store_true",
+        help="Partition kinematics from muscle activation, then isolate root height",
+    )
     a = p.parse_args()
     with workdir(a.out) as run:
         check(a, run)

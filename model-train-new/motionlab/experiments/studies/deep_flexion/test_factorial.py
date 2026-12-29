@@ -59,3 +59,44 @@ class TransferComparison(unittest.TestCase):
         np.testing.assert_array_equal(x, y)
         np.testing.assert_array_equal(out, [[3.0, 0.0, 0.0], [3.0, 3.0, 0.0]])
         np.testing.assert_array_equal(observe(x + 2.0), out + 2.0)
+        root_only = recenter(torch.ones(2), torch.tensor([False, True]))(act, x)
+        actual = root_only(x)
+        np.testing.assert_array_equal(actual[:, :2], x[:, :2])
+        np.testing.assert_array_equal(actual[:, 2], out[:, 2])
+        np.testing.assert_array_equal(x, y)
+        with self.assertRaises(ValueError):
+            recenter(torch.ones(2), torch.zeros(2, dtype=torch.bool))(act, x)
+
+    def test_adam_check_rejects_modified_parameter_or_state(self):
+        from .verify_factorial import identical
+
+        t = torch.tensor([1.0])
+        a = {"actor": {"x": t}, "state": [{"step": 32, "lr": 2e-7}]}
+        self.assertTrue(identical(a, dict(a)))
+        self.assertFalse(identical(a, dict(a, actor={"x": t.double()})))
+        self.assertFalse(identical(a, dict(a, state=[{"step": 31, "lr": 2e-7}])))
+        self.assertFalse(identical(a, dict(a, state=[])))
+
+    def test_paired_successes_cannot_hide_losses_or_resets(self):
+        from .factorial_report import matched, tally
+
+        def item(a, result):
+            return dict(
+                split="far",
+                reset=a,
+                uninterrupted_ticks=461,
+                reached=1,
+                physical_prefix_peak_mm=482.1,
+                lumbar_change_deg=-20.0,
+                atg_contact=result,
+            )
+
+        base = {1: item("a", 1), 2: item("b", 0)}
+        test = {1: item("a", 0), 2: item("b", 1)}
+        moved = tally(matched(base, test))
+        self.assertEqual(
+            [moved[k] for k in ("base", "hits", "gained", "lost")], [1, 1, 1, 1]
+        )
+        test[1]["reset"] = "b"
+        with self.assertRaises(ValueError):
+            matched(base, test)

@@ -50,3 +50,10 @@ def law(q, mode):
     if mode in ("spatial", "both"):
         return MotorNoise(q, share=0.6, rho=rho if mode == "both" else 0.0)
     raise ValueError("Unknown noise model")
+
+
+def checked(rec):
+    if rec["schema"] != 1 or len(rec["curve"]) != rec["round"]:
+        raise ValueError("Corrupt trial")
+    if not all(torch.isfinite(v).all() for v in rec["optimizer"]["actor"].values()):
+        raise ValueError("Non-finite checkpoint")

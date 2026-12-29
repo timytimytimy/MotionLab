@@ -20,7 +20,7 @@ from .policy_step import explore, rewards, synchronize
 from .population import Population
 from .rollout import Collector, simulator, tile
 from .technique import measurements
-from .transfer_batch import balanced, basis, law
+from .transfer_batch import balanced, basis, checked, law
 
 ARMS = {
     "A": ("head", "iid"),
@@ -41,13 +41,6 @@ class Observed(Collector):
         if self.record:
             self.observations.append(state.detach().clone())
         return super().decide(state, i)
-
-
-def checked(rec):
-    if rec["schema"] != 1 or len(rec["curve"]) != rec["round"]:
-        raise ValueError("Corrupt trial")
-    if not all(torch.isfinite(v).all() for v in rec["optimizer"]["actor"].values()):
-        raise ValueError("Non-finite checkpoint")
 
 
 def fit(a, sim, data, q, digests, folder, arm, seed):
