@@ -93,7 +93,12 @@ def train(opts, args, config, started):
             live = Session(lib, args, world.device, saved)
             reader = Landmarks(world, TRACK, ("sacrum", "lumbar1"))
             weight = torch.as_tensor(lib.weight, dtype=world.dtype)
-            executor = HeadExecution(live.policy, args.policy_device, args.microbatch)
+            executor = HeadExecution(
+                live.policy,
+                args.policy_device,
+                args.microbatch,
+                metal_attention=getattr(args, "metal_attention", False),
+            )
             params = sum(p.numel() for p in live.policy.parameters())
             emit(
                 event="ready",

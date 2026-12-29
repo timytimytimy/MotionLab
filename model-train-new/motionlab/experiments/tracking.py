@@ -60,6 +60,12 @@ def arguments(p):
         help="Collect this many real decisions before each PPO update",
     )
     p.add_argument("--policy-device", choices=("cpu", "mps"))
+    p.add_argument(
+        "--metal-attention",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Use tiled FP32 attention on the temporary MPS replica",
+    )
     p.add_argument("--microbatch", type=int, help="Memory tile, not an optimizer batch")
     p.add_argument("--reset-activation", choices=("recruit", "zero"))
     p.add_argument("--training-stop", choices=("strict", "markers"))
@@ -140,6 +146,8 @@ def settings(opts):
         values.setdefault("early_feedback", False)
     if getattr(opts, "lattice_learn", None) is not None:
         values["lattice_learn"] = opts.lattice_learn
+    if getattr(opts, "metal_attention", None) is not None:
+        values["metal_attention"] = opts.metal_attention
     if "lattice_learn" in values:
         values.setdefault("lattice_share", 0.5)
     fields = ("lattice_share", "lattice_period", "lattice_center")
@@ -163,6 +171,8 @@ def settings(opts):
     if opts.check:
         values["horizon"] = min(8, values["horizon"])
     args = argparse.Namespace(**values)
+    if values.get("metal_attention") and values.get("policy_device") != "mps":
+        raise ValueError("--metal-attention requires --policy-device mps")
     tracking_clock(args)
     if "lattice_share" in values:
         Lattice(args.lattice_share, args.lattice_period, args.lattice_center)

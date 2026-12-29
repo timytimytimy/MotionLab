@@ -10,7 +10,7 @@ import torch
 
 
 class HeadExecution:
-    def __init__(self, policy, device, tile):
+    def __init__(self, policy, device, tile, *, metal_attention=False):
         self.master = policy
         self.device = torch.device(device)
         self.tile = tile
@@ -23,6 +23,12 @@ class HeadExecution:
         self.net = (
             policy if self.device.type == "cpu" else deepcopy(policy).to(self.device)
         )
+        if metal_attention:
+            if self.net is self.master:
+                raise ValueError("Metal attention requires an MPS replica")
+            from motionlab.infra.metal_attention import install
+
+            install(self.net)
 
     def sync(self):
         if self.net is not self.master:

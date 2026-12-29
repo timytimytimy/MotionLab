@@ -21,7 +21,7 @@ INPUTS = {
 }
 
 
-def close(out, commit):
+def close(out, commit, *, command=None):
     def load(name):
         return json.loads((out / name).read_text())
 
@@ -55,7 +55,8 @@ def close(out, commit):
         closed=True,
         dependencies_checked=True,
         revision=commit,
-        command="python -m motionlab.experiments.studies.tracking_population.run --out <new-run>",
+        command=command
+        or "python -m motionlab.experiments.studies.tracking_population.run --out <new-run>",
         inputs=INPUTS,
         environment={
             **{k: info[k] for k in ("torch", "mujoco", "numpy")},

@@ -94,7 +94,7 @@ def one(policy, lib, reader, s, step):
     return row
 
 
-def run():
+def run(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("out", type=Path)
@@ -105,7 +105,7 @@ def run():
         default=0,
         help="Wait at most this many seconds for each rolling snapshot",
     )
-    opt = parser.parse_args()
+    opt = parser.parse_args(argv)
     torch.set_num_threads(1)
     start = perf_counter()
     config = json.loads((opt.run / "config.json").read_text())

@@ -98,6 +98,7 @@ def bundle(
         for pat in [
             "motionlab/*.py",
             "motionlab/*/*.py",
+            "motionlab/infra/*.metal",
             "web/web-*.npz",
             "reset/*.npz",
         ]:
