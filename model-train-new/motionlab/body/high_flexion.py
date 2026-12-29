@@ -201,8 +201,17 @@ def contact(spec, m):
         tendon.stiffness = spring(m.body_mass.sum())
 
 
-def assemble(data, shape=Shape()):
+def tracking_body(data, shape=Shape()):
+    """Single anatomy factory for the neutral-spine teacher and its tracking task."""
+    return assemble(data, shape, source_spine=True)
+
+
+def assemble(data, shape=Shape(), *, source_spine=False):
     spec = body_spec()
+    if source_spine:
+        from motionlab.body.spine import restore
+
+        restore(spec)
     for side in "rl":
         charts(spec, data, side)
     paths(spec, data)
