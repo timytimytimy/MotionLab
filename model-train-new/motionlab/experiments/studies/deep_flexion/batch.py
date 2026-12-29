@@ -20,18 +20,25 @@ from .cohort import groups, partition, protocol, TRAIN
 from .motion import anatomy_metrics
 
 
-def pool(web, archive, cache, choices, pitch):
+def pool(web, archive, cache, choices, pitch, *, workers=1):
+    from motionlab.infra.preparation import prepared
+
     data = source(archive)
     models = []
     states = []
     tags = []
     conditions = []
-    for shape, widths in choices:
+
+    def prepare_shape(pair):
+        shape, widths = pair
         m = assemble(data, shape)
         x, c = load_starts(
             m, web, widths, shape, "cpu", torch.float64, cache, pitch=pitch
         )
-        for w, initial, measure in zip(widths, x.numpy(), c.numpy(), strict=True):
+        return shape, widths, m, x.numpy(), c.numpy()
+
+    for shape, widths, m, x, c in prepared(choices, prepare_shape, workers):
+        for w, initial, measure in zip(widths, x, c, strict=True):
             tags.append(key(w, shape))
             models.append(m)
             states.append(initial)

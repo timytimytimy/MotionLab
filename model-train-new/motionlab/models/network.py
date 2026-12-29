@@ -224,7 +224,7 @@ class FamilyMotor(nn.Module):
             latent = torch.cat([latent, factors], dim=-1)
         return latent
 
-    def respond(self, h, error, nominal, factors):
+    def respond(self, h, error, nominal, factors, *, components=False):
         """Decode learned sensory response factors into current muscle excitations."""
         body = self.body
         mixed = (factors[..., None] * h[..., None, :]).flatten(-2)
@@ -239,10 +239,12 @@ class FamilyMotor(nn.Module):
             *h.shape[:-1], drive.shape[-1], sensor.shape[-1]
         )
         correction = (gain * sensor[..., None, :]).sum(-1)
-        action = (nominal + (axes * correction[..., None, :]).sum(-1)).clamp(0, 1)
-        return action, axes
+        raw = nominal + (axes * correction[..., None, :]).sum(-1)
+        if components:
+            return h, sensor, raw, axes
+        return raw.clamp(0, 1), axes
 
-    def forward(self, state, latent, memory=None, *, feedback=True, details=False):
+    def forward(self, state, latent, memory=None, *, feedback=True, details=False, projection=None):
         """One batched neural decision. Memory is cleared only at a new episode."""
         body = self.body
         z = (state[..., body.indices].to(body.center) - body.center) / body.scale
@@ -254,8 +256,13 @@ class FamilyMotor(nn.Module):
         )
         prior = torch.cat([start, last], -1)
         rank = self.encoder.shape[1]
-        cross = (latent[..., :rank, None] * prior[..., None, :]).flatten(-2)
-        output = cross @ self.readout
+        if projection is None:
+            cross = (latent[..., :rank, None] * prior[..., None, :]).flatten(-2)
+            output = cross @ self.readout
+        else:
+            if torch.is_grad_enabled():
+                raise ValueError("Static projection is reserved for inference")
+            output = projection(prior)
         shift, offset = output.split((z.shape[-1], body.base.shape[-1]), -1)
         observed = z - shift
         h = body.hidden(observed, memory)
@@ -268,6 +275,8 @@ class FamilyMotor(nn.Module):
         else:
             err = observed - h @ self.expected
             nominal = h @ self.nominal + offset
+            if details == "factors":
+                return self.respond(h, err, nominal, latent[..., rank:], components=True)
             action, axes = self.respond(h, err, nominal, latent[..., rank:])
             if details == "response":
                 return action, h, err, nominal

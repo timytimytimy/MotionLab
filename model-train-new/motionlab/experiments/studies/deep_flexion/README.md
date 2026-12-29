@@ -21,3 +21,22 @@ python -m "$J.lesson" "$W" "$A" "$E/68-transfer/policy.pt" "$X/probes-425" "$E/n
 复现 68-transfer 时，首条命令换新目录，追加 `--response-models runs/experiments/68-lowfit/policy.pt runs/experiments/68-highfit/policy.pt`。三种探针以同一供体和传动布局独立验证。`cohort.protocol` 检查三个分区。开发面板可重复查看，最终独立面板需在候选及判据固定之后才打开。纠偏输出中的 mask 为逐时刻接受标记，不能把整份建议矩阵当作标签。
 
 在相同 MuJoCo 版本的另一架构加载已有网络时，先在原机器执行一次 `python -m "$J.calibration" "$A"`，将得到的原始字段表随私有测量表传输。如果运行时指纹不同，必须由该文件和运行时求解设置精确还原原指纹，再比较每个物理输入。离散拓扑逐位一致，浮点组装只容许机器舍入量级。不会复制字段到模型或修改验收阈值。独立闭环仍需另测。
+
+## 性能验收
+
+下列脚本只使用校准和已公开的开发条件。原生复验继续使用同一份模型和 2 ms 积分。GPU 筛选需要独立对照，不作为最终成绩。建议同机、同环境内比较。
+
+```bash
+I=/root/autodl-tmp/motionlab/deep70/inputs
+A=$I/donor/knee.npz
+W=$I/web-source
+K=$I/68-transfer/policy.pt
+C=cache/reset
+J=motionlab.experiments.studies.deep_flexion
+python -m "$J.hardware" "$A" "$I/return-a/movement.npz" "$I/probes/responses.npz" exp/hardware --lanes 768 --repeats 16
+python -m "$J.closure" "$W" "$A" "$K" "$C" exp/closure --split one --modes scalar gpu gpu-cache cpu-cache
+python -m "$J.lesson" "$W" "$A" "$K" "$I/probes-425" exp/baseline --threads 20 --horizon 4 --cache "$C"
+python -m "$J.lesson" "$W" "$A" "$K" "$I/probes-425" exp/window --threads 20 --horizon 4 --cache "$C" --window --setup-workers 8
+```
+
+[配对结果与数值限制](../../../../docs/results/study70.md)。`closure` 中的 gpu 表示网络推理设备，所有物理步骤使用原生双精度。

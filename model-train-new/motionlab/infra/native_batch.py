@@ -18,7 +18,19 @@ from motionlab.body.anatomy import FEET
 class _Physics(ct.Structure):
     """Match Physics from native_batch.c. Keep the owning CDLL alive as well."""
 
-    _fields_ = [(name, ct.c_void_p) for name in ("step", "forward", "contactForce")]
+    _fields_ = [
+        (name, ct.c_void_p)
+        for name in (
+            "step",
+            "forward",
+            "contactForce",
+            "kinematics",
+            "comPos",
+            "comVel",
+            "subtreeVel",
+            "copyData",
+        )
+    ]
 
 
 @functools.lru_cache(maxsize=1)
@@ -70,6 +82,27 @@ def _library():
         ptr,
     ]
     lib.integrate.restype = integer
+    lib.ml_window.argtypes = [
+        ptr,
+        ptr,
+        ptr,
+        ptr,
+        ptr,
+        integer,
+        ptr,
+        integer,
+        ptr,
+        integer,
+        ptr,
+        integer,
+        ptr,
+        integer,
+        ptr,
+        integer,
+        integer,
+        ptr,
+    ]
+    lib.ml_window.restype = integer
     api = _Physics(
         *[ct.cast(getattr(engine, "mj_" + name), ptr) for name, _ in _Physics._fields_]
     )
@@ -193,3 +226,109 @@ class NativeBatch:
     def close(self):
         if self.pool is not None:
             self.pool.shutdown()
+
+
+class Window:
+    """Continuous double-precision integration for branch search and sensor collection.
+
+    The destination batch owns scratch mjData. Source states, including all
+    solver history, are copied only once at the fork. The caller exclusively
+    owns the source until return. All 2 ms loads/margins are available.
+    """
+
+    def __init__(self, batch, q, v, bodies, *, root=1):
+        m = batch.m
+        self.batch = batch
+        for ids, bound in ((q, m.nq), (v, m.nv), (bodies, m.nbody), ([root], m.nbody)):
+            x = np.asarray(ids)
+            if x.ndim != 1 or (
+                x.size and (x.dtype.kind not in "iu" or x.min() < 0 or x.max() >= bound)
+            ):
+                raise ValueError("Invalid observation indices")
+        if any(
+            (x.nq, x.nv, x.na) != (m.nq, m.nv, m.na)
+            or x.nplugin
+            or x.nflex
+            or x.opt.integrator != mj.mjtIntegrator.mjINT_EULER
+            or x.opt.enableflags
+            or x.opt.disableflags
+            for x in batch.models
+        ) or any(
+            getattr(mj, n)() is not None for n in dir(mj) if n.startswith("get_mjcb_")
+        ):
+            raise ValueError("Need compatible Euler models without callbacks")
+        self.layout = np.array(
+            [len(q), len(v), len(bodies), root, *q, *v, *bodies], dtype=np.int32
+        )
+        self.stride = len(q) + len(v) + 6 + 3 * len(bodies) + 16
+
+    def collect(self, commands, ticks, *, active=None, sources=None):
+        b = self.batch
+        n = len(b.ds)
+        ctrl = np.ascontiguousarray(commands, dtype=np.float64)
+        ticks = np.asarray(ticks)
+        if (
+            ticks.ndim != 1
+            or not ticks.size
+            or ticks.dtype.kind not in "iu"
+            or ticks.min() < 1
+            or ticks.max() > 10000
+            or ctrl.shape != (len(ticks), n, b.m.nu)
+            or not np.isfinite(ctrl).all()
+            or ctrl.min() < 0
+            or ctrl.max() > 1
+        ):
+            raise ValueError("Invalid excitation sequence or hold times")
+        if active is None:
+            active = np.ones(n, dtype=bool)
+        if active.dtype != np.bool_ or active.shape != (n,):
+            raise ValueError("One active flag per lane required")
+        indices = np.flatnonzero(active).astype(np.int32)
+        schedule = np.repeat(
+            np.arange(len(ticks), dtype=np.int32), ticks.astype(np.int64)
+        )
+        rows = np.zeros((n, len(schedule), self.stride), dtype=np.float64)
+        src = None
+        if sources is not None:
+            sources = tuple(sources)
+            occupied = {d._address for d in b.ds}
+            if len(sources) != n or any(
+                d.model is not m or d._address in occupied
+                for m, d in zip(b.models, sources, strict=True)
+            ):
+                raise ValueError(
+                    "Source must be independent and match each exact model"
+                )
+            src = (ct.c_void_p * n)(*[d._address for d in sources])
+        if len(indices):
+            k = min(b.threads, len(indices))
+
+            def run(j):
+                return b.lib.ml_window(
+                    ct.byref(b.api),
+                    b.model_ptrs,
+                    b.ptrs,
+                    src,
+                    b.groups.ctypes.data,
+                    b.floor,
+                    b.clearance_ids.ctypes.data,
+                    len(b.clearance_ids),
+                    self.layout.ctypes.data,
+                    self.stride,
+                    ctrl.ctypes.data,
+                    n,
+                    schedule.ctypes.data,
+                    len(schedule),
+                    indices.ctypes.data,
+                    j * len(indices) // k,
+                    (j + 1) * len(indices) // k,
+                    rows.ctypes.data,
+                )
+
+            with b._lock:
+                results = list(b.pool.map(run, range(k))) if k > 1 else [run(0)]
+            if max(results) >= 0 or not np.isfinite(rows[:, :, :-1]).all():
+                raise FloatingPointError(
+                    f"Invalid integration in window, slot={max(results)}"
+                )
+        return rows

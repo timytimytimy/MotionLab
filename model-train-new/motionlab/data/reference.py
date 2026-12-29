@@ -16,6 +16,7 @@ from scipy.sparse.linalg import spsolve
 from scipy.spatial.transform import Rotation
 
 from motionlab.body.physics import (
+    coupled_pose,
     allocate,
     arms,
     basis,
@@ -70,13 +71,7 @@ class Posture:
         d.qpos[:3] = y[:3]
         d.qpos[3:7] = (Rotation.from_rotvec(y[3:6]) * self.rot0).as_quat()[[3, 0, 1, 2]]
         d.qpos[self.joints] = y[6:]
-        a, b = m.eq_obj1id, m.eq_obj2id
-        u = np.where(b < 0, 0, (d.qpos - m.qpos0)[m.jnt_qposadr[b]])
-        d.qpos[m.jnt_qposadr[a]] = m.qpos0[m.jnt_qposadr[a]] + (
-            m.eq_data[:, :5] * u[:, None] ** np.arange(5)
-        ).sum(1)
-        mj.mj_kinematics(m, d)
-        mj.mj_comPos(m, d)
+        coupled_pose(m, d)
 
     def measure(self):
         return (

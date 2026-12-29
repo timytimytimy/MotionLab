@@ -50,3 +50,47 @@ class NativeTests(unittest.TestCase):
         ds[1].warning[mj.mjtWarning.mjWARN_BADQPOS].number = 1
         with self.assertRaisesRegex(RuntimeError, "slot=1.*mjWARN_BADQPOS"):
             b.integrate(np.zeros((2, 1)))
+
+    def test_multi_tick_branch_exact(self):
+        from motionlab.infra.native_batch import Window
+
+        m = fixture()
+        ds = [mj.MjData(m) for _ in range(6)]
+        for i, d in enumerate(ds):
+            d.qpos[0] = i * 0.0001
+            mj.mj_forward(m, d)
+        origin = [mj.MjData(m) for _ in ds]
+        for a, b in zip(origin, ds, strict=True):
+            mj.mj_copyData(a, m, b)
+        other = [mj.MjData(m) for _ in ds]
+        ref = NativeBatch(m, ds, 3)
+        fork = NativeBatch(m, other, 3)
+        self.addCleanup(fork.close)
+        self.addCleanup(ref.close)
+        controls = np.random.default_rng(52).uniform(size=(3, len(ds), 1))
+        live = np.array([1, 0, 1, 1, 0, 1], dtype=bool)
+        w = Window(fork, [0], [0], [1])
+        holds = [1, 4, 2]
+        traces = w.collect(controls, holds, active=live, sources=origin)
+        for t, u in enumerate(np.repeat(controls, holds, axis=0)):
+            load = ref.integrate(u, active=live)
+            np.testing.assert_array_equal(
+                traces[live, t, -16:-1].reshape(-1, 5, 3), load[live]
+            )
+            for i in np.flatnonzero(live):
+                d = ds[i]
+                mj.mj_subtreeVel(m, d)
+                row = np.r_[
+                    d.qpos[0],
+                    d.qvel[0],
+                    d.subtree_com[1],
+                    d.subtree_linvel[1],
+                    d.xpos[1],
+                ]
+                np.testing.assert_array_equal(traces[i, t, :-16], row)
+        self.assertTrue(all(d.time == 0 for d in origin))
+        self.assertTrue((traces[~live] == 0).all())
+        with self.assertRaises(ValueError):
+            w.collect(controls, holds, sources=other)
+        with self.assertRaises(ValueError):
+            w.collect(controls, [1, -1, 1])

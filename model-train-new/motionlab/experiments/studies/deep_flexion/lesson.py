@@ -73,12 +73,22 @@ def decode(actor, code, state, previous):
 
 
 def legal(task, ds, native, load, baseline):
-    data = task.out(ds)
+    return allowed(
+        task,
+        task.out(ds),
+        np.array([d.xpos[task.out.a.head, 2] for d in ds]),
+        native.margin,
+        load,
+        baseline,
+    )
+
+
+def allowed(task, data, head, margin, load, baseline):
     foot = slice(task.out.foot, task.out.hip)
-    dis = (data[:, foot] - baseline[:, foot]).reshape(len(ds), 4, 3)
+    dis = (data[:, foot] - baseline[:, foot]).reshape(len(data), 4, 3)
     ok = (
-        np.array([d.xpos[task.out.a.head, 2] >= 0.7 for d in ds])
-        & (native.margin >= 0)
+        (head >= 0.7)
+        & (margin >= 0)
         & (load[:, :, :2].min((1, 2)) > 0)
         & (load[:, :, 2].max(1) < 1)
         & (
@@ -139,6 +149,25 @@ class Counterfactual:
             self.prefix += self.valid.astype(int)
 
 
+class Batched(Counterfactual):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.window = self.task.out.window(self.scratch)
+
+    def forecast(self, seq, t):
+        ticks = self.task.ref["ticks"][t : t + len(seq)]
+        tape = self.window.collect(seq, ticks, active=self.valid, sources=self.ds)
+        self.search_steps += int(self.valid.sum()) * int(sum(ticks)) * 5
+        n, length, width = tape.shape
+        x, head, margin, load = self.task.out.sampled(tape.reshape(n * length, width))
+        ok, _ = allowed(
+            self.task, x, head, margin, load, np.repeat(self.baseline, length, axis=0)
+        )
+        return x.reshape(n, length, -1)[:, np.cumsum(ticks) - 1], ok.reshape(
+            n, length
+        ).all(1) & self.valid
+
+
 def proposal(task, g, error, pos, axes, late, i):
     # Convert measured probe coordinates to the active low-dimensional head.
     mapping = axes.T @ task.ref["axes"][i]
@@ -181,7 +210,12 @@ def learn(a):
     side = [anchor - 25, anchor, anchor + 25].index(width)
     choices = [(s, [ws[side]]) for s, ws in groups("rollin", anchor)]
     models, xs, tags, c = pool(
-        a.web, a.archive, a.cache, choices, cfg["condition"]["pitch"]
+        a.web,
+        a.archive,
+        a.cache,
+        choices,
+        cfg["condition"]["pitch"],
+        workers=a.setup_workers,
     )
     approved = protocol(anchor)["rollin"]
     if not set(tags).issubset(approved) or set(tags) & set(cfg["conditions"]):
@@ -191,7 +225,8 @@ def learn(a):
         raise ValueError("Techniques overlap on this training panel")
     n = len(models)
     a.out.mkdir(exist_ok=False, parents=True)
-    world = Counterfactual(models, xs, ref, a.threads, a.horizon, cfg["goal"])
+    backend = Batched if a.window else Counterfactual
+    world = backend(models, xs, ref, a.threads, a.horizon, cfg["goal"])
     task = world.task
     before = world.baseline - ref["values"][0]
     h = None
@@ -272,6 +307,9 @@ def learn(a):
     write_csv(a.out / "curve.csv", table)
     info = dict(
         actor=sha(a.actor),
+        backend=backend.__name__,
+        threads=a.threads,
+        workers=a.setup_workers,
         teacher=spec["teacher"],
         J=spec["sha"],
         style=style,
@@ -305,6 +343,8 @@ if __name__ == "__main__":
     for name in ("web", "archive", "actor", "probes", "out"):
         p.add_argument(name, type=Path)
     p.add_argument("--cache", type=Path, default=Path("runs/experiments/65/resets"))
+    p.add_argument("--window", action="store_true")
+    p.add_argument("--setup-workers", type=int, default=1)
     p.add_argument("--threads", type=int, default=4)
     p.add_argument("--horizon", type=int, default=4)
     learn(p.parse_args())

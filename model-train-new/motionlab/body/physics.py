@@ -68,6 +68,17 @@ def independent(m):
     return np.setdiff1d(np.arange(1, m.njnt), m.eq_obj1id)
 
 
+def coupled_pose(m, d):
+    """Complete dependent rows and read kinematics only, on an offline scratch state."""
+    a, b = m.eq_obj1id, m.eq_obj2id
+    u = np.where(b < 0, 0, (d.qpos - m.qpos0)[m.jnt_qposadr[b]])
+    d.qpos[m.jnt_qposadr[a]] = m.qpos0[m.jnt_qposadr[a]] + (
+        m.eq_data[:, :5] * u[:, None] ** np.arange(5)
+    ).sum(1)
+    mj.mj_kinematics(m, d)
+    mj.mj_comPos(m, d)
+
+
 def project(m, d):
     """Complete dependent coordinates and return dqvel / d(independent speed)."""
     ids = independent(m)
@@ -203,7 +214,9 @@ def state(m, d):
     return x
 
 
-def retarget(m, folder, goal, pitch=15.0, width=0.31, *, standing_only=False):
+def retarget(
+    m, folder, goal, pitch=15.0, width=0.31, *, standing_only=False, kinematic=True
+):
     """Fit an offline IK seed to the Web export. Only the initial state is used at reset."""
     d = mj.MjData(m)
     orig = dict(np.load(folder / "web-40.npz", allow_pickle=False))
@@ -239,7 +252,10 @@ def retarget(m, folder, goal, pitch=15.0, width=0.31, *, standing_only=False):
         d.qpos[:3] = x[:3]
         d.qpos[3:7] = (Rotation.from_rotvec(x[3:6]) * r0).as_quat()[[3, 0, 1, 2]]
         d.qpos[qq[7:]] = x[6:]
-        project(m, d)
+        if kinematic:
+            coupled_pose(m, d)
+        else:
+            project(m, d)
         return np.r_[
             (d.xpos[ft] - tar).flatten() * 2500,
             (d.xmat[ft] - rot.reshape(-1, 9)).flatten() * 130,

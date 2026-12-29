@@ -22,6 +22,22 @@ class Output:
         self.foot = self.com + 6
         self.hip = self.foot + 12
 
+    def window(self, batch):
+        from motionlab.infra.native_batch import Window
+
+        a = self.a
+        return Window(batch, self.qi, self.vi, [*a.feet, *a.hips, *a.shins, a.head])
+
+    def sampled(self, trace):
+        # Selected body positions, in the same order as window().
+        d = self.foot
+        point = trace[..., d:-16].reshape(*trace.shape[:-1], 9, 3)
+        obs = np.concatenate(
+            (trace[..., : self.hip], point[..., 4:6, 2] - point[..., 6:8, 2]), axis=-1
+        )
+        loads = trace[..., -16:-1].reshape(*trace.shape[:-1], 5, 3)
+        return obs, point[..., 8, 2], trace[..., -1], loads
+
     def __call__(self, ds):
         a = self.a
         for d in ds:
