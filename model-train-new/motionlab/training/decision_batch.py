@@ -40,7 +40,7 @@ def advance(session, library, reader, weight, rules, execution, record, progress
             execution=execution,
             active_lanes=lanes,
         )
-        part = window_ppo.prepare(session.policy, episode.batch)
+        part = window_ppo.prepare(session.policy, episode.batch, **session.discount)
         if not lanes <= len(part.samples) <= left:
             raise AssertionError("Lost starts or overspent the decision budget")
         parts.append(part)
@@ -54,7 +54,7 @@ def advance(session, library, reader, weight, rules, execution, record, progress
         del episode
         progress(args.decisions_per_batch - left, perf_counter() - t0)
     t1 = perf_counter()
-    result = window_ppo.update(
+    result = session.update_windows(
         session.ppo, parts, execution, session.lattice, args.epochs
     )
     if result["decisions"] != args.decisions_per_batch:

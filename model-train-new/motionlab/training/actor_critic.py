@@ -38,7 +38,7 @@ class Sequence:
             )
         return policy(self.state, self.context, executed=self.issued)
 
-    def returns(self):
+    def returns(self, *, gamma=0.995, lam=0.95):
         if (self.lattice is None) != (self.rows is None):
             raise ValueError("Missing exploration law or sampled features")
         live = self.duration > 0
@@ -53,7 +53,15 @@ class Sequence:
             raise ValueError("Rollouts must contain contiguous prefixes")
         if not torch.equal(self.issued[live], self.raw[live].clamp(0, 1)):
             raise ValueError("Replay must use the bounded executed action")
-        a = gae(self.reward, self.value, self.duration, self.terminal, self.bootstrap)
+        a = gae(
+            self.reward,
+            self.value,
+            self.duration,
+            self.terminal,
+            self.bootstrap,
+            gamma,
+            lam,
+        )
         target = (a + self.value)[live]
         return live, target, a[live]
 

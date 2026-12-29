@@ -31,6 +31,7 @@ def number(row):
 
 def trace(run):
     """Count each actual decision exactly once, including a terminal action."""
+    expert = json.loads((run / "config.json").read_text())["options"].get("expert")
     screened = rows(run / "qualification.csv")
     starts = {
         (r["slot"], r["phase"], r["step"]) for r in screened if r["passed"] == "True"
@@ -53,7 +54,15 @@ def trace(run):
             "Tick mismatch",
         )
         check(
-            batch["replay_error"] <= 0.005 and batch["joint_kl"] <= 0.025,
+            batch["replay_error"] <= 0.005
+            and (
+                (
+                    len(batch["expert_epochs"]) == batch["accepted"] == 10
+                    and batch["scales"] == [1.0] * 10
+                )
+                if expert == "kinesis"
+                else batch["joint_kl"] <= 0.025
+            ),
             "Bad PPO replay or gate",
         )
         check(len(batch["scales"]) == batch["accepted"], "Missing applied scale")

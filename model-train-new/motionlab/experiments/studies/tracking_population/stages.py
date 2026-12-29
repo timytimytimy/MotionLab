@@ -15,11 +15,10 @@ import torch
 from motionlab.evaluation.atg_preview import TRACK
 from motionlab.evaluation.decision_trace import describe
 from motionlab.evaluation.phase_starts import first_limits
-from motionlab.experiments.tracking import Library
+from motionlab.experiments.tracking import Library, restore_policy
 from motionlab.infra.landmarks import Landmarks
 from motionlab.infra.native import NativeWorld
 from motionlab.infra.storage import digest
-from motionlab.models.body_transformer import BodyActorCritic
 from motionlab.tasks.tracking import PHASES, Targets
 from motionlab.tasks.tracking_rules import TrackingRules
 from motionlab.training.tracking_rollout import rollout
@@ -57,7 +56,7 @@ def frozen(run, step, config, timeout=0):
     if blob["config"] != config or blob["step"] != step:
         raise ValueError("Unexpected experiment")
     print(f"verified {step} {entry['sha256']}", flush=True)
-    return BodyActorCritic.restore(blob["policy"]).eval(), entry["sha256"]
+    return restore_policy(blob["policy"]).eval(), entry["sha256"]
 
 
 @torch.no_grad()
@@ -94,7 +93,7 @@ def one(policy, lib, reader, s, step):
     return row
 
 
-def run(argv=None):
+def run(argv=None, *, on_policy=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("out", type=Path)
@@ -142,6 +141,8 @@ def run(argv=None):
         t0 = perf_counter()
         if not step:
             policy = lib.fresh(args).eval()
+        if on_policy is not None:
+            on_policy(lib, policy, step)
         rows = []
         for m in lib.unique:
             world = NativeWorld(m, 1, 1, trace_limits=True)

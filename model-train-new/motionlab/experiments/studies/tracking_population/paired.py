@@ -3,18 +3,31 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import resource
 import subprocess
+from pathlib import Path
 from time import perf_counter
 
 from motionlab.experiments.cli import main
 from motionlab.infra.storage import digest
 
 from . import stages
+from .collect import save
 from .run import INPUTS, OPTIONS, REFERENCES, close
+from .start_law import audit
 
-ARMS = {"A": [*OPTIONS, "--metal-attention"]}
+
+def dense_options():
+    # Keep the population, simulator and all task flags paired. Use the expert
+    # preset for both Adam optimizers and their epoch count.
+    common = OPTIONS.copy()
+    for flag in ("--epochs", "--lattice-learn", "--microbatch"):
+        i = common.index(flag)
+        del common[i : i + 2]
+    return [*common, "--microbatch", "40", "--expert", "kinesis"]
+
+
+ARMS = {"A": [*OPTIONS, "--metal-attention"], "BC": dense_options()}
 
 
 def run():
@@ -43,7 +56,13 @@ def run():
         raise RuntimeError("Training not complete")
     trained = perf_counter()
     side = out / "strict"
-    stages.run([str(out), str(side), "0", "20"])
+    distributions = []
+
+    def before_replay(lib, policy, step):
+        distributions.extend(audit(lib, policy, step))
+
+    stages.run([str(out), str(side), "0", "20"], on_policy=before_replay)
+    save(side, "standing-laws.csv", distributions)
     summary = json.loads((out / "summary.json").read_text())
     for step in (0, 20):
         report = json.loads((side / f"strict-{step:02}.json").read_text())

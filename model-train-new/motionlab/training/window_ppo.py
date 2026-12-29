@@ -21,7 +21,7 @@ class WindowBatch:
 
 
 @torch.no_grad()
-def prepare(policy, sequence):
+def prepare(policy, sequence, **discount):
     """Compute GAE *before* joining fragments; construct windows before packing."""
     b = sequence
     if not b.lattice or b.lattice.period != 1 or b.lattice_log is None:
@@ -34,7 +34,7 @@ def prepare(policy, sequence):
         )
     ):
         raise ValueError("Inconsistent behavior scales")
-    live, target, adv = b.returns()
+    live, target, adv = b.returns(**discount)
     frames, attrs = policy.actor._replay(
         b.state, b.context, b.issued, 0, len(b.state), lambda x, c: (x, c), live=live
     )

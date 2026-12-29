@@ -12,7 +12,6 @@ from motionlab.experiments.workspace import workdir
 from motionlab.infra.landmarks import Landmarks
 from motionlab.infra.native import NativeWorld
 from motionlab.infra.policy_execution import HeadExecution
-from motionlab.models.body_transformer import BodyActorCritic
 from motionlab.tasks.tracking_rules import TrackingRules
 from motionlab.training.decision_batch import advance
 
@@ -23,7 +22,9 @@ def emit(**detail):
 
 def evaluate(run, lib, record, rules, step):
     start = perf_counter()
-    policy = BodyActorCritic.restore(record).eval()
+    from motionlab.experiments.tracking import restore_policy
+
+    policy = restore_policy(record).eval()
     rows = []
     for model, ref in zip(lib.models, lib.clips, strict=True):
         rows.extend(standing(policy, model, ref, rules, step))
@@ -55,7 +56,13 @@ def write_history(run, history):
 
 
 def train(opts, args, config, started):
-    from motionlab.experiments.tracking import BOUND, Library, Session, verify_snapshot
+    from motionlab.experiments.tracking import (
+        BOUND,
+        Library,
+        Session,
+        dense,
+        verify_snapshot,
+    )
 
     rules = TrackingRules(
         args.reset_activation == "zero",
@@ -64,7 +71,8 @@ def train(opts, args, config, started):
     )
     if args.policy_device == "mps" and not torch.backends.mps.is_available():
         raise RuntimeError("Requested Metal is unavailable")
-    with workdir(opts.out, resume=opts.resume, peak=BOUND) as run:
+    bound = 4 * BOUND if dense(args) else BOUND
+    with workdir(opts.out, resume=opts.resume, peak=bound) as run:
         if not opts.resume:
             run.json("config.json", config)
         lib = Library(opts.library, opts.donor, args)
@@ -135,7 +143,7 @@ def train(opts, args, config, started):
                 run.snapshot(
                     step,
                     live.record(config),
-                    bound=BOUND,
+                    bound=bound,
                     validate=lambda obj: verify_snapshot(
                         obj, config, live, lib, world.device
                     ),

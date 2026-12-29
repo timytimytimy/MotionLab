@@ -26,14 +26,27 @@ from motionlab.infra.landmarks import Landmarks
 from motionlab.infra.native import backend
 from motionlab.infra.storage import digest
 from motionlab.models.body_transformer import BodyActorCritic, BodyTransformer
+from motionlab.models.dense_expert import DenseActor, DenseExpert
 from motionlab.tasks.tracking import PHASES, TARGET_SHAPE, Clock, Targets
+from motionlab.training import dense_ppo, window_ppo
 from motionlab.training.actor_critic import TrackingPPO
 from motionlab.training.lattice import Lattice
+from motionlab.training.output_lattice import OutputLattice
 from motionlab.training.phase_mix import PhaseMix
 from motionlab.training.tracking_rollout import rollout
 
 VERSION = "tracking/v1"
 BOUND = 128 * MIB
+
+
+def dense(args):
+    return getattr(args, "expert", None) == "kinesis"
+
+
+def restore_policy(record):
+    if record["architecture"] == DenseExpert.architecture:
+        return DenseExpert.restore(record)
+    return BodyActorCritic.restore(record)
 
 
 def arguments(p):
@@ -60,6 +73,11 @@ def arguments(p):
         help="Collect this many real decisions before each PPO update",
     )
     p.add_argument("--policy-device", choices=("cpu", "mps"))
+    p.add_argument(
+        "--expert",
+        choices=("transformer", "kinesis"),
+        help="Optional KINESIS-style direct MLP, independent critic and matrix Lattice",
+    )
     p.add_argument(
         "--metal-attention",
         action=argparse.BooleanOptionalAction,
@@ -144,14 +162,55 @@ def settings(opts):
     ):
         values.setdefault("control_ms", 40)
         values.setdefault("early_feedback", False)
+    if getattr(opts, "expert", None) is not None:
+        values["expert"] = opts.expert
+    kinesis = values.get("expert") == "kinesis"
+    if kinesis:
+        if any(
+            getattr(opts, k, None) is not None
+            for k in (
+                "lattice_learn",
+                "lattice_share",
+                "lattice_period",
+                "lattice_center",
+                "sigma",
+                "max_kl",
+            )
+        ) or getattr(opts, "metal_attention", False):
+            raise ValueError(
+                "Dense expert uses its own covariance and no KL line search"
+            )
+        if not opts.resume:
+            values.update(
+                epochs=10,
+                lr=5e-5,
+                value_lr=3e-4,
+                clip_epsilon=0.2,
+                gamma=0.99,
+                gae_lambda=0.95,
+                policy_grad_clip=25.0,
+                chunk_size=4096,
+                lattice_learn="both",
+                lattice_period=1,
+                initial_log_std=0.0,
+            )
+        values.pop("sigma", None)
+        values.pop("max_kl", None)
+        if not (
+            getattr(opts, "decisions_per_batch", None)
+            or values.get("decisions_per_batch")
+        ):
+            raise ValueError("Dense expert requires fixed-decision PPO")
     if getattr(opts, "lattice_learn", None) is not None:
         values["lattice_learn"] = opts.lattice_learn
     if getattr(opts, "metal_attention", None) is not None:
         values["metal_attention"] = opts.metal_attention
-    if "lattice_learn" in values:
+    if "lattice_learn" in values and not kinesis:
         values.setdefault("lattice_share", 0.5)
     fields = ("lattice_share", "lattice_period", "lattice_center")
-    if any(getattr(opts, k, None) is not None or k in values for k in fields):
+    if not kinesis and any(
+        getattr(opts, k, None) is not None or k in values for k in fields
+    ):
         for k, default in zip(fields, (0.0, 1, False), strict=True):
             values.setdefault(k, default)
     population = dict(
@@ -180,8 +239,8 @@ def settings(opts):
         min(args.lanes, args.threads, args.candidates, args.epochs, args.horizon) < 1
         or args.seed < 0
         or args.lr <= 0
-        or args.max_kl <= 0
-        or not 0 < args.sigma < 1
+        or (not kinesis and (args.max_kl <= 0 or not 0 < args.sigma < 1))
+        or (kinesis and args.decisions_per_batch < 2)
     ):
         raise ValueError("Invalid PPO setup")
     if "decisions_per_batch" in values and (
@@ -280,6 +339,16 @@ class Library:
         scale = np.maximum(x.std(0), [0.05, 0.02, 0.02, 0.01, 5, 5])
         with torch.random.fork_rng(devices=[]):
             torch.random.default_generator.manual_seed(args.seed)
+            if dense(args):
+                return DenseExpert(
+                    DenseActor(
+                        self.layout,
+                        target_shape=TARGET_SHAPE,
+                        max_frames=args.lanes,
+                        body_center=x.mean(0),
+                        body_scale=scale,
+                    )
+                )
             actor = BodyTransformer(
                 self.layout,
                 rich=False,
@@ -304,10 +373,17 @@ class Session:
         self.rng = np.random.default_rng(args.seed)
         self.white = torch.Generator(device=device).manual_seed(args.seed + 1)
         self.lattice = self.latent_rng = None
-        if hasattr(args, "lattice_share"):
+        self.discount = {}
+        self.update_windows = window_ppo.update
+        if dense(args):
+            self.lattice = OutputLattice()
+            self.discount = dict(gamma=args.gamma, lam=args.gae_lambda)
+            self.update_windows = dense_ppo.update
+        elif hasattr(args, "lattice_share"):
             self.lattice = Lattice(
                 args.lattice_share, args.lattice_period, args.lattice_center
             )
+        if self.lattice is not None:
             self.latent_rng = torch.Generator(device=device).manual_seed(args.seed + 2)
         self.mix = PhaseMix(adaptive=args.adaptive)
         self.step = 0
@@ -315,7 +391,9 @@ class Session:
         if saved is None:
             self.policy = library.fresh(args)
         else:
-            self.policy = BodyActorCritic.restore(saved["policy"])
+            self.policy = restore_policy(saved["policy"])
+            if dense(args) != isinstance(self.policy, DenseExpert):
+                raise ValueError("Wrong tracking expert for this checkpoint")
             if self.policy.lattice_learn != getattr(args, "lattice_learn", None):
                 raise ValueError("Checkpoint Lattice scale configuration mismatch")
             if self.policy.actor.history_stride != tracking_clock(args).stride:
@@ -332,7 +410,11 @@ class Session:
                 self.latent_rng.set_state(saved["latent_rng"])
             self.mix = PhaseMix.restore(saved["mix"])
         self.policy.to(device)
-        self.ppo = TrackingPPO(self.policy, args.lr, args.max_kl)
+        self.ppo = (
+            dense_ppo.DensePPO(self.policy, args)
+            if dense(args)
+            else TrackingPPO(self.policy, args.lr, args.max_kl)
+        )
         if saved is not None:
             self.ppo.opt.load_state_dict(saved["optimizer"])
 

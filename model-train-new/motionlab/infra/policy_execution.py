@@ -79,10 +79,12 @@ class HeadExecution:
             cursor += len(frames)
             indices = used.nonzero().flatten()
             actuator = self.master.actor.muscles
-            width = self.master.actor.memory_size
+            features = getattr(
+                self.master, "motor_shape", (actuator, self.master.actor.memory_size)
+            )
             output = tuple(
                 frames.new_zeros(len(frames), *shape)
-                for shape in ((actuator,), (actuator,), (), (actuator, width))
+                for shape in ((actuator,), (actuator,), (), features)
             )
             if len(indices):
                 for ids in indices.split(self.tile):
