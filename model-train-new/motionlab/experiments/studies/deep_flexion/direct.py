@@ -9,13 +9,32 @@ import torch
 
 from motionlab.models.recurrent import MuscleGRU
 from motionlab.models.causal import ActionTransformer
+from motionlab.models.body_transformer import BodyTransformer
+from motionlab.body.token_layout import BodyLayout
 from motionlab.infra.decisions import native_trials
 from motionlab.infra.sequences import SequencePool
 from motionlab.data.artifacts import sha
 from .closure import assessment
-from .sequence_cases import digest
+from .sequence_cases import digest, evaluation
 
 GOAL, PERIOD, BLOCK = 480.0, 461, 4
+
+
+def full_sensors(actor):
+    return isinstance(actor, BodyTransformer) and actor.tokens.rich
+
+
+def measured(actor, population, tags, states, condition):
+    """Rebuild full sensors only for the explicitly requested native profile."""
+    from motionlab.body.token_sensors import SensorBatch
+
+    if population is None:
+        raise ValueError(
+            "Full sensors require the physical population for each recording"
+        )
+    keys = [k.split("@")[0] for k in tags]
+    models = evaluation(population, "saved", keys, states.transpose(1, 0, 2)).models
+    return SensorBatch(actor.layout, models).sequence(states, condition)
 
 
 class Demonstrations:
@@ -42,7 +61,7 @@ class Demonstrations:
         ):
             raise ValueError("Invalid or unregistered training data")
 
-    def random(self, seed, indices=slice(None), kind="gru"):
+    def random(self, seed, indices=slice(None), kind="gru", *, body=None):
         # Fit normalization on training sequences only. Never deserialize a policy here.
         x = self.x[indices][:, :, self.index]
         scales = np.r_[np.full(38, 0.01), np.full(37, 0.12), np.full(354, 0.06)]
@@ -52,6 +71,21 @@ class Demonstrations:
         width = np.maximum(self.c[indices].std(0), [0.03, 0.016, 0.012, 0.02, 5.0, 5.0])
         with torch.random.fork_rng(devices=[]):
             torch.random.default_generator.manual_seed(seed)
+            if kind in ("body", "body-no-action", "body-full"):
+                if body is None:
+                    raise ValueError("Body attention needs the actual actuator layout")
+                layout = BodyLayout.from_model(body)
+                if not np.array_equal(layout.indices, self.index):
+                    raise ValueError("Training channels do not match the physical body")
+                return BodyTransformer(
+                    layout,
+                    rich=kind == "body-full",
+                    use_action=kind != "body-no-action",
+                    center=center,
+                    scale=scale,
+                    body_center=structure,
+                    body_scale=width,
+                )
             if kind not in ("gru", "history", "single", "observations"):
                 raise ValueError("Unknown policy")
             network = MuscleGRU if kind == "gru" else ActionTransformer
@@ -68,17 +102,19 @@ class Demonstrations:
                 **options,
             )
 
-    def pool(self, actor):
+    def pool(self, actor, *, population=None):
         device = actor.center.device
-        state = torch.as_tensor(
-            self.x[:, :, self.index].transpose(1, 0, 2).copy(),
-            device=device,
-            dtype=torch.float32,
-        )
+        if full_sensors(actor):
+            obs, conditions = measured(
+                actor, population, self.keys, self.x.transpose(1, 0, 2), self.c
+            )
+        else:
+            obs, conditions = self.x[:, :, self.index].transpose(1, 0, 2).copy(), self.c
+        state = torch.as_tensor(obs, device=device, dtype=torch.float32)
         control = torch.as_tensor(
             self.u.transpose(1, 0, 2).copy(), device=device, dtype=torch.float32
         )
-        c = torch.as_tensor(self.c, device=device, dtype=torch.float32)
+        c = torch.as_tensor(conditions, device=device, dtype=torch.float32)
         return SequencePool(
             state,
             state[0],
@@ -89,9 +125,20 @@ class Demonstrations:
 
 
 class Driver:
-    def __init__(self, actor, initial, condition):
+    def __init__(self, actor, initial, condition, *, models=None):
         self.actor = actor
         self.device = actor.center.device
+        self.sensors = None
+        if full_sensors(actor):
+            from motionlab.body.token_sensors import SensorBatch
+
+            self.sensors = SensorBatch(actor.layout, models)
+            condition = self.sensors.condition(initial, condition)
+            initial = self.sensors.observe(initial)
+        elif isinstance(actor, BodyTransformer) and models is not None:
+            for model in {id(m): m for m in models}.values():
+                if not actor.layout.matches(BodyLayout.from_model(model)):
+                    raise ValueError("Physical ordering differs from the actor")
         self.origin = actor.select(torch.as_tensor(initial, device=self.device))
         self.condition = torch.as_tensor(condition, device=self.device)
         self.ctx = actor.context(self.condition, self.origin)
@@ -99,6 +146,8 @@ class Driver:
 
     @torch.no_grad()
     def __call__(self, x):
+        if self.sensors is not None:
+            x = self.sensors.observe(x)
         obs = self.actor.select(torch.as_tensor(x, device=self.device))
         u, self.memory = self.actor(obs, self.ctx, self.memory)
         return u.cpu().double().numpy()
@@ -108,10 +157,14 @@ def read_actor(path, data, device):
     rec = torch.load(path, weights_only=True, map_location="cpu")
     if rec["source"] != data.meta["actions"] or rec["states"] != data.meta["states"]:
         raise ValueError("Training archive mismatch")
-    network = {m.architecture: m for m in (MuscleGRU, ActionTransformer)}[
-        rec["architecture"]
-    ]
+    network = {
+        m.architecture: m for m in (MuscleGRU, ActionTransformer, BodyTransformer)
+    }[rec["architecture"]]
     model = network.restore(rec).eval().to(device)
+    if isinstance(model, BodyTransformer) and not np.array_equal(
+        model.layout.indices, data.index
+    ):
+        raise ValueError("Wrong anatomical ordering for the training archive")
     if "additional" in rec:
         model.additional = rec["additional"]
     return model
@@ -147,7 +200,7 @@ def assess(actor, cases, *, name, workers=18, shards=4, chunk=96):
     for j in range(0, len(cases.keys), chunk):
         q = slice(j, j + chunk)
         model, x, c = cases.models[q], cases.initial[q], cases.condition[q]
-        act = Driver(actor, x, c)
+        act = Driver(actor, x, c, models=model)
         trials, report = native_trials(
             model, x, act, block=BLOCK, period=PERIOD, workers=workers, shards=shards
         )

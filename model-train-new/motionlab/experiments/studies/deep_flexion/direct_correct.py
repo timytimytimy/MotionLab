@@ -1,6 +1,7 @@
 """Compare additional demonstration updates to updates on verifiable recovery data."""
 
 import argparse
+from functools import partial
 import json
 from pathlib import Path
 import numpy as np
@@ -10,7 +11,15 @@ from motionlab.experiments.workspace import workdir, MIB
 from motionlab.infra.sequences import SequencePool
 from motionlab.training.motor_ppo import MotorReplay
 from motionlab.training.sequences import fit_step, imitation
-from .direct import Demonstrations, publish, read_actor, assess, summarize
+from .direct import (
+    Demonstrations,
+    publish,
+    read_actor,
+    assess,
+    summarize,
+    full_sensors,
+    measured,
+)
 from .direct_fit import tick, curve_file, expanded
 from .direct_panel import legacy_eval
 from .evaluation import load
@@ -62,8 +71,8 @@ def verified(folder, data):
     return report, (x, u, y, b)
 
 
-def courses(data, sources, device, old, *, demonstrations=None):
-    def batch(x, y, mask, applied, c):
+def courses(data, sources, device, old, *, demonstrations=None, measure=None):
+    def batch(x, y, mask, applied, c, keys):
         def convert(a):
             return torch.as_tensor(
                 np.ascontiguousarray(a),
@@ -71,7 +80,9 @@ def courses(data, sources, device, old, *, demonstrations=None):
                 dtype=torch.float64 if old else torch.float32,
             )
 
-        state = convert(x if old else x[:, :, data.index])
+        if measure is not None:
+            x, c = measure(keys, x, c)
+        state = convert(x if old or measure is not None else x[:, :, data.index])
         return SequencePool(
             state,
             state[0],
@@ -84,10 +95,13 @@ def courses(data, sources, device, old, *, demonstrations=None):
     examples = demonstrations if demonstrations is not None else data
     x = examples.x.transpose(1, 0, 2)
     u = examples.u.transpose(1, 0, 2)
-    primary = batch(x, u, np.ones(x.shape[:2], dtype=bool), u, examples.c)
+    primary = batch(
+        x, u, np.ones(x.shape[:2], dtype=bool), u, examples.c, examples.keys
+    )
     if not sources:
         return primary, primary, []
     aux = []
+    tags = []
     reports = []
     for folder in sources:
         rec, (obs, issued, label, valid) = verified(folder, data)
@@ -104,6 +118,7 @@ def courses(data, sources, device, old, *, demonstrations=None):
 
         mask = pad(valid)
         mask[len(valid) :] = False
+        tags.extend(k for k, keep in zip(data.keys, ids, strict=True) if keep)
         aux.append((pad(obs), pad(label), mask, pad(issued), data.c[ids]))
     return (
         primary,
@@ -113,7 +128,8 @@ def courses(data, sources, device, old, *, demonstrations=None):
                 for group, dim in zip(
                     zip(*aux, strict=True), (1, 1, 1, 1, 0), strict=True
                 )
-            )
+            ),
+            keys=tags,
         ),
         reports,
     )
@@ -151,7 +167,12 @@ def correct(a, run):
             "Preserve the exact registered demonstration set when correcting"
         )
     base, extra, sources = courses(
-        data, a.branches, dev, a.legacy, demonstrations=demonstrations
+        data,
+        a.branches,
+        dev,
+        a.legacy,
+        demonstrations=demonstrations,
+        measure=partial(measured, actor, pop) if full_sensors(actor) else None,
     )
     rate = a.rate
     opt = torch.optim.Adam(

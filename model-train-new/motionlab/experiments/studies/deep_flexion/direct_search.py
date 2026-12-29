@@ -119,7 +119,7 @@ def collect(a, run):
     widths = np.array([p["cfg"]["width"] for p, _ in sources])
     group = np.abs(cases.condition[:, 0, None] * 1000 - widths).argmin(1)
     actor = read_actor(a.policy, data, "cpu")
-    driver = Driver(actor, cases.initial, cases.condition)
+    driver = Driver(actor, cases.initial, cases.condition, models=cases.models)
     commands = data.u.transpose(1, 0, 2).copy()
     models = cases.models
     world = Batched(models, cases.initial, refs[0], a.workers, 4, GOAL)

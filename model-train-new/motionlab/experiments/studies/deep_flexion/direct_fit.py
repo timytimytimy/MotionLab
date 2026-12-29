@@ -101,7 +101,7 @@ def execute(a, run):
     order = subset(data.keys, a.count if a.count else len(data.keys))
     dev = a.device
     start = tick(dev)
-    actor = data.random(a.seed, order, a.kind).to(dev)
+    actor = data.random(a.seed, order, a.kind, body=pop.default).to(dev)
     if a.extend:
         actor.additional = data.meta["additional"]
     optimizer = torch.optim.Adam(
@@ -110,7 +110,7 @@ def execute(a, run):
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
         optimizer, a.steps, eta_min=a.rate * 0.002
     )
-    pool = data.pool(actor)
+    pool = data.pool(actor, population=pop)
     sampling = torch.Generator(device=dev).manual_seed(a.seed + 1)
     ids = torch.as_tensor(order, device=dev)
     training = pool.select(ids)
@@ -227,7 +227,17 @@ if __name__ == "__main__":
     for key in ("web", "archive", "data", "cache", "out"):
         p.add_argument(key, type=Path)
     p.add_argument(
-        "--kind", choices=["gru", "single", "history", "observations"], default="gru"
+        "--kind",
+        choices=[
+            "gru",
+            "single",
+            "history",
+            "observations",
+            "body",
+            "body-no-action",
+            "body-full",
+        ],
+        default="gru",
     )
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--count", type=int)
@@ -241,5 +251,6 @@ if __name__ == "__main__":
     a = p.parse_args()
     if min(a.steps, a.batch, a.rate) <= 0:
         p.error("Training steps, batch and rate must be positive")
-    with workdir(a.out, peak=100 * MIB, resume=a.resume) as run:
+    peak = 160 if a.kind.startswith("body") else 100
+    with workdir(a.out, peak=peak * MIB, resume=a.resume) as run:
         execute(a, run)

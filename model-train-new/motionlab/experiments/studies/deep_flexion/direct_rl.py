@@ -16,6 +16,7 @@ from .direct import (
     PERIOD,
     BLOCK,
     Demonstrations,
+    full_sensors,
     read_actor,
     publish,
     assess,
@@ -47,17 +48,26 @@ def prior_metrics(measures, n):
 
 
 @torch.no_grad()
-def episode(actor, env, initial, condition, noise):
+def episode(actor, env, initial, condition, noise, *, sensors=None):
     state = []
     means = []
     history = []
     controls = []
     memory = None
-    context = actor.context(condition, actor.select(initial))
+
+    def observe(x):
+        if sensors is not None:
+            # Reference adapter for the full profile. State is read only.
+            x = torch.as_tensor(
+                sensors.observe(x.detach().cpu().numpy()), device=x.device
+            )
+        return actor.select(x)
+
+    context = actor.context(condition, observe(initial))
 
     def act(x, k):
         nonlocal memory
-        observed = actor.select(x)
+        observed = observe(x)
         if hasattr(actor, "replay_window"):
             mu, action, memory, h = actor.advance(observed, context, memory, noise[k])
         else:
@@ -79,10 +89,13 @@ def episode(actor, env, initial, condition, noise):
     x = torch.stack(state)
     cmd = torch.stack(controls)
     m = torch.stack(means)
-    body = (condition - actor.body_center) / actor.body_scale
+    # Retain the same critic input contract when the actor has richer sensors.
+    body = (
+        condition[:, : len(actor.body_center)] - actor.body_center
+    ) / actor.body_scale
     features = torch.cat(
         (
-            (x - actor.center) / actor.scale,
+            (x[..., : len(actor.center)] - actor.center) / actor.scale,
             body.expand(len(x), -1, -1),
             torch.stack(history),
             prior_metrics(measures, len(x)),
@@ -96,6 +109,13 @@ def train(a, run, data, pop, standing, env):
     start = synchronize()
     models, states, keys, conditions = standing
     actor = read_actor(a.policy, data, a.device).train()
+    sensors = None
+    if full_sensors(actor):
+        from motionlab.body.token_sensors import SensorBatch
+
+        sensors = SensorBatch(actor.layout, models)
+        conditions = sensors.condition(states, conditions)
+        print("Full sensors use native CPU reconstruction per decision", flush=True)
     init = torch.as_tensor(states, device=a.device, dtype=torch.float32)
     cond = torch.as_tensor(conditions, device=a.device, dtype=torch.float32)
     width = len(actor.center) + len(actor.body_center) + actor.memory_size + 15
@@ -152,7 +172,7 @@ def train(a, run, data, pop, standing, env):
         t0 = synchronize()
         white = explore(CFG, len(keys), a.device, a.seed + 1009 * k, models[0].nu)
         x, features, m, cmd, dt, done, reward, out, stats = episode(
-            actor, env, init, cond, white * a.sigma
+            actor, env, init, cond, white * a.sigma, sensors=sensors
         )
         t1 = synchronize()
         result = learner.update(
