@@ -73,13 +73,13 @@ def run():
             and report["checkpoint"] != summary["policy"]
         ):
             raise ValueError("Incomplete or unmatched verification")
-    timing = dict(
-        arm=opt.arm,
-        revision=revision,
-        training_s=trained - start,
-        strict_s=perf_counter() - trained,
-        process_maxrss=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
-    )
+    timing = {
+        "arm": opt.arm,
+        "revision": revision,
+        "training_s": trained - start,
+        "strict_s": perf_counter() - trained,
+        "process_maxrss": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+    }
     with (out / "paired.json").open("x") as stream:
         json.dump(timing, stream, indent=2)
     print(json.dumps(timing), flush=True)

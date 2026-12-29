@@ -96,9 +96,11 @@ class DenseActor(BodyWindow):
         if not widths or min(*widths, *target_shape, max_frames) < 1:
             raise ValueError("Invalid layer or input shape")
         self.layout = layout
-        self.config = dict(
-            target_shape=tuple(target_shape), use_action=True, max_frames=max_frames
-        )
+        self.config = {
+            "target_shape": tuple(target_shape),
+            "use_action": True,
+            "max_frames": max_frames,
+        }
         self.widths = tuple(widths)
         self.muscles = len(layout.muscles)
         self.memory_size = widths[-1]
@@ -184,14 +186,14 @@ class DenseExpert(nn.Module):
         )
 
     def record(self):
-        return dict(
-            architecture=self.architecture,
-            layout=self.actor.layout.record(),
-            widths=self.actor.widths,
-            target_shape=self.actor.config["target_shape"],
-            max_frames=self.actor.config["max_frames"],
-            state=self.state_dict(),
-        )
+        return {
+            "architecture": self.architecture,
+            "layout": self.actor.layout.record(),
+            "widths": self.actor.widths,
+            "target_shape": self.actor.config["target_shape"],
+            "max_frames": self.actor.config["max_frames"],
+            "state": self.state_dict(),
+        }
 
     @classmethod
     def restore(cls, record):

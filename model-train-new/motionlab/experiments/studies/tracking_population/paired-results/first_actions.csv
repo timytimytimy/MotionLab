@@ -1,0 +1,11 @@
+arm,phase,repeated_groups,different_windows,mixed_pass40,pairs,different_pairs,higher_score_longer,score_ties
+A,ascent,23,0,0,23,0,0,0
+A,bottom,596,6,0,2017,18,15,0
+A,braking,538,18,3,1007,34,26,0
+A,descent,189,3,2,237,3,2,0
+A,standing,200,5,0,6752,51,45,0
+BC,ascent,36,13,9,36,13,11,0
+BC,bottom,672,273,121,2519,884,525,0
+BC,braking,641,307,145,1275,524,293,0
+BC,descent,224,65,47,275,80,54,0
+BC,standing,200,179,0,8872,3329,2031,0

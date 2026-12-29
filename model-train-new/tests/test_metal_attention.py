@@ -6,8 +6,8 @@ import unittest
 import torch
 
 from motionlab.experiments.tracking import arguments, settings
-from motionlab.infra.policy_execution import HeadExecution
 from motionlab.infra.metal_attention import tiled_forward
+from motionlab.infra.policy_execution import HeadExecution
 
 
 class MetalAttention(unittest.TestCase):

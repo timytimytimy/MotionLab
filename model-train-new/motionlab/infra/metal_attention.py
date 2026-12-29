@@ -7,6 +7,7 @@ CPU evaluation, checkpoint tensors and PyTorch's global functions are untouched.
 from functools import lru_cache
 from pathlib import Path
 from types import MethodType
+
 import torch as T
 import torch.nn.functional as F
 

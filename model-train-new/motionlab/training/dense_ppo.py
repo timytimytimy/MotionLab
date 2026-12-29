@@ -24,7 +24,7 @@ class Optimizers:
         self.critic = torch.optim.Adam(policy.critic.parameters(), lr=value_lr)
 
     def state_dict(self):
-        return dict(actor=self.actor.state_dict(), critic=self.critic.state_dict())
+        return {"actor": self.actor.state_dict(), "critic": self.critic.state_dict()}
 
     def load_state_dict(self, state):
         if set(state) != {"actor", "critic"}:
@@ -139,35 +139,35 @@ def update(ppo, parts, execution, lattice, epochs):
         opt.actor.step()
         execution.sync()
         epoch_stats.append(
-            dict(
-                epoch=epoch + 1,
-                surrogate=surrogate,
-                clip_fraction=clipped / n,
-                actor_grad_norm=float(grad),
-                mse=mse,
-            )
+            {
+                "epoch": epoch + 1,
+                "surrogate": surrogate,
+                "clip_fraction": clipped / n,
+                "actor_grad_norm": float(grad),
+                "mse": mse,
+            }
         )
     after, ratio, kl, share_after = measure()
     if not math.isfinite(kl + after) or not torch.isfinite(ratio).all():
         raise FloatingPointError("Invalid proposal after expert update")
-    result = dict(
-        decisions=n,
-        epochs=epochs,
-        accepted=epochs,
-        scales=[1.0] * epochs,
-        replay_error=error,
-        joint_kl=kl,
-        value_before=before,
-        value_after=after,
-        clip_fraction=float(((ratio - 1).abs() > ppo.clip).double().mean()),
-        mean_reward=float(rewards.double().mean()),
-        lattice_share_before=share,
-        lattice_share_after=share_after,
-        command_fraction_zero=float((sample <= 0).float().mean()),
-        command_fraction_one=float((sample >= 1).float().mean()),
-        expert_epochs=epoch_stats,
-        normalizer_count=int(policy.actor.norm.count),
-    )
+    result = {
+        "decisions": n,
+        "epochs": epochs,
+        "accepted": epochs,
+        "scales": [1.0] * epochs,
+        "replay_error": error,
+        "joint_kl": kl,
+        "value_before": before,
+        "value_after": after,
+        "clip_fraction": float(((ratio - 1).abs() > ppo.clip).double().mean()),
+        "mean_reward": float(rewards.double().mean()),
+        "lattice_share_before": share,
+        "lattice_share_after": share_after,
+        "command_fraction_zero": float((sample <= 0).float().mean()),
+        "command_fraction_one": float((sample >= 1).float().mean()),
+        "expert_epochs": epoch_stats,
+        "normalizer_count": int(policy.actor.norm.count),
+    }
     for key, p in policy.lattice_log.items():
         delta = (p.detach() - prior[key]).abs()
         result[f"lattice_{key}_updated"] = int(delta.count_nonzero())

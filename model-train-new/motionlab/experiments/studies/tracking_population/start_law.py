@@ -58,17 +58,17 @@ def first(policy, model, ref):
         _, issued, _, _ = actor.advance(selected, ctx)
         torch.testing.assert_close(u, issued.double(), rtol=0, atol=0)
         # Analytical marginal probabilities, no IID approximation across muscles.
-        return dict(
-            mean_excitation=float(u.mean()),
-            std_across_muscles=float(u.std(unbiased=False)),
-            min_excitation=float(u.min()),
-            max_excitation=float(u.max()),
-            mean_preclip_sigma=float(sigma.mean()),
-            shared_fraction=float(shared.sum() / (shared + diagonal).sum()),
-            p_zero=float(torch.special.ndtr(-mean / sigma).mean()),
-            p_one=float(torch.special.ndtr((mean - 1) / sigma).mean()),
-            deterministic_edge_fraction=float(((u == 0) | (u == 1)).double().mean()),
-        )
+        return {
+            "mean_excitation": float(u.mean()),
+            "std_across_muscles": float(u.std(unbiased=False)),
+            "min_excitation": float(u.min()),
+            "max_excitation": float(u.max()),
+            "mean_preclip_sigma": float(sigma.mean()),
+            "shared_fraction": float(shared.sum() / (shared + diagonal).sum()),
+            "p_zero": float(torch.special.ndtr(-mean / sigma).mean()),
+            "p_one": float(torch.special.ndtr((mean - 1) / sigma).mean()),
+            "deterministic_edge_fraction": float(((u == 0) | (u == 1)).double().mean()),
+        }
     finally:
         world.close()
 
