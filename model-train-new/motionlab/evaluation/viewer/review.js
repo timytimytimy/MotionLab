@@ -195,7 +195,7 @@ function studio(scene,roots){
   }
 }
 function subject(c,index){
-  const paint=material(C[index]),poses=float(c.poses)
+  const paint=material(C[index%C.length]),poses=float(c.poses)
   const nodes=c.bodies.map(()=>new T.Object3D()),n=nodes.length
   const r=Object.fromEntries(nodes.map((node,i)=>[c.bodies[i],node]))
   const scene=new T.Scene(), skin=new T.Group(), bones=new T.Group()
@@ -221,7 +221,7 @@ function subject(c,index){
   update(0,'skin')
   studio(scene,r)
   const panel=document.createElement('article')
-  panel.style.setProperty('--paint',C[index])
+  panel.style.setProperty('--paint',C[index%C.length])
   panel.innerHTML='<div class="top"><div class="row"><span class="code"></span><h2></h2></div>'+
     '<div class="details"></div><small class="muted"></small></div>'+
     '<div class="stats">'+['重心下降','膝屈曲','腰段变化'].map((s,i)=>
@@ -230,7 +230,7 @@ function subject(c,index){
   panel.querySelector('h2').textContent=c.label
   panel.querySelector('.details').textContent='跟距 '+c.width+' mm　脚尖外开 '+c.toe+'°'
   panel.querySelector('.muted').textContent=c.shape.map((s,k)=>['股骨','胫骨','腰段'][k]+' '+(+((s*100).toFixed(1)))+'%').join('  ·  ')
-  panel.querySelector('.top').onclick=()=>focus(only===index?-1:index)
+  panel.querySelector('.top').onclick=()=>focus(only===index&&synchronized?-1:index)
   const readings=panel.querySelectorAll('.reading')
   function draw(t,layer){
     update(t,layer)
@@ -252,16 +252,28 @@ const camera=new T.OrthographicCamera(-1,1,1,-1,.1,20)
 camera.up.copy(up)
 const rigs=cases.map(subject)
 const stage=$('stage'),seek=$('seek'),select=$('focus')
-const last=cases[0].metrics[0].length-1, [low,high]=cases[0].bottom
+// Never retime clips for display. Different clocks get their own scrubbers.
+const synchronized=cases.length>1&&cases.length<=3&&cases.every(c=>
+  c.metrics[0].length===cases[0].metrics[0].length&&c.finish===cases[0].finish&&
+  c.bottom.every((t,i)=>t===cases[0].bottom[i]))
+let last=cases[0].metrics[0].length-1, [low,high]=cases[0].bottom, finish=cases[0].finish
 seek.max=last
 const compact=()=>window.innerWidth<=740
-const chooseAll=new Option('三组同看','-1')
-if(rigs.length>1)select.add(chooseAll)
+const chooseAll=new Option('全部对照','-1')
+if(synchronized)select.add(chooseAll)
 cases.forEach((s,i)=>select.add(new Option(s.id+' '+s.label,i)))
 let current=low, angle=42, elevation=7, zoom=1, layer='skin', only=-1, shown=[]
 let running=false, started=0, origin=0, velocity=1
 function focus(i){
-  only=compact()&&i<0||rigs.length===1?0:i
+  only=i<0&&(compact()||!synchronized)?0:i
+  if(!synchronized){
+    const c=cases[only]
+    last=c.metrics[0].length-1
+    low=c.bottom[0];high=c.bottom[1];finish=c.finish
+    seek.max=last
+    current=running?0:low
+    origin=current;started=performance.now()
+  }
   shown=only<0?rigs:[rigs[only]]
   select.value=String(only)
   $('panels').replaceChildren(...shown.map(x=>x.panel))
@@ -297,7 +309,7 @@ function draw(){
   })
   renderer.setScissorTest(false)
   $('time').textContent=(t/100).toFixed(2)+' / '+(last/100).toFixed(2)+' s'
-  $('phase').textContent=!t?'站立':t<low?'下蹲':t<=high?'蹲底':t<cases[0].finish?'起身':'回站'
+  $('phase').textContent=!t?'站立':t<low?'下蹲':t<=high?'蹲底':t<finish?'起身':'回站'
   seek.value=t
   seek.style.setProperty('--played',(100*t/last)+'%')
 }

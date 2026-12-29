@@ -21,6 +21,7 @@ from motionlab.data.clip_store import (
     recover,
 )
 from motionlab.data.demonstration import produce
+from motionlab.data.balanced import GRADES, SPLITS, balanced, quota
 from motionlab.data.reference_plan import (
     FULL_DEPTH_TRIES,
     FALLBACK_TRIES,
@@ -54,6 +55,12 @@ def arguments(p):
         "--donor", type=Path, default=Path("runs/experiments/65/donor/knee.npz")
     )
     p.add_argument("--count", type=int, default=30)
+    p.add_argument(
+        "--balanced",
+        action="store_true",
+        help="Equal measured depth quotas, five clips per block, no fallback. "
+        "Attempts cap per slot defaults to 32.",
+    )
     p.add_argument(
         "--depth-tries",
         type=int,
@@ -97,7 +104,7 @@ def fit(job):
     try:
         info, path, start = produce(m, web, case)
         built = perf_counter()
-        trace, row, reasons = measure(m, path, start, case)
+        trace, row, reasons = measure(m, path, start, case, dense=True)
         record.update(
             web=info, metrics=row, fit_s=built - stamp, check_s=perf_counter() - built
         )
@@ -134,6 +141,7 @@ def identity(opts, plan):
         "body/spine.py",
         "body/physics.py",
         "body/subjects.py",
+        "body/foot_axis.py",
         "data/atg_reference.py",
         "data/web_squat.mjs",
         "data/reference.py",
@@ -141,6 +149,7 @@ def identity(opts, plan):
         "data/effort.py",
         "data/demonstration.py",
         "data/reference_plan.py",
+        "data/balanced.py",
         "evaluation/atg_preview.py",
         "evaluation/reference_quality.py",
         "tasks/reference_quality.py",
@@ -150,6 +159,7 @@ def identity(opts, plan):
     return dict(
         schema=SCHEMA,
         plan=plan,
+        inverse_check="all-2ms",
         mujoco=mj.__version__,
         numpy=np.__version__,
         scipy=scipy.__version__,
@@ -193,19 +203,35 @@ def generate(opts):
     cfg = json.loads(opts.config.read_text())
     if opts.base and not opts.validation:
         raise ValueError("--base requires --validation")
-    if getattr(opts, "depth_tries", None) is not None:
-        cfg["depth_tries"] = opts.depth_tries
-    elif "depth_tries" not in cfg and (opts.resume or opts.base):
+    if opts.resume or opts.base:
         saved = (opts.base or opts.out) / "recipe.json"
         safe_file(saved)
         original = json.loads(saved.read_text())["plan"]
+        if original.get("balanced"):
+            cfg["balanced"] = True
+    if getattr(opts, "balanced", False):
+        cfg["balanced"] = True
+    use_quotas = cfg.get("balanced", False)
+    if use_quotas and (
+        opts.validation
+        or getattr(opts, "depth_tries", None) is not None
+        or opts.count % len(GRADES)
+    ):
+        raise ValueError(
+            "Balanced runs require complete groups of five, no --validation or --depth-tries"
+        )
+    if not use_quotas:
+        cfg.pop("pilot_bodies", None)
+    if getattr(opts, "depth_tries", None) is not None:
+        cfg["depth_tries"] = opts.depth_tries
+    elif "depth_tries" not in cfg and (opts.resume or opts.base):
         if "depth_tries" in original:
             cfg["depth_tries"] = original["depth_tries"]
     strict = depth_budget(cfg)
     # An implicit default and the same explicit --depth-tries must resume
     # interchangeably, including when validating against the original library.
     cfg["depth_tries"] = strict
-    builder = proposal
+    builder = balanced if use_quotas else proposal
     if opts.validation:
         from motionlab.data.clip_store import catalogue
 
@@ -261,11 +287,15 @@ def generate(opts):
 
         def groups():
             for slot in range(opts.count):
-                limit = attempt_limit(slot, opts.attempts, strict)
+                limit = (
+                    (opts.attempts or strict)
+                    if use_quotas
+                    else attempt_limit(slot, opts.attempts, strict)
+                )
                 first = attempts[slot]
                 if slot in have or first >= limit:
                     continue
-                if slot % 3 == 0 and not opts.validation:
+                if slot % 3 == 0 and not opts.validation and not use_quotas:
                     # A barrier keeps any fallback out of the process pool until
                     # the last strict attempt has been rejected and saved.
                     ends = (strict, limit) if strict < limit else (limit,)
@@ -306,6 +336,22 @@ def generate(opts):
                     complete=len(attempts) == opts.count,
                     pending=sorted(set(range(opts.count)) - have - screened),
                 )
+            elif use_quotas:
+                counts = Counter(
+                    (r["case"]["split"], r["metrics"]["achieved"]) for r in ordered
+                )
+                goals = Counter(quota(i)[:2] for i in range(opts.count))
+                report["quotas"] = {
+                    split: {
+                        grade: dict(
+                            target=goals[split, grade], accepted=counts[split, grade]
+                        )
+                        for grade in GRADES
+                    }
+                    for split in dict.fromkeys(SPLITS)
+                }
+                if counts - goals:
+                    raise ValueError("Observed grades exceed requested quotas")
             else:
                 deep = [r for r in ordered if "target_grade" in r["case"]]
                 report.update(
@@ -362,7 +408,7 @@ def generate(opts):
         print(
             f"accepted={len(have)} existing={old} excluded={len(failed)} "
             f"computed={stats['computed']} speculative_unused={stats['discarded']} "
-            f"peak_per_slot={stats['peak_per_group']} elapsed={perf_counter()-start:.2f}s",
+            f"peak_per_slot={stats['peak_per_group']} elapsed={perf_counter() - start:.2f}s",
             flush=True,
         )
         return 0 if (len(have) == opts.count or (opts.validation and have)) else 2

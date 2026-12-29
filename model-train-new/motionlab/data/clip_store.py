@@ -50,7 +50,38 @@ def read_clip(path):
         arrays = {k: saved[k] for k in saved.files if k != "record"}
     if record["schema"] != SCHEMA or array_digest(arrays) != record["content"]:
         raise ValueError("Corrupt or incompatible demonstration")
+    if record.get("metrics", {}).get("inverse_complete"):
+        check_inverse(record["metrics"], arrays)
     return record, arrays
+
+
+def check_inverse(row, arrays):
+    n = len(arrays["qpos"])
+    if (
+        n < 1
+        or not row.get("inverse_complete")
+        or row.get("inverse_samples") != n
+        or row.get("inverse_bad_ticks") != 0
+        or not np.array_equal(arrays["inverse_ticks"], np.arange(n))
+    ):
+        raise ValueError("Incomplete inverse dynamics coverage")
+    residuals, foot = arrays["inverse_residuals"], arrays["inverse_foot_N"]
+    if (
+        residuals.shape != (n, 3)
+        or foot.shape != (n, 2)
+        or not np.isfinite(residuals).all()
+        or not np.isfinite(foot).all()
+        or np.any(
+            residuals.max(axis=0)
+            != [
+                row["force_residual_N"],
+                row["moment_residual_Nm"],
+                row["joint_residual_Nm"],
+            ]
+        )
+        or foot.min() != row["min_estimated_foot_N"]
+    ):
+        raise ValueError("Invalid inverse dynamics summary")
 
 
 def save_trial(disk, record, arrays):
@@ -90,6 +121,11 @@ def validate(records):
     techniques = set()
     for row in records:
         c = row["case"]
+        if "measured_grade" in c and (
+            row["metrics"]["achieved"] != c["measured_grade"]
+            or not row["metrics"].get("inverse_complete")
+        ):
+            raise ValueError("Unverified measured depth")
         shape = tuple(c["shape"])
         key = (shape, c["width"], c["toe"], c["arms"], c["depth"], c["shin"], c["rise"])
         for table, k in ((shapes, shape), (stances, band(c["width"], c["toe"]))):
@@ -144,7 +180,20 @@ def catalogue(root):
         raise ValueError("Recipe changed")
     screened = set(raw.get("screened_out", []))
     slots = {x["case"]["slot"] for x in records}
-    development = "fixed" in json.loads(recipe.read_text())["plan"]
+    spec = json.loads(recipe.read_text())
+    plan = spec["plan"]
+    development = "fixed" in plan
+    if spec.get("inverse_check") == "all-2ms" and any(
+        not row["metrics"].get("inverse_complete") for row in records
+    ):
+        raise ValueError("Missing per-tick inverse dynamics")
+    if plan.get("balanced"):
+        from motionlab.data.balanced import balanced
+
+        for row in records:
+            c = row["case"]
+            if c != balanced(plan, c["slot"], c["attempt"]):
+                raise ValueError("Balanced slot differs from recipe")
     if development:
         if raw.get("usage") != "development" or any(
             x["case"]["split"] != "development" for x in records
