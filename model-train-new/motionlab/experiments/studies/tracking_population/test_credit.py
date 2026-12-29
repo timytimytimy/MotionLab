@@ -1,6 +1,7 @@
 """Check paired changes and the separation of first failure, suffix and task success."""
 
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -9,9 +10,80 @@ from .credit import CHANGES, options
 from .credit_diagnostics import reversals
 from .credit_report import count, failed_standing, first_ranking
 from .paired import dense_options
+from .run import INPUTS, REFERENCES
 
 
 class Pairing(unittest.TestCase):
+    @unittest.skipUnless(
+        all(Path(p).is_file() for p in INPUTS), "Private ten-clip pilot required"
+    )
+    def test_native_onset_changes_only_the_reward(self):
+        import argparse
+        import torch
+        from motionlab.experiments.tracking import Library, Session, arguments, settings
+        from motionlab.infra.storage import digest
+        from motionlab.tasks.tracking_rules import TrackingRules
+        from motionlab.training.tracking_rollout import rollout
+        from .entry import JointTrace, inputs
+
+        if any(digest(Path(p)) != stamp for p, stamp in INPUTS.items()):
+            self.skipTest("Different demonstration library")
+        parser = argparse.ArgumentParser()
+        arguments(parser)
+        args = settings(
+            parser.parse_args([REFERENCES, "unused", *options("onset", 7, 20)])
+        )
+        args.candidates = 1
+        args.threads = 1
+        lib = Library(
+            Path(REFERENCES), Path("runs/experiments/65/donor/knee.npz"), args
+        )
+        session = Session(lib, args, "cpu")
+        changed = 0
+        for slot, (m, ref) in enumerate(zip(lib.models, lib.clips, strict=True)):
+            world = JointTrace(m, 4)
+            try:
+                reader, plan = inputs(world, ref, [ref.standing] * 4, 1)
+
+                def sample(onset):
+                    ep = rollout(
+                        session.policy,
+                        reader,
+                        plan,
+                        torch.full(
+                            (4,),
+                            float(-m.opt.gravity[2] * m.body_subtreemass[1]),
+                            dtype=world.dtype,
+                        ),
+                        rng=torch.Generator().manual_seed(101 + slot),
+                        latent_rng=torch.Generator().manual_seed(201 + slot),
+                        lattice=session.lattice,
+                        rules=TrackingRules(
+                            prefix_stop=True, progress=True, onset=onset
+                        ),
+                    )
+                    return ep.batch, world.history()
+
+                a, h = sample(False)
+                b, k = sample(True)
+                for name in ("issued", "duration", "terminal", "state"):
+                    torch.testing.assert_close(
+                        getattr(a, name), getattr(b, name), atol=0, rtol=0
+                    )
+                for name in ("margins", "knees", "torque", "scores"):
+                    np.testing.assert_array_equal(getattr(h, name), getattr(k, name))
+                changed += int((a.reward != b.reward).sum())
+                for i in range(4):
+                    trace = k.margins[:, i, :].flatten().numpy()
+                    j = int(np.flatnonzero(trace < 0)[0])
+                    expected = (
+                        -0.05 - 0.75 * (1 - j / 20) - 0.2 * (-trace[j]) / (1 - trace[j])
+                    )
+                    self.assertAlmostEqual(float(b.reward[0, i]), expected, places=6)
+            finally:
+                world.close()
+        self.assertGreater(changed, 0)
+
     def test_only_the_named_choice_is_removed(self):
         base, full = options("base", 7, 20), options("full", 7, 20)
         self.assertEqual(base, dense_options())

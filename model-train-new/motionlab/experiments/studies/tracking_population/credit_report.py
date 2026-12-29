@@ -158,6 +158,31 @@ def compare(p, anchor, updates):
         seed=cfg["options"]["seed"],
         rounds=updates,
     )
+    # Extra studies differ only in reward or which *later* parameter updates
+    # affect the Lattice projection. Their first untrained rollout is identical.
+    if key["against"] == "full" and key["arm"] in {
+        "fixed",
+        "continuous",
+        "onset",
+        "combined",
+        "without-guard",
+        "without-mirror",
+        "without-gamma",
+    }:
+
+        def physical(folder):
+            return [
+                {
+                    k: v
+                    for k, v in sample.items()
+                    if k not in {"first_gae", "first_score", "last_score", "reward_sum"}
+                }
+                for sample in rows(folder / "attempts-000001.csv")
+            ]
+
+        check(
+            physical(p) == physical(anchor), "Unmatched first batch before actor update"
+        )
     for activation in ("zero", "recruit"):
 
         def panel(path):
