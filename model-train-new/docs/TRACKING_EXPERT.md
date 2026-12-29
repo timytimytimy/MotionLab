@@ -1,5 +1,7 @@
 # 354 路下一帧跟踪联调
 
+**第 80 组 · [随机帧与固定决策数的单组验证](../motionlab/experiments/studies/tracking_population/README.md)**　仅用于十条已审核示范的小规模实验。训练终止、得分和初始激活可独立切换，策略结构、限位及严格验收保持原样。下述默认路径与旧断点不自动切换。
+
 **第 79 组 · [十条示范的反馈和决策间隔试验](../motionlab/experiments/studies/tracking_clock/README.md)**　默认仍为每 40 ms 决策，到期计分。试验可在每个有效的 10 ms 末端计分，并独立验证更密的肌肉指令。实验与正式入口共用人体、时序和 PPO 实现。以下八项按默认模式描述。
 
 **2026-12-29 启动核查**　见[第 78 组试验、前缀计分和原生复验](../motionlab/experiments/studies/transformer_lattice/RESULTS.md)。已核对 18 个短程试验的权重重载和独立复验。没有一个训练结果从站立通过首个 40 ms。当前跟踪沿用既有示范的 25 Hz 索引，尚未验证这一频率最优。KINESIS 腿背版的[官方配置](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/cfg/env/env_im.yaml#L4-L6)和[环境时钟](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/src/env/myolegs_base_env.py#L29-L35)给出 150 Hz 物理、每 5 步决策，约 33.33 ms。前缀分析读取现有 2 ms 运动学和 10 ms 身体反馈，没有改变策略频率、奖励或终止。
@@ -16,7 +18,7 @@ python train.py track runs/teacher-library-v2 runs/track-warp --check --device c
 
 - 仅在新目录运行。默认 `native` 走双精度 MuJoCo。`cpu` 是 MuJoCo Warp 的 CPU 设备，用于检查设备路径。`cuda:0` 要求本机已装兼容的 Warp、MuJoCo Warp 和 CUDA，须先在目标设备复验。本机为 CPU，未测 CUDA 吞吐或长程漂移。保留完整肌腱和接触计算，尚未为校准人体启用未核验的专用快速算子。
 - `--check` 一次只做一个临时批次，最多 8 次决策、2 个 PPO 优化轮次。随机起点和噪声流分开保存。验证网络、优化器、阶段难度、历史与随机流后，恢复 Actor 独立复验，退出时删除临时权重。留存 config、qualification、attempts、curve、before-native、native、summary 与空间日志。首次原生两组的更新前复验是另用相同种子补做的，当前入口已自动执行。
-- 正式模式须显式指定 `--updates N`，本轮没有执行。续跑在原路径指定 `--resume --updates 更大的总批数`，读取上次配置，并核对库、配方、人体、物理版本和参数，禁止将联调结果转作起点。默认工作目录保留 10 GiB 可用空间、4 GiB 上限，只轮换本组核验过的断点。每次更新边界都能恢复，尚未提供回合中途的求解器快照。
+- 训练须显式指定 `--updates N`。未收尾的实验在原路径指定 `--resume --updates 更大的总批数`，读取上次配置，并核对库、配方、人体、物理版本和参数，禁止将联调结果转作起点。默认工作目录保留 10 GiB 可用空间、4 GiB 上限，只轮换本组核验过的断点。每次更新边界都能恢复，尚未提供回合中途的求解器快照。
 - `--slots` 只允许训练分区。不同骨架共享关节与肌肉词表，每个并行世界只绑定一种身体，至少为每种入选骨架分配一条通道。未把附加开发面板、测试集、旧学生样本、肌肉指令标签或旧反馈参数提供给学习器。
 
 ## 可选的提前反馈与控制间隔
@@ -31,6 +33,23 @@ python train.py track runs/teacher-library-v2 runs/track-warp --check --device c
 传入 `--early-feedback` 后，从 2 ms 示范序列按真实时间取目标，每段完整有效的 10 ms 按下文跟踪公式算分，乘 0.25 后相加。首次失败区间只扣一次 1，保留致败指令及此前的分数，丢弃失败后的状态。短控制间隔要求启用该选项。负的区间分可能使多支撑一个区间的总分更低，仍需验证。
 
 所有组向前看 40 ms，五个历史采样点仍相隔 40 ms。快速模式按决策间隔更新当前观测及上条指令，网络输入维度和参数保持不变。历史采样间隔随 Actor 存档，独立原生复验按同一频率运行。旧断点缺少此字段时按 40 ms 恢复。续训沿用原参数，禁止中途切换实验组。GAE 的时长单位和 `--horizon` 的时间单位都保持 40 ms。若复现第 79 组，四组均加 `--lattice-learn both`，对应的 `--lattice-period` 依次为 1、1、2、4。相同积分预算须使用该组独立入口，普通 `track` 的批次数不等于物理步数。
+
+## 固定有效决策数
+
+从项目根目录 `model-train-new` 运行。第 80 组的[独立入口](../motionlab/experiments/studies/tracking_population/run.py)会校验输入哈希、调用以下同一个 `track` 命令并准备收尾清单。两种入口只选一个，使用全新的输出目录。
+
+```sh
+python train.py track runs/teacher-balanced-pilot-10 runs/experiments/new-track \
+  --updates 20 --seed 7 --device native --threads 4 --lanes 40 --horizon 128 \
+  --control-ms 40 --lattice-learn both --epochs 2 --no-adaptive \
+  --candidates 200 --reset-activation zero --training-stop markers \
+  --training-score kinesis --decisions-per-batch 2048 --policy-device mps --microbatch 16
+```
+
+- `--candidates` 为每条每阶段的候选数上限。每个阶段首先包含中点，剩余时刻无放回抽取。此处上限覆盖全部可用帧，训练时分阶段有放回抽样。独立筛查持有估计激活，进入训练时 `--reset-activation zero` 才清零，`recruit` 恢复原募集。
+- `--training-stop markers` 按八个目标点的最大位置差终止，保留跌倒、碰撞和数值保护。`strict` 仍按支持、平衡和限位判定。`--training-score kinesis` 在到达的实际时刻计算跟踪、直立及能耗分，包括失败动作。`match` 使用旧目标和失败扣分。新开关仅在固定决策数模式下组合，不覆盖旧的 `--early-feedback` 路线。
+- `--decisions-per-batch` 为一次收集的有效总量。先沿各自连续的有效片段计算 GAE，再合并整批，保留失败动作，截断使用价值自举。批内不更新策略。每次优化都对整批计算一次合并梯度。`--microbatch` 只控制计算分块。当前支持原生 40 ms 以及每步刷新、可学习的 Lattice。切到 `--policy-device cpu` 即可在没有 Metal 的机器上复核，不得在续训时更换设备。
+- `curve.jsonl`、`attempts-*.csv`、`eval-*.json` 和 `evaluation.csv` 各自记录更新、有效尝试、关噪重载结果及汇总。站立分母只含第 0 帧起步的尝试。训练口径可继续跟踪的时间包含致败动作，严格合格时长只计失败前的完整区间。中途起步、到达示范末尾、达到该条深度并站稳、历史 ATG 各自独立。
 
 ## 模块和时序
 
