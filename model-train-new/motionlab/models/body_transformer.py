@@ -157,7 +157,6 @@ class BodyTransformer(nn.Module):
         body_center=None,
         body_scale=None,
         target_shape=None,
-        activation_input=False,
     ):
         super().__init__()
         if min(width, heads, depth, decoder_depth, max_frames) < 1 or width % heads:
@@ -211,15 +210,6 @@ class BodyTransformer(nn.Module):
         self.decoder = _decoder(width, heads, decoder_depth)
         self.motor_norm = nn.LayerNorm(width)
         self.excitation = nn.Linear(width, 1)
-        if activation_input:
-            # A shared trainable coefficient on the measured muscle's own
-            # log-odds. There is no reference activation input or bypass after
-            # the learned sigmoid head. The policy can move in either direction.
-            self.config["activation_input"] = True
-            self.activation_gain = nn.Parameter(torch.ones(()))
-            with torch.no_grad():
-                self.excitation.bias.zero_()
-                self.excitation.weight.mul_(0.01)
         if target_shape is not None:
             n, features = target_shape
             if min(n, features) < 1:
@@ -308,17 +298,9 @@ class BodyTransformer(nn.Module):
             query = layer(query, x)
         return x, self.motor_norm(query)
 
-    def _mean(self, window, motor):
-        logits = self.excitation(motor).squeeze(-1)
-        if self.config.get("activation_input"):
-            region = slice(len(self.index) - self.muscles, len(self.index))
-            measured = window[:, -1, region] * self.scale[region] + self.center[region]
-            logits = logits + self.activation_gain * torch.logit(measured, eps=1e-3)
-        return logits.sigmoid()
-
     def _policy(self, window, condition):
         encoded, motor = self._encode(window, condition)
-        return self._mean(window, motor), encoded.mean(1)
+        return self.excitation(motor).squeeze(-1).sigmoid(), encoded.mean(1)
 
     def _apply_windows(self, windows, condition, fn):
         # Tile the time x lane dimension, *never* the attention axis. Recompute
@@ -479,7 +461,7 @@ class BodyActorCritic(nn.Module):
         value = self.value_query.expand(len(frames), -1, -1)
         for layer in self.decoder:
             value = layer(value, encoded)
-        mean = self.actor._mean(frames, motor)
+        mean = self.actor.excitation(motor).squeeze(-1).sigmoid()
         allocation = self.noise(motor).squeeze(-1).softmax(-1) * self.actor.muscles
         std = self.log_sigma.clamp(-16.0, 0.0).exp() * allocation.clamp_min(1.0e-6)
         return mean, std, self.value(value)[:, 0, 0]

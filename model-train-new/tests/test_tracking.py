@@ -200,46 +200,69 @@ class Tracking(unittest.TestCase):
             vectors, Rotation.from_matrix(actual.numpy()).as_rotvec(), atol=1e-10
         )
 
-    def test_trainable_activation_feature_uses_current_state_and_real_channels(self):
-        net = BodyActorCritic(
-            BodyTransformer(
-                synthetic(),
-                width=16,
-                heads=2,
-                depth=1,
-                decoder_depth=1,
-                rich=False,
-                activation_input=True,
-                target_shape=(10, 12),
-                center=torch.full((20,), 0.3),
-                scale=torch.full((20,), 0.7),
-            ),
-            value_depth=1,
-        )
+    def test_muscle_feedback_only_enters_through_encoder(self):
+        a = self.actor
         states = self.x.clone()
-        states[:, :, -3:] = torch.rand(8, 2, 3) * 0.8 + 0.1
-        a = net.actor
-        base = a.context(torch.zeros(2, 6), states[0])
-        ctx = a.tracking(base, self.goal)
+        states[..., -3:] = torch.rand(8, 2, 3) * 0.8 + 0.1
+        states.requires_grad_()
+        ctx = a.tracking(self.base, self.goal)
         actions = torch.zeros(8, 2, 3)
-        pred = net(states, ctx, executed=actions)
-        self.assertLess(
-            float((pred.mean.detach() - states[:, :, -3:]).abs().max()), 0.01
-        )
-        pred.mean.square().sum().backward()
-        self.assertGreater(a.activation_gain.grad.abs().item(), 0.0)
-        for p in (a.goal[0].weight, a.encoder[0].linear1.weight, a.excitation.weight):
-            self.assertGreater(p.grad.norm().item(), 0.0)
-        other = restore(net)
+        pred = self.ac(states, ctx, executed=actions)
+        pred.mean.sum().backward()
+        self.assertGreater(states.grad[..., -3:].abs().sum().item(), 0)
+        self.assertGreater(a.tokens.muscle[0].weight.grad.norm().item(), 0)
+        # A constant motor head must give a constant output, even for
+        # different measured activations, in both online and replay paths.
         with torch.no_grad():
-            online = other.actor.advance(states[0], a.tracking(base, self.goal[0]))[1]
-            torch.testing.assert_close(online, pred.mean[0])
-            changed = states.clone()
-            changed[0, 0, -1] = 0.9 if states[0, 0, -1] < 0.5 else 0.1
-            changed_mean = net(changed, ctx, executed=actions).mean
-            self.assertGreater(
-                float((changed_mean[0, 0, -1] - pred.mean[0, 0, -1]).abs()), 0.3
-            )
+            a.excitation.weight.zero_()
+            a.excitation.bias.fill_(-0.7)
+            expected = torch.full_like(actions, -0.7).sigmoid()
+            online = a.advance(states[0], a.tracking(self.base, self.goal[0]))[0]
+            replay = self.ac(states, ctx, executed=actions).mean
+            torch.testing.assert_close(online, expected[0])
+            torch.testing.assert_close(replay, expected)
+
+    def test_tracking_keeps_original_actor_initialization(self):
+        from types import SimpleNamespace
+        from motionlab.experiments.tracking import Library
+
+        lib = SimpleNamespace(
+            layout=synthetic(), clips=[SimpleNamespace(condition=np.zeros(6))]
+        )
+        opts = SimpleNamespace(seed=7, device="native", sigma=0.02)
+        actor = Library.fresh(lib, opts).actor
+        torch.random.default_generator.manual_seed(opts.seed)
+        original = BodyTransformer(lib.layout, rich=False, max_frames=8)
+        current = {
+            k: p for k, p in actor.named_parameters() if not k.startswith("goal")
+        }
+        torch.testing.assert_close(
+            current, dict(original.named_parameters()), atol=0, rtol=0
+        )
+
+    def test_tracking_options_exclude_retired_head(self):
+        import argparse
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from motionlab.experiments.tracking import arguments, settings
+
+        parser = argparse.ArgumentParser()
+        arguments(parser)
+        self.assertNotIn("activation-input", parser.format_help())
+        with TemporaryDirectory() as tmp:
+            opts = parser.parse_args(["library", tmp, "--updates", "2"])
+            options = vars(settings(opts))
+            self.assertNotIn("activation_input", options)
+            opts.resume = True
+            path = Path(tmp) / "config.json"
+            options["activation_input"] = False
+            path.write_text(json.dumps({"options": options}))
+            self.assertEqual(vars(settings(opts)), options)
+            options["activation_input"] = True
+            path.write_text(json.dumps({"options": options}))
+            with self.assertRaisesRegex(ValueError, "retired"):
+                settings(opts)
 
     def test_simultaneous_first_limit_report(self):
         from types import SimpleNamespace

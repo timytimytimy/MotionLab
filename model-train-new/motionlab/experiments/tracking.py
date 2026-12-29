@@ -58,7 +58,7 @@ def arguments(p):
         nargs="+",
         help="Optional training slots, never held-out clips",
     )
-    for flag in ("standing", "adaptive", "goal", "match", "activation-input"):
+    for flag in ("standing", "adaptive", "goal", "match"):
         p.add_argument("--" + flag, action=argparse.BooleanOptionalAction, default=None)
 
 
@@ -70,16 +70,19 @@ def settings(opts):
         goal=True,
         match=True,
         slots=None,
-        activation_input=False,
     )
     if opts.check and opts.resume or not opts.check and opts.updates < 1:
         raise ValueError("Specify --check or a positive total update count")
     if opts.resume:
         old = json.loads((opts.out / "config.json").read_text())
+        if old["options"].get("activation_input"):
+            raise ValueError(
+                "Cannot resume a retired activation shortcut with the original actor"
+            )
+        # Keep legacy metadata for the exact config comparison on resume.
         values.update(old["options"])
-    for key in list(values):
-        value = getattr(opts, key)
-        if value is not None:
+    for key, value in vars(opts).items():
+        if key in values and value is not None:
             values[key] = value
     if opts.check:
         values["horizon"] = min(8, values["horizon"])
@@ -160,8 +163,8 @@ class Library:
         return selected
 
     def fresh(self, args):
-        # Estimate input scales from training subjects only. One shared trainable
-        # output bias, no per-muscle prior or prior checkpoint.
+        # Estimate input scales from training subjects only. The actor owns
+        # its original output layer and initialization.
         x = np.stack([clip.condition for clip in self.clips])
         scale = np.maximum(x.std(0), [0.05, 0.02, 0.02, 0.01, 5, 5])
         with torch.random.fork_rng(devices=[]):
@@ -172,11 +175,8 @@ class Library:
                 body_center=x.mean(0),
                 body_scale=scale,
                 target_shape=TARGET_SHAPE,
-                activation_input=args.activation_input,
                 max_frames=8 if args.device == "native" else 32,
             )
-            if not args.activation_input:
-                torch.nn.init.constant_(actor.excitation.bias, -1.1)
             return BodyActorCritic(actor, sigma=args.sigma)
 
 

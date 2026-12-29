@@ -27,9 +27,7 @@ class Physics(unittest.TestCase):
     def setUpClass(cls):
         cls.addClassCleanup(torch.set_num_threads, torch.get_num_threads())
         torch.set_num_threads(1)
-        opts = argparse.Namespace(
-            **{**defaults["track"], "lanes": 2}, slots=[0, 9], activation_input=True
-        )
+        opts = argparse.Namespace(**{**defaults["track"], "lanes": 2}, slots=[0, 9])
         cls.lib = Library(Path(ROOT), Path(DONOR), opts)
         cls.policy = cls.lib.fresh(opts).eval()
 
@@ -135,9 +133,7 @@ class Physics(unittest.TestCase):
         from motionlab.experiments.tracking import Session, verify_snapshot
         import copy
 
-        opts = argparse.Namespace(
-            **{**defaults["track"], "lanes": 2}, adaptive=True, activation_input=True
-        )
+        opts = argparse.Namespace(**{**defaults["track"], "lanes": 2}, adaptive=True)
         first = Session(self.lib, opts, torch.device("cpu"))
         first.mix.observe([0, 2], [0.2, 0.9])
         first.mix.draw(first.rng, 5)
@@ -162,9 +158,7 @@ class Physics(unittest.TestCase):
     @torch.no_grad()
     def test_opening_command_and_muscle_assignment(self):
         """Compare only the first motor interval. Fixed commands are offline probes."""
-        opts = argparse.Namespace(
-            **defaults["track"], slots=None, activation_input=False
-        )
+        opts = argparse.Namespace(**defaults["track"], slots=None)
         lib = Library(Path(ROOT), Path(DONOR), opts)
         starts = [s for s in lib.starts if s.phase == 0]
         ids = {id(m): i for i, m in enumerate(lib.unique)}
@@ -200,12 +194,12 @@ class Physics(unittest.TestCase):
         ]
         self.assertEqual(count(shuffled), 0)
         self.assertEqual(count(act.mean(-1, keepdim=True).expand_as(act)), 0)
-        self.assertEqual(count(command(lib.fresh(opts).actor)), 0)
-        opts.activation_input = True
-        a = lib.fresh(opts).actor
-        u = command(a)
-        self.assertEqual(count(u), len(starts))
-        noise = torch.randn(u.shape, generator=torch.Generator().manual_seed(10))
-        self.assertEqual(count((u + opts.sigma * noise).clamp(0, 1)), len(starts))
-        a.activation_gain.zero_()
-        self.assertEqual(count(command(a)), 0)
+        # Initialization is owned by the unmodified actor. Compare the
+        # command with its restored copy without requiring a random policy
+        # to succeed or fail the motion.
+        policy = lib.fresh(opts).actor
+        u = command(policy)
+        self.assertEqual(u.shape, act.shape)
+        self.assertTrue(((u >= 0) & (u <= 1)).all())
+        restored = type(policy).restore(policy.record())
+        torch.testing.assert_close(command(restored), u, atol=0, rtol=0)
