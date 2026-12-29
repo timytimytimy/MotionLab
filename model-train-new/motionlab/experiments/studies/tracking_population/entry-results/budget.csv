@@ -1,0 +1,2 @@
+first20_s,next80_s,training_s,preparation_s,stand_replay_s,updates,decisions,physical_substeps,rollout_s,update_s,diagnostic_substeps,all_start_substeps,all_start_replay_s,diagnostic_compute_s
+210.8894147,1025.0400486,1235.9294633,20.3542927,37.9827531,100,204800,4096000,681.9202235,346.6058982,246720,41515,30.3088495,82.2309777

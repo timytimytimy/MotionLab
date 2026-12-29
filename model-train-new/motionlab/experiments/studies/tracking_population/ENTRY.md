@@ -72,6 +72,16 @@
 
 第 60 轮，十个站姿中最先越界的是髋旋转 5 个、距下关节 4 个、右膝 1 个。此时只看双膝的平均最大超限降至 1.74°，全身最严重关节为 2.20°。第 80 轮这两个值分别为 0.69° 和 2.39°。单看膝关节会高估全身控制进展。
 
+## 时间、空间与证据
+
+本机两段训练命令合计 20 分 36 秒，平均 12.36 秒一轮。其中采样 681.92 秒，PPO 更新 346.61 秒，两次准备 20.35 秒，站姿复验 37.98 秒，余下包含重载、存盘与其他开销。100 轮共 4,096,000 个训练积分步。全起点复验另用 41,515 步、30.31 秒，指令与带噪诊断另用 246,720 步、82.23 秒。独立检查与训练有重叠，不能直接相加。从首段配置落盘到全起点末表约 22 分 07 秒。
+
+累计回收 33.14 GiB 的滚动与收尾权重，非净新增可用空间。收尾时磁盘可用约 28.4 GiB。只保留本组第 100 轮 `runs/experiments/82-BC/policy.pt` 供复查，含优化器和随机状态。已核验文件摘要并重载，参数有限，清理后从日志重建的 13 份表逐字节相同。权重和原始示范没有提交。
+
+- [训练分段](entry-results/training.csv) · [站姿均值](entry-results/standing.csv) · [站姿逐项](entry-results/cases.csv) · [全起点分阶段](entry-results/stages.csv) · [1,007 个起点逐项对照](entry-results/transitions.csv)
+- [闭环起步](entry-results/closed.csv) · [双膝轨迹统计](entry-results/knee.csv) · [配对指令](entry-results/commands.csv) · [支撑时长与奖励分项](entry-results/support.csv)
+- [固定随机流](entry-results/noise.csv) · [训练内首步配对](entry-results/signal.csv) · [分阶段首步排序](entry-results/first_actions.csv) · [计算预算](entry-results/budget.csv)
+
 ## 怎么复核
 
 使用本机 Apple M4、PyTorch 2.6.0、MuJoCo 3.16.0。在 `model-train-new` 目录执行，使用[第 81 组](PAIR.md)相同的本地库、私有人体和膝部资源。前 20 轮要有第 81 组的配置、合格起点、20 份采样表和关噪表供逐字节比对，无需其权重。下面的 `d` 设为未使用的输出目录。首段与续训用同一进程环境，保持 BLAS、OpenMP 和 Accelerate 为单线程。独立复验只读已验证断点。
