@@ -10,7 +10,7 @@ import numpy as np
 from .native_eval_engine import Body, Lane, LaneGroup, binding
 
 
-def native_trials(models, starts, act, *, block, period, workers, full=False):
+def native_trials(models, starts, act, *, block, period, workers, full=False, shards=1):
     """act(states) -> bounded CPU commands in original order.
 
     The caller owns recurrent memory. Retired rows never step or contribute
@@ -19,18 +19,23 @@ def native_trials(models, starts, act, *, block, period, workers, full=False):
     n = len(models)
     if not n or len(starts) != n or min(block, period, workers) < 1:
         raise ValueError("Empty or inconsistent batch")
+    if type(shards) is not int or shards < 1:
+        raise ValueError("Use at least one scheduling shard per worker")
     begin = perf_counter()
     binding()
     cache = {id(m): Body.from_model(m) for m in {id(m): m for m in models}.values()}
     lanes = [
         Lane(cache[id(m)], x, period, full) for m, x in zip(models, starts, strict=True)
     ]
-    ids = [a for a in np.array_split(np.arange(n), min(n, workers))]
+    # Give idle workers another small group when neighbours retire early.
+    # Groups are consecutive, so policy row order and recurrent memory never move.
+    slots = min(n, workers)
+    ids = np.array_split(np.arange(n), min(n, slots * shards))
     groups = [LaneGroup([lanes[i] for i in tag], block) for tag in ids]
     initial = perf_counter() - begin
     physics = inference = 0.0
     decisions = 0
-    with ThreadPoolExecutor(len(groups)) as pool:
+    with ThreadPoolExecutor(slots) as pool:
         active = list(range(len(groups)))
         while active:
             t = perf_counter()
@@ -48,7 +53,7 @@ def native_trials(models, starts, act, *, block, period, workers, full=False):
             ]
             active = [i for i, future in pending if future.result()]
             physics += perf_counter() - t
-    trials = [l.trial() for l in lanes]
+    trials = [lane.trial() for lane in lanes]
     report = dict(
         setup_s=initial,
         inference_s=inference,
@@ -56,6 +61,7 @@ def native_trials(models, starts, act, *, block, period, workers, full=False):
         seconds=perf_counter() - begin,
         steps=sum(5 * len(t["u"]) for t in trials),
         decisions=decisions,
-        workers=len(groups),
+        workers=slots,
+        scheduling_groups=len(groups),
     )
     return trials, report

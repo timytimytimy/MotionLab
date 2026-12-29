@@ -83,7 +83,9 @@ def summarize(rows):
     return summary
 
 
-def bench(actor, cfg, batch, *, workers=20, device="cuda:0", name="policy", chunk=96):
+def bench(
+    actor, cfg, batch, *, workers=20, device="cuda:0", name="policy", chunk=96, shards=1
+):
     t = time.perf_counter()
     models, starts, roster, c = batch
     actor = actor.to(device).eval()
@@ -100,6 +102,7 @@ def bench(actor, cfg, batch, *, workers=20, device="cuda:0", name="policy", chun
             block=cfg["block"],
             period=cfg["period"],
             workers=workers,
+            shards=shards,
         )
         stats.append(rec)
         result = assessment(
@@ -115,7 +118,11 @@ def bench(actor, cfg, batch, *, workers=20, device="cuda:0", name="policy", chun
             )
         del trials, act
     timing = dict(
-        seconds=time.perf_counter() - t, policy=name, workers=workers, chunk=chunk
+        seconds=time.perf_counter() - t,
+        policy=name,
+        workers=workers,
+        chunk=chunk,
+        shards=shards,
     )
     timing.update(
         {
@@ -168,6 +175,7 @@ def run_panels(a, run):
             device=a.device,
             name=name,
             chunk=a.chunk,
+            shards=a.shards,
         )
         agg = summarize(rows)
         run.csv(name + ".csv", rows)
@@ -194,6 +202,7 @@ if __name__ == "__main__":
     p.add_argument("--angles", nargs="+", type=float, default=[25.0])
     p.add_argument("--device", default="cuda:0")
     p.add_argument("--threads", type=int, default=20)
+    p.add_argument("--shards", type=int, default=1)
     p.add_argument("--chunk", type=int, default=100)
     p.add_argument("--workers", type=int, default=8)
     a = p.parse_args()
