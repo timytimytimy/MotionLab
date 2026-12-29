@@ -137,10 +137,10 @@ def draw_stats(data):
 def windows(curve, attempts):
     for start in range(0, len(curve), 20):
         block = curve[start : start + 20]
-        stands = [
-            x
-            for x in attempts
-            if x["frame"] == "0" and start < int(x["step"]) <= start + 20
+        batch = [x for x in attempts if start < int(x["step"]) <= start + 20]
+        stands = [x for x in batch if x["frame"] == "0"]
+        finished_late = [
+            x for x in batch if x["frame"] != "0" and x["finished_reference"] == "True"
         ]
         check(
             len(stands) == sum(x["standing"] for x in block),
@@ -170,8 +170,19 @@ def windows(curve, attempts):
                 "strict80": sum(int(x["strict_ticks"]) >= 8 for x in stands),
                 "max_valid_ms": max(int(x["strict_ticks"]) for x in stands) * 10,
                 "passing_slots": len({x["slot"] for x in wins}),
-                "standing_completed": sum(
-                    x["finished_reference"] == "True" for x in stands
+                "standing_decisions": sum(int(x["decisions"]) for x in stands),
+                "standing_after_failure": sum(
+                    int(x["decisions"]) - 1 - int(x["strict_ticks"]) // 4
+                    for x in stands
+                    if x["first_strict_ms"]
+                ),
+                "midway_reference_end": len(finished_late),
+                "midway_end_strict": sum(
+                    not x["first_strict_ms"] for x in finished_late
+                ),
+                "midway_end_ascent": sum(x["phase"] == "ascent" for x in finished_late),
+                "midway_end_early_exit": sum(
+                    int(x["strict_ticks"]) < 4 for x in finished_late
                 ),
                 "standing_first_cut": sum(
                     x["truncated"] == "True" and int(x["ticks"]) == 4 for x in wins
