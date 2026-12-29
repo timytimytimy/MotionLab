@@ -140,3 +140,41 @@ done
 ```
 
 `exp/turnout` 需要同时包含 25° 和 26° 的原训练示范。调试限于公开训练和开发集，最终面板只在名单及摘要锁定后用 `panels --final` 调用。
+
+## 第 76 组
+
+[结果与限制](../../../../docs/results/study76.md) · [实验约定](../../../../docs/results/study76-protocol.md)。这批命令只复现本专项，不改变根目录训练默认值。以第 70–75 组同一套输入、Web 资源、关节供体、三套肌肉脉冲和 F6 权重为前提。将以下 `I`、`F`、`C` 和新建输出根 `H` 指向私有运行目录。对照使用独立初态缓存目录，初始状态摘要应一致。先完成 F6 复验，正式权重锁定后再看新体型结果。
+
+```bash
+export MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+J=motionlab.experiments.studies.deep_flexion
+W="$I/web-source"
+A="$I/donor/knee.npz"
+mkdir -p "$H" "$C/reset"
+python -m "$J.standing_audit" "$W" "$A" "$F" "$C/reset" "$H/76-start"
+python -m "$J.first_command" "$W" "$A" "$F" "$C/reset" "$H/76-first"
+python -m "$J.amplitude" "$W" "$A" "$F" "$C/reset" "$I" "$H/76-amplitude2"
+python -m "$J.panels" "$W" "$A" "$C/reset" "$H/76-baseline" --policy F6 "$F" --device cpu --splits train rollin extended one blend dev far wings --chunk 96 --threads 17 --shards 4
+python -m "$J.factorial" "$W" "$A" "$F" "$C/reset" "$I" "$H" --prefix 76q --steps 1 --seeds 7604 --arms A B C D
+python -m "$J.factorial" "$W" "$A" "$F" "$C/reset" "$I" "$H" --seeds 7101 7102 7103 --arms A B C D
+python -m "$J.factorial" "$W" "$A" "$F" "$C/reset" "$I" "$H" --prefix 76ref --seeds 7101 --arms A --sigma 0.0001
+python -m "$J.factorial" "$W" "$A" "$F" "$C/reset" "$I" "$H" --seeds 7101 --arms S T
+python -m "$J.sensor_origin" "$W" "$A" "$F" "$C/reset" "$H/76-origin"
+python -m "$J.sensor_origin" "$W" "$A" "$F" "$C/reset" "$H/76-split" --separate --workers 7
+first=(76-{A,B,C,D}7101)
+later=(76-{A,B,C,D}7102 76-{A,B,C,D}7103)
+extra=(76ref-A7101 76-S7101 76-T7101)
+common=("$W" "$A" "$F" "$C/reset" "$H")
+python -m "$J.paired_eval" "${common[@]}" "$H/76-dev1" --arms "${first[@]}" --threads 15
+python -m "$J.paired_eval" "${common[@]}" "$H/76-dev2" --arms "${later[@]}" --threads 13
+python -m "$J.paired_eval" "${common[@]}" "$H/76-isolated" --arms "${extra[@]}" --threads 12
+python -m "$J.paired_eval" "${common[@]}" "$H/76-blind" --arms base "${first[@]}" "${later[@]}" --blind --threads 9
+python -m "$J.verify_factorial" "${common[@]}" "$H/76-restore1" --arms 76q-{A,B,C,D}7604 "${first[@]}" 76-{A,B,C}7102
+python -m "$J.verify_factorial" "${common[@]}" "$H/76-restore2" --arms 76-D7102 76-{A,B,C,D}7103
+python -m "$J.verify_factorial" "${common[@]}" "$H/76-restore3" --arms "${extra[@]}"
+python -m "$J.scalar_check" "${common[@]}" "$H/76-scalar" --panels 76-dev1 76-dev2 76-blind
+python -m "$J.scalar_check" "${common[@]}" "$H/76-extra-check" --panels 76-isolated
+python -m "$J.factorial_report" "$H" "$H/summary76"
+```
+
+命令按逻辑依赖排列。实际可让 `paired_eval` 与 GPU 采样重叠，先约定所有待验策略名，只有完成写盘、摘要吻合且解除活动标志才复验。单卡宜只开一个训练进程。使用 `factorial_report --partial` 只汇总公开数据。若任务意外中断，保留原始组名、种子、参数和同一输出目录，仅对未完成的一组单独调用 `factorial --resume`，它会核验配置和最近滚动断点。已完成任务不可用相同路径重跑。

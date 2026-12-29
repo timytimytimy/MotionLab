@@ -1,0 +1,13 @@
+split,command,cases,valid_20ms,valid_40ms,valid_100ms,valid_500ms,first_joint,first_support
+rollin,static,72,72,72,72,72,0,0
+rollin,searched,72,72,72,72,72,0,0
+rollin,policy,72,72,72,72,72,0,0
+extended,static,192,192,192,192,192,0,0
+extended,searched,192,192,192,192,192,0,0
+extended,policy,192,192,178,168,165,12,2
+test,static,68,68,68,68,68,0,0
+test,searched,68,68,68,68,68,0,0
+test,policy,68,68,59,52,47,9,0
+outside,static,36,36,36,36,36,0,0
+outside,searched,36,36,36,36,36,0,0
+outside,policy,36,33,9,5,5,24,3
