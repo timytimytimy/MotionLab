@@ -1,7 +1,18 @@
 """Supervised recurrent training on time-major sequences. No simulation code."""
 
 import torch
-from motionlab.infra.sequences import recurrent_call
+
+
+def recurrent_call(actor, state, context, memory, *, vectorized=True):
+    """A network may offer a fused causal forward, with a per-step fallback."""
+    if vectorized and hasattr(actor, "sequence"):
+        return actor.sequence(state, context, memory)
+    values, history = [], []
+    for obs in state:
+        pred, memory = actor(obs, context, memory)
+        values.append(pred)
+        history.append(memory)
+    return torch.stack(values), torch.stack(history)
 
 
 def predict(actor, batch, vectorized=True):
@@ -15,18 +26,23 @@ def predict(actor, batch, vectorized=True):
     return recurrent_call(actor, state, ctx, None, vectorized=vectorized)[0]
 
 
-def imitation(actor, batch, *, vectorized=True):
+def imitation(actor, batch, *, vectorized=True, contribution=None):
     command, mask = batch[3:5]
     pred = predict(actor, batch, vectorized)
     # A complete example and a short recovery each receive one trajectory vote.
     mse = (pred - command).square().mean(-1)
     weights = mask / mask.sum(0, keepdim=True).clamp_min(1)
-    return (mse * weights).sum(0).mean()
+    losses = (mse * weights).sum(0)
+    if contribution is None:
+        return losses.mean()
+    if contribution.shape != losses.shape:
+        raise ValueError("One weight per trajectory")
+    return (losses * contribution).sum() / contribution.sum().clamp_min(1e-12)
 
 
-def fit_step(actor, optimizer, batch, *, vectorized=True):
+def fit_step(actor, optimizer, batch, *, vectorized=True, contribution=None):
     optimizer.zero_grad(set_to_none=True)
-    loss = imitation(actor, batch, vectorized=vectorized)
+    loss = imitation(actor, batch, vectorized=vectorized, contribution=contribution)
     loss.backward()
     torch.nn.utils.clip_grad_norm_(actor.parameters(), 1.0)
     optimizer.step()

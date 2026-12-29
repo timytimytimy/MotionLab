@@ -57,7 +57,7 @@ def replay(actor, batch, *, grad, horizon=8, vectorized=False):
                     batch.state, context, batch.outcome["executed"], start, stop
                 )
             elif vectorized:
-                from motionlab.infra.sequences import recurrent_call
+                from motionlab.training.sequences import recurrent_call
 
                 current, history = recurrent_call(
                     actor, batch.state[start:stop], context, memory

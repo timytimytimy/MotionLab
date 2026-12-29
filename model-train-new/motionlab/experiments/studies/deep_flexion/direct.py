@@ -111,13 +111,18 @@ def read_actor(path, data, device):
     network = {m.architecture: m for m in (MuscleGRU, ActionTransformer)}[
         rec["architecture"]
     ]
-    return network.restore(rec).eval().to(device)
+    model = network.restore(rec).eval().to(device)
+    if "additional" in rec:
+        model.additional = rec["additional"]
+    return model
 
 
 def publish(run, actor, data, name):
     checkpoint = dict(
         actor.record(), source=data.meta["actions"], states=data.meta["states"]
     )
+    if hasattr(actor, "additional"):
+        checkpoint["additional"] = actor.additional
     path = run.root / name
 
     def verify(p):

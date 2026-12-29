@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+from copy import copy
 import json
 from time import perf_counter
 
@@ -43,14 +44,66 @@ def curve_file(run, curve):
     run.disk.publish("curve.jsonl", len(out), lambda f: f.write(out), replace=True)
 
 
+def expanded(source, pop, folders):
+    """Use only registered, physically certified examples from training bodies."""
+    from .refit import read_batches
+    from .sequence_cases import digest, prospective
+    from .cohort import CHECK, BLIND, groups
+    from motionlab.body.subjects import Shape
+
+    cfg = dict(inputs=source.meta["physical"], sources=source.meta["sources"])
+    records, hashes = read_batches(folders, cfg)
+    if not records:
+        raise ValueError("No additional training rows")
+    _, keys, angles, features, x, u = zip(*records, strict=True)
+    blocked = {s for name in CHECK + BLIND for s, _ in groups(name)}
+    blocked.update(s for s, _ in prospective())
+    shapes = [Shape(*map(float, k.split("-")[1:])) for k in keys]
+    if set(shapes) & blocked or set(source.keys) & set(keys):
+        raise ValueError("Overlapping training cohort")
+    x, u = np.stack(x), np.stack(u)
+    b = evaluation(pop, "saved", keys, x)
+    if (
+        not np.isfinite(x).all()
+        or not (0 <= u.min() <= u.max() <= 1)
+        or not np.allclose(
+            b.condition[:, :4], np.asarray(features)[:, :4], atol=1e-9, rtol=0
+        )
+        or not np.allclose(
+            b.condition[:, 4:].mean(-1), np.asarray(features)[:, 4], atol=1e-9, rtol=0
+        )
+    ):
+        raise ValueError("Inconsistent training sensors or excitation")
+    new = copy(source)
+    new.keys = source.keys + [f"{k}@{a:g}" for k, a in zip(keys, angles, strict=True)]
+    new.x = np.concatenate((source.x, x))
+    new.u = np.concatenate((source.u, u))
+    new.c = np.concatenate((source.c, b.condition))
+    new.meta = dict(
+        source.meta,
+        additional=dict(
+            tags=new.keys[len(source.keys) :],
+            states=digest(x),
+            actions=digest(u),
+            conditions=digest(b.condition),
+            shards=hashes,
+        ),
+    )
+    return new
+
+
 def execute(a, run):
     torch.backends.cudnn.allow_tf32 = False
     torch.set_num_threads(1)
-    data = Demonstrations(a.data)
-    order = subset(data.keys, a.count)
+    canonical = Demonstrations(a.data)
+    pop = Population(a.archive, a.web, a.cache)
+    data = expanded(canonical, pop, a.extend) if a.extend else canonical
+    order = subset(data.keys, a.count if a.count else len(data.keys))
     dev = a.device
     start = tick(dev)
     actor = data.random(a.seed, order, a.kind).to(dev)
+    if a.extend:
+        actor.additional = data.meta["additional"]
     optimizer = torch.optim.Adam(
         actor.parameters(), lr=a.rate, eps=1e-9, fused=torch.device(dev).type == "cuda"
     )
@@ -153,10 +206,9 @@ def execute(a, run):
         seed=a.seed,
         last=curve[-1],
     )
-    pop = Population(a.archive, a.web, a.cache)
     records = []
     for label in ("saved", "dev"):
-        cases = evaluation(pop, label, data.keys, data.x)
+        cases = evaluation(pop, label, canonical.keys, canonical.x)
         rows, t = assess(restored, cases, name="bc", workers=a.workers)
         if label == "saved":
             for i, row in enumerate(rows):
@@ -178,7 +230,8 @@ if __name__ == "__main__":
         "--kind", choices=["gru", "single", "history", "observations"], default="gru"
     )
     p.add_argument("--device", default="cuda:0")
-    p.add_argument("--count", type=int, default=70)
+    p.add_argument("--count", type=int)
+    p.add_argument("--extend", type=Path, nargs="+")
     p.add_argument("--steps", type=int, default=4000)
     p.add_argument("--seed", type=int, default=7101)
     p.add_argument("--rate", type=float, default=1e-3)

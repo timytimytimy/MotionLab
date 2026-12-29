@@ -7,7 +7,7 @@ import time
 import torch
 
 from motionlab.experiments.workspace import workdir
-from motionlab.infra.sequences import recurrent_call
+from motionlab.training.sequences import recurrent_call
 from motionlab.training.ppo import replay
 from motionlab.training.sampling import Rollout
 from motionlab.training.sequences import fit_step, imitation

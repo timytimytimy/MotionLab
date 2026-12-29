@@ -8,6 +8,7 @@ from motionlab.training.sequences import predict, imitation
 
 class CausalActions(unittest.TestCase):
     def setUp(self):
+        self.addCleanup(torch.set_num_threads, torch.get_num_threads())
         torch.set_num_threads(1)
         rng = torch.random.fork_rng(devices=[])
         rng.__enter__()

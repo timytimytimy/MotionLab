@@ -3,9 +3,9 @@
 import unittest
 import torch
 
-from motionlab.infra.sequences import SequencePool, recurrent_call
+from motionlab.infra.sequences import SequencePool
 from motionlab.models.recurrent import MuscleGRU
-from motionlab.training.sequences import imitation, fit_step
+from motionlab.training.sequences import imitation, fit_step, recurrent_call
 from motionlab.training.recurrent_ppo import RecurrentPPO
 
 

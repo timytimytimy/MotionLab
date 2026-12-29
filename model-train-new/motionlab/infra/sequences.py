@@ -8,7 +8,7 @@ import torch
 
 
 class SequencePool:
-    def __init__(self, state, initial, condition, command, active):
+    def __init__(self, state, initial, condition, command, active, executed=None):
         if state.ndim != 3 or command.ndim != 3 or active.dtype != torch.bool:
             raise ValueError("Expected time-major state, command and boolean mask")
         if (
@@ -20,6 +20,12 @@ class SequencePool:
         ):
             raise ValueError("Mismatched sequences or empty episode")
         self.tensors = (state, initial, condition, command, active)
+        self.dims = (1, 0, 0, 1, 1)
+        if executed is not None:
+            if executed.shape != command.shape:
+                raise ValueError("Unaligned historical commands")
+            self.tensors += (executed,)
+            self.dims += (1,)
         self.device = state.device
         if len({x.device for x in self.tensors}) != 1:
             raise ValueError("A sequence must reside on one device")
@@ -30,17 +36,5 @@ class SequencePool:
             raise ValueError("Expected device-side episode indices")
         return tuple(
             x.index_select(d, indices)
-            for d, x in zip((1, 0, 0, 1, 1), self.tensors, strict=True)
+            for d, x in zip(self.dims, self.tensors, strict=True)
         )
-
-
-def recurrent_call(actor, state, context, memory, *, vectorized=True):
-    """A network may offer a fused causal forward, with a per-step fallback."""
-    if vectorized and hasattr(actor, "sequence"):
-        return actor.sequence(state, context, memory)
-    values, history = [], []
-    for obs in state:
-        pred, memory = actor(obs, context, memory)
-        values.append(pred)
-        history.append(memory)
-    return torch.stack(values), torch.stack(history)
