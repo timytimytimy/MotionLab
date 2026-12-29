@@ -1,4 +1,6 @@
-# 实验记录 · 2026-12-29
+# 实验记录 · 2026-12-30
+
+**第 80 组 · [十条示范，KINESIS 式起点与跟踪反馈](../motionlab/experiments/studies/tracking_population/README.md)**　原始 BodyTransformer 从零训练 40,960 次决策。每轮有 2,048 个决策，20 轮各更新两遍。站立带噪严格首步 0/1,672，末轮关噪零激活与募集起步均 0/10，回站 0/10。首次膝超限幅度均值从 0.637° 降至 0.515°，时间均值保持 22.2 ms。相同 997 个中途起点通过 40 ms 的 632 → 637，通过 80 ms 的 10 → 11，均未通过 160 ms。71.3% 的训练决策位于原严格失败动作之后。保留负结果，未改变默认配置。主任务 78 分 18 秒，网络更新占 83.8%。每轮断点重载，按清单回收 859.7 MiB 权重。详见[训练图](../motionlab/experiments/studies/tracking_population/curve.png)、[站立表](../motionlab/experiments/studies/tracking_population/standing.csv)和[分阶段复验](../motionlab/experiments/studies/tracking_population/stages.csv)。
 
 **第 79 组 · [十条示范，提前反馈和控制间隔](../motionlab/experiments/studies/tracking_clock/README.md)**　四组各三个种子，单次 1,600 个 2 ms 物理步。原生关噪站立 0/120 通过 40 ms，首次越界均在 20～30 ms 的膝关节。相对训练前 2 次稍晚、116 次不变、2 次稍早。固定初始网络，30 组站姿都能用提前反馈区分四个噪声动作，10 ms 控制让 30/30 有机会发第二条指令。没有观察到稳定起步收益，默认不变。12 次合计本机并行 9 分 10 秒，重载核对后清理 515.8 MiB 失败权重。详见[曲线](../motionlab/experiments/studies/tracking_clock/curve.csv)与[逐条件复验](../motionlab/experiments/studies/tracking_clock/limits.csv)。
 

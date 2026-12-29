@@ -166,6 +166,8 @@ def paired(run, out):
                 "passed160": int(sum(ticks >= 16)),
                 "longer": int(sum(ticks > old)),
                 "shorter": int(sum(ticks < old)),
+                "total_valid_ms": int(ticks.sum()) * 10,
+                "largest_gain_ms": max(0, int((ticks - old).max()) * 10),
                 "max_valid_ms": int(ticks.max() * 10),
                 "first_limit": causes["limit"],
                 "first_support": causes["support"],
