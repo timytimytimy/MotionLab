@@ -51,7 +51,29 @@ def safe_substeps(world, metrics):
     return good.int().cumprod(1).sum(1)
 
 
-def progress_credit(readings, steps, fit, failed, weight, *, continuous=False):
+def onset_severity(world, metrics, intact):
+    """Use the very same 2 ms sample as the clock for joint/contact failures.
+
+    A 10 ms minimum can refer to up to four *later* samples. The current
+    world's trace is overwritten on the next tick, so gather it immediately.
+    Balance, drift and head height are only known at the 10 ms boundary.
+    """
+    trace = world.joint_trace
+    lane = torch.arange(len(intact), device=intact.device)
+    index = intact.clamp_max(trace.size(1) - 1)
+    q = trace[lane, index]
+    limits = torch.as_tensor(world.m.jnt_range[world.idx])
+    margin = torch.minimum(q - limits[:, 0], limits[:, 1] - q).amin(-1)
+    violation = torch.rad2deg((-margin).clamp_min(0))
+    load = torch.as_tensor(world.loads)[lane, index]
+    lost = (load[:, :2] <= 0).any(-1) | (load[:, 2] >= 1)
+    lost |= (index == trace.size(1) - 1) & (metrics[:, 9] < 0.7)
+    return torch.where(lost, 1.0, violation / (1 + violation))
+
+
+def progress_credit(
+    readings, steps, fit, failed, weight, *, continuous=False, onset=None
+):
     """Reward safe movement towards the goal, without a bonus for low effort.
 
     A failed command is ranked by intact time and the first failed window's
@@ -63,11 +85,18 @@ def progress_credit(readings, steps, fit, failed, weight, *, continuous=False):
     lane = torch.arange(len(row), device=row.device)
     first = readings[row, lane]
     intact = (5 * row + steps[row, lane]) / (5.0 * len(readings))
-    severity = (-first[:, 8]).clamp_min(0)
-    severity = severity / (1 + severity)
-    severity = torch.where(
-        (first[:, 10] <= 0) | (first[:, 11] >= 1) | (first[:, 9] < 0.7), 1.0, severity
-    )
+    if onset is None:
+        severity = (-first[:, 8]).clamp_min(0)
+        severity = severity / (1 + severity)
+        severity = torch.where(
+            (first[:, 10] <= 0) | (first[:, 11] >= 1) | (first[:, 9] < 0.7),
+            1.0,
+            severity,
+        )
+    else:
+        if onset.shape != steps.shape:
+            raise ValueError("Missing first-event observations")
+        severity = onset[row, lane]
     time_credit = 0.75
     loss = -0.05 - time_credit * (1 - intact) - 0.2 * severity
     # Foot displacement uses the same unit (mm) as the strict foot test.
@@ -91,6 +120,7 @@ class TrackingRules:
     prefix_stop: bool = False
     progress: bool = False
     continuous: bool = False
+    onset: bool = False
 
     def initial(self, state, muscles):
         if not self.zero:
@@ -118,6 +148,7 @@ class TrackingRules:
         fit,
         *,
         substeps=None,
+        severity=None,
         weight=None,
     ):
         """Stop at the first hard failure or a large end-of-decision position error."""
@@ -137,8 +168,16 @@ class TrackingRules:
         if self.progress:
             if substeps is None or weight is None:
                 raise ValueError("Missing support and substep credit inputs")
+            if self.onset != (severity is not None):
+                raise ValueError("First-event penalty mismatch")
             score = progress_credit(
-                readings, substeps, fit, failure, weight, continuous=self.continuous
+                readings,
+                substeps,
+                fit,
+                failure,
+                weight,
+                continuous=self.continuous,
+                onset=severity,
             )
         elif self.terminal_score:
             score = imitation(after, goal, state, command)

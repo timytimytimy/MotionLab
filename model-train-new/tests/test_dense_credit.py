@@ -12,7 +12,12 @@ from motionlab.body.token_layout import BodyLayout
 from motionlab.experiments.tracking import Session, arguments, settings
 from motionlab.infra.policy_execution import HeadExecution
 from motionlab.models.dense_expert import DenseActor
-from motionlab.tasks.tracking_rules import TrackingRules, progress_credit, safe_substeps
+from motionlab.tasks.tracking_rules import (
+    TrackingRules,
+    onset_severity,
+    progress_credit,
+    safe_substeps,
+)
 from motionlab.training.dense_ppo import bounded_actor_step
 from motionlab.training.online import gae
 from motionlab.training.output_lattice import OutputLattice, law
@@ -117,6 +122,67 @@ class CreditTests(unittest.TestCase):
             self.assertEqual(bool(adv[0, 1] > adv[0, 0]), expected)
         with self.assertRaises(ValueError):
             options("--training-score", "continuous")
+
+    def test_penalty_reads_first_2ms_event_only(self):
+        world = SimpleNamespace(
+            joint_trace=torch.zeros(3, 5, 2, dtype=torch.float64),
+            m=SimpleNamespace(jnt_range=np.array([[-1.0, 1.0], [-1.0, 1.0]])),
+            idx=[0, 1],
+            loads=np.zeros((3, 5, 3)),
+        )
+        world.loads[:, :, :2] = 210.0
+        world.joint_trace[0, 0, 0] = 1 + np.deg2rad(0.1)
+        world.joint_trace[1, 4, 1] = -1 - np.deg2rad(0.1)
+        world.joint_trace[2, 3, 0] = 1 + np.deg2rad(5)
+        world.loads[2, 1, 0] = 0
+        readings = intact()
+        readings[0, :, 8] = torch.tensor([-0.1, -0.1, -5])
+        ok = safe_substeps(world, readings[0])
+        self.assertEqual(ok.tolist(), [0, 4, 1])
+        severity = onset_severity(world, readings[0], ok)
+        torch.testing.assert_close(
+            severity, torch.tensor([1 / 11, 1 / 11, 1.0], dtype=torch.float64)
+        )
+        # An arbitrarily bad suffix within the same 10 ms sensor window
+        # cannot worsen the first joint or first loss-of-contact sample.
+        world.joint_trace[0, 1:, 1] = -3
+        world.loads[0, 1, 0] = 0
+        readings[0, 0, 8] = -np.rad2deg(2.0)
+        readings[0, 0, 9:11] = 0
+        torch.testing.assert_close(onset_severity(world, readings[0], ok), severity)
+        with self.assertRaisesRegex(ValueError, "Onset"):
+            options("--onset-severity")
+        self.assertTrue(
+            options(
+                "--training-stop",
+                "prefix",
+                "--training-score",
+                "progress",
+                "--onset-severity",
+            ).onset_severity
+        )
+
+    def test_20ms_and_22ms_breaches_use_identical_windows(self):
+        metrics = intact()
+        metrics[1, 0, 8] = -0.1
+        metrics[2, 1, 8] = -3.0
+        intact_steps = torch.full((4, 3), 5)
+        intact_steps[1, 0] = 4
+        intact_steps[2, 1] = 0
+        severities = torch.zeros(4, 3, dtype=torch.float64)
+        severities[1, 0] = severities[2, 1] = 1 / 11
+        fixture = (
+            metrics,
+            intact_steps,
+            SimpleNamespace(quality=torch.ones(3), motion=torch.zeros(3)),
+            torch.tensor([True, True, False]),
+            torch.full((3,), 700.0),
+        )
+        old = progress_credit(*fixture)
+        new = progress_credit(*fixture, onset=severities)
+        self.assertLess(old[1], old[0])
+        self.assertAlmostEqual(float(new[1] - new[0]), 0.75 / 20, places=6)
+        self.assertEqual(old[2], new[2])
 
     def test_substeps_count_first_contact_or_limit_and_partial_motion(self):
         world = SimpleNamespace(

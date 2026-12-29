@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter, defaultdict
+from itertools import combinations
 import json
 from pathlib import Path
 from statistics import mean
@@ -44,6 +45,53 @@ def first_ranking(group):
         higher_gae=gae,
         boundary_pairs=boundary,
         boundary_higher_gae=ordered,
+    )
+
+
+def failed_standing(group):
+    """Compare failed one-action starts only, never a longer attempt's peak.
+
+    The events are reported in 10 ms bins. The 40 ms worst joint margin
+    is descriptive only, never a reward or an additional control signal.
+    """
+    bins = defaultdict(list)
+    for r in group:
+        if (
+            r["frame"] == "0"
+            and r["ticks"] == "4"
+            and r["strict_first_limit"] == "True"
+            and int(r["strict_ticks"]) < 4
+        ):
+            bins[r["step"], r["slot"]].append(
+                (
+                    int(r["strict_ticks"]),
+                    float(r["min_margin_deg"]),
+                    float(r["first_score"]),
+                    float(r["first_gae"]),
+                )
+            )
+    n = mixed = score = gae = both = favorable = 0
+    for attempts in bins.values():
+        mixed += len({r[0] for r in attempts}) > 1
+        for later, earlier in combinations(attempts, 2):
+            if later[0] == earlier[0]:
+                continue
+            if later[0] < earlier[0]:
+                later, earlier = earlier, later
+            n += 1
+            score += later[2] > earlier[2]
+            gae += later[3] > earlier[3]
+            if later[1] > earlier[1]:
+                both += 1
+                favorable += later[3] > earlier[3]
+    return dict(
+        start_buckets=len(bins),
+        mixed_buckets=mixed,
+        failed_pairs=n,
+        later_higher_score=score,
+        later_higher_gae=gae,
+        later_milder_pairs=both,
+        later_milder_higher_gae=favorable,
     )
 
 
@@ -338,6 +386,7 @@ def collect(p, updates):
         curve.append(number(dict(**key, **row)))
     return {
         "training": [number(ledger)],
+        "standing_credit": [dict(**key, **failed_standing(s))],
         "panels": panels,
         "slots": individuals,
         "stages": stages,

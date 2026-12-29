@@ -34,7 +34,15 @@ CHANGES = {
     "guard": ("--expert-kl", "0.03"),
     "mirror": ("--mirror-weight", "0.10"),
 }
-ARMS = ["base", "full", *("without-" + k for k in CHANGES), "fixed", "continuous"]
+ARMS = [
+    "base",
+    "full",
+    *("without-" + k for k in CHANGES),
+    "fixed",
+    "continuous",
+    "onset",
+    "combined",
+]
 
 
 def options(arm, seed, updates):
@@ -50,10 +58,12 @@ def options(arm, seed, updates):
             flags[flags.index(option) + 1] = value
         else:
             flags.extend([option, value])
-    if arm == "fixed":
+    if arm in ("fixed", "combined"):
         flags.append("--fixed-exploration-basis")
-    if arm == "continuous":
+    if arm in ("continuous", "combined"):
         flags[flags.index("--training-score") + 1] = "continuous"
+    if arm in ("onset", "combined"):
+        flags.append("--onset-severity")
     return flags
 
 

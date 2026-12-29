@@ -78,6 +78,7 @@ def train(opts, args, config, started):
         prefix_stop=args.training_stop == "prefix",
         progress=args.training_score in ("progress", "continuous"),
         continuous=args.training_score == "continuous",
+        onset=getattr(args, "onset_severity", False),
     )
     if args.policy_device == "mps" and not torch.backends.mps.is_available():
         raise RuntimeError("Requested Metal is unavailable")

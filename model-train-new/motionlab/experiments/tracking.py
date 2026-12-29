@@ -92,6 +92,12 @@ def arguments(p):
     )
     p.add_argument("--expert-gamma", type=float, help="Dense expert discount per 40 ms")
     p.add_argument(
+        "--onset-severity",
+        action="store_true",
+        default=None,
+        help="Measure joint/contact severity at first breach, without scoring later samples",
+    )
+    p.add_argument(
         "--expert-rms",
         type=float,
         help="Initial joint noise RMS per muscle, before clipping",
@@ -230,6 +236,8 @@ def settings(opts):
         if not kinesis:
             raise ValueError("A fixed noise basis requires the dense expert")
         values["fixed_exploration_basis"] = True
+    if getattr(opts, "onset_severity", None):
+        values["onset_severity"] = True
     for key in (
         "expert_gamma",
         "expert_rms",
@@ -284,6 +292,12 @@ def settings(opts):
         and args.training_stop != "prefix"
     ):
         raise ValueError("Continuous credit requires first-breach termination")
+    if getattr(args, "onset_severity", False) and not (
+        kinesis
+        and args.training_stop == "prefix"
+        and args.training_score in ("progress", "continuous")
+    ):
+        raise ValueError("Onset severity requires dense prefix scoring")
     if values.get("metal_attention") and values.get("policy_device") != "mps":
         raise ValueError("--metal-attention requires --policy-device mps")
     tracking_clock(args)

@@ -7,7 +7,7 @@ import numpy as np
 
 from .credit import CHANGES, options
 from .credit_diagnostics import reversals
-from .credit_report import count, first_ranking
+from .credit_report import count, failed_standing, first_ranking
 from .paired import dense_options
 
 
@@ -25,8 +25,13 @@ class Pairing(unittest.TestCase):
                 del expected[i : i + 2]
             self.assertEqual(options("without-" + name, 7, 20), expected)
         self.assertEqual(options("fixed", 7, 20), full + ["--fixed-exploration-basis"])
+        self.assertEqual(options("onset", 7, 20), full + ["--onset-severity"])
         full[full.index("--training-score") + 1] = "continuous"
         self.assertEqual(options("continuous", 7, 20), full)
+        self.assertEqual(
+            options("combined", 7, 20),
+            full + ["--fixed-exploration-basis", "--onset-severity"],
+        )
 
     def test_distinct_snapshots_and_poses_are_never_compared(self):
         a = dict(
@@ -77,3 +82,36 @@ class Pairing(unittest.TestCase):
             list(reversals(starts, [clip, clip])),
             [None, starts[2], starts[1], None, None, None],
         )
+
+    def test_standing_order_uses_only_equal_duration_attempts_at_same_reset(self):
+        early = dict(
+            step=1,
+            slot=3,
+            frame="0",
+            ticks="4",
+            strict_first_limit="True",
+            strict_ticks="1",
+            first_score="-.4",
+            first_gae=".3",
+            min_margin_deg="-5.2",
+        )
+        late = dict(
+            early,
+            strict_ticks="2",
+            first_score="-.5",
+            first_gae=".2",
+            min_margin_deg="-4",
+        )
+        report = failed_standing(
+            [
+                early,
+                late,
+                dict(late, step=2),
+                dict(early, ticks="8"),
+                dict(late, frame="1"),
+                dict(late, slot=4),
+            ]
+        )
+        self.assertEqual(report["failed_pairs"], 1)
+        self.assertEqual(report["later_milder_pairs"], 1)
+        self.assertEqual(report["later_milder_higher_gae"], 0)

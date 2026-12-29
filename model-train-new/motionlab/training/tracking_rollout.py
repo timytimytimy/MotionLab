@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import torch
 
 from motionlab.tasks.squat import strict_terminal
-from motionlab.tasks.tracking_rules import safe_substeps
+from motionlab.tasks.tracking_rules import onset_severity, safe_substeps
 from motionlab.tasks.tracking import Match, Targets, compare, observe, transition
 from motionlab.training.actor_critic import Sequence
 
@@ -118,6 +118,7 @@ def rollout(
         u = memory.issued.to(world.dtype)
         readings = []
         substeps = []
+        severity = []
         valid = active
         partial = []
         scores_valid = []
@@ -134,6 +135,8 @@ def rollout(
             readings.append(metrics)
             if rules is not None and rules.progress:
                 substeps.append(safe_substeps(world, metrics))
+                if rules.onset:
+                    severity.append(onset_severity(world, metrics, substeps[-1]))
             violation = (
                 strict_terminal(metrics)
                 if rules is None
@@ -185,6 +188,7 @@ def rollout(
                 u,
                 fit,
                 substeps=torch.stack(substeps) if substeps else None,
+                severity=torch.stack(severity) if severity else None,
                 weight=weight,
             )
             active = active & ~failure
