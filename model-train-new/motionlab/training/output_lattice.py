@@ -11,7 +11,7 @@ from motionlab.models.dense_expert import DenseOutput
 
 def components(actor, dtype=None):
     """Noise in the linear [-1,1] action convention maps to half amplitude."""
-    w = actor.action_weight
+    w = actor.noise_weight
     if dtype:
         w = w.to(dtype=dtype)
     logs = actor.noise_logs

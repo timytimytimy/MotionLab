@@ -87,7 +87,9 @@ def arguments(p):
     p.add_argument("--microbatch", type=int, help="Memory tile, not an optimizer batch")
     p.add_argument("--reset-activation", choices=("recruit", "zero"))
     p.add_argument("--training-stop", choices=("strict", "markers", "prefix"))
-    p.add_argument("--training-score", choices=("match", "kinesis", "progress"))
+    p.add_argument(
+        "--training-score", choices=("match", "kinesis", "progress", "continuous")
+    )
     p.add_argument("--expert-gamma", type=float, help="Dense expert discount per 40 ms")
     p.add_argument(
         "--expert-rms",
@@ -101,6 +103,12 @@ def arguments(p):
     )
     p.add_argument(
         "--expert-kl", type=float, help="Bound actor KL on the entire on-policy batch"
+    )
+    p.add_argument(
+        "--fixed-exploration-basis",
+        action="store_true",
+        default=None,
+        help="Use the initial output projection for Lattice noise, with learned scales",
     )
     p.add_argument(
         "--mirror-weight", type=float, help="Training-only sagittal equivariance loss"
@@ -195,7 +203,7 @@ def settings(opts):
             )
         ) or getattr(opts, "metal_attention", False):
             raise ValueError(
-                "Dense expert uses its own covariance and no KL line search"
+                "Dense expert requires its own covariance and --expert-kl for optional guarding"
             )
         if not opts.resume:
             values.update(
@@ -218,6 +226,10 @@ def settings(opts):
             or values.get("decisions_per_batch")
         ):
             raise ValueError("Dense expert requires fixed-decision PPO")
+    if getattr(opts, "fixed_exploration_basis", None):
+        if not kinesis:
+            raise ValueError("A fixed noise basis requires the dense expert")
+        values["fixed_exploration_basis"] = True
     for key in (
         "expert_gamma",
         "expert_rms",
@@ -264,9 +276,14 @@ def settings(opts):
     args = argparse.Namespace(**values)
     if (
         getattr(args, "training_stop", None) == "prefix"
-        or getattr(args, "training_score", None) == "progress"
+        or getattr(args, "training_score", None) in ("progress", "continuous")
     ) and not kinesis:
         raise ValueError("The prefix study requires the dense tracking expert")
+    if (
+        getattr(args, "training_score", None) == "continuous"
+        and args.training_stop != "prefix"
+    ):
+        raise ValueError("Continuous credit requires first-breach termination")
     if values.get("metal_attention") and values.get("policy_device") != "mps":
         raise ValueError("--metal-attention requires --policy-device mps")
     tracking_clock(args)
@@ -428,6 +445,8 @@ class Session:
         if saved is None:
             self.policy = library.fresh(args)
             if dense(args):
+                if getattr(args, "fixed_exploration_basis", False):
+                    self.policy.actor.fix_exploration_basis()
                 self.lattice.initialize(
                     self.policy.actor,
                     rms=getattr(args, "expert_rms", None),
@@ -437,6 +456,11 @@ class Session:
             self.policy = restore_policy(saved["policy"])
             if dense(args) != isinstance(self.policy, DenseExpert):
                 raise ValueError("Wrong tracking expert for this checkpoint")
+            if dense(args) and (
+                (self.policy.actor.exploration_basis is not None)
+                != getattr(args, "fixed_exploration_basis", False)
+            ):
+                raise ValueError("Checkpoint noise projection mismatch")
             if self.policy.lattice_learn != getattr(args, "lattice_learn", None):
                 raise ValueError("Checkpoint Lattice scale configuration mismatch")
             if self.policy.actor.history_stride != tracking_clock(args).stride:

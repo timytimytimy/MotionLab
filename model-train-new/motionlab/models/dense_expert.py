@@ -115,10 +115,26 @@ class DenseActor(BodyWindow):
         self.norm = RunningInputs(self.inputs)
         self.net = mlp(self.inputs, widths, self.muscles)
         self.log_std = nn.Parameter(torch.zeros(self.muscles + self.memory_size))
+        # Optional training-only snapshot. None leaves legacy state dicts untouched.
+        self.register_buffer("exploration_basis", None)
 
     @property
     def action_weight(self):
         return self.net[-1].weight
+
+    @property
+    def noise_weight(self):
+        return (
+            self.action_weight
+            if self.exploration_basis is None
+            else self.exploration_basis
+        )
+
+    def fix_exploration_basis(self):
+        """Keep the initial projection for noise only. Never recapture it on resume."""
+        if self.exploration_basis is not None:
+            raise ValueError("Exploration projection already captured")
+        self.exploration_basis = self.action_weight.detach().clone()
 
     @property
     def noise_logs(self):
@@ -169,7 +185,7 @@ class DenseExpert(nn.Module):
 
     def marginal_std(self):
         logs = self.lattice_log
-        weight = self.actor.action_weight * logs["latent"].exp()
+        weight = self.actor.noise_weight * logs["latent"].exp()
         return 0.5 * (weight.square().sum(1) + (2 * logs["action"]).exp()).sqrt()
 
     def advance(self, state, context, memory=None, *, white=None):
@@ -210,5 +226,16 @@ class DenseExpert(nn.Module):
             )
         if not torch.equal(policy.actor.index, record["state"]["actor.index"].cpu()):
             raise ValueError("Inconsistent anatomical channel indices")
+        if "actor.exploration_basis" in record["state"]:
+            basis = record["state"]["actor.exploration_basis"]
+            if (
+                basis.shape != policy.actor.action_weight.shape
+                or basis.dtype != policy.actor.action_weight.dtype
+                or not torch.isfinite(basis).all()
+            ):
+                raise ValueError("Invalid stored Lattice projection")
+            policy.actor.exploration_basis = torch.empty_like(
+                policy.actor.action_weight
+            )
         policy.load_state_dict(record["state"], strict=True)
         return policy

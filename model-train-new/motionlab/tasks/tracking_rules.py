@@ -51,7 +51,7 @@ def safe_substeps(world, metrics):
     return good.int().cumprod(1).sum(1)
 
 
-def progress_credit(readings, steps, fit, failed, weight):
+def progress_credit(readings, steps, fit, failed, weight, *, continuous=False):
     """Reward safe movement towards the goal, without a bonus for low effort.
 
     A failed command is ranked by intact time and the first failed window's
@@ -68,13 +68,18 @@ def progress_credit(readings, steps, fit, failed, weight):
     severity = torch.where(
         (first[:, 10] <= 0) | (first[:, 11] >= 1) | (first[:, 9] < 0.7), 1.0, severity
     )
-    loss = -0.05 - 0.75 * (1 - intact) - 0.2 * severity
+    time_credit = 0.75
+    loss = -0.05 - time_credit * (1 - intact) - 0.2 * severity
     # Foot displacement uses the same unit (mm) as the strict foot test.
     planted = torch.exp(-(readings[:, :, 3].amax(0) / 30).square())
     contact = (readings[:, :, 10].mean(0) / (0.15 * weight)).clamp(0, 1)
     move = fit.motion.clamp_min(0)
     score = fit.quality * (0.20 + 0.65 * move + 0.15 * planted * contact)
     score = score + 0.25 * fit.motion.clamp_max(0)
+    if continuous:
+        # A full decision earns the same time credit as its 20 substeps.
+        # Otherwise failing just after a boundary resets the entire penalty.
+        score = score + time_credit
     return torch.where(failed | bad.any(0), loss, score)
 
 
@@ -85,6 +90,7 @@ class TrackingRules:
     terminal_score: bool = False
     prefix_stop: bool = False
     progress: bool = False
+    continuous: bool = False
 
     def initial(self, state, muscles):
         if not self.zero:
@@ -131,7 +137,9 @@ class TrackingRules:
         if self.progress:
             if substeps is None or weight is None:
                 raise ValueError("Missing support and substep credit inputs")
-            score = progress_credit(readings, substeps, fit, failure, weight)
+            score = progress_credit(
+                readings, substeps, fit, failure, weight, continuous=self.continuous
+            )
         elif self.terminal_score:
             score = imitation(after, goal, state, command)
         else:

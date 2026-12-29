@@ -51,7 +51,7 @@ def evaluate(run, lib, record, rules, step):
     )
     run.json(f"eval-{step:06}.json", dict(summary=outcome, rows=rows))
     emit(event="native", **outcome)
-    if step and (outcome["strict40"] or outcome["strict_recruited40"]):
+    if step and (outcome["strict_zero40"] or outcome["strict_recruited40"]):
         # Protect the most recent independently surviving checkpoint.
         run.index["best"] = run.index["saved"][-1]["name"]
         run.json("rolling.json", run.index, replace=True)
@@ -76,7 +76,8 @@ def train(opts, args, config, started):
         args.training_stop == "markers",
         args.training_score == "kinesis",
         prefix_stop=args.training_stop == "prefix",
-        progress=args.training_score == "progress",
+        progress=args.training_score in ("progress", "continuous"),
+        continuous=args.training_score == "continuous",
     )
     if args.policy_device == "mps" and not torch.backends.mps.is_available():
         raise RuntimeError("Requested Metal is unavailable")

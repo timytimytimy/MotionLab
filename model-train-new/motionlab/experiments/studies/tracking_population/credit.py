@@ -17,6 +17,7 @@ from motionlab.infra.native import NativeWorld
 from motionlab.infra.storage import digest
 
 from .collect import check, rows, save
+from .credit_diagnostics import decompose
 from .entry_noise import noisy
 from .paired import dense_options
 from .run import INPUTS, REFERENCES, close
@@ -33,7 +34,7 @@ CHANGES = {
     "guard": ("--expert-kl", "0.03"),
     "mirror": ("--mirror-weight", "0.10"),
 }
-ARMS = ["base", "full", *("without-" + k for k in CHANGES)]
+ARMS = ["base", "full", *("without-" + k for k in CHANGES), "fixed", "continuous"]
 
 
 def options(arm, seed, updates):
@@ -49,12 +50,18 @@ def options(arm, seed, updates):
             flags[flags.index(option) + 1] = value
         else:
             flags.extend([option, value])
+    if arm == "fixed":
+        flags.append("--fixed-exploration-basis")
+    if arm == "continuous":
+        flags[flags.index("--training-score") + 1] = "continuous"
     return flags
 
 
 def certify(out, step):
     config = json.loads((out / "config.json").read_text())
     torch.set_num_threads(1)
+    if step > 1:
+        decompose(out, step)
     policy, stamp = frozen(out, step, config)
     args = argparse.Namespace(**config["options"])
     args.threads = 1
@@ -179,6 +186,11 @@ def run():
         "Physical budget mismatch",
     )
     if not op.keep_open:
+        from .credit_report import collect
+
+        # Independent tables, accounting and final checkpoint are verified
+        # before this run becomes eligible for retirement.
+        collect(out, op.updates)
         close(
             out,
             report["revision"],

@@ -81,6 +81,43 @@ class CreditTests(unittest.TestCase):
         )
         self.assertLess(earlier[0], reward[0])
 
+    def test_complete_time_credit_at_the_decision_boundary(self):
+        def score(readings, steps, continuous):
+            fit = SimpleNamespace(quality=torch.zeros(3), motion=torch.zeros(3))
+            return progress_credit(
+                readings,
+                steps,
+                fit,
+                torch.zeros(3, dtype=torch.bool),
+                torch.full((3,), 700.0),
+                continuous=continuous,
+            )
+
+        metrics = intact()
+        kept = torch.full((4, 3), 5)
+        # Failure at the last substep of decision one and at the first
+        # substep of decision two have the same violation severity.
+        metrics[-1, 0, 8] = metrics[0, 1, 8] = -0.05
+        kept[-1, 0], kept[0, 1] = 4, 0
+        a, b = score(metrics, kept, False), score(metrics, kept, True)
+        torch.testing.assert_close(a[:2], b[:2], atol=0, rtol=0)
+        self.assertAlmostEqual(float(b[2] - a[2]), 0.75)
+        self.assertAlmostEqual(float(b[2] + b[1] - b[0]), 0.75 / 20, places=6)
+        for rew, expected in [(a, False), (b, True)]:
+            r = torch.stack([rew[[0, 2]], rew[[2, 1]]])
+            adv = gae(
+                r,
+                torch.zeros_like(r),
+                torch.tensor([[1.0, 1.0], [0.0, 1.0]]),
+                torch.tensor([[True, False], [False, True]]),
+                torch.zeros_like(r[0]),
+                gamma=0.90,
+                lam=0.95,
+            )
+            self.assertEqual(bool(adv[0, 1] > adv[0, 0]), expected)
+        with self.assertRaises(ValueError):
+            options("--training-score", "continuous")
+
     def test_substeps_count_first_contact_or_limit_and_partial_motion(self):
         world = SimpleNamespace(
             joint_trace=torch.zeros(3, 5, 2),
@@ -166,6 +203,66 @@ class CreditTests(unittest.TestCase):
         torch.testing.assert_close(start, updated.square().sum())
         OutputLattice.initialize(actor, rms=0.2)
         self.assertAlmostEqual(law(actor)[1], 0.45, places=6)
+
+    def test_fixed_directions_do_not_freeze_the_mean_or_scale_or_change_first_draw(
+        self,
+    ):
+        lib = library()
+        extra = ("--expert-shared", ".5", "--expert-rms", ".2", "--expert-kl", ".03")
+        args = options(*extra, "--fixed-exploration-basis")
+        with torch.random.fork_rng(devices=[]):
+            normal = Session(lib, options(*extra), "cpu")
+            base = draw(normal.policy, HeadExecution(normal.policy, "cpu", 4))
+        live = Session(lib, args, "cpu")
+        execution = HeadExecution(live.policy, "cpu", 4)
+        batch = draw(live.policy, execution)
+        torch.testing.assert_close(batch.raw, base.raw, atol=0, rtol=0)
+        actor = live.policy.actor
+        initial = actor.action_weight.detach().clone()
+        self.assertNotIn("actor.exploration_basis", normal.policy.state_dict())
+        self.assertEqual(
+            list(dict(live.policy.named_parameters())),
+            list(dict(normal.policy.named_parameters())),
+        )
+        self.assertFalse(actor.noise_weight.requires_grad)
+        self.assertTrue(actor.action_weight.requires_grad)
+        self.assertNotEqual(
+            actor.noise_weight.data_ptr(), actor.action_weight.data_ptr()
+        )
+        before = law(actor)[0]
+        grad = torch.autograd.grad(
+            before.sum(), (actor.action_weight, actor.log_std), allow_unused=True
+        )
+        self.assertIsNone(grad[0])
+        self.assertTrue(grad[1].abs().sum() > 0)
+        stat = live.update_windows(
+            live.ppo,
+            [prepare(live.policy, batch, **live.discount)],
+            execution,
+            live.lattice,
+            3,
+        )
+        self.assertTrue(
+            stat["lattice_action_updated"] and stat["lattice_latent_updated"]
+        )
+        self.assertFalse(torch.equal(actor.action_weight, initial))
+        self.assertFalse(torch.equal(law(actor)[0], before))
+        torch.testing.assert_close(actor.noise_weight, initial, atol=0, rtol=0)
+        marginal = law(actor)[0].square().sum(1).sqrt()
+        torch.testing.assert_close(marginal.float(), live.policy.marginal_std())
+        saved = deepcopy(live.record({}))
+        resumed = Session(lib, args, "cpu", saved)
+        torch.testing.assert_close(
+            resumed.policy.actor.noise_weight, initial, atol=0, rtol=0
+        )
+        torch.testing.assert_close(
+            law(resumed.policy.actor)[0], law(actor)[0], atol=0, rtol=0
+        )
+        with self.assertRaisesRegex(ValueError, "noise projection mismatch"):
+            Session(lib, options(*extra), "cpu", saved)
+        del saved["policy"]["state"]["actor.exploration_basis"]
+        with self.assertRaisesRegex(ValueError, "noise projection mismatch"):
+            Session(lib, args, "cpu", saved)
 
     def test_rejected_update_restores_adam_and_parameters(self):
         net = torch.nn.Linear(2, 1)
