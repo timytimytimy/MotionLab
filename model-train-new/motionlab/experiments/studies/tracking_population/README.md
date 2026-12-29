@@ -33,6 +33,19 @@
 - 延用 PPO 裁剪 0.2、价值平滑 L1 权重 0.5、梯度范数上限 1、Adam 学习率 0.000002、联合 KL 上限 0.025。每个提议按 1、1/2 至 1/128 依次检查。被接受的候选须通过整个批次，全部失败则还原参数和优化器。
 - 每轮写入、重载并核验策略、优化器和随机流，滚动保留最近两版及通过起步标准的受保护版本。每五轮从磁盘重载做独立关噪复验。无严格起步通过时按清单回收本次失败权重。保留输入、源码、实际决策和复验记录。
 
+## 原版专家网络的对照价值
+
+KINESIS 的[单专家命令](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/README.md#training-single-experts-through-negative-mining)会覆盖 YAML 中的 `moe` 默认值，实际选择 `lattice`。参见[分支和独立价值网络](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/src/agents/agent_humanoid.py)、[网络层宽](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/cfg/learning/im_mlp.yaml)、[直接控制的输入配置](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/cfg/run/train_run_legs_back.yaml)和[原版探索](https://github.com/amathislab/Kinesis/blob/bfee51db8207c6f494a278acc04094b59f3d4fad/src/learning/policy_lattice.py)。
+
+| 接口 | KINESIS 腿背单专家 | 第 80 组 |
+|---|---|---|
+| 输入 | 根部、身体各段运动、足接触与局部目标误差，运行时统计归一化 | 当前和过去共五次身体测量、上一条指令、体型和站姿、下一帧目标 |
+| 策略 | 六层 SiLU 全连接，宽度 2048、1536、1024、1024、512、512 | 六层编码、六层解码，宽度 128，每条肌肉有查询向量 |
+| 肌肉与相关探索 | 290 路线性输出，均值的输出矩阵同时决定相关扰动方向 | 354 路，共享兴奋读出层，按每条肌肉的 128 维解码特征构建相关扰动 |
+| 价值估计 | 独立网络、独立优化 | 共用编码器，价值查询单独解码，共用优化器 |
+
+若后续获准比较，先让两边读取等价信息、作用于同一 354 路人体，匹配起点、探索强度、奖励、PPO 预算和严格复验。全连接网络可以直接混合全身信息，也免去逐肌肉注意力的计算。它是否更快、是否更容易学会起步，需要同时看相同决策数和相同时间内的结果。如果同时引入独立价值网络、原版协方差和另一套优化设置，只能判断整套方案。第 80 组没有运行该对照。
+
 ## 复现
 
 需提供本机私有资源，完整哈希见 [run.py](run.py)。在 `model-train-new` 下执行，使用新目录。正式入口 `python train.py track` 由试验脚本传入相同参数。若本机有实验收尾工具，可用 `python -m motionlab.experiments.finish_experiment runs/experiments/80-repeat -- python -m motionlab.experiments.studies.tracking_population.run` 代替下面第一行，按清单自动收尾。
@@ -43,3 +56,23 @@ python -m motionlab.experiments.studies.tracking_population.collect runs/experim
 ```
 
 独立导出表格时给第二条命令加 `--export <已有的新目录>`。三张表分别记录每轮训练、逐样本站立复验和起点覆盖。只读原始日志，禁止混入其他训练分区。
+
+## 固定起点复核
+
+使用本次训练的随机初始网络及同一次训练的第 10、20 轮权重。按训练清单恢复 1,007 个合格起点，关掉噪声，每个起点单独使用一个原生双精度人体，沿用实际的剩余参考长度、中途起点之前的最大深度、零激活和原严格判定。只计首次失败前的完整 10 ms。比较时按示范编号、阶段和帧号逐一配对。关节限位每 2 ms 读取一次，其他原因按 10 ms 窗口记录。若同一窗口有多种失败原因，先列关节超限，再列足底支撑、其他接触和其余平衡判据，不能由此认定某个关节就是根因。
+
+第 0 帧起步同时对照原有的十条站立复验表。一个从中途开始的测试即使严格跟到末尾，也只说明跟完剩余片段。不同起点可能来自同一条示范的相邻帧，不能当成独立的身材、训练种子或泛化样本。训练时是否曾抽到过某帧单列统计。
+
+复现实验时，在滚动断点发布前使用下面的只读入口。它只在本次进程内等待已验证的断点，按哈希校验后读入内存，不固定权重文件、不修改训练目录。第 10 轮断点在第 12 轮会轮换，末轮按收尾清单处理，需在相应轮次发布之前启动读取。以下命令均在 `model-train-new` 下执行。
+
+```sh
+python -m motionlab.experiments.studies.tracking_population.stages runs/experiments/80-repeat runs/experiments/80-check 0 10 --wait 3600
+python -m motionlab.experiments.studies.tracking_population.stages runs/experiments/80-repeat runs/experiments/80-check 20 --wait 3600
+python -m motionlab.experiments.studies.tracking_population.diagnostics runs/experiments/80-repeat runs/experiments/80-check runs/experiments/80-check
+```
+
+`diagnostics` 同时读取原始示范，计算假想静止状态与各时刻参考之间的位置分和速度分。这里始终使用初始跟踪点的坐标和零速度，未向物理仿真施加静止约束，不包含直立分和能耗分。两项上限为 0.8。该计算只衡量目标的区分度，不能证明随机网络能够站稳，也无法替代有无示范的训练对照。
+
+另按同一轮、同一条示范、同一帧、同一阶段分组。只比较同一组内带噪的第一条指令，检查前 40 ms 内严格通过的完整 10 ms 窗口数是否改变。只给窗数不同的指令对排序，统计较高的首步跟踪分是否对应更多有效窗口。相同窗口数内的 2 ms 变化不可辨识。成对比较会复用样本，须同时看出自多少组。首步得分仅是一项局部指标，PPO 使用多步回报和价值估计。
+
+运行中可用 `diagnostics --partial` 暂看已完成的批次。发布结果需去掉该选项，核对全部 20 轮及 3 批起点。将两条汇总命令的输出路径都指向当前研究目录后，可运行 `python -m motionlab.experiments.studies.tracking_population.plot` 从数值表生成图。

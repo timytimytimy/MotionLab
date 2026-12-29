@@ -163,33 +163,35 @@ def evaluate(run):
             )
             result.append(
                 number(
-                    dict(
-                        step=step,
-                        slot=slot,
-                        goal_mm=z["reference_mm"],
-                        zero_strict40=z["strict40"],
-                        recruit_strict40=b["strict40"],
-                        zero_first_limit_ms=z["first_limit_ms"],
-                        recruit_first_limit_ms=b["first_limit_ms"],
-                        zero_first_excess_deg=z["excess_deg"],
-                        recruit_first_excess_deg=b["excess_deg"],
-                        zero_stop_window_excess_deg=z["max_excess_deg"],
-                        recruit_reached_returned=b["reached_and_returned"],
-                        first_joint=z["simultaneous"],
-                        strict_valid_ticks=z["valid_ticks"],
-                        strict_depth_mm=z["depth_mm"],
-                        tracking_ms=z["training_ticks"] * 10,
-                        tracking_end_error_mm=z["training_end_error_mm"],
-                        tracking_finish=z["training_finished_reference"],
-                        tracking_peak_mm=max(0.0, z["training_max_depth_mm"]),
-                        tracking_first_score=z["training_first_score"],
-                        tracking_first_err_mm=z["training_first_error_mm"],
-                        tracking_min_margin_deg=z["training_min_margin_deg"],
-                        stop=z["training_stop_reason"],
-                        full=z["full_period"],
-                        reached_returned=z["reached_and_returned"],
-                        historic_atg=z["historic_atg"],
-                    )
+                    {
+                        "step": step,
+                        "slot": slot,
+                        "goal_mm": z["reference_mm"],
+                        "zero_strict40": z["strict40"],
+                        "recruit_strict40": b["strict40"],
+                        "zero_first_limit_ms": z["first_limit_ms"],
+                        "recruit_first_limit_ms": b["first_limit_ms"],
+                        "zero_first_excess_deg": z["excess_deg"],
+                        "recruit_first_excess_deg": b["excess_deg"],
+                        "zero_stop_window_excess_deg": z["max_excess_deg"],
+                        "recruit_reached_returned": b["reached_and_returned"],
+                        "first_joint": z["simultaneous"],
+                        "strict_valid_ticks": z["valid_ticks"],
+                        "strict_depth_mm": z["depth_mm"],
+                        "tracking_ms": z["training_ticks"] * 10,
+                        "tracking_reward_sum": z["training_reward_sum"],
+                        "tracking_decisions": z["training_decisions"],
+                        "tracking_end_error_mm": z["training_end_error_mm"],
+                        "tracking_finish": z["training_finished_reference"],
+                        "tracking_peak_mm": max(0.0, z["training_max_depth_mm"]),
+                        "tracking_first_score": z["training_first_score"],
+                        "tracking_first_err_mm": z["training_first_error_mm"],
+                        "tracking_min_margin_deg": z["training_min_margin_deg"],
+                        "stop": z["training_stop_reason"],
+                        "full": z["full_period"],
+                        "reached_returned": z["reached_and_returned"],
+                        "historic_atg": z["historic_atg"],
+                    }
                 )
             )
     return result
@@ -202,18 +204,18 @@ def coverage(attempts, starts):
     ):
         subset = [r for r in attempts if (r["slot"], r["phase"]) == (slot, phase)]
         keys = [k for k in starts if k[:2] == (slot, phase)]
-        yield dict(
-            slot=slot,
-            phase=phase,
-            available=len(keys),
-            sampled=sum(seen[k] > 0 for k in keys),
-            attempts=len(subset),
-            decisions=sum(int(r["decisions"]) for r in subset),
-            failed=sum(r["failed"] == "True" for r in subset),
-            truncated=sum(r["truncated"] == "True" for r in subset),
-            finished_suffix=sum(r["finished_reference"] == "True" for r in subset),
-            strict40=sum(int(r["strict_ticks"]) >= 4 for r in subset),
-        )
+        yield {
+            "slot": slot,
+            "phase": phase,
+            "available": len(keys),
+            "sampled": sum(seen[k] > 0 for k in keys),
+            "attempts": len(subset),
+            "decisions": sum(int(r["decisions"]) for r in subset),
+            "failed": sum(r["failed"] == "True" for r in subset),
+            "truncated": sum(r["truncated"] == "True" for r in subset),
+            "finished_suffix": sum(r["finished_reference"] == "True" for r in subset),
+            "strict40": sum(int(r["strict_ticks"]) >= 4 for r in subset),
+        }
 
 
 def main():
@@ -230,14 +232,14 @@ def main():
         save(a.export, "coverage.csv", list(coverage(attempts, starts)))
     print(
         json.dumps(
-            dict(
-                latest=curve[-1],
-                total_attempts=len(attempts),
-                panels=len(native) // 10,
-                proposal_scales=Counter(
+            {
+                "latest": curve[-1],
+                "total_attempts": len(attempts),
+                "panels": len(native) // 10,
+                "proposal_scales": Counter(
                     k for row in curve for k in row["scales"].split("|") if k
                 ),
-            )
+            }
         )
     )
 
