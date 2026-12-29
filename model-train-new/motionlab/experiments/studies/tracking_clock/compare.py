@@ -12,6 +12,7 @@ import torch
 from motionlab.body.physics import mj
 from motionlab.experiments.tracking import arguments, settings
 from motionlab.infra.storage import digest
+
 from .._shared.timed_tracking import run_arm
 
 LIBRARY = Path("runs/teacher-balanced-pilot-10")
@@ -93,26 +94,26 @@ def describe(lib, seed):
         or len(lib.starts) != 49
     ):
         raise ValueError("Pilot qualification or subject order changed")
-    return dict(
-        split="train",
-        slots=slots,
-        seed=seed,
-        library=CATALOGUE,
-        donor=digest(DONOR),
-        model_initialization="fresh",
-        python=platform.python_version(),
-        torch=str(torch.__version__),
-        numpy=np.__version__,
-        mujoco=mj.__version__,
-        tick_ms=10,
-        steps_per_tick=5,
-        decision_ms=lib.clock.control_ms,
-        goal_lookahead_ms=40,
-        history_ms=160,
-        latent_ms=40,
-        screening_physics_steps=len(lib.log) * 20,
-        qualified=len(lib.starts),
-    )
+    return {
+        "split": "train",
+        "slots": slots,
+        "seed": seed,
+        "library": CATALOGUE,
+        "donor": digest(DONOR),
+        "model_initialization": "fresh",
+        "python": platform.python_version(),
+        "torch": str(torch.__version__),
+        "numpy": np.__version__,
+        "mujoco": mj.__version__,
+        "tick_ms": 10,
+        "steps_per_tick": 5,
+        "decision_ms": lib.clock.control_ms,
+        "goal_lookahead_ms": 40,
+        "history_ms": 160,
+        "latent_ms": 40,
+        "screening_physics_steps": len(lib.log) * 20,
+        "qualified": len(lib.starts),
+    }
 
 
 def main():
@@ -148,22 +149,22 @@ def main():
         raise RuntimeError("Incomplete comparison. Preserve the run for review.")
     # Only retire runs with no standing prefix beyond the first 40 ms.
     keep = any(r["valid_ticks"] >= 4 for r in final)
-    decision = dict(
-        closed=True,
-        dependencies_checked=True,
-        revision=config["git"],
-        command=f"python -m {__spec__.name} {opt.arm} {opt.seed} --out <new-run>",
-        inputs={
+    decision = {
+        "closed": True,
+        "dependencies_checked": True,
+        "revision": config["git"],
+        "command": f"python -m {__spec__.name} {opt.arm} {opt.seed} --out <new-run>",
+        "inputs": {
             k: config[k] for k in ("library", "donor", "recipe", "initial", "slots")
         },
-        environment={k: config[k] for k in ("torch", "mujoco", "numpy", "python")},
-        seed=opt.seed,
-        decision="review" if keep else "reject",
-        best=None,
-        protect=[],
-        outputs={"policy.pt": summary["policy"]},
-        conclusion=f"Native standing at 40 ms: {summary['after40']}/10. Independent fresh arm. No downstream checkpoint consumer.",
-    )
+        "environment": {k: config[k] for k in ("torch", "mujoco", "numpy", "python")},
+        "seed": opt.seed,
+        "decision": "review" if keep else "reject",
+        "best": None,
+        "protect": [],
+        "outputs": {"policy.pt": summary["policy"]},
+        "conclusion": f"Native standing at 40 ms: {summary['after40']}/10. Independent fresh arm. No downstream checkpoint consumer.",
+    }
     with (opt.out / "decision.json").open("x") as f:
         json.dump(decision, f, indent=2)
 

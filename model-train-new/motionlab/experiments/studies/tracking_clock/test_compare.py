@@ -1,9 +1,9 @@
 """Compare identical first commands, references and native feedback clocks."""
 
 import os
+import unittest
 from pathlib import Path
 from types import SimpleNamespace
-import unittest
 
 import numpy as np
 import torch
@@ -15,7 +15,9 @@ from motionlab.infra.native import NativeWorld
 from motionlab.tasks.tracking import Targets
 from motionlab.training.lattice import Lattice
 from motionlab.training.tracking_rollout import rollout
-from .compare import LIBRARY, DONOR, ARMS, describe, options, schedule
+
+from .compare import ARMS, DONOR, LIBRARY, describe, options, schedule
+from .prefix import pairs
 
 
 def setup(arm):
@@ -25,6 +27,26 @@ def setup(arm):
 
 
 class Panel(unittest.TestCase):
+    def test_reward_order_only_within_same_start(self):
+        group = [
+            {
+                "seed": 7,
+                "slot": 3,
+                "draw": i,
+                "score_10": i,
+                "reward": -i,
+                "first_limit_ms": time,
+                "valid": (time - 1) // 10,
+            }
+            for i, time in enumerate((18, 18, 20, 22))
+        ]
+        result = pairs(group + [{**r, "slot": 4} for r in group])
+        self.assertEqual(result["time_tied"], 2)
+        self.assertEqual(result["score_10_later"], 10)
+        self.assertEqual(result["reward_cross_earlier"], 6)
+        with self.assertRaises(ValueError):
+            pairs(group[:3] + [group[0]])
+
     def test_stratified_deck(self):
         lib = SimpleNamespace(
             starts=[
