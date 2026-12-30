@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from itertools import combinations
 import json
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 from .collect import check, rows, save, number
 from .run import REFERENCES
@@ -13,6 +13,40 @@ from .run import REFERENCES
 
 def read(path):
     return json.loads(path.read_text())
+
+
+# Audit the resolved settings, independently of the launcher's CLI switches.
+FULL_SETTINGS = {
+    "prefix": ("training_stop", "prefix"),
+    "progress": ("training_score", "progress"),
+    "gamma": ("gamma", 0.90),
+    "recruit": ("reset_activation", "recruit"),
+    "shared": ("expert_shared", 0.5),
+    "rms": ("expert_rms", 0.20),
+    "guard": ("expert_kl", 0.03),
+    "mirror": ("mirror_weight", 0.10),
+}
+
+
+def check_settings(arm, record, baseline):
+    """Permit precisely the planned changes, including for negative results."""
+    base = baseline["options"]
+    expected = dict(base)
+    for name, (field, value) in FULL_SETTINGS.items():
+        if arm not in {"base", "without-" + name}:
+            expected[field] = value
+    if arm in {"fixed", "combined"}:
+        expected["fixed_exploration_basis"] = True
+    if arm in {"continuous", "combined"}:
+        expected["training_score"] = "continuous"
+    if arm in {"onset", "combined"}:
+        expected["onset_severity"] = True
+    check(
+        arm in {"base", "full", "fixed", "continuous", "onset", "combined"}
+        or arm in {"without-" + name for name in FULL_SETTINGS},
+        "Unregistered group",
+    )
+    check(record == dict(baseline, options=expected), f"Unpaired settings in {arm}")
 
 
 def first_ranking(group):
@@ -92,6 +126,31 @@ def failed_standing(group):
         later_higher_gae=gae,
         later_milder_pairs=both,
         later_milder_higher_gae=favorable,
+    )
+
+
+def knee_checks(draws):
+    """The diagnostic alone follows each standing draw for two full commands.
+
+    The minimum of left/right knee flexion is negative in extension beyond
+    neutral. Report the measured value at 40 ms separately from the first
+    crossing and recovery. Do not impute a recovery beyond the 80 ms window.
+    """
+    early = [r for r in draws if r["knee_first_ms"] and int(r["knee_first_ms"]) <= 40]
+    extension = [max(0.0, -float(r["knee40_min_deg"])) for r in draws]
+    return dict(
+        draws=len(draws),
+        knee_by_40=len(early),
+        knee_at_first_limit=sum(
+            r["knee_first_ms"] == r["first_limit_ms"] for r in early
+        ),
+        both_back_by_80=sum(bool(r["knees_back_ms"]) for r in early),
+        recovered_40=sum(r["recovery40"] == "True" for r in draws),
+        over_at_40=sum(d > 0 for d in extension),
+        extension_min_deg=min(extension),
+        extension_median_deg=median(extension),
+        extension_max_deg=max(extension),
+        actuator_10_ms_mean_nm=mean(float(r["mean_actuator10_nm"]) for r in draws),
     )
 
 
@@ -276,6 +335,7 @@ def collect(p, updates):
     cases = read(Path(REFERENCES) / "catalogue.json")["records"]
     subject = {str(t["case"]["slot"]): t["case"]["subject"] for t in cases}
     panels = []
+    knees = []
     individuals = []
     stages = []
     for group in rec["panels"]:
@@ -315,6 +375,7 @@ def collect(p, updates):
             )
         hits = Counter(r["simultaneous"] for r in stand if int(r["strict_ticks"]) < 4)
         paired = dict(key, activation=activation)
+        knees.append(number(dict(**paired, **knee_checks(noisy))))
         for phase_name in sorted({r["phase"] for r in phase}):
             subset = [r for r in phase if r["phase"] == phase_name]
             stages.append(
@@ -409,10 +470,47 @@ def collect(p, updates):
             )
         }
         curve.append(number(dict(**key, **row)))
+    checkpoints = []
+    milestones = [0, *range(5, updates, 5), updates]
+    for step in milestones:
+        records = read(p / f"eval-{step:06}.json")["rows"]
+        for name in ("zero", "recruit"):
+            subset = [r for r in records if r["activation"] == name]
+            check(
+                len(subset) == 10 and len({r["slot"] for r in subset}) == 10,
+                "Missing standing checks",
+            )
+            # First violation is located at the 2 ms sample for limits,
+            # otherwise at the 10 ms check. Cap each case at one control period.
+            times = [min(40, r["first_limit_ms"] or 10 * r["ticks"]) for r in subset]
+            checkpoints.append(
+                number(
+                    dict(
+                        **key,
+                        step=step,
+                        activation=name,
+                        first_event_capped_ms=mean(times),
+                        stand40=sum(r["strict40"] for r in subset),
+                        stand80=sum(r["valid_ticks"] >= 8 for r in subset),
+                        full_return=sum(r["reached_and_returned"] for r in subset),
+                    )
+                )
+            )
+    first = [r for r in a if r["step"] == "1"]
     return {
         "training": [number(ledger)],
+        "first_batch": [
+            dict(
+                **key,
+                attempts=len(first),
+                **first_ranking(first),
+                **failed_standing(first),
+            )
+        ],
+        "checkpoints": checkpoints,
         "standing_credit": [dict(**key, **failed_standing(s))],
         "panels": panels,
+        "knees": knees,
         "slots": individuals,
         "stages": stages,
         "curve": curve,
@@ -456,6 +554,36 @@ def main():
         for k, v in current.items():
             data[k].extend(v)
     for group in groups.values():
+        if "base" in group:
+            baseline = read(group["base"] / "config.json")
+            for arm, p in group.items():
+                settings = read(p / "config.json")
+                check_settings(arm, settings, baseline)
+                header = read(p / f"credit-{opt.updates}.json")
+                opts = settings["options"]
+                data["settings"].append(
+                    dict(
+                        arm=arm,
+                        seed=opts["seed"],
+                        rounds=opt.updates,
+                        revision=header["revision"],
+                        **{
+                            k: opts.get(k)
+                            for k in (
+                                "training_stop",
+                                "training_score",
+                                "gamma",
+                                "reset_activation",
+                                "expert_shared",
+                                "expert_rms",
+                                "expert_kl",
+                                "mirror_weight",
+                                "fixed_exploration_basis",
+                                "onset_severity",
+                            )
+                        },
+                    )
+                )
         for anchor in ("base", "full"):
             if anchor in group:
                 for arm, p in group.items():

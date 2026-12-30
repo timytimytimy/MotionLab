@@ -8,12 +8,65 @@ import numpy as np
 
 from .credit import CHANGES, options
 from .credit_diagnostics import reversals
-from .credit_report import count, failed_standing, first_ranking
+from .credit_report import (
+    check_settings,
+    count,
+    failed_standing,
+    first_ranking,
+    knee_checks,
+)
 from .paired import dense_options
 from .run import INPUTS, REFERENCES
 
 
 class Pairing(unittest.TestCase):
+    def test_resolved_configuration_allows_only_prescribed_changes(self):
+        baseline = dict(donor="same", options=dict(seed=7, lr=5e-5, gamma=0.99))
+        check_settings("base", baseline, baseline)
+        variant = dict(
+            baseline,
+            options=dict(
+                baseline["options"],
+                training_stop="prefix",
+                training_score="progress",
+                reset_activation="recruit",
+                expert_shared=0.5,
+                expert_rms=0.2,
+                expert_kl=0.03,
+                mirror_weight=0.1,
+            ),
+        )
+        check_settings("without-gamma", variant, baseline)
+        for bad in (
+            dict(variant, donor="other"),
+            dict(variant, options=dict(variant["options"], lr=0.01)),
+        ):
+            with self.assertRaisesRegex(ValueError, "Unpaired"):
+                check_settings("without-gamma", bad, baseline)
+        with self.assertRaisesRegex(ValueError, "Unpaired"):
+            check_settings("combined", variant, baseline)
+
+    def test_knee_at_40_is_distinct_from_first_crossing_and_later_recovery(self):
+        early = dict(
+            knee_first_ms="18",
+            first_limit_ms="18",
+            knees_back_ms="",
+            knee40_min_deg="-4.5",
+            recovery40="False",
+            mean_actuator10_nm="-8",
+        )
+        late = dict(early, knee_first_ms="42", knee40_min_deg="2", knees_back_ms="60")
+        other = dict(
+            early, first_limit_ms="12", knees_back_ms="38", knee40_min_deg=".3"
+        )
+        report = knee_checks([early, late, other])
+        self.assertEqual(report["knee_by_40"], 2)
+        self.assertEqual(report["knee_at_first_limit"], 1)
+        self.assertEqual(report["both_back_by_80"], 1)
+        self.assertEqual(report["over_at_40"], 1)
+        self.assertEqual(report["extension_max_deg"], 4.5)
+        self.assertEqual(report["extension_min_deg"], 0)
+
     @unittest.skipUnless(
         all(Path(p).is_file() for p in INPUTS), "Private ten-clip pilot required"
     )
